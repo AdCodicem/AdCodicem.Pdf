@@ -47,4 +47,7 @@ internal static class LayerKeys
     public static readonly PdfName Order = PdfName.Get("Order");
     public static readonly PdfName RBGroups = PdfName.Get("RBGroups");
     public static readonly PdfName Locked = PdfName.Get("Locked");
+
+    /// <summary>The entry of a layer that says it was created for marks (<see cref="MarkLayers"/>), under the library's developer prefix (ISO 32000-2, Annex E).</summary>
+    public static readonly PdfName Mark = PdfName.Get("ADCP_Layer");
 }

@@ -260,7 +260,7 @@ public sealed class PdfStampBuilder : PdfPlacedMarkBuilder<PdfStampBuilder>
     /// <returns>The immutable record.</returns>
     /// <exception cref="InvalidOperationException">The stamp has nothing on it, or rules alone.</exception>
     public PdfStamp Build() => _elements.Exists(static element => element is not PdfStampRule)
-        ? new PdfStamp(_elements) { Id = Id, Depth = Depth, Opacity = Opacity, Style = _style, Frame = _frame, Place = Place, Angle = _angle, Pages = _pages }
+        ? new PdfStamp(_elements) { Id = Id, Depth = Depth, Opacity = Opacity, Layer = Layer, Visibility = Visibility, Style = _style, Frame = _frame, Place = Place, Angle = _angle, Pages = _pages }
         : throw new InvalidOperationException("The stamp has nothing on it: give it a line of text, a drawing, a page or an image at least (Line, Drawing, Page, Image).");
 
     private PdfStampBuilder Add(PdfStampElement element)

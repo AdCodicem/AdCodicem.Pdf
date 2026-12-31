@@ -228,6 +228,8 @@ public sealed class PdfExhibitStampBuilder : PdfPlacedMarkBuilder<PdfExhibitStam
             Id = Id,
             Depth = Depth,
             Opacity = Opacity,
+            Layer = Layer,
+            Visibility = Visibility,
             Style = _style,
             Frame = _frame,
             Place = Place,

@@ -753,6 +753,23 @@ public sealed class AnnotationTagTests
     }
 
     [Fact]
+    public void The_element_the_document_had_of_a_pin_removed_leaves_with_what_held_it_alone()
+    {
+        using var document = Open(
+            static file => Pinned(file)
+                .WithObject(44, "<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 9 9] /FS 48 0 R /StructParent 1 >>")
+                .WithObject(51, "<< /Type /StructElem /S /Document /P 50 0 R /K [0 52 0 R] >>")
+                .WithObject(52, "<< /Type /StructElem /S /Sect /P 51 0 R /K [53 0 R] >>")
+                .WithObject(53, "<< /Type /StructElem /S /Annot /P 52 0 R /K << /Type /OBJR /Obj 44 0 R >> >>"),
+            page: "/Annots [44 0 R]",
+            entries: "0 [51 0 R] 1 53 0 R");
+
+        document.Attachments.Remove(document.Attachments.Single());
+
+        Get(document, 51).GetArray(PdfName.Get("K"))!.Select(static kid => kid.AsInteger()).Should().Equal(0);
+    }
+
+    [Fact]
     public void What_only_seems_to_be_the_window_of_a_pin_removed_stays()
     {
         using var document = Open(

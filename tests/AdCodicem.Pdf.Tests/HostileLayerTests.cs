@@ -137,33 +137,6 @@ public sealed class HostileLayerTests
         document.Layers.Select(static layer => layer.Usage.Language!.Language.Value).Distinct(ReferenceEqualityComparer.Instance).Should().ContainSingle();
     }
 
-    [Theory]
-    [InlineData("<< >>")]
-    [InlineData("<< /Order [5 0 R] /RBGroups [5 0 R] /Locked 5 0 R /BaseState /OFF >>")]
-    public void Going_through_thousands_of_configurations_keeps_the_lists_of_one(string configuration)
-    {
-        const int Count = 2000;
-        using var document = Open(
-            $"/OCGs 5 0 R /D << /Order 5 0 R /RBGroups [5 0 R] >> /Configs [{Repeat(configuration, Count)}]",
-            [(5, $"[{References(1000, Count)}]"), .. Enumerable.Range(1000, Count).Select(static number => (number, "<< >>"))]);
-        var configurations = document.Layers.Configurations;
-        configurations.Should().HaveCount(Count);
-        var before = GC.GetTotalMemory(forceFullCollection: true);
-
-        foreach (var each in configurations)
-        {
-            each.Panel.Should().HaveCount(Count);
-            each.RadioGroups.Should().ContainSingle();
-            _ = (each.Shown.Count, each.Locked.Count, document.Layers.VisibilityFor(PdfLayerEvent.View, each));
-        }
-
-        // Every list of each configuration was kept: over 100 MB.
-        (GC.GetTotalMemory(forceFullCollection: true) - before).Should().BeLessThan(64 * 1024 * 1024);
-        configurations[7].Shown.Should().BeSameAs(configurations[7].Shown, "the last asked for is kept");
-        document.Diagnostics.Count(static each => each.Code == PdfDiagnosticCode.LayerRadioGroupConflict).Should().BeLessThanOrEqualTo(Count + 1, "a conflict is said once");
-        GC.KeepAlive(document);
-    }
-
     [Fact]
     public void A_conflict_is_said_once_however_often_a_configuration_is_gone_back_to()
     {

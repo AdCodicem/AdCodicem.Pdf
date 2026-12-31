@@ -404,6 +404,23 @@ public sealed partial class PdfDocument : IPdfDocument
     }
 
     /// <summary>
+    /// Refuses an edit that adds up to <paramref name="count"/> objects one at a time where they cannot all be numbered, before it changes anything (<see cref="AddObject"/>).
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No number is left for one of them.</exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// <see cref="PdfReaderLimits.MaxObjectStreamDecodePasses"/> cut a read of the scan for the numbers the file names.
+    /// </exception>
+    internal void ThrowIfNotNumbered(long count)
+    {
+        var (next, named) = NewNumbers();
+
+        if (named.Next(next) + count > int.MaxValue)
+        {
+            throw new InvalidOperationException("The object numbers left above the highest the document names or holds, up to 2147483647, may be too few for what is added.");
+        }
+    }
+
+    /// <summary>
     /// Gives what new objects are numbered from for an edit that numbers them one at a time and records them only once all
     /// are made (<see cref="ChangeSetOutput"/>): the first number to try, and the numbers the file names, which
     /// <see cref="NamedNumbers.Next"/> skips. Nothing is recorded: the edit records each number it gives with

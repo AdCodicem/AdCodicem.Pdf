@@ -5,6 +5,7 @@ using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -80,6 +81,12 @@ internal sealed class PageEditWriter : IDisposable
     /// <summary>What reports the marks whose drawing was scaled down.</summary>
     private readonly ScaledMarks _scaled;
 
+    /// <summary>The marks that are annotations, by the number of the object each is and by that of its appearance.</summary>
+    private readonly Dictionary<int, AnnotatedMark> _annotated = new(SeededComparer.Instance);
+
+    /// <summary>The pages that list them and are to say so, by number.</summary>
+    private readonly HashSet<int> _listing = new(SeededComparer.Instance);
+
     /// <summary>How the fonts of the marks are embedded, for what the document claims.</summary>
     private readonly PdfGenerationOptions _embedding;
 
@@ -99,7 +106,7 @@ internal sealed class PageEditWriter : IDisposable
         _resources = new PageResources(writer, document.Reader, map, grouped);
         _forms = new MarkForms(writer, map, grouped, version);
         _fields = new MarkFields(document, _entries, _resources.WeighText);
-        _revealed = new RevealedAnnotations(_entries);
+        _revealed = new RevealedAnnotations(_entries, _annotated.ContainsKey);
         _scaled = new ScaledMarks(_entries);
 
         // A page whose geometry alone changed has nothing to judge.
@@ -118,6 +125,25 @@ internal sealed class PageEditWriter : IDisposable
 
         _marks = new PageMarkReader(document.Reader, _resources.Weigh);
         _unmarked = new MarkedResources(_resources.Weigh);
+        var isSigned = PageMarks.IsSigned(document);
+
+        foreach (var page in pages)
+        {
+            foreach (var placed in _edits[page.Number].InOrder().OfType<PageEdit.PlacedMark>())
+            {
+                if (placed.Annotations.TryGet(page.Number, out var pair))
+                {
+                    var annotated = new AnnotatedMark(placed, page.Number, pair);
+                    _annotated.Add(pair.Annotation.Number, annotated);
+                    _annotated.Add(pair.Appearance.Number, annotated);
+
+                    if (!isSigned)
+                    {
+                        _ = _listing.Add(page.Number);
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>Gets the pages added to, ordered by number.</summary>
@@ -200,12 +226,17 @@ internal sealed class PageEditWriter : IDisposable
             return kept;
         }
 
+        if (_annotated.TryGetValue(number, out var annotated))
+        {
+            return Draw(annotated, number, value);
+        }
+
         if (_document.Changes!.TryGetAppearance(number, out var appearance))
         {
             var form = appearance switch
             {
                 PendingAppearance.Drawing drawn => drawn.Draw(FontsOf(drawn.Fonts), _annotating),
-                PendingAppearance.OfMark { Placed: var placed } mark => mark.Draw(_forms.LayoutOf(placed, FontsOf(placed.Fonts), AnnotationJudgeOf(placed.Conformance)), mark.Fields ?? _fields, AnnotationJudgeOf(placed.Conformance)),
+                PendingAppearance.OfMark { Placed: var placed } mark => mark.Draw(_forms.LayoutOf(placed, FontsOf(placed.Fonts), AnnotationJudgeOf(placed.Conformance)), mark.Fields ?? _fields, AnnotationJudgeOf(placed.Conformance)).Form,
             };
 
             // What stood for it may have been turned with its page since.
@@ -217,11 +248,25 @@ internal sealed class PageEditWriter : IDisposable
             return form;
         }
 
-        if (!_indexes.TryGetValue(number, out var index) || value is not PdfDictionary dictionary)
+        return _indexes.TryGetValue(number, out var index) && value is PdfDictionary dictionary ? Listing(number, Drawn(number, index, dictionary)) : value;
+    }
+
+    /// <summary>Gives a page as it is written, what says that some of its annotations are marks added where some are.</summary>
+    private PdfDictionary Listing(int number, PdfDictionary page)
+    {
+        if (!_listing.Contains(number))
         {
-            return value;
+            return page;
         }
 
+        var listing = Copied(page);
+        listing.Set(PageMarks.Key, PdfBoolean.True);
+        return listing;
+    }
+
+    /// <summary>Gives page <paramref name="number"/> with the marks its content has.</summary>
+    private PdfDictionary Drawn(int number, int index, PdfDictionary dictionary)
+    {
         if (!_document.Reader.CountsReloads)
         {
             // Until the save ends: pages name again what others did, past what the reader keeps.
@@ -249,7 +294,7 @@ internal sealed class PageEditWriter : IDisposable
         // What the marks and the page shared is written again for each page, where one stream may say it for many.
         if (marks.Count == 0 && transform == PageTransform.None)
         {
-            return found is PageMarkReader.Ours ? Restored(dictionary, original, index) : value;
+            return found is PageMarkReader.Ours ? Restored(dictionary, original, index) : dictionary;
         }
 
         var contents = original.Contents;
@@ -268,7 +313,7 @@ internal sealed class PageEditWriter : IDisposable
         if (marks.Count == 0 && pieces.Count == 0)
         {
             // A page that draws nothing, whose geometry changed: its boxes are written, and there is no content to move.
-            return found is PageMarkReader.Ours ? Restored(dictionary, original, index) : value;
+            return found is PageMarkReader.Ours ? Restored(dictionary, original, index) : dictionary;
         }
 
         if (contents is PdfReference && !(pieces.Count == 1 && ReferenceEquals(pieces[0], contents)))
@@ -340,6 +385,36 @@ internal sealed class PageEditWriter : IDisposable
         edited.Set(PdfName.Contents, written);
         edited.Set(PdfName.Resources, _resources.Finish(resources, drawing.Added));
         return edited;
+    }
+
+    /// <summary>Gives a mark that is an annotation, or its appearance, as the page is written: what an edit of the page made of either since is left aside.</summary>
+    private PdfObject Draw(AnnotatedMark annotated, int number, PdfObject value)
+    {
+        var placed = annotated.Placed;
+        var page = _document.Pages[(PdfPageIndex)_indexes[annotated.Page]];
+
+        if (number == annotated.Pair.Appearance.Number)
+        {
+            var judge = JudgeOf(placed.Conformance);
+            var (form, scale) = new PendingAppearance.OfMark(page.CropBox, placed, page, _fields).Draw(_forms.LayoutOf(placed, FontsOf(placed.Fonts), judge), _fields, judge);
+            _scaled.Look(placed, page.Index, scale);
+            return form;
+        }
+
+        if (value is not PdfDictionary annotation)
+        {
+            return value;
+        }
+
+        var record = PageMarks.OfAnnotation(placed.Mark.Id, placed.Pieces.IsSeparator(annotated.Page), LayersOf(placed.Forms));
+        var written = MarkAnnotations.Written(annotation, _document.ReferenceTo(annotated.Pair.Appearance), page.CropBox, record);
+
+        if (_tagged)
+        {
+            written.Set(AnnotationKeys.Contents, PdfString.FromText(MarkText.Of(placed, page, _fields)));
+        }
+
+        return written;
     }
 
     /// <summary>Writes what the pages share, once the last is written.</summary>
@@ -470,6 +545,9 @@ internal sealed class PageEditWriter : IDisposable
         {
             switch (done)
             {
+                case PageEdit.PlacedMark placed when placed.Annotations != MarkAnnotations.None:
+                    // Beside the page's content.
+                    break;
                 case PageEdit.PlacedMark placed:
                     var drawn = new NewMark(placed);
 
@@ -518,7 +596,7 @@ internal sealed class PageEditWriter : IDisposable
                     _scaled.Look(
                         placed,
                         drawing.Page.Index,
-                        _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, MarkRole.Artifact, JudgeOf(placed.Conformance), new PdfContentWriter(_buffer, scope)))),
+                        Draw(placed, drawing.Page, scope))),
                 NewDrawing { Placed: var placed } => Draw(drawing, scope => MarkCanvas.Draw(placed, drawing.Page, FontsOf(placed.Fonts), _buffer, scope, JudgeOf(placed.Conformance))),
                 NewAppearances { Placed: var placed } => Draw(drawing, scope => Draw(placed, drawing.Moved, scope)),
             };
@@ -530,6 +608,29 @@ internal sealed class PageEditWriter : IDisposable
             };
             drawing.Finish(i, new PageMarks.Mark(mark.Id, depth, new PageMarks.Section(isInPrefix, start, _buffer.Length - start), resources, isSeparator, layers));
         }
+    }
+
+    /// <summary>Draws a mark on <paramref name="page"/>, in the layers it is in.</summary>
+    /// <returns>As <see cref="IMarkLayout.Draw"/>.</returns>
+    private double Draw(PageEdit.PlacedMark placed, PdfPage page, PdfResourceScope scope)
+    {
+        // Of its own: what the mark's layout writes, it finishes.
+        var around = new PdfContentWriter(_buffer, scope);
+        var judge = JudgeOf(placed.Conformance);
+
+        foreach (var layer in placed.Forms.Groups)
+        {
+            _ = around.BeginMarkedContent(LayerKeys.OC, _document.ReferenceTo(layer));
+        }
+
+        var scale = _forms.LayoutOf(placed, FontsOf(placed.Fonts), judge).Draw(page, _fields, MarkRole.Artifact, judge, new PdfContentWriter(_buffer, scope));
+
+        foreach (var _ in placed.Forms.Groups)
+        {
+            around.EndMarkedContent();
+        }
+
+        return scale;
     }
 
     /// <summary>Gives the layers a stamping brought, in each record where they are few, and in an object the records name otherwise.</summary>
@@ -759,6 +860,12 @@ internal sealed class PageEditWriter : IDisposable
 
     private void Add(PdfOperationCode code, PdfPageIndex index, FormattableString message) =>
         _entries.Add(new PdfOperationEntry(code, message.ToString(CultureInfo.InvariantCulture), index));
+
+    /// <summary>A mark that is an annotation of a page.</summary>
+    /// <param name="Placed">The mark.</param>
+    /// <param name="Page">The number of the page's object.</param>
+    /// <param name="Pair">The annotation, and its appearance.</param>
+    private sealed record AnnotatedMark(PageEdit.PlacedMark Placed, int Page, MarkAnnotations.Pair Pair);
 
     /// <summary>A mark the page is written with.</summary>
     /// <param name="Id">What it is known by; null for what a caller drew, which nothing names.</param>

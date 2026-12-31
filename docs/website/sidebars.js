@@ -37,6 +37,7 @@ const sidebars = {
         'guides/edit-pages',
         'guides/stamps-and-watermarks',
         'guides/notes-and-replies',
+        'guides/add-layers',
         'guides/exhibits-and-bates-numbers',
         'guides/remove-annotations',
         'guides/flattening',

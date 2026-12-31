@@ -688,6 +688,22 @@ public sealed class LayerTests
     }
 
     [Fact]
+    public void Configurations_that_list_nothing_hold_something_all_the_same()
+    {
+        using var document = Open($"/OCGs [10 0 R] /D << >> /Configs [<< >> {string.Concat(Enumerable.Repeat("<< >> ", 100_000))}]");
+        var configurations = document.Layers.Configurations;
+        var first = configurations[0].Shown;
+        configurations[0].Shown.Should().BeSameAs(first);
+
+        foreach (var other in configurations.Skip(1))
+        {
+            _ = other.Locked;
+        }
+
+        configurations[0].Shown.Should().NotBeSameAs(first).And.ContainSingle();
+    }
+
+    [Fact]
     public void A_configuration_that_holds_too_much_alone_is_kept_until_another_is_asked_for()
     {
         // One layer, listed 100,001 times in the panel.

@@ -50,6 +50,64 @@ internal sealed class PageMarkReader(PdfFileReader reader, Action<long> weigh)
     {
         /// <summary>Gives what draws a mark of the page.</summary>
         public ReadOnlyMemory<byte> ContentOf(PageMarks.Mark mark) => (mark.Place.IsInPrefix ? Prefix : Suffix).Slice(mark.Place.Start, mark.Place.Length);
+
+        /// <summary>Gives what is left, and the page's content then, in streams no object is yet, once the marks known as <paramref name="gone"/> says are taken out; null where it has none of them.</summary>
+        /// <param name="pieces">The page's content.</param>
+        /// <param name="gone">What they are known by.</param>
+        public (Ours Left, PdfArray Contents)? Without(PdfArray pieces, HashSet<PdfMarkId> gone)
+        {
+            if (Array.TrueForAll(Marks.Marks, IsKept))
+            {
+                return null;
+            }
+
+            var moved = new PageMarks.Section[Marks.Marks.Length];
+            var (prefix, suffix) = (Joined(isInPrefix: true), Joined(isInPrefix: false));
+            var left = new Ours(
+                Marks with { Marks = [.. Marks.Marks.Select((mark, at) => mark with { Place = moved[at] }).Where(IsKept)] }, prefix, suffix);
+            var contents = new PdfArray(pieces.Count);
+
+            for (var i = 0; i < pieces.Count; i++)
+            {
+                contents.Add(i == pieces.Count - 1 ? Stream(left.Marks.ToRecord(), suffix) : i == 0 ? Stream(PageMarks.OfPrefix(), prefix) : pieces[i]);
+            }
+
+            return (left, contents);
+
+            bool IsKept(PageMarks.Mark mark) => mark.Id is not { } id || !gone.Contains(id);
+
+            ReadOnlyMemory<byte> Joined(bool isInPrefix)
+            {
+                var joined = new ArrayBufferWriter<byte>();
+                var from = isInPrefix ? Prefix : Suffix;
+                var (end, taken) = (0, 0);
+
+                // In the order they are drawn, one that draws nothing before the one that starts there.
+                foreach (var at in Enumerable.Range(0, moved.Length).Where(at => Marks.Marks[at].Place.IsInPrefix == isInPrefix)
+                    .OrderBy(at => Marks.Marks[at].Place.Start).ThenBy(at => Marks.Marks[at].Place.Length))
+                {
+                    var mark = Marks.Marks[at];
+                    moved[at] = mark.Place with { Start = mark.Place.Start - taken };
+
+                    if (!IsKept(mark))
+                    {
+                        joined.Write(from.Span[end..mark.Place.Start]);
+                        end = mark.Place.Start + mark.Place.Length;
+                        taken += mark.Place.Length;
+                    }
+                }
+
+                joined.Write(from.Span[end..]);
+                return joined.WrittenMemory;
+            }
+        }
+
+        private static PdfStream Stream(PdfDictionary record, ReadOnlyMemory<byte> data)
+        {
+            var dictionary = new PdfDictionary(2);
+            dictionary.Set(PageMarks.Key, record);
+            return new PdfStream(dictionary, PdfStreamData.FromMemory(data));
+        }
     }
 
     /// <summary>Reads what <paramref name="contents"/>, the value of a page's <c>/Contents</c>, has of ours.</summary>

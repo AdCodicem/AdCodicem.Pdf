@@ -15,14 +15,14 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public sealed class StampConformanceTests
 {
-    private const string A1 = "pdfaid:part=\"1\" pdfaid:conformance=\"B\"";
-    private const string A2 = "pdfaid:part=\"2\" pdfaid:conformance=\"B\"";
+    internal const string A1 = "pdfaid:part=\"1\" pdfaid:conformance=\"B\"";
+    internal const string A2 = "pdfaid:part=\"2\" pdfaid:conformance=\"B\"";
     private const string A2A = "pdfaid:part=\"2\" pdfaid:conformance=\"A\"";
     private const string A3 = "pdfaid:part=\"3\" pdfaid:conformance=\"B\"";
     private const string A3U = "pdfaid:part=\"3\" pdfaid:conformance=\"U\"";
-    private const string A4 = "pdfaid:part=\"4\" pdfaid:rev=\"2020\"";
-    private const string UA1 = "pdfuaid:part=\"1\"";
-    private const string UA2 = "pdfuaid:part=\"2\"";
+    internal const string A4 = "pdfaid:part=\"4\" pdfaid:rev=\"2020\"";
+    internal const string UA1 = "pdfuaid:part=\"1\"";
+    internal const string UA2 = "pdfuaid:part=\"2\"";
 
     private static readonly PdfPageIndex First = (PdfPageIndex)0;
     private static readonly PdfFontRegistry Fonts = new();

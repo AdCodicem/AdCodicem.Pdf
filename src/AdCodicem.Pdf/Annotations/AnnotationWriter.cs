@@ -121,6 +121,40 @@ internal static class AnnotationWriter
         }
     }
 
+    /// <summary>Lists <paramref name="added"/> last of the annotations of a page, and gives its place there.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="pageId">The page.</param>
+    /// <param name="added">The annotation.</param>
+    /// <param name="tag">Its place in the document's structure; null where it has none.</param>
+    internal static int List(PdfDocument document, PdfObjectId pageId, PdfReference added, AnnotationTag? tag)
+    {
+        // The page as the edits so far leave it, with an array written in it: one another page shares would put the annotation on that page too.
+        var standing = (PdfDictionary)document.GetObject(pageId);
+        var changed = standing.CloneWithout(AnnotationKeys.Annots);
+        var annotations = ListOf(document, standing);
+        annotations.Add(added);
+        changed.Set(AnnotationKeys.Annots, annotations);
+        tag?.Order(changed);
+        document.SetObject(pageId, changed);
+        return annotations.Count - 1;
+    }
+
+    /// <summary>Gives a list of its own of the annotations of <paramref name="page"/>, and notes where that is a copy of one others may name.</summary>
+    private static PdfArray ListOf(PdfDocument document, PdfDictionary page)
+    {
+        if (page.GetArray(AnnotationKeys.Annots) is not { } list)
+        {
+            return new PdfArray(1);
+        }
+
+        if (page.GetRaw(AnnotationKeys.Annots) is PdfReference)
+        {
+            document.CopyList(list);
+        }
+
+        return list.CloneToExtend();
+    }
+
     /// <summary>Gives the page an annotation is put on, whose object the document has.</summary>
     private static (PdfPage Held, PdfObjectId Id, PdfDictionary Page) PageAt(PdfDocument document, PdfPageIndex index)
     {
@@ -136,6 +170,11 @@ internal static class AnnotationWriter
         {
             throw document.Reader.Guard.Refusal(PdfLimit.Object, string.Create(
                 CultureInfo.InvariantCulture, $"Page {index} lists its annotations in more than was read: one added to those read would take the place of the others."));
+        }
+
+        if (page.GetRaw(AnnotationKeys.Annots) is PdfReference shared)
+        {
+            document.ThrowIfListsWeigh(PdfChangeSet.WeightOfList(shared.Resolve() as PdfArray));
         }
 
         return (held, pageId, page);
@@ -181,14 +220,14 @@ internal static class AnnotationWriter
 
             if (annotation.Layer is { } layer)
             {
-                written.Set(AnnotationKeys.OC, AnnotationLayers.Named(document, layer));
+                written.Set(AnnotationKeys.OC, MarkLayers.Named(document, layer));
                 document.Require(15, "an annotation in a layer");
             }
 
             // The page as the edits so far leave it, with an array written in it: one another page shares would put the annotation on that page too.
             var standing = (PdfDictionary)document.GetObject(pageId);
             var changed = standing.CloneWithout(AnnotationKeys.Annots);
-            var annotations = standing.GetArray(AnnotationKeys.Annots)?.CloneToExtend() ?? new PdfArray(1);
+            var annotations = ListOf(document, standing);
 
             if (answered is not null)
             {

@@ -59,8 +59,15 @@ internal static class LayerRemoval
             return;
         }
 
-        using var marks = new MarksInFile(document);
         var count = layers.Count;
+        document.Changes?.LeaveMarked(layers);
+
+        if (layers.Count == 0)
+        {
+            return;
+        }
+
+        using var marks = new MarksInFile(document);
         LeaveUsed(document, marks, layers, near);
 
         if (layers.Count > 0)

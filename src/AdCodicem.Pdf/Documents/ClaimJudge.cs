@@ -3,6 +3,7 @@ using System.Runtime.ExceptionServices;
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -46,6 +47,12 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
 
     /// <summary>Gets whether a claim no longer holds.</summary>
     public bool HasBroken => BrokenPdfA is not null || BrokenPdfUA is not null;
+
+    /// <summary>Gets whether the document claims PDF/A-4, and still does.</summary>
+    public bool KeepsPdfA4 => _claims.PdfAPart == 4 && BrokenPdfA is null;
+
+    /// <summary>Gets whether the document claims PDF/UA, and still does.</summary>
+    public bool KeepsPdfUA => _claims.PdfUAPart > 0 && BrokenPdfUA is null;
 
     /// <summary>Gives what a report says of the claims broken, <paramref name="left"/> being whether the metadata was left out whole.</summary>
     public IEnumerable<PdfOperationEntry> Entries(bool left)
@@ -161,6 +168,15 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         }
     }
 
+    /// <summary>Judges a mark written as an annotation whose flags say that it is seen on paper or on the screen alone.</summary>
+    /// <param name="isPlaced">Whether it is given a place in the document's structure.</param>
+    public void SeenByFlags(bool isPlaced)
+    {
+        // Part 1 has no annotation of this type either.
+        BreakPdfA("the mark is seen on paper or on the screen alone, as an annotation whose flags say so", "6.5.2 and 6.5.3", "6.3.2", "6.3.2", "have the mark seen everywhere (EverywhereAlike)");
+        Structure(isPlaced);
+    }
+
     /// <summary>Judges where a link leads, and its frame.</summary>
     /// <param name="link">The link.</param>
     /// <param name="value">What it leads there with.</param>
@@ -245,6 +261,22 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
                 case PdfStampPage or PdfStampImage or PdfStampDrawing or PdfStampPerPageDrawing:
                     break;
             }
+        }
+    }
+
+    /// <summary>Judges a layer added for the mark, with <paramref name="options"/>.</summary>
+    public void Layer(PdfLayerOptions options)
+    {
+        var remedy = options.Visibility == PdfVisibility.EverywhereAlike ? "put the mark in no layer" : "have the mark seen everywhere (EverywhereAlike)";
+
+        if (LayerClaims.PdfABreak(_claims, options) is var (reason, clause))
+        {
+            BreakPdfA(reason, clause, clause, clause, remedy);
+        }
+
+        if (LayerClaims.PdfUABreak(_claims, options) is var (broken, rule))
+        {
+            BreakPdfUA(broken, rule, remedy);
         }
     }
 

@@ -30,6 +30,43 @@ public sealed class CorpusOptionalContentTests
         found.Should().Equal(entry.Expect.Layers ?? [], file);
     }
 
+    /// <summary>M06's merge, asked through what a caller reads of layers: two named alike, off by default, listed in no order, printed only and shown only.</summary>
+    [Fact]
+    public void Merged_layers_keep_every_parts_visibility()
+    {
+        string[] files =
+        [
+            "vendor/uk-ogl/indesign-acrobat-hmcts-n208-form.pdf",
+            "vendor/uk-ogl/pdfmaker21-ozev-sample-invoice.pdf",
+            "vendor/pdf-association/handwritten-utf16le-strings.pdf",
+            "documents/form/qpdf-uscis-ar11-xfa-form-decrypted.pdf",
+        ];
+        var parts = files.Select(static file => new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(file))).Open(Corpus.PathOf(file))).ToList();
+
+        try
+        {
+            using var output = new MemoryStream();
+            var assembler = new PdfAssembler();
+            _ = assembler.Write(assembler.Analyze([.. parts.Select(static part => PdfAssemblyPart.FromDocument(part))]), output);
+            using var merged = new PdfReader().Open(output.ToArray());
+
+            Seen(merged).Should().Equal(parts.SelectMany(Seen));
+            merged.Layers.Should().OnlyHaveUniqueItems().And.HaveCountGreaterThan(4);
+            merged.Layers.Count(static layer => layer.Name == "Watermark").Should().Be(2, "layers of one name in two parts stay two");
+        }
+        finally
+        {
+            parts.ForEach(static part => part.Dispose());
+        }
+
+        static IEnumerable<(string Name, bool Opened, bool Viewed, bool Printed, bool Exported)> Seen(PdfDocument document)
+        {
+            var layers = document.Layers;
+            PdfLayerVisibility[] visible = [.. Enum.GetValues<PdfLayerEvent>().Select(@event => layers.VisibilityFor(@event))];
+            return layers.Select(layer => (layer.Name, layers.Default.Shown.Contains(layer), visible[0].Shows(layer), visible[1].Shows(layer), visible[2].Shows(layer)));
+        }
+    }
+
     /// <summary>The documents that have layers.</summary>
     public static TheoryData<string> Layered => new(Corpus.PathsWhere(static document => !document.Expect.Encrypted && document.Features.Contains("optional-content")));
 

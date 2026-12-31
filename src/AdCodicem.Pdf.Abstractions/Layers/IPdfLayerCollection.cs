@@ -70,6 +70,24 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "event is the name ISO 32000 gives it, and that of its type; a Visual Basic caller passes it by position.")]
     PdfLayerVisibility VisibilityFor(PdfLayerEvent @event, PdfLayerConfiguration? configuration = null, PdfLayerContext? context = null);
 
+    /// <summary>Adds a layer to the document, after those it has, with nothing in it yet: a mark goes in it by its name (<see cref="Documents.PdfMark.Layer"/>).</summary>
+    /// <remarks>
+    /// It is added to what viewers open the document with (<see cref="Default"/>), and to their panel where it is listed there. A document that gives its viewers no panel
+    /// (<c>/Order</c>), which some of them take as every layer listed, is given one of the layers it has.
+    /// </remarks>
+    /// <param name="name">The layer's name.</param>
+    /// <param name="options">How it is added; <see cref="PdfLayerOptions.Default"/> where it is left out.</param>
+    /// <returns>The layer, as the document now has it.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="name"/> is empty, has a lone surrogate, or is that of a layer the document has; or <paramref name="options"/> hide a layer seen on the screen alone, or on paper alone.
+    /// </exception>
+    /// <exception cref="PdfConformanceException">The layer would break the PDF/A or PDF/UA claim the document makes.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    /// <exception cref="InvalidOperationException">The document's trailer names no catalog that could list it, or a <c>SaveAsync</c> of the document has not completed.</exception>
+    /// <exception cref="PdfLimitExceededException">Reading an object reached a limit, and the document was opened to throw then.</exception>
+    PdfLayer Add(string name, PdfLayerOptions? options = null);
+
     /// <summary>
     /// Removes <paramref name="layer"/> with all it holds: what waits on it is taken out of the pages, not only hidden, and the document no longer lists it.
     /// </summary>

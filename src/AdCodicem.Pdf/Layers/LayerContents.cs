@@ -93,7 +93,7 @@ internal sealed class LayerContents
     private readonly List<(PdfObjectId Suffix, PdfObjectId Copy, PdfObject Contents)> _suffixes = [];
 
     /// <summary>What was made of the contents the library drew around, by their streams and where the resources are.</summary>
-    private readonly Dictionary<(string Streams, PdfObjectId Resources, string Path), Edited?> _marked = [];
+    private readonly Dictionary<(string Streams, PdfObjectId Resources, string Path, string Gone), Edited?> _marked = [];
 
     /// <summary>What is left to go through of what the page draws, rather than gone through at once: how deep a file nests it is the file's to say.</summary>
     private readonly Stack<Action> _pending = new();
@@ -415,7 +415,8 @@ internal sealed class LayerContents
 
         _marks.Weigh((pieces?.Count ?? 0) * (long)EntryCost);
         var streams = StreamsOf(pieces ?? new PdfArray([contents]));
-        var named = (streams, source.Place.Holder, PathOf(source.Place));
+        var gone = GoneFrom(page);
+        var named = (streams, source.Place.Holder, PathOf(source.Place), string.Join('\0', gone));
 
         if (_marked.TryGetValue(named, out var known))
         {
@@ -424,7 +425,7 @@ internal sealed class LayerContents
 
         if (_markReader.Of(contents) is PageMarkReader.Ours ours)
         {
-            var made = Marked(ours, pieces, contents, source);
+            var made = Marked(ours, pieces, contents, source, gone);
 
             if (streams.Length > 0)
             {
@@ -446,6 +447,17 @@ internal sealed class LayerContents
         return edited;
     }
 
+    /// <summary>Gives what the marks the file has on <paramref name="page"/>, and the next save takes out or puts others in the place of, are known by.</summary>
+    private HashSet<PdfMarkId> GoneFrom(PdfObjectId page) =>
+    [
+        .. (_document.Changes?.PageEdits.GetValueOrDefault(page.Number)?.InOrder() ?? []).Select(static PdfMarkId? (done) => done switch
+        {
+            PageEdit.RemovedMark removed => removed.Id,
+            PageEdit.PlacedMark placed => placed.Mark.Id,
+            PageEdit.PlacedDrawing or PageEdit.PlacedAppearances or PageEdit.NoMark => null,
+        }).OfType<PdfMarkId>(),
+    ];
+
     /// <summary>Gives the numbers of the streams of a content as one text; none where one is written in the array, which no other content names.</summary>
     private static string StreamsOf(PdfArray pieces) =>
         pieces.All(static piece => piece is PdfReference) ? string.Join(' ', pieces.Select(static piece => ((PdfReference)piece).Id.Number)) : string.Empty;
@@ -456,26 +468,45 @@ internal sealed class LayerContents
     /// <summary>
     /// Gives what a page's content becomes where the library drew around it: the marks stay the library's to remove, unless what they draw changes with it.
     /// </summary>
-    private Edited? Marked(PageMarkReader.Ours ours, PdfArray? pieces, PdfObject contents, Source source)
+    /// <param name="ours">What it has of the library.</param>
+    /// <param name="pieces">Its streams; null for one alone.</param>
+    /// <param name="contents">The content.</param>
+    /// <param name="source">What it draws with.</param>
+    /// <param name="gone">What the marks the next save takes out, or puts others in the place of, are known by.</param>
+    private Edited? Marked(PageMarkReader.Ours ours, PdfArray? pieces, PdfObject contents, Source source, HashSet<PdfMarkId> gone)
     {
+        var whole = ours;
+        var last = pieces is null ? contents : pieces[^1];
         var edited = Edit(contents, [source], out var use);
 
-        // Each stream is followed by a line of its own; the white space before an operation taken out goes with it, and is the page's where the first stream ends.
-        if (edited is { } made && pieces is { Count: > 2 } && pieces[^1].Resolve() is PdfStream suffix
-            && made.Patch.Without(ours.Prefix.Span.TrimEnd("\0\t\n\f\r "u8).Length, ours.Suffix.Length + 1) is { } between)
+        if (edited is { } around && Between(ours, around.Patch) is null && ours.Without(pieces ?? new PdfArray([contents]), gone) is var (left, without))
+        {
+            // The marks that stay become content, which no save takes one out of: those that go are left out of it. Where they alone are changed, the save takes them out.
+            _marks.Weigh(left.Prefix.Length + (long)left.Suffix.Length);
+            edited = Edit(without, [source], out var used);
+
+            (ours, contents) = (left, without);
+
+            if (edited is { } alone && Between(left, alone.Patch) is null)
+            {
+                use = used;
+            }
+        }
+
+        if (edited is { } made && pieces is { Count: > 2 } && pieces[^1].Resolve() is PdfStream suffix && Between(ours, made.Patch) is { } between)
         {
             // The last stream says what the page has: another page that names it, and is not edited, has what it had.
             var written = Written(contents, between);
             var dictionary = suffix.Dictionary.Clone();
-            dictionary.Set(PageMarks.Key, (ours.Marks with { Contents = written }).ToRecord());
-            var last = _document.AddObject(new PdfStream(dictionary, suffix.Data));
-            FollowWithout(ours, last, use);
+            dictionary.Set(PageMarks.Key, (whole.Marks with { Contents = written }).ToRecord());
+            last = _document.AddObject(new PdfStream(dictionary, suffix.Data));
+            FollowWithout(whole, last, use);
             return new Edited(new PdfArray([pieces[0], written, last]), made.EmptiedMarks);
         }
 
         if (edited is not { } joined)
         {
-            FollowWithout(ours, pieces is null ? contents : pieces[^1], use);
+            FollowWithout(whole, last, use);
             return null;
         }
 
@@ -483,6 +514,11 @@ internal sealed class LayerContents
         Report(PdfOperationCode.LayerMarksJoined, "holds marks of the library that a layer taken out held a part of: they are its content now, and can no longer be removed or replaced.");
         return new Edited(Written(contents, joined.Patch), joined.EmptiedMarks);
     }
+
+    /// <summary>Gives what of <paramref name="patch"/>, of a page's whole content, changes the page's own; null where it changes what the library drew too.</summary>
+    /// <remarks>Each stream is followed by a line of its own; the white space before an operation taken out goes with it, and is the page's where the first stream ends.</remarks>
+    private static PdfContentPatch? Between(PageMarkReader.Ours ours, PdfContentPatch patch) =>
+        ours.Prefix.IsEmpty ? null : patch.Without(ours.Prefix.Span.TrimEnd("\0\t\n\f\r "u8).Length, ours.Suffix.Length + 1);
 
     /// <summary>Follows what a content uses, by the resources its page has, and by those it has once its marks are removed, which <paramref name="last"/> says.</summary>
     private void FollowWithout(PageMarkReader.Ours ours, PdfObject last, Use use)

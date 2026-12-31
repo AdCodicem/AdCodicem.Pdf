@@ -78,6 +78,41 @@ public class PopplerStampRefereeTests(RefereeContainer referee, RefereeOutput ou
         (await CheckAsync(path)).Rank.Should().BeLessThanOrEqualTo((await CheckAsync(file)).Rank);
     }
 
+    /// <summary>The first page as a viewer shows it, and as poppler prints it: to the pixel that of the original where a stamp put as an annotation is not to be seen.</summary>
+    [Theory]
+    [InlineData("documents/invoice/pdf24-invoice-fr.pdf")]
+    [InlineData("vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf")]
+    public async Task A_stamp_seen_on_paper_or_on_the_screen_alone_is_there_alone(string file)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var original = await DrawnAsync(file, "original");
+        var printed = await DrawnAsync(SeenOnlyStamp.Write(output, file, PdfVisibility.OnlyWhenPrinted, isAnnotation: true), "printed");
+        var shown = await DrawnAsync(SeenOnlyStamp.Write(output, file, PdfVisibility.OnlyOnScreen, isAnnotation: true), "shown");
+
+        (printed.OnScreen.SequenceEqual(original.OnScreen), printed.Printed.SequenceEqual(original.Printed)).Should().Be((true, false), "the stamp is printed only");
+        (shown.OnScreen.SequenceEqual(original.OnScreen), shown.Printed.SequenceEqual(original.Printed)).Should().Be((false, true), "the stamp is shown only");
+
+        async Task<(byte[] OnScreen, byte[] Printed)> DrawnAsync(string path, string kind)
+        {
+            var name = $"seen-only-{kind}-{Path.GetFileNameWithoutExtension(file)}";
+            var mounted = $"{RefereeOutput.MountPoint}/{name}";
+            await Run("pdftoppm", "-r", "72", "-singlefile", "-f", "1", "-l", "1", referee.Map(path), $"{mounted}-screen");
+
+            // Writing PDF is how poppler prints without a printer; what it wrote is drawn then.
+            await Run("pdftocairo", "-pdf", "-f", "1", "-l", "1", referee.Map(path), $"{mounted}-printed.pdf");
+            await Run("pdftoppm", "-r", "72", "-singlefile", $"{mounted}-printed.pdf", $"{mounted}-paper");
+            return (await ReadAsync("screen"), await ReadAsync("paper"));
+
+            Task<byte[]> ReadAsync(string drawn) => File.ReadAllBytesAsync(output.PathOf($"{name}-{drawn}.ppm"), TestContext.Current.CancellationToken);
+        }
+
+        async Task Run(params string[] command)
+        {
+            var (exitCode, _, stderr) = await referee.RunAsync(command);
+            exitCode.Should().Be(0, stderr);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Documents))]
     public async Task Qpdf_finds_no_more_fault_with_a_stamped_document(string file)

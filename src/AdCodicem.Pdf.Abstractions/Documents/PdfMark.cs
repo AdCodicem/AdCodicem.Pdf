@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Documents;
 
@@ -39,4 +40,29 @@ public closed record PdfMark
     /// another. <see cref="PdfOpacity.Opaque"/> by default; any other needs PDF 1.4, which the save raises the document to.
     /// </summary>
     public PdfOpacity Opacity { get; init; } = PdfOpacity.Opaque;
+
+    /// <summary>
+    /// Gets the name of the layer the mark is in, null for none. It is created, seen everywhere, in a document that has none of that name, and then leaves with the last
+    /// mark in it, where one the document had stays; where several have the name, the first is taken, which is reported (<see cref="PdfOperationCode.LayerNameAmbiguous"/>).
+    /// </summary>
+    /// <exception cref="ArgumentException">The value is empty, or has a lone surrogate, which no text of a file writes.</exception>
+    public string? Layer
+    {
+        get;
+        init => field = value is null ? null : LayerName.Checked(value, nameof(Layer));
+    }
+
+    /// <summary>Gets where the mark is seen; <see cref="PdfVisibility.EverywhereAlike"/> by default.</summary>
+    /// <remarks>
+    /// The library chooses how anything else is written, from what the document is and claims. A viewer that does not know that way shows and prints the mark. No part of
+    /// PDF/A before the fourth has a way to, nor has PDF/UA for a mark under the page: the mark breaks the document's claim (<see cref="PdfStampOptions.Conformance"/>).
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfVisibility"/>'s.</exception>
+    public PdfVisibility Visibility
+    {
+        get;
+        init => field = Enum.IsDefined(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(Visibility), value, "The value is not where a mark is seen.");
+    }
 }

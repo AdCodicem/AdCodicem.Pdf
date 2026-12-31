@@ -21,6 +21,11 @@ namespace AdCodicem.Pdf.Documents;
 /// resources it names, <c>/Separator</c>, true where the page is a separator page the mark's call inserted, and, where it draws pages of a document that has
 /// some, the layers it brought (<c>/Layers</c>).
 /// </para>
+/// <para>
+/// A mark that is an annotation has a record of its own in that annotation (<see cref="OfAnnotation"/>), and the page then has the entry as well, <c>true</c>: the
+/// annotations of any other page are not read to look for marks. In a signed document, whose certification may let a page be given annotations and nothing else, the page
+/// says nothing, and every annotation is read (<see cref="IsSigned"/>).
+/// </para>
 /// </remarks>
 /// <param name="Contents">The page's own <c>/Contents</c>; null for none.</param>
 /// <param name="Resources">The page's own <c>/Resources</c>, or those it inherited; null for none.</param>
@@ -39,6 +44,7 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
     private static readonly PdfName PartKey = PdfName.Get("Part");
     private static readonly PdfName Prefix = PdfName.Get("Prefix");
     private static readonly PdfName Suffix = PdfName.Get("Suffix");
+    private static readonly PdfName Annotation = PdfName.Get("Annotation");
     private static readonly PdfName Inherited = PdfName.Get("Inherited");
     private static readonly PdfName Matrix = PdfName.Get("Matrix");
     private static readonly PdfName Clip = PdfName.Get("Clip");
@@ -51,7 +57,7 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
     private static readonly PdfName Separator = PdfName.Get("Separator");
     private static readonly PdfName LayersKey = PdfName.Get("Layers");
 
-    /// <summary>The entry of a stream's dictionary that says it is ours.</summary>
+    /// <summary>The entry of a stream's dictionary that says it is ours, of an annotation's that it is a mark, and of a page's that some of its annotations are.</summary>
     public static PdfName Key { get; } = PdfName.Get("ADCP_Marks");
 
     /// <summary>A mark a page has.</summary>
@@ -79,6 +85,41 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
 
     /// <summary>Whether <paramref name="stream"/> is a prefix of ours.</summary>
     public static bool IsPrefix(PdfStream stream) => stream.Dictionary.GetDictionary(Key)?.GetName(PartKey) == Prefix;
+
+    /// <summary>Gives the entry of an annotation that a mark known as <paramref name="id"/> is (<see cref="MarkAnnotations"/>).</summary>
+    /// <param name="id">What the mark is known by.</param>
+    /// <param name="isSeparator">Whether the page is a separator page the mark's call inserted.</param>
+    /// <param name="layers">The layers it brought, as those of a mark in a page's content.</param>
+    public static PdfDictionary OfAnnotation(PdfMarkId id, bool isSeparator, PdfObject layers)
+    {
+        var record = new PdfDictionary(5);
+        record.Set(PartKey, Annotation);
+        record.Set(VersionKey, PdfInteger.Create(Version));
+        record.Set(Id, PdfString.FromText(id.Value));
+        Say(record, isSeparator, layers);
+        return record;
+    }
+
+    /// <summary>Whether <paramref name="document"/> says it is signed, or certified.</summary>
+    public static bool IsSigned(PdfDocument document) =>
+        document.Catalog.GetDictionary(PdfName.Get("Perms")) is not null
+        || (document.Catalog.GetDictionary(PdfName.Get("AcroForm")).GetInteger(PdfName.Get("SigFlags"), 0) & 1) != 0;
+
+    /// <summary>Whether <paramref name="page"/> says that some of its annotations are marks.</summary>
+    public static bool HasAnnotations(PdfDictionary page) => page.GetBoolean(Key, false);
+
+    /// <summary>Whether <paramref name="annotation"/> says it is a mark, in a record of a version the library knows: what the record says is not read.</summary>
+    public static bool IsAnnotation(PdfDictionary annotation) => RecordOf(annotation) is not null;
+
+    /// <summary>Reads the mark <paramref name="annotation"/> is, which draws nothing in the page's content; null where it is none of ours.</summary>
+    /// <remarks>The record is read where the library writes it, in the annotation itself (<see cref="Read(PdfDictionary)"/>): each annotation says no more than it holds.</remarks>
+    public static Mark? ReadAnnotation(PdfDictionary annotation) =>
+        RecordOf(annotation) is { } record && record.GetRaw(Id) is PdfString said && PdfMarkId.TryCreate(said.ToText(), out var id) && LayersOf(record) is { } layers
+            ? new Mark(id, PdfMarkDepth.Over, default, new PdfDictionary(0), IsSeparatorOf(record), layers)
+            : null;
+
+    private static PdfDictionary? RecordOf(PdfDictionary annotation) =>
+        annotation.GetRaw(Key) is PdfDictionary record && record.GetName(PartKey) == Annotation && record.Get(VersionKey) is PdfInteger { Value: Version } ? record : null;
 
     /// <summary>Gives the suffix's entry.</summary>
     public PdfDictionary ToRecord()
@@ -158,7 +199,7 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
             || written.GetRaw(Span) is not PdfArray { Count: 2 } span
             || span[0] is not PdfInteger { Value: >= 0 and <= int.MaxValue } start || span[1] is not PdfInteger { Value: >= 0 and <= int.MaxValue } length
             || written.GetRaw(PdfName.Resources) is not PdfDictionary resources || !AreOurs(resources)
-            || (written.GetRaw(LayersKey) ?? new PdfArray(0)) is not { } layers || !(layers is PdfReference || (layers is PdfArray list && list.All(static layer => layer is PdfReference))))
+            || LayersOf(written) is not { } layers)
         {
             return false;
         }
@@ -168,10 +209,21 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
             depth == Under ? PdfMarkDepth.Under : PdfMarkDepth.Over,
             new Section(part == Prefix, (int)start.Value, (int)length.Value),
             resources,
-            written.GetRaw(Separator) is PdfBoolean { Value: true },
+            IsSeparatorOf(written),
             layers);
         return true;
     }
+
+    private static bool IsSeparatorOf(PdfDictionary written) => written.GetRaw(Separator) is PdfBoolean { Value: true };
+
+    /// <summary>Gives the layers a mark says it brought; null where it names anything else.</summary>
+    private static PdfObject? LayersOf(PdfDictionary written) => written.GetRaw(LayersKey) switch
+    {
+        null => new PdfArray(0),
+        PdfReference listed => listed,
+        PdfArray list when list.All(static layer => layer is PdfReference) => list,
+        _ => null,
+    };
 
     private static PdfDictionary Written(Mark mark)
     {
@@ -187,17 +239,21 @@ internal sealed record PageMarks(PdfObject? Contents, PdfObject? Resources, bool
         written.Set(Span, new PdfArray([PdfInteger.Create(mark.Place.Start), PdfInteger.Create(mark.Place.Length)]));
         written.Set(PdfName.Resources, mark.Resources);
 
-        if (mark.IsSeparator)
+        Say(written, mark.IsSeparator, mark.Layers);
+        return written;
+    }
+
+    private static void Say(PdfDictionary written, bool isSeparator, PdfObject layers)
+    {
+        if (isSeparator)
         {
             written.Set(Separator, PdfBoolean.True);
         }
 
-        if (mark.Layers is not PdfArray { Count: 0 })
+        if (layers is not PdfArray { Count: 0 })
         {
-            written.Set(LayersKey, mark.Layers);
+            written.Set(LayersKey, layers);
         }
-
-        return written;
     }
 
     /// <summary>Whether every name is one the library gives: another would take the place of a resource of the page's.</summary>

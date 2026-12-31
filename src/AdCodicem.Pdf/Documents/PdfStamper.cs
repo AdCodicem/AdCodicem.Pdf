@@ -80,7 +80,7 @@ public sealed class PdfStamper : IPdfStamper
         }
 
         var fonts = _fonts.Value;
-        marked.Pages.Mark([page.Value], _ =>
+        marked.Pages.Mark([page.Value], static _ => MarkForm.Content, _ =>
         {
             marked.Claims.Settle(marked.Claims.JudgeOf(Options.Conformance), draws: true);
             return before => new PageEdit.PlacedDrawing(before, draw, depth, fonts, Options.Conformance);
@@ -119,19 +119,28 @@ public sealed class PdfStamper : IPdfStamper
     private void Put(PdfDocument marked, PdfMark mark, PdfPageSelection pages, Func<ClaimJudge, PageEdit.BroughtForms> bring, bool skipFirst = false)
     {
         var fonts = _fonts.Value;
+        var judge = ClaimJudge.None;
+        var form = MarkForm.Content;
         marked.Pages.Mark(
             pages,
             named =>
             {
-                // Before anything is brought: a mark refused leaves nothing in the document.
+                // Before anything is changed or brought: a mark refused leaves nothing in the document.
                 marked.ThrowIfMarkedAs(mark.Id, named.Span);
-                var judge = marked.Claims.JudgeOf(Options.Conformance);
+                judge = marked.Claims.JudgeOf(Options.Conformance);
                 judge.Judge(mark);
-                var forms = bring(judge);
-                marked.Claims.Settle(judge, draws: judge.Removes && PageEdit.Draws(mark));
-                return before => new PageEdit.PlacedMark(before, mark, forms, fonts, Options.Conformance, PageNumbers.None, PiecePages.None);
+                return form = MarkLayers.Judge(marked, mark, judge);
             },
-            mark.Id,
+            named =>
+            {
+                var forms = MarkLayers.Bring(marked, mark, form, bring(judge));
+
+                // Before the annotations: what they are in the structure follows the claims that are left.
+                marked.Claims.Settle(judge, draws: judge.Removes && PageEdit.Draws(mark));
+                var annotations = MarkAnnotations.Put(marked, mark, form, forms.Groups, named.Span);
+                return before => new PageEdit.PlacedMark(before, mark, forms, fonts, Options.Conformance, PageNumbers.None, PiecePages.None, annotations);
+            },
+            mark,
             Options.ReplacesMarks,
             skipFirst);
     }

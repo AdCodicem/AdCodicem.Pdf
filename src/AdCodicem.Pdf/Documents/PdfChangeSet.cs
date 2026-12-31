@@ -61,6 +61,33 @@ internal sealed class PdfChangeSet
     /// <summary>Gets what the pages brought from other documents have in common; null for none, or once an edit changed an object of theirs.</summary>
     public PageOverlay.Shared? Overlays { get; private set; }
 
+    /// <summary>What an annotation of a list weighs, where a page is given a copy of its own.</summary>
+    private const int AnnotationCost = 16;
+
+    /// <summary>Gets what the lists of annotations that edits gave pages copies of weigh, those they named being objects that pages may share.</summary>
+    public long CopiedLists { get; private set; }
+
+    /// <summary>Gives what a copy of <paramref name="list"/>, a list of annotations, weighs.</summary>
+    public static long WeightOfList(PdfArray? list) => (list?.Count ?? 0) * (long)AnnotationCost;
+
+    /// <summary>Notes that a page is given a copy of <paramref name="list"/>, a list of annotations in an object of its own.</summary>
+    internal void CopyList(PdfArray list) => CopiedLists += WeightOfList(list);
+
+    /// <summary>Notes that a page names <paramref name="list"/> again, which it had a copy of.</summary>
+    internal void GiveBackList(PdfArray list) => CopiedLists = Math.Max(0, CopiedLists - WeightOfList(list));
+
+    /// <summary>The lists that order layers which adding a layer wrote, by number: no edit but another of those has changed them; null for none.</summary>
+    private HashSet<int>? _orders;
+
+    /// <summary>Notes that adding a layer wrote object <paramref name="number"/>, a list that orders layers, which the next may change where it is.</summary>
+    internal void WroteOrder(int number) => _ = (_orders ??= new(SeededComparer.Instance)).Add(number);
+
+    /// <summary>Whether adding a layer wrote object <paramref name="number"/>.</summary>
+    internal bool HasWrittenOrder(int number) => _orders?.Contains(number) == true;
+
+    /// <summary>Whether marks put since the document was opened are all that <see cref="PageChanges"/> says of annotations.</summary>
+    private bool _annotatedByMarks;
+
     /// <summary>The numbers an edit gave a value and a later one took it from (<see cref="Emptied"/>); null for none.</summary>
     private HashSet<int>? _emptied;
 
@@ -190,7 +217,7 @@ internal sealed class PdfChangeSet
     /// <summary>Gives a change set that holds what this one holds, which neither shares an edit made after with the other.</summary>
     internal PdfChangeSet Clone()
     {
-        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _saidOnce = _saidOnce is null ? null : new(_saidOnce, SeededComparer.Instance), _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), _required = _required, _carried = [.. _carried], _layers = _layers, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance), _appearances = _appearances is null ? null : new(_appearances, SeededComparer.Instance) };
+        var copy = new PdfChangeSet { HighestNumber = HighestNumber, FirstCopied = FirstCopied, PagesMoved = PagesMoved, PageChanges = PageChanges, InfoChanged = InfoChanged, Info = Info, Reattachment = Reattachment, Restated = Restated, ContentsLeftOut = ContentsLeftOut, _reported = [.. _reported], _saidOnce = _saidOnce is null ? null : new(_saidOnce, SeededComparer.Instance), _sources = [.. _sources], _copied = _copied is null ? null : new(_copied, SeededComparer.Instance), _items = _items is null ? null : new(_items, SeededComparer.Instance), _emptied = _emptied is null ? null : new(_emptied, SeededComparer.Instance), _keptActions = _keptActions is null ? null : new(_keptActions, SeededComparer.Instance), _required = _required, _annotatedByMarks = _annotatedByMarks, CopiedLists = CopiedLists, _orders = _orders is null ? null : new(_orders, SeededComparer.Instance), _carried = [.. _carried], _layers = _layers, _pageEdits = _pageEdits is null ? null : new(_pageEdits, SeededComparer.Instance), _forms = _forms is null ? null : new(_forms, SeededComparer.Instance), _appearances = _appearances is null ? null : new(_appearances, SeededComparer.Instance) };
 
         foreach (var (number, change) in _changes)
         {
@@ -264,6 +291,20 @@ internal sealed class PdfChangeSet
 
     /// <summary>Gets the layers of the pages brought for marks.</summary>
     internal IEnumerable<PdfObjectId> Layers => _carried.SelectMany(static carried => carried.Layers);
+
+    /// <summary>Takes out of <paramref name="layers"/> those a mark put on a page is written in.</summary>
+    internal void LeaveMarked(HashSet<PdfObjectId> layers)
+    {
+        foreach (var placed in PlacedMarks())
+        {
+            if (layers.Count == 0)
+            {
+                return;
+            }
+
+            layers.ExceptWith(placed.Forms.Groups);
+        }
+    }
 
     /// <summary>Records that the layers of a page brought were listed, the catalog's <c>/OCProperties</c> going from <paramref name="before"/> to <paramref name="listed"/>.</summary>
     internal void ListLayers(PdfObject? before, PdfObject? listed)
@@ -532,7 +573,6 @@ internal sealed class PdfChangeSet
     /// <summary>Puts a mark on the pages whose objects <paramref name="pages"/> numbers, each once, after those put on them before.</summary>
     internal void Mark(ReadOnlySpan<int> pages, Func<PageEdit.PlacedMarks, PageEdit.PlacedMarks> put)
     {
-        Note(PageChanges.Marks);
         _pageEdits ??= new Dictionary<int, PageEdit>(SeededComparer.Instance);
         PageEdit? before = null;
         PageEdit? after = null;
@@ -546,6 +586,17 @@ internal sealed class PdfChangeSet
             {
                 var edit = held ?? PageEdit.None;
                 (before, after) = (held, edit with { Marks = put(edit.Marks) });
+
+                if (after.Marks is PageEdit.PlacedMark placed && placed.Annotations != MarkAnnotations.None)
+                {
+                    var isFirst = !PageChanges.HasFlag(PageChanges.Annotations);
+                    Note(PageChanges.Annotations);
+                    _annotatedByMarks |= isFirst;
+                }
+                else
+                {
+                    Note(PageChanges.Marks);
+                }
             }
 
             _pageEdits[page] = after;
@@ -562,7 +613,7 @@ internal sealed class PdfChangeSet
 
         if (_pageEdits.GetValueOrDefault(page, PageEdit.None).Without(id, isInFile) is { } edit)
         {
-            Note(PageChanges.Marks);
+            Note(isInFile ? PageChanges.Marks : PageChanges.None);
             _pageEdits[page] = edit;
         }
         else if (_pageEdits.Remove(page) && _pageEdits.Count == 0)
@@ -593,12 +644,55 @@ internal sealed class PdfChangeSet
         return hasBrought;
     }
 
+    /// <summary>Has the marks put on pages say no more that they are in the layers <paramref name="decided"/> holds; pages marked alike share one record still.</summary>
+    internal void Ungroup(Dictionary<PdfObjectId, bool> decided)
+    {
+        var forms = new Dictionary<PageEdit.BroughtForms, PageEdit.BroughtForms>();
+        PageEdit? last = null;
+        PageEdit? left = null;
+
+        foreach (var (page, edit) in PageEdits.ToArray())
+        {
+            if (left is null || !ReferenceEquals(edit, last))
+            {
+                last = edit;
+                left = edit.InOrder().OfType<PageEdit.PlacedMark>().Any(placed => Array.Exists(placed.Forms.Groups, decided.ContainsKey))
+                    ? edit.WithForms(Without)
+                    : edit;
+            }
+
+            _pageEdits![page] = left;
+        }
+
+        // What one call brought stays one, by which a save knows it.
+        PageEdit.BroughtForms Without(PageEdit.BroughtForms brought)
+        {
+            if (!Array.Exists(brought.Groups, decided.ContainsKey))
+            {
+                return brought;
+            }
+
+            if (!forms.TryGetValue(brought, out var fewer))
+            {
+                forms[brought] = fewer = new PageEdit.BroughtForms(brought.Forms, brought.Carried, Array.FindAll(brought.Groups, layer => !decided.ContainsKey(layer)));
+            }
+
+            return fewer;
+        }
+    }
+
     /// <summary>Says no more that marks changed where those taken back were never saved, and nothing else was done to any.</summary>
     internal void SettleMarks()
     {
-        if (PageEdits.Values.All(static edit => edit.Marks is PageEdit.NoMark))
+        if (PageEdits.Values.All(static edit => !edit.ChangesContent))
         {
             PageChanges &= ~PageChanges.Marks;
+        }
+
+        if (_annotatedByMarks && !PlacedMarks().Any(static placed => placed.Annotations != MarkAnnotations.None))
+        {
+            PageChanges &= ~PageChanges.Annotations;
+            _annotatedByMarks = false;
         }
     }
 
@@ -677,7 +771,11 @@ internal sealed class PdfChangeSet
     }
 
     /// <summary>Notes that an edit made <paramref name="change"/> of the pages.</summary>
-    internal void Note(PageChanges change) => PageChanges |= change;
+    internal void Note(PageChanges change)
+    {
+        PageChanges |= change;
+        _annotatedByMarks &= !change.HasFlag(PageChanges.Annotations);
+    }
 
     /// <summary>Records the objects <paramref name="leftOut"/> holds as written without the references to nothing of their content array.</summary>
     internal void LeaveOutOfContents(IContentsLeftOut leftOut) => ContentsLeftOut = leftOut;

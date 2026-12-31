@@ -48,11 +48,12 @@ internal closed record PendingAppearance
         /// <param name="layout">The mark's layout, which the save shares between all that draw it.</param>
         /// <param name="fields">What fills the mark's fields.</param>
         /// <param name="judge">What judges what its drawings draw by what the document claims.</param>
-        public PdfStream Draw(IMarkLayout layout, IMarkFields fields, ClaimJudge judge)
+        /// <returns>The appearance, and how much the mark was scaled down to stay on its page.</returns>
+        public (PdfStream Form, double Scale) Draw(IMarkLayout layout, IMarkFields fields, ClaimJudge judge)
         {
             var form = new PdfFormWriter(Box);
-            _ = layout.Draw(Page, fields, MarkRole.Appearance, judge, form.Content.Nest(ClaimJudge.None));
-            return form.Finish();
+            var scale = layout.Draw(Page, fields, MarkRole.Appearance, judge, form.Content.Nest(ClaimJudge.None));
+            return (form.Finish(), scale);
         }
     }
 }

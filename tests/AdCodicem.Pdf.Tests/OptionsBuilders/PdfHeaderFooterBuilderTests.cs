@@ -18,6 +18,10 @@ public sealed class PdfHeaderFooterBuilderTests() : OptionsBuilderTests<PdfHeade
     new("KnownAs", builder => builder.KnownAs("odd"), mark => mark with { Id = PdfMarkId.Create("odd") }),
     new("Over", builder => builder.Over(), mark => mark with { Depth = PdfMarkDepth.Over }),
     new("Under", builder => builder.Under(), mark => mark with { Depth = PdfMarkDepth.Under }),
+    new("InLayer", builder => builder.InLayer("Mentions"), mark => mark with { Layer = "Mentions" }),
+    new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), mark => mark with { Visibility = PdfVisibility.OnlyWhenPrinted }),
+    new("OnlyOnScreen", builder => builder.OnlyOnScreen(), mark => mark with { Visibility = PdfVisibility.OnlyOnScreen }),
+    new("EverywhereAlike", builder => builder.EverywhereAlike(), mark => mark with { Visibility = PdfVisibility.EverywhereAlike }),
     new("Faded", builder => builder.Faded(0.5), mark => mark with { Opacity = PdfOpacity.Create(0.5) }))
 {
     private static readonly PdfTextStyle Large = PdfTextStyle.CreateBuilder().OfSize(30).Build();
@@ -45,6 +49,8 @@ public sealed class PdfHeaderFooterBuilderTests() : OptionsBuilderTests<PdfHeade
         Id = mark.Id,
         Depth = mark.Depth,
         Opacity = mark.Opacity,
+        Layer = mark.Layer,
+        Visibility = mark.Visibility,
         Style = mark.Style,
         SideMargin = mark.SideMargin,
         EdgeMargin = mark.EdgeMargin,

@@ -192,6 +192,7 @@ public sealed class ReentryTests
         document.Dispose();
 
         Catch(() => _ = layers.Count).Should().BeOfType<ObjectDisposedException>();
+        Catch(() => layers.Add("New")).Should().BeOfType<ObjectDisposedException>();
         Catch(() => _ = configuration.Shown).Should().BeOfType<ObjectDisposedException>();
         output.Release();
         await saving.ContinueWith(static _ => { }, TestContext.Current.CancellationToken, TaskContinuationOptions.None, TaskScheduler.Default);
@@ -226,6 +227,7 @@ public sealed class ReentryTests
         Catch(() => _ = document.ObjectNumbers).Should().BeOfType<InvalidOperationException>();
         Catch(() => _ = document.Outline).Should().BeOfType<InvalidOperationException>();
         Catch(() => _ = layers.Count).Should().BeOfType<InvalidOperationException>();
+        Catch(() => layers.Add("New")).Should().BeOfType<InvalidOperationException>().Which.Message.Should().StartWith(Refusal);
         Catch(() => _ = configuration.Shown).Should().BeOfType<InvalidOperationException>();
         Catch(() => numbers.MoveNext()).Should().BeOfType<InvalidOperationException>();
         Catch(() => ((PdfArray)page!)[0].Resolve()).Should().BeOfType<InvalidOperationException>();

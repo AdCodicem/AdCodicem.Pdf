@@ -30,9 +30,11 @@
 //                     them, null where the link has none it reads
 //   replies           every note of every page: its page, its object, its text, what it answers and how, the
 //                     state it gives and the model the state belongs to, each null where pdf.js says nothing of it
+//   drawn             the first page as it is drawn on a screen and as it is printed, each a hash of its pixels
 //
 // render LIST         draws each page LIST names, a line each - the document, the page from 0, and the PNG file to write, parted by
 //                     tabs -, at 150 dpi, its annotations with it
+import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { AnnotationMode, getDocument, OPS, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -51,6 +53,7 @@ const commands = {
   annotations,
   links,
   replies,
+  drawn,
 };
 
 async function optionalContent(document) {
@@ -401,6 +404,20 @@ async function links(document) {
   }
 
   return { pages };
+}
+
+async function drawn(document) {
+  const page = await document.getPage(1);
+  const viewport = page.getViewport({ scale: 1 });
+  const hashes = [];
+
+  for (const intent of ["display", "print"]) {
+    const { canvas, context } = document.canvasFactory.create(Math.round(viewport.width), Math.round(viewport.height));
+    await page.render({ canvas, canvasContext: context, viewport, intent, annotationMode: AnnotationMode.ENABLE }).promise;
+    hashes.push(createHash("sha256").update(context.getImageData(0, 0, canvas.width, canvas.height).data).digest("hex"));
+  }
+
+  return { display: hashes[0], print: hashes[1] };
 }
 
 async function answer(command, file) {

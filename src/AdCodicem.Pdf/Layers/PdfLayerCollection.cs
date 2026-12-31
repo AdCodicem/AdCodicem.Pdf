@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -76,6 +78,46 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
         }
 
         return new PdfLayerVisibility(source.HiddenFor(@event, context ?? PdfLayerContext.Default), reader.Owner);
+    }
+
+    /// <inheritdoc/>
+    public PdfLayer Add(string name, PdfLayerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        _ = LayerName.Checked(name, nameof(name));
+        options ??= PdfLayerOptions.Default;
+
+        if (!options.IsVisible && options.Visibility != PdfVisibility.EverywhereAlike)
+        {
+            throw new ArgumentException("The layer is hidden, and seen on the screen alone or on paper alone, which would show it there: leave one of the two out.", nameof(options));
+        }
+
+        _document.ThrowIfUnreadable();
+        _document.SettleIndex();
+
+        if (Reader.Layers.Any(layer => string.Equals(layer.Name, name, StringComparison.Ordinal)))
+        {
+            throw new ArgumentException($"The document has a layer named \"{name}\" already.", nameof(name));
+        }
+
+        var claims = _document.Claims.Read().Claims;
+
+        foreach (var (claim, standard, part, broken) in new[]
+        {
+            (claims.PdfA, "19005", claims.PdfAPart, LayerClaims.PdfABreak(claims, options)),
+            (claims.PdfUA, "14289", claims.PdfUAPart, LayerClaims.PdfUABreak(claims, options)),
+        })
+        {
+            if (broken is var (reason, clause))
+            {
+                throw new PdfConformanceException(string.Create(
+                    CultureInfo.InvariantCulture, $"The document claims {claim}, which the layer \"{name}\" would break: {reason} (ISO {standard}-{part}, {clause})."));
+            }
+        }
+
+        var added = LayerEditor.Add(_document, name, options).Id;
+        _document.Require(PdfVersionRequirements.OptionalContent, "a layer");
+        return Reader.Layers.First(layer => layer.Id == added);
     }
 
     /// <inheritdoc/>

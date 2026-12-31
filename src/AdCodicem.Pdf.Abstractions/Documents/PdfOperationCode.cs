@@ -925,6 +925,12 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode FlattenHiddenLayerDropped = Known(PdfOperationCodes.FlattenHiddenLayerDropped);
 
     /// <summary>
+    /// Several layers of the document have the name asked for (<see cref="PdfMark.Layer"/>): the first the document declares was taken. One entry for each name.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerNameAmbiguous = Known(PdfOperationCodes.LayerNameAmbiguous);
+
+    /// <summary>
     /// A Bates number has more digits than its numbering writes (<see cref="PdfBatesNumbering.Digits"/>), and so have those after it: they
     /// are written with the digits they need, and no longer sort as text with those before. One entry a call, which names the first page concerned
     /// as it stood then; a numbering can refuse it instead (<see cref="PdfBatesOverflow.Refuse"/>).

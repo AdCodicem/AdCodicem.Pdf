@@ -525,7 +525,21 @@ public sealed class AnnotationHostileTests
         _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(1, 1, 5, 5), highlight => highlight.InLayer("Review")));
 
         clock.Elapsed.Should().BeLessThan(Ample);
-        ((PdfArray)document.GetObject(35)).Count.Should().Be(Count + 1);
+        int[] configurations = [33, 34];
+        configurations.Select(number => ((PdfDictionary)document.GetObject(number)).GetRaw(PdfName.Get("Order"))!.ToString()).Distinct().Should().ContainSingle("the list both name is written once");
+        ((PdfDictionary)document.GetObject(33)).GetArray(PdfName.Get("Order"))!.Count.Should().Be(Count + 1);
+    }
+
+    [Fact]
+    public void A_long_name_many_configurations_share_is_not_looked_at_when_a_layer_is_added()
+    {
+        using var document = new PdfReader().Open(ImposedDocument.Of(
+            [""], $"/OCProperties << /OCGs [] /D << >> /Configs [{string.Concat(Enumerable.Repeat("<< /Name 31 0 R >>", 50_000))}] >>", more: file => file.WithObject(31, $"({new string('a', 2_000_000)})")));
+        var clock = Stopwatch.StartNew();
+
+        _ = document.Layers.Add("New");
+
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "going over the name for each is over half a minute");
     }
 
     [Fact]

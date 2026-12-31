@@ -114,7 +114,8 @@ internal sealed class AnnotationTag
     /// <summary>Tells whether <paramref name="document"/> has a logical structure that what is added is placed in.</summary>
     public static bool Places(PdfDocument document) => IsTagged(document) && !IsCertified(document);
 
-    private static bool IsCertified(PdfDocument document) => document.Catalog.GetDictionary(Perms).GetDictionary(DocMdp) is not null;
+    /// <summary>Tells whether <paramref name="document"/> is certified: what its certification lets it take is annotations at most.</summary>
+    public static bool IsCertified(PdfDocument document) => document.Catalog.GetDictionary(Perms).GetDictionary(DocMdp) is not null;
 
     /// <summary>Finds the place of an annotation about to be put on a page; null in a document without structure.</summary>
     /// <param name="document">The document.</param>
@@ -256,6 +257,69 @@ internal sealed class AnnotationTag
     /// <summary>Tells whether no viewer shows an annotation, even under the pointer (ISO 32000-2, 12.5.3).</summary>
     private static bool IsUnseen(PdfDictionary annotation) =>
         ((PdfAnnotationFlags)annotation.GetInteger(AnnotationKeys.F, 0) & (PdfAnnotationFlags.NoView | PdfAnnotationFlags.ToggleNoView)) == PdfAnnotationFlags.NoView;
+
+    /// <summary>
+    /// Takes the element <see cref="Put"/> gave <paramref name="annotation"/>, a mark of this library which was taken off its page, out of the structure;
+    /// nothing where it has none that holds it alone.
+    /// </summary>
+    /// <returns>Whether it was taken out.</returns>
+    public static bool Take(PdfDocument document, PdfObjectId annotation)
+    {
+        if (document.GetObject(annotation).AsDictionary() is not { } dictionary
+            || dictionary.GetRaw(StructParent).AsInteger() is not { } key
+            || Root.Of(document) is not { Reference: not null } root)
+        {
+            return false;
+        }
+
+        var tree = new ParentTree(document, root.Dictionary.GetRaw(ParentTreeKey));
+
+        if (tree.Find(key) is not PdfReference reference
+            || document.GetObject(reference.Id) is not PdfDictionary element
+            || KidsOf(element) is not [var content] || (content.AsDictionary().GetRaw(Obj) as PdfReference)?.Target() != annotation)
+        {
+            return false;
+        }
+
+        var changed = root.Dictionary.Clone();
+        var written = tree.Remove(key);
+
+        if (written is not null)
+        {
+            changed.Set(ParentTreeKey, written);
+        }
+
+        var isRoot = (element.GetRaw(AnnotationKeys.P) as PdfReference)?.Target() is not { } above || above == root.Id;
+        var holder = isRoot ? changed : document.GetObject(((PdfReference)element.GetRaw(AnnotationKeys.P)!).Target()).AsDictionary()?.Clone();
+
+        if (holder is not null)
+        {
+            var kids = KidsOf(holder).Clone();
+
+            for (var at = kids.Count - 1; at >= 0; at--)
+            {
+                if ((kids[at] as PdfReference)?.Id == reference.Id)
+                {
+                    kids.RemoveAt(at);
+                }
+            }
+
+            holder.Set(K, kids);
+
+            if (!isRoot)
+            {
+                document.SetObject(((PdfReference)element.GetRaw(AnnotationKeys.P)!).Target(), holder);
+            }
+        }
+
+        if (isRoot || written is not null)
+        {
+            root.Write(document, changed);
+        }
+
+        document.RemoveObject(reference.Id);
+        return true;
+    }
 
     private static PdfArray KidsOf(PdfDictionary element) => element.GetRaw(K) switch
     {
