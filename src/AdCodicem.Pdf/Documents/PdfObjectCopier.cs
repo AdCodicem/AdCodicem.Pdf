@@ -154,6 +154,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
     private readonly Queue<Item> _queue = new();
 
+    /// <summary>The popups met before their markup, which wait for it from the first page written to the last (<see cref="WritePopups"/>); null at any other time.</summary>
+    private List<Item>? _popups;
+
     /// <summary>The streams met and not yet written: their data goes where the writer settles the copy (<see cref="Settle"/>).</summary>
     private readonly List<Pending> _streams = [];
     private readonly Stack<PdfObject> _walk = new();
@@ -378,6 +381,7 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
     /// </param>
     public void WritePage(PdfObjectId target, PdfPage page, PdfObjectId parent, int index, byte[] buffer, PdfObjectId associated = default)
     {
+        _popups ??= [];
         CountInherited(page);
         var written = Flattened(page.Dictionary, page.Values, Own(parent), copy: true);
 
@@ -832,6 +836,30 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
         return TryMap(reference.Id, out mapped);
     }
 
+    /// <summary>
+    /// Writes the popups met before the markup they open over, each under the number it was given and with its <c>/Parent</c> where a page
+    /// copied since led to it: a caller of <see cref="WritePage"/> calls it after its last page, then settles the copy.
+    /// </summary>
+    /// <param name="buffer">The copy buffer.</param>
+    public void WritePopups(byte[] buffer)
+    {
+        // Read again rather than held: of many popups a file may name, no more than their numbers is kept.
+        var popups = _popups ?? [];
+        _popups = null;
+
+        foreach (var popup in popups)
+        {
+            _queue.Enqueue(popup);
+        }
+
+        Drain(buffer);
+    }
+
+    /// <summary>Tells whether <paramref name="dictionary"/> is a popup whose markup the copy gave no number yet, and may still.</summary>
+    private bool Awaits(PdfDictionary dictionary) =>
+        _popups is not null && dictionary.GetRaw(PdfName.Parent) is PdfReference markup && !_targets.ContainsKey(markup.Id) && !_omitted.Contains(markup.Id)
+        && dictionary.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Popup;
+
     /// <summary>Tells whether the copy already reached object <paramref name="id"/>, asking for nothing where it did not.</summary>
     public bool Copied(PdfObjectId id) => _targets.ContainsKey(id) && !_omitted.Contains(id);
 
@@ -994,6 +1022,9 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
                     // Its data is written where the writer settles the copy (Settle), which an asynchronous write awaits.
                     _streams.Add(new Pending(item.Target, stream, item.Shared));
                     break;
+                case PdfDictionary read when item is { Shared: false, Direct: null } && Awaits(read):
+                    _popups!.Add(item);
+                    break;
                 case PdfDictionary read:
                     var rewritten = item.Shared ? read : (PdfDictionary)Rewritten(read);
 
@@ -1049,8 +1080,8 @@ internal sealed class PdfObjectCopier : IPdfReferenceMap, IDisposable
 
         if (dictionary.GetRaw(PdfName.Parent) is { } parent)
         {
-            // A popup opens over its markup: listed by the popup's page, the markup was given its number with it, and
-            // looking it up reads nothing.
+            // A popup opens over its markup, which a page copied gave its number, before the popup's or after it (WritePopups): looking
+            // it up reads nothing.
             _entries[count++] = parent is PdfReference markup && dictionary.GetRaw(PdfName.Subtype) is PdfName subtype && subtype == Popup &&
                 _targets.TryGetValue(markup.Id, out var written) ? new(PdfName.Parent, Own(written)) : PdfWriter.Without(PdfName.Parent);
         }

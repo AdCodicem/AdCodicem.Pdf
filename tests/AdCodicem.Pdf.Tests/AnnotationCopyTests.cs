@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.Tests;
 
 /// <summary>
 /// What a copy of pages does with their annotations beyond copying them (M06's acceptance): a popup keeps its markup as its
-/// parent where its page lists both (<c>PdfObjectCopier.WritePage</c>), and the multimedia annotations of the pages copied are
+/// parent where a page copied lists it (<c>PdfObjectCopier.WritePopups</c>), and the multimedia annotations of the pages copied are
 /// reported as active content carried (<c>MediaAnnotationsReport</c>).
 /// </summary>
 public class AnnotationCopyTests
@@ -105,6 +105,88 @@ public class AnnotationCopyTests
             var markup = ((PdfReference)copied.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)![0]).Id;
             var popup = (PdfDictionary)copied.Pages[(PdfPageIndex)1].Dictionary.GetArray(PdfName.Annots)!.Resolved(0);
             ((PdfReference)popup.GetRaw(PdfName.Parent)!).Id.Should().Be(markup);
+        }
+    }
+
+    [Fact]
+    public void A_popup_the_resources_of_its_page_name_too_is_written_with_them_and_waits_for_no_markup()
+    {
+        using var document = Annotated(
+            "<< /Type /Page /Parent 2 0 R /Resources << /Properties << /P 7 0 R >> >> /Annots [7 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [6 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            (6, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] /Popup 7 0 R >>"),
+            (7, "<< /Type /Annot /Subtype /Popup /Rect [0 0 5 5] /Parent 6 0 R >>"));
+
+        var (_, copied) = Write(document, 0, 1);
+
+        using (copied)
+        {
+            ((PdfDictionary)copied.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!.Resolved(0)).ContainsKey(PdfName.Parent).Should().BeFalse();
+        }
+    }
+
+    [Fact]
+    public void A_popup_whose_markup_a_later_page_writes_opens_over_it()
+    {
+        using var document = Annotated(
+            "<< /Type /Page /Parent 2 0 R /Annots [7 0 R 8 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [6 0 R] >>",
+            (6, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] /Popup 7 0 R >>"),
+            (7, "<< /Type /Annot /Subtype /Popup /Rect [0 0 5 5] /Parent 6 0 R /AP << /N 9 0 R >> >>"),
+            (8, "<< /Type /Annot /Subtype /Popup /Rect [0 0 5 5] /Parent 10 0 R >>"),
+            (9, "<< /Length 0 >> stream\n\nendstream"),
+            (10, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>"));
+
+        var (_, copied) = Write(document, 0, 1, 2);
+        using var inserted = new PdfReader().Open(new TestPdfBuilder()
+            .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>").WithObject(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>").WithObject(3, "<< /Type /Page /Parent 2 0 R >>")
+            .BuildClassic(rootNumber: 1));
+        inserted.Pages.Insert((PdfPageIndex)0, document);
+
+        using (copied)
+        {
+            foreach (var written in (PdfDocument[])[copied, (PdfDocument)inserted])
+            {
+                var popups = written.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!;
+                var popup = (PdfDictionary)popups.Resolved(0);
+                ((PdfReference)popup.GetRaw(PdfName.Parent)!).Id.Should().Be(((PdfReference)written.Pages[(PdfPageIndex)2].Dictionary.GetArray(PdfName.Annots)![0]).Id);
+                popup.GetDictionary(PdfName.Get("AP"))!.GetStream(PdfName.Get("N")).Should().NotBeNull("what the popup leads to is written after it");
+                ((PdfDictionary)popups.Resolved(1)).ContainsKey(PdfName.Parent).Should().BeFalse("its markup is on no page copied");
+            }
+        }
+    }
+
+    [Fact]
+    public void Only_a_popup_that_waits_for_its_markup_is_written_after_the_pages_that_prune_what_it_draws_with()
+    {
+        // A square's parent is on a page left out, a popup's markup is met before it, and what another opens over is a signature the copy leaves out: none waits.
+        const string Drawn = "/AP << /N 9 0 R >>";
+        using var document = Annotated(
+            "<< /Type /Page /Parent 2 0 R /Annots [6 0 R 7 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [8 0 R] >>",
+            "<< /Type /Page /Parent 2 0 R /Annots [11 0 R 13 0 R] >>",
+            (6, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>"),
+            (7, $"<< /Type /Annot /Subtype /Popup /Rect [0 0 5 5] /Parent 6 0 R {Drawn} >>"),
+            (8, $"<< /Type /Annot /Subtype /Square /Rect [0 0 5 5] /Parent 10 0 R {Drawn} >>"),
+            (9, "<< /Type /XObject /Subtype /Form /BBox [0 0 5 5] /Resources << /XObject << /Used 14 0 R /Unused 14 0 R >> >> /Length 8 >>\nstream\n/Used Do\nendstream"),
+            (10, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>"),
+            (14, "<< /Type /XObject /Subtype /Form /BBox [0 0 5 5] /Length 0 >>\nstream\n\nendstream"),
+            (11, "<< /Type /Annot /Subtype /Widget /FT /Sig /T (s) /V 12 0 R /Rect [0 0 1 1] >>"),
+            (12, "<< /Type /Sig >>"),
+            (13, $"<< /Type /Annot /Subtype /Popup /Rect [0 0 5 5] /Parent 12 0 R {Drawn} >>"),
+            (15, "<< /Type /Page /Parent 2 0 R >>"));
+
+        var assembler = new PdfAssembler();
+
+        foreach (var (page, entry) in new[] { (0, 1), (1, 0), (2, 1) })
+        {
+            using var output = new MemoryStream();
+            _ = assembler.Write(assembler.Analyze([PdfAssemblyPart.FromDocument(document, new PdfAssemblyPartOptions { Pages = [PdfPageRange.Of((PdfPageIndex)page), PdfPageRange.Of((PdfPageIndex)3)] })]), output);
+            using var copied = (PdfDocument)new PdfReader().Open(output.ToArray());
+            var drawn = ((PdfDictionary)copied.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!.Resolved(entry)).GetDictionary(PdfName.Get("AP"))!.GetStream(PdfName.Get("N"))!;
+            drawn.Dictionary.GetDictionary(PdfName.Resources)!.GetDictionary(PdfName.XObject)!.Select(static form => form.Key.Value).Should().Equal(["Used"], $"page {page}");
         }
     }
 
