@@ -426,15 +426,19 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
 
     [Theory]
     [InlineData("vendor/us-federal/itext-govinfo-us-code-certified.pdf", true)]
+    [InlineData("remote/eu-dss/pdfmaker11-nbu-sk-qualified-seal-docmdp-fieldmdp.pdf", true)]
     [InlineData("vendor/pyhanko/acrobat-reader-signed-twice.pdf", false)]
     [InlineData("vendor/fr-licence-ouverte/fop-dictao-dila-signed-joafe-notice.pdf", false)]
     public async Task Annotating_a_signed_document_stays_within_its_permissions(string file, bool isForbidden)
     {
+        Assert.SkipUnless(File.Exists(Corpus.PathOf(file)), $"{file} is remote and was not fetched for this run");
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var pyHanko = new PyHankoReferee(referee);
         var path = output.PathOf($"annotations-signed-{file.Replace('/', '_')}");
         using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
-        _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(80, 80, 180, 92)));
+
+        // Opaque: one of them claims PDF/A-1a, which forbids a highlight's transparency.
+        _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfUnderline.Over(new PdfRectangle(80, 80, 180, 92)));
         var options = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
 
         if (isForbidden)
@@ -449,7 +453,7 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
         }
 
         (await pyHanko.IntegrityAsync(path)).Should().Equal(await pyHanko.IntegrityAsync(Corpus.PathOf(file)), "no byte the signatures cover changed");
-        Read(path).OfType<PdfHighlightAnnotation>().Should().ContainSingle();
+        Read(path).OfType<PdfUnderlineAnnotation>().Should().ContainSingle();
     }
 
     [Fact]
