@@ -227,6 +227,45 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
         return named;
     }
 
+    /// <summary>
+    /// Gives the newest revision whose own sections give one of <paramref name="numbers"/> a row, whatever it says: the
+    /// revision that wrote the last of them, each section read as <see cref="Resolve"/> reads one, newest first and no further
+    /// back, a stream several hybrid tables name once, under the newest. Null where none does, and where a section that cannot
+    /// be read may be the one.
+    /// </summary>
+    public int? NewestNaming(HashSet<int> numbers)
+    {
+        var streams = new HashSet<long>(SeededComparer.Instance);
+
+        for (var revision = revisions.Ends.Count - 1; revision >= 0; revision--)
+        {
+            foreach (var section in revisions.SectionsOf(revision))
+            {
+                reader.Monitor.Check();
+                var sink = new Naming(numbers);
+                var read = section.Kind switch
+                {
+                    PdfXRefSectionKind.Table => ReadTable(section.Offset, sink),
+                    PdfXRefSectionKind.Stream => ReadStream(section.Offset, sink),
+                    PdfXRefSectionKind.HybridTable => ReadTable(section.Offset, sink) && (section.StreamOffset is not { } at || !streams.Add(at) || ReadStream(at, sink)),
+                    _ => false,
+                };
+
+                if (!read)
+                {
+                    return null;
+                }
+
+                if (sink.Named)
+                {
+                    return revision;
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Reads one section for the objects asked for in <paramref name="revision"/> or later; the number it settles.</summary>
     private int ReadSection(PdfXRefSection section, int revision)
     {
@@ -801,6 +840,16 @@ internal sealed class RevisionDefinitions(PdfFileReader reader, RevisionBoundari
                 named[spans[low].Index] = true;
             }
         }
+    }
+
+    /// <summary>Notes whether a row names one of <paramref name="numbers"/>: a window read again gives its rows again.</summary>
+    private sealed class Naming(HashSet<int> numbers) : RowSink
+    {
+        /// <summary>Gets a value indicating whether a row did.</summary>
+        public bool Named { get; private set; }
+
+        /// <inheritdoc/>
+        public override void Offer(int number, XRefEntry entry) => Named |= numbers.Contains(number);
     }
 
     /// <summary>Keeps the lowest place at or past <paramref name="from"/> a section or an in-use row gives.</summary>

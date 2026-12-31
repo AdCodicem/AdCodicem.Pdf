@@ -236,7 +236,7 @@ internal static class RevisionComparer
     /// Gives where an in-use entry places its object in the file: its own offset, or that of the object stream holding it;
     /// −1 where the stream's own entry places it nowhere.
     /// </summary>
-    private static long PlaceOf(PdfFileReader reader, PdfXRefTable index, XRefEntry entry) =>
+    internal static long PlaceOf(PdfFileReader reader, PdfXRefTable index, XRefEntry entry) =>
         entry.Kind == XRefEntryKind.Regular ? reader.PositionOf(entry)
         : index.TryGet(entry.ObjectStreamNumber, out var stream) && stream.Kind == XRefEntryKind.Regular ? reader.PositionOf(stream) : -1;
 

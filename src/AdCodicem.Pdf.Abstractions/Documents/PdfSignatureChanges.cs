@@ -43,4 +43,10 @@ public sealed class PdfSignatureChanges
     /// fields past it taken as locked (#768): what the write guard's refusal then says (#775).
     /// </summary>
     internal bool NameBoundReached { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a change the permissions allow stands here that a metadata change may stand beside:
+    /// what tells, of an earlier revision, whether the metadata it wrote was accompanied (#1488).
+    /// </summary>
+    internal bool AccompaniesMetadata { get; init; }
 }
