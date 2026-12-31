@@ -100,6 +100,7 @@ internal static class PdfOperationCodes
     internal const string AnnotateConformanceClaimRemoved = "annotate.conformance-claim-removed";
     internal const string AnnotateTagAppended = "annotate.tag-appended";
     internal const string AnnotateTagOmitted = "annotate.tag-omitted";
+    internal const string AnnotateTagKept = "annotate.tag-kept";
     internal const string AnnotateTextCut = "annotate.text-cut";
     internal const string AnnotateRepliesRemoved = "annotate.replies-removed";
     internal const string AnnotateAttachmentRemoved = "annotate.attachment-removed";

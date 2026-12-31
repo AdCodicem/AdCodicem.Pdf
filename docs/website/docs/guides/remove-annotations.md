@@ -72,7 +72,8 @@ foreach (var entry in result.Report.Entries)
 A file that only the annotation held leaves the document as well, and the report names it. [Annotation codes](../reference/annotation-and-layer-codes.md)
 lists what is reported.
 
-In a tagged document, the structure no longer names what was taken out. On a signed document, the save refuses the edit where the signature forbids it, as
+In a tagged document, the structure no longer names what was taken out, unless the document is certified: its structure stays as it is, [reported as
+`annotate.tag-kept`](../concepts/annotations-in-tagged-documents.md#certified-documents). On a signed document, the save refuses the edit where the signature forbids it, as
 [for any other](save-a-document.md).
 
 ## Give annotations the appearance they lack
