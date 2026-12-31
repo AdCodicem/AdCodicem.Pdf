@@ -14,6 +14,9 @@ internal sealed class SwissQrBillRules
 
     private readonly List<SwissQrBillFault> _faults = [];
 
+    /// <summary>Gets a value indicating whether a fault was found so far.</summary>
+    public bool HasFaults => _faults.Count > 0;
+
     /// <summary>Keeps a fault.</summary>
     public void Add(SwissQrBillField field, string section, string message) => _faults.Add(new(field, message, section));
 
@@ -112,12 +115,17 @@ internal sealed class SwissQrBillRules
         }
     }
 
-    /// <summary>Checks the message and the billing information, which share their length (4.3.3).</summary>
-    public void CheckAdditionalInformation(string? message, string? billingInformation)
+    /// <summary>Checks the message by itself (4.3.3).</summary>
+    public void CheckMessage(string? message) =>
+        CheckText(SwissQrBillField.Message, message, SwissQrGuidelines.MaximumAdditionalInformation, "message", "4.3.3");
+
+    /// <summary>Checks the billing information, and the length it shares with the message (4.3.3).</summary>
+    /// <returns><see langword="true"/> where nothing is wrong with it.</returns>
+    public bool CheckBillingInformation(string? billingInformation, string? message)
     {
         const int Maximum = SwissQrGuidelines.MaximumAdditionalInformation;
+        var before = _faults.Count;
 
-        CheckText(SwissQrBillField.Message, message, Maximum, "message", "4.3.3");
         CheckText(SwissQrBillField.BillingInformation, billingInformation, Maximum, "billing information", "4.3.3");
 
         if (billingInformation is not null && !(billingInformation.Length >= 4 && billingInformation.StartsWith("//", StringComparison.Ordinal)))
@@ -132,43 +140,34 @@ internal sealed class SwissQrBillRules
                 "4.3.3",
                 Invariant($"The message and the billing information have {Maximum} characters at most together, and these have {message.Length + billingInformation.Length}."));
         }
+
+        return _faults.Count == before;
     }
 
-    /// <summary>Checks the alternative schemes (4.2.2).</summary>
-    public void CheckAlternativeSchemes(IReadOnlyList<string> schemes)
+    /// <summary>Checks an alternative scheme (4.2.2).</summary>
+    /// <returns><see langword="true"/> where nothing is wrong with it.</returns>
+    public bool CheckAlternativeScheme(string scheme)
     {
-        if (schemes.Count > SwissQrGuidelines.MaximumAlternativeSchemes)
-        {
-            Add(SwissQrBillField.AlternativeSchemes, "4.2.2", Invariant($"A bill has two alternative schemes at most, and this one {schemes.Count}."));
-        }
-
-        foreach (var scheme in schemes)
-        {
-            CheckText(SwissQrBillField.AlternativeSchemes, scheme, SwissQrGuidelines.MaximumAlternativeScheme, "alternative scheme");
-        }
+        var before = _faults.Count;
+        CheckText(SwissQrBillField.AlternativeSchemes, scheme, SwissQrGuidelines.MaximumAlternativeScheme, "alternative scheme");
+        return _faults.Count == before;
     }
 
-    /// <summary>Gives the bill where nothing was found, provided its code can hold it (6.2), and the faults otherwise.</summary>
-    /// <param name="create">Makes the bill, called only where every check passed.</param>
-    public SwissQrBillCheck Conclude(Func<SwissQrBill> create)
+    /// <summary>Gives a bill made without what is faulty, with the faults found if any, provided its code can hold it (6.2); the faults alone otherwise.</summary>
+    public SwissQrBillCheck Conclude(SwissQrBill bill)
     {
-        if (_faults.Count == 0)
+        var length = Encoding.UTF8.GetByteCount(bill.Payload);
+
+        if (length > SwissQrGuidelines.MaximumPayloadLength)
         {
-            var bill = create();
-            var length = Encoding.UTF8.GetByteCount(bill.Payload);
-
-            if (length <= SwissQrGuidelines.MaximumPayloadLength)
-            {
-                return bill;
-            }
-
             Add(
                 SwissQrBillField.Payload,
                 "6.2",
                 Invariant($"The bill takes {length} bytes, its letters outside ASCII two or three each, and its code holds {SwissQrGuidelines.MaximumPayloadLength}: shorten its texts."));
+            return Conclude();
         }
 
-        return Conclude();
+        return HasFaults ? new SwissQrBillWithFaults(bill, Conclude()) : bill;
     }
 
     /// <summary>Gives the faults found, one at least.</summary>
