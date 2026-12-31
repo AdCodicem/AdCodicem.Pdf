@@ -54,6 +54,7 @@ public sealed class AnnotationHostileTests
     [InlineData("/Subtype /Text /OC << /OCGs [44 0 R] >>")]
     [InlineData("/Subtype /FileAttachment /FS 45 0 R")]
     [InlineData("/Subtype /Text /M 41 0 R")]
+    [InlineData("/Subtype /Square /Rect 42 0 R")]
     public void A_long_value_many_annotations_share_is_read_once(string entries)
     {
         const int Count = 20_000;

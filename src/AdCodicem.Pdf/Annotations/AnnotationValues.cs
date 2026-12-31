@@ -42,8 +42,22 @@ internal sealed class AnnotationValues
     private static bool IsLong(PdfObject? value) => value switch
     {
         PdfString text => text.Length >= Long,
-        PdfArray array => array.Count >= Long,
+        PdfArray array => array.Count >= Long || HoldsOthers(array),
         PdfDictionary or PdfStream => true,
         _ => false,
     };
+
+    /// <summary>Tells whether an array of a few objects leads to others, which may be long: a list of strokes, or a border and its dashes.</summary>
+    private static bool HoldsOthers(PdfArray array)
+    {
+        foreach (var item in array)
+        {
+            if (item is PdfReference or PdfArray)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

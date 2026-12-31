@@ -11,7 +11,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>M11's annotations on the corpus, held to what pikepdf, pdf.js, PyMuPDF, MuPDF and veraPDF read, draw and say of them.</summary>
 [Collection(PythonRefereeCollection.Name)]
-public class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJsRefereeContainer viewer, VeraPdfContainer validator, RefereeOutput output)
+public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJsRefereeContainer viewer, VeraPdfContainer validator, RefereeOutput output)
     : IClassFixture<PdfJsRefereeContainer>, IClassFixture<VeraPdfContainer>
 {
     /// <summary>How far apart two readers' numbers may be: pdf.js keeps some in single precision.</summary>

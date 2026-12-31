@@ -27,9 +27,11 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
     /// <param name="annotation">The annotation.</param>
     /// <param name="judge">What judges what is drawn by what the document claims.</param>
     /// <param name="document">The document, which a link leads to places of.</param>
-    public static AnnotationDraft Of(PdfAnnotationSpec annotation, ClaimJudge judge, PdfDocument document) => annotation switch
+    /// <param name="fonts">What measures its texts.</param>
+    public static AnnotationDraft Of(PdfAnnotationSpec annotation, ClaimJudge judge, PdfDocument document, AnnotationFonts fonts) => annotation switch
     {
         PdfHighlight highlight => TextMarkupDrafts.Of(highlight, judge),
         PdfLink link => LinkDrafts.Of(link, judge, document),
+        PdfShape shape => ShapeDrafts.Of(shape, judge, fonts),
     };
 }

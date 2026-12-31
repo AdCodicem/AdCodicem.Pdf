@@ -1,0 +1,73 @@
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Annotations;
+
+/// <summary>What is written along a line, in its middle or above it.</summary>
+/// <param name="Text">The text, on one line.</param>
+/// <param name="Style">How it looks.</param>
+/// <param name="Width">How wide it is so.</param>
+/// <param name="IsInline">Whether the line leaves it room, rather than going under it.</param>
+internal sealed record LineCaption(string Text, PdfTextStyle Style, double Width, bool IsInline)
+{
+    private const double Size = 9;
+
+    /// <summary>How far above the baseline the middle of the capitals is, in sizes of the text.</summary>
+    private const double Middle = 0.35;
+
+    /// <summary>How far below its baseline and above it a text goes, in sizes of the text.</summary>
+    private const double Depth = 0.35;
+    private const double Height = 1.05;
+
+    /// <summary>The least of a line that shows on each side of its caption, in points.</summary>
+    private const double Stub = 6;
+
+    /// <summary>Gets the room left on each side of the text.</summary>
+    private double Margin => Style.Size / 3;
+
+    /// <summary>Gets how much of the line gives way to the text; 0 where the text is above it.</summary>
+    public double Gap => IsInline ? Width + (2 * Margin) : 0;
+
+    /// <summary>Gives how a caption is written, in <paramref name="color"/>.</summary>
+    public static PdfTextStyle StyleOf(PdfColor color) => PdfTextStyle.Default with { Size = Size, Color = color };
+
+    /// <summary>Gives the caption of a line that has <paramref name="room"/> between its endings: in it where it leaves some of the line on both sides.</summary>
+    public static LineCaption In(string text, PdfTextStyle style, double width, double room)
+    {
+        var caption = new LineCaption(text, style, width, IsInline: true);
+        return caption.Gap + (2 * Stub) <= room ? caption : caption with { IsInline = false };
+    }
+
+    /// <summary>Holds the text, in the middle of what <paramref name="line"/>, of width <paramref name="lineWidth"/>, shows.</summary>
+    public void Include(ref DrawnBounds bounds, ShapeFigure.Line line, double lineWidth)
+    {
+        var (middle, along) = ShapeDrawing.MiddleOf(line, lineWidth);
+        var (x, y) = Upright(along);
+        var baseline = BaselineOf(line, lineWidth);
+
+        foreach (var side in (ReadOnlySpan<double>)[-Width / 2, Width / 2])
+        {
+            foreach (var up in (ReadOnlySpan<double>)[baseline - (Depth * Style.Size), baseline + (Height * Style.Size)])
+            {
+                bounds.Include(new PdfPoint(middle.X + (side * x) - (up * y), middle.Y + (side * y) + (up * x)), 0);
+            }
+        }
+    }
+
+    /// <summary>Draws the text where <see cref="Include"/> holds it.</summary>
+    public void Draw(IPdfCanvas canvas, ShapeFigure.Line line, double lineWidth)
+    {
+        var (middle, along) = ShapeDrawing.MiddleOf(line, lineWidth);
+        var (x, y) = Upright(along);
+        _ = canvas.Content.Save().Transform(x, y, -y, x, middle.X, middle.Y);
+        canvas.DrawText(Text, -Width / 2, BaselineOf(line, lineWidth), Style);
+        _ = canvas.Content.Restore();
+    }
+
+    /// <summary>Gives how far from the line the text stands: over its endings too, which a line too short for it leaves under it.</summary>
+    private double BaselineOf(ShapeFigure.Line line, double lineWidth) =>
+        IsInline ? -Middle * Style.Size : LineEndings.RiseOf(line.StartEnding, line.EndEnding, lineWidth) + (Depth * Style.Size);
+
+    /// <summary>Gives the way the text reads: along the line, or against it where it would be upside down.</summary>
+    private static (double X, double Y) Upright((double X, double Y) along) => along.X < 0 || (along.X == 0 && along.Y < 0) ? (-along.X, -along.Y) : along;
+}
