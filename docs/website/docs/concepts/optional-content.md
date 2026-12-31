@@ -66,7 +66,22 @@ on paper a layer the configuration has off, though its usage says to print it. T
 tested with the two agree but for one, a LiveCycle form whose print-only layer is off in the configuration: the library shows it on paper,
 pdf.js does not.
 
+## Removing a layer, flattening it
+
+Hiding is a state; removing is a change to the content. Both ways of ending a layer are one operation: its state is *fixed*, hidden for a removal, and as it shows for
+a flattening. Each condition is then worked out again. A content whose condition is now always true loses the condition and stays; one whose condition is always false goes; one
+that still depends on other layers waits on those alone.
+
+Taking out a section of a page is more than cutting its bytes. A page is a sequence of instructions, and an instruction in a hidden section may set the font, the color or the
+position that the visible text after it relies on. Viewers obey those and only skip the painting. So the library removes what paints and keeps what sets, and
+where a text taken out moved the line forward, an equal displacement takes its place.
+
+That needs a page that can be read with certainty. Where it cannot — a damaged stream, an image whose end is a guess — the library leaves the page and
+keeps the layer, set in the state it was to have for good, and [reports it](../reference/annotation-and-layer-codes.md): a page half cut would be worse than a layer
+too many.
+
 ## See also
 
+- [Remove or flatten the layers of a document](../guides/layers.md)
 - [Validation rules on layers](../reference/validation-rules.md#layers)
 - [What a merge keeps](merge-fidelity.md) of each document's layers

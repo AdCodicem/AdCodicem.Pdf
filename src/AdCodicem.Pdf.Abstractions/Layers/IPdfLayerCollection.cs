@@ -69,4 +69,72 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// <exception cref="PdfLimitExceededException">Reading an object reached a limit, and the document was opened to throw then.</exception>
     [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "event is the name ISO 32000 gives it, and that of its type; a Visual Basic caller passes it by position.")]
     PdfLayerVisibility VisibilityFor(PdfLayerEvent @event, PdfLayerConfiguration? configuration = null, PdfLayerContext? context = null);
+
+    /// <summary>
+    /// Removes <paramref name="layer"/> with all it holds: what waits on it is taken out of the pages, not only hidden, and the document no longer lists it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>What goes.</b> The text, the images and the drawings of the layer, wherever pages draw them; the annotations in it, with their windows and their replies; and what the
+    /// logical structure said of them. A content that waits on several layers follows its rule, this one hidden: it goes, stays, or waits on the others. What is around stays where
+    /// it was. What only that content drew with, an image or a pattern, and the thumbnail of a page changed go too. A form field stays in the form, hidden (<see cref="Documents.PdfOperationCode.LayerFieldHidden"/>).
+    /// </para>
+    /// <para>
+    /// <b>What cannot be read stays</b>, and the layer with it, hidden when the document opens, whatever for: <see cref="Documents.PdfOperationCode.LayerContentUnreadable"/> and
+    /// <see cref="Documents.PdfOperationCode.LayerInlineImageGuessed"/> say so, on the page. Where a text could not be kept in its place for certain,
+    /// <see cref="Documents.PdfOperationCode.LayerTextPlaceGuessed"/> says it. Read the report before relying on a removal.
+    /// </para>
+    /// <para>
+    /// <b>The file.</b> An incremental update keeps what the file held before it: save a full rewrite for what was removed to leave the file. What a program keeps for
+    /// itself (<c>/PieceInfo</c>), the attachments and the metadata are not looked at: they may tell what a layer held. A signature that certifies the document
+    /// does not allow the change.
+    /// </para>
+    /// </remarks>
+    /// <param name="layer">A layer of the document.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="layer"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="layer"/> is another document's, or the document no longer has it.</exception>
+    /// <exception cref="InvalidOperationException">The document is read-only, or its trailer names no catalog: repair it first.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">
+    /// The pages name the same contents again and again, past <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/>; or a limit was reached and
+    /// <see cref="Documents.PdfReaderOptions.ThrowOnLimit"/> is set. Nothing changed.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    void Remove(PdfLayer layer);
+
+    /// <summary>
+    /// Removes every layer, and leaves the document as it shows opened for <paramref name="event"/>: what <see cref="VisibilityFor"/> says is shown becomes content as any other, and
+    /// the rest is taken out, as <see cref="Remove"/> does. Only a layer that something waits on in a page that cannot be read stays, as it says there, in the state it is flattened in.
+    /// </summary>
+    /// <param name="event">What the document is opened for, in its <see cref="Default"/> configuration.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="event"/> is not one of <see cref="PdfLayerEvent"/>'s.</exception>
+    /// <exception cref="InvalidOperationException">The document is read-only, or its trailer names no catalog: repair it first.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">As <see cref="Remove"/> says. Nothing changed.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "event is the name ISO 32000 gives it, and that of its type; a Visual Basic caller passes it by position.")]
+    void Flatten(PdfLayerEvent @event);
+
+    /// <summary>
+    /// Removes <paramref name="layer"/> as the document shows it opened for <paramref name="event"/>: what it holds becomes content as any other where it is shown, and is taken out
+    /// where it is hidden, as <see cref="Remove"/> does. The other layers stay.
+    /// </summary>
+    /// <param name="layer">A layer of the document.</param>
+    /// <param name="event">What the document is opened for, in its <see cref="Default"/> configuration.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="layer"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="layer"/> is another document's, or the document no longer has it.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="event"/> is not one of <see cref="PdfLayerEvent"/>'s.</exception>
+    /// <exception cref="InvalidOperationException">The document is read-only, or its trailer names no catalog: repair it first.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">As <see cref="Remove"/> says. Nothing changed.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "event is the name ISO 32000 gives it, and that of its type; a Visual Basic caller passes it by position.")]
+    void Flatten(PdfLayer layer, PdfLayerEvent @event);
+
+    /// <summary>
+    /// Removes the layers nothing is in: no page names them, for what it draws or for its annotations. <see cref="Documents.PdfOperationCode.LayerUnusedDropped"/> reports each. Nothing
+    /// the pages show changes.
+    /// </summary>
+    /// <remarks>Where a limit cuts the search for what uses them, every layer stays.</remarks>
+    /// <exception cref="InvalidOperationException">The document is read-only, or its trailer names no catalog: repair it first.</exception>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">As <see cref="Remove"/> says. Nothing changed.</exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
+    void RemoveUnused();
 }

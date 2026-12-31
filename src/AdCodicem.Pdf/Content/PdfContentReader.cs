@@ -97,6 +97,9 @@ internal ref struct PdfContentReader
     /// <summary>Gets where the operator read last starts in the content.</summary>
     public readonly int Position => _operatorStart;
 
+    /// <summary>Gets where the operation read last ends, past an inline image's <c>EI</c>: what follows is the next one's.</summary>
+    public readonly int End => _lexer.Position;
+
     /// <summary>Gets the operands of the operator read last, none for an inline image; the next <see cref="Read"/> writes over them.</summary>
     public readonly ReadOnlySpan<PdfContentOperand> Operands => _operands.AsSpan(0, _count);
 
@@ -189,6 +192,14 @@ internal ref struct PdfContentReader
 
         var parser = new PdfObjectParser(_content[operand.Start..operand.End], diagnostics: _diagnostics, readsStreams: false, maxDepth: _maxDepth);
         return parser.ParseObject();
+    }
+
+    /// <summary>Gives the name <paramref name="operand"/> writes, which is one.</summary>
+    public readonly PdfName ToName(PdfContentOperand operand)
+    {
+        var names = new PdfContentNames(_content.Span[operand.Start..operand.End], stackalloc byte[PdfContentNames.Room], stackalloc char[PdfContentNames.Room]);
+        _ = names.MoveNext();
+        return PdfName.Get(names.Current.ToString());
     }
 
     /// <summary>

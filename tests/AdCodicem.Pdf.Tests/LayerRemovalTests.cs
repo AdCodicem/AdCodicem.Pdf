@@ -1140,7 +1140,7 @@ public sealed class LayerRemovalTests
 
         if (isThrowing)
         {
-            remove.Should().Throw<PdfLimitExceededException>().WithMessage("The marks of the document's pages*", "the limit reached is thrown as it was").Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
+            remove.Should().Throw<PdfLimitExceededException>().WithMessage("What the document's pages name*", "the limit reached is thrown as it was").Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
         }
         else
         {

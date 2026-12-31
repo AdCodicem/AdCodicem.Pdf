@@ -100,6 +100,9 @@ Content/      PdfContentWriter, whose state machine lets through only what reads
 Layers/       Optional content (M11): IPdfLayerCollection, a document's layers, its configurations and what each shows for
               an event. LayerReader reads the groups and what a content waits on, LayerConfigurationReader the
               configurations; the evaluator is in the abstractions, on values alone, an expression a flat list there.
+              Removing and flattening are one operation, the state of some layers fixed (LayerEdits): LayerReduction works
+              each condition out again, LayerContents goes through what pages draw, and PdfContentEditor, the marked-content
+              filter M19 extends, says what to cut from a content as a PdfContentPatch, applied as the save streams it.
 Structure/    The logical structure tree (tagged PDF), marked content, the parent tree.
 Security/     RC4 and AES decryption and encryption, permissions; MD5, RC4 and AES managed wherever
               the platform lacks them, browser WebAssembly first (ADR 41).
