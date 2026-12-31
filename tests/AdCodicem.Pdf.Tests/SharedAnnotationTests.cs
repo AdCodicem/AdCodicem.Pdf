@@ -176,6 +176,46 @@ public sealed class SharedAnnotationTests
         clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
     }
 
+    /// <summary>One annotation a page lists fifty thousand times, which holds ten thousand actions, is cleaned once.</summary>
+    [Fact]
+    public void An_annotation_listed_many_times_is_cleaned_once()
+    {
+        byte[] file = ImposedDocument.Of(
+            [$"/Annots [<< /Subtype /Text >> {string.Concat(Enumerable.Repeat("90000 0 R ", 50_000))}]"],
+            more: static file => file.WithObject(90_000, $"<< /Subtype /Square /A << /S /Hide /Next [{string.Concat(Enumerable.Repeat("<< /S /Hide >> ", 10_000))}] >> >>"));
+        using var document = new PdfReader().Open(file);
+        var clock = Stopwatch.StartNew();
+
+        Annotator.Remove(document, static filter => filter.OfSubtype(PdfAnnotationSubtype.Text)).Should().Be(1);
+
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>A page the guard on the object streams decoded again reads as null has annotations the edit would not see, or would lose.</summary>
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("flatten")]
+    [InlineData("draw")]
+    [InlineData("nothing")]
+    public void An_edit_whose_reads_the_walks_guard_cuts_is_refused_whole(string verb)
+    {
+        using var document = (PdfDocument)new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxObjectStreamDecodePasses = 1 } }).Open(
+            HostileInputTests.AlternatingPages(8, 17 * 1024 * 1024, $"<< /Type /Page /Parent 2 0 R /Annots [<< /Subtype /Highlight /Rect [0 0 9 9] /QuadPoints [0 9 9 9 0 0 9 0] >>] >>"));
+
+        FluentActions.Invoking(() => verb switch
+        {
+            "remove" => Annotator.Remove(document, PdfAnnotationFilter.Default),
+            "flatten" => Annotator.Flatten(document),
+            "draw" => Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default),
+            _ => Annotator.Remove(document, static filter => filter.OfSubtype(PdfAnnotationSubtype.Stamp)),
+        }).Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitObjectStreamDecodes);
+
+        document.Diagnostics.Should().Contain(static entry => entry.Code == PdfDiagnosticCode.LimitObjectStreamDecodes && entry.Message.Contains("edit of the annotations", StringComparison.Ordinal));
+        document.PendingReport.Entries.Should().BeEmpty();
+        (document.Changes?.TryGet(20, out _) ?? false).Should().BeFalse("no page is written");
+        document.Reader.WalkDepth.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(256, "")]
     [InlineData(257, "…")]

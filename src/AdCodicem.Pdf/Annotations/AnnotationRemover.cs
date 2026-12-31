@@ -47,14 +47,19 @@ internal static class AnnotationRemover
         return Reading(document, () => Remove(document, Chosen(document, filter, filter.Takes, static _ => true)));
     }
 
-    /// <summary>Has <paramref name="edit"/> read the document as one walk, whose object streams are decoded again within the reader's guard.</summary>
+    /// <summary>
+    /// Has <paramref name="edit"/> read the document as one walk, whose object streams are decoded again within the reader's guard: one the guard cut
+    /// read a page or an annotation as null, and is refused.
+    /// </summary>
     public static int Reading(PdfDocument document, Func<int> edit)
     {
         document.Reader.BeginWalk("edit of the annotations");
 
         try
         {
-            return edit();
+            var count = edit();
+            DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
+            return count;
         }
         finally
         {
@@ -209,17 +214,20 @@ internal static class AnnotationRemover
     public static T AsOne<T>(PdfDocument document, Func<T> edit)
     {
         var mark = document.MarkChanges();
-        PdfObjectId[] made = [.. document.Annotations.Made];
+        PdfObjectId[] before = [.. document.Annotations.Made];
 
         try
         {
-            return edit();
+            var made = edit();
+
+            // Within a walk alone, which the callers that write what they read begin.
+            DocumentRewriter.ThrowIfCut(document.Reader, document.Reader.WalkCutsAtBegin);
+            return made;
         }
         catch
         {
             document.RestoreChanges(mark);
-            document.Annotations.Made.UnionWith(made);
-            document.Annotations.ForgetUnmade();
+            document.Annotations.Made.UnionWith(before);
             throw;
         }
     }

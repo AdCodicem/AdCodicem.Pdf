@@ -446,6 +446,35 @@ public sealed class AnnotationRemovalTests
         Annotator.Remove(document, static filter => filter.OfSubtype(PdfAnnotationSubtype.Text)).Should().Be(1);
     }
 
+    /// <summary>Two annotations a caller made may hold one action, the very object: both let go of what it names.</summary>
+    [Fact]
+    public void An_action_two_annotations_hold_names_none_taken_out_from_either()
+    {
+        using var document = Open("/Annots [40 0 R 41 0 R 42 0 R]");
+        var action = new PdfDictionary();
+        action.Set(PdfName.Get("S"), PdfName.Get("Hide"));
+        action.Set(PdfName.Get("T"), new PdfArray([new PdfReference(new PdfObjectId(42, 0))]));
+
+        foreach (var number in new[] { 40, 41 })
+        {
+            var kept = new PdfDictionary();
+            kept.Set(PdfName.Subtype, PdfName.Get("Square"));
+            kept.Set(PdfName.Get("A"), action);
+            document.SetObject(new PdfObjectId(number, 0), kept);
+        }
+
+        var text = new PdfDictionary();
+        text.Set(PdfName.Subtype, PdfName.Get("Text"));
+        document.SetObject(new PdfObjectId(42, 0), text);
+
+        Annotator.Remove(document, static filter => filter.OfSubtype(PdfAnnotationSubtype.Text)).Should().Be(1);
+
+        foreach (var number in new[] { 40, 41 })
+        {
+            document.GetObject(number).AsDictionary().GetDictionary(PdfName.Get("A")).GetArray(PdfName.Get("T")).Should().BeEmpty();
+        }
+    }
+
     [Fact]
     public void What_cannot_be_taken_out_is_refused_and_nothing_is_edited()
     {
