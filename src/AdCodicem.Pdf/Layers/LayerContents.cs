@@ -89,6 +89,9 @@ internal sealed class LayerContents
     /// <summary>What the streams that are drawn become, by number: written once every page is gone through, for a page may have one as its content.</summary>
     private readonly Dictionary<int, (PdfObjectId Id, PdfStream Stream)> _written = [with(SeededComparer.Instance)];
 
+    /// <summary>The last streams of the library's of the pages given a copy of their content: the one there was, the page's own, and the content to say in it.</summary>
+    private readonly List<(PdfObjectId Suffix, PdfObjectId Copy, PdfObject Contents)> _suffixes = [];
+
     /// <summary>What was made of the contents the library drew around, by their streams and where the resources are.</summary>
     private readonly Dictionary<(string Streams, PdfObjectId Resources, string Path), Edited?> _marked = [];
 
@@ -329,6 +332,18 @@ internal sealed class LayerContents
             }
         }
 
+        // The library drew around these contents, and finds its marks where the last stream says what the content is, and the resources, which hold what is left of them now.
+        foreach (var (suffix, copy, contents) in _suffixes)
+        {
+            var record = (PdfDictionary)((PdfStream)_document.GetObject(suffix)).Dictionary.GetRaw(PageMarks.Key)!;
+            new ObjectPlace(copy, []).Edit(_document, held =>
+            {
+                var said = record.Clone();
+                said.Set(PdfName.Contents, contents);
+                held.Set(PageMarks.Key, said);
+            });
+        }
+
         // What else names them, an annotation that stays its window for one, names nothing now: what they say goes with them.
         foreach (var annotation in _removed)
         {
@@ -561,18 +576,15 @@ internal sealed class LayerContents
         {
             var own = CopyOfAll(pieces);
 
+            // The library writes the record in the stream: one that many streams name is none of its own, and would be copied for each.
             if (!ReferenceEquals(own, pieces) && pieces[^1] is PdfReference last && last.Resolve() is PdfStream { Dictionary: var dictionary } suffix
-                && dictionary.GetDictionary(PageMarks.Key) is { } record && record.GetRaw(PdfName.Contents) is { } contents)
+                && dictionary.GetRaw(PageMarks.Key) is PdfDictionary record && record.GetRaw(PdfName.Contents) is { } contents)
             {
                 if (!suffixes.TryGetValue(last.Target().Number, out var marked))
                 {
-                    // The library drew around the content, and finds its marks where the last stream says what it is.
-                    var said = record.Clone();
-                    said.Set(PdfName.Contents, (contents.Resolve() as PdfArray) is { } recorded ? CopyOfAll(recorded) : IsWritten(contents) ? CopyOf(contents) : contents);
-                    var copy = PatchedContent.Copy(suffix);
-                    copy.Dictionary.Set(PageMarks.Key, said);
-                    marked = _document.AddObject(copy);
+                    marked = _document.AddObject(PatchedContent.Copy(suffix));
                     suffixes.Add(last.Target().Number, marked);
+                    _suffixes.Add((last.Target(), marked.Id, contents.Resolve() is PdfArray recorded ? CopyOfAll(recorded) : IsWritten(contents) ? CopyOf(contents) : contents));
                 }
 
                 own.Set(own.Count - 1, marked);
