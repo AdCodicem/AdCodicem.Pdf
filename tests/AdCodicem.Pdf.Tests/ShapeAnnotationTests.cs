@@ -357,7 +357,9 @@ public sealed class ShapeAnnotationTests
     public void Strokes_have_round_ends_and_a_point_alone_is_a_dot()
     {
         Drawn(PdfInk.Along([[new(20, 20), new(30, 40)], [new(60, 60)]], ink => ink.Outlined(3)))
-            .Should().Be("1 0 0 RG|3 w|1 J|1 j|20 20 m|30 40 l|60 60 m|60 60 l|S");
+            .Should().Be("1 0 0 RG|3 w|1 J|1 j|20 20 m|30 40 l|59.995 60 m|60.005 60 l|S", "pdf.js draws nothing of a line that has no length");
+        Drawn(PdfInk.Along([[new(60, 60), new(60.00001, 60), new(60, 60)]])).Should().EndWith("|59.995 60 m|60.005 60 l|S");
+        Drawn(PdfInk.Along([[new(60, 60), new(60, 60), new(60, 60.0001)]])).Should().EndWith("|60 60 m|60 60 l|60 60.0001 l|S");
         Added(PdfInk.Along([[new(60, 60)]], ink => ink.Outlined(3))).Area.Should().Be(new PdfRectangle(58.5, 58.5, 61.5, 61.5));
     }
 

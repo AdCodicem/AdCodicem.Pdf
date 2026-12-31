@@ -1,11 +1,15 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>Draws shapes, in the page's coordinates, from their geometry and a pen alone, whether a caller or a file gave them.</summary>
 internal static class ShapeDrawing
 {
+    /// <summary>How long the line that stands for a dot is: enough to be one as it is written, too little to be seen.</summary>
+    private const double DotLength = 0.01;
+
     /// <summary>Gives the rectangle that holds all a figure draws with a line of <paramref name="width"/>: endings, joins, leaders and caption included.</summary>
     public static PdfRectangle BoundsOf(ShapeFigure figure, double width)
     {
@@ -95,7 +99,16 @@ internal static class ShapeDrawing
 
                 foreach (var stroke in strokes)
                 {
-                    LineEndings.Trace(content, stroke, isClosed: false);
+                    if (IsDot(stroke))
+                    {
+                        // Its round ends show it, but not in pdf.js where the line has no length at all.
+                        var (x, y) = (stroke[0].X, stroke[0].Y);
+                        _ = content.MoveTo(x - (DotLength / 2), y).LineTo(x + (DotLength / 2), y);
+                    }
+                    else
+                    {
+                        LineEndings.Trace(content, stroke, isClosed: false);
+                    }
                 }
 
                 _ = content.Stroke();
@@ -103,6 +116,22 @@ internal static class ShapeDrawing
             case ShapeFigure.Line or ShapeFigure.Polyline or ShapeFigure.Ink:
                 break;
         }
+    }
+
+    /// <summary>Tells whether the points of a stroke are one place as they are written.</summary>
+    private static bool IsDot(IReadOnlyList<PdfPoint> stroke)
+    {
+        var place = ContentNumber.Written(stroke[0]);
+
+        foreach (var point in stroke)
+        {
+            if (ContentNumber.Written(point) != place)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Gives where the caption of <paramref name="line"/> is centered, and the way the line goes there.</summary>

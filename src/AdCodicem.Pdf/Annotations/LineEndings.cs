@@ -103,12 +103,12 @@ internal static class LineEndings
             .ClosePath();
     }
 
-    /// <summary>Traces a line through <paramref name="points"/>, one at least: a line of one point goes back to it, which round caps show as a dot.</summary>
+    /// <summary>Traces a line through <paramref name="points"/>, two at least.</summary>
     internal static void Trace(PdfContentWriter content, IReadOnlyList<PdfPoint> points, bool isClosed)
     {
         _ = content.MoveTo(points[0].X, points[0].Y);
 
-        for (var i = Math.Min(1, points.Count - 1); i < points.Count; i++)
+        for (var i = 1; i < points.Count; i++)
         {
             _ = content.LineTo(points[i].X, points[i].Y);
         }

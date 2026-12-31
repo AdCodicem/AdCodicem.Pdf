@@ -204,7 +204,7 @@ public sealed class ShapeSourceTests
         var names = string.Concat(Enumerable.Repeat(" 31 0 R", 10_000));
 
         Drawn(Read($"/Subtype /Ink {Rect} /InkList [[1 1 2 2]{names} [3 3]]")!)
-            .Should().Be("0 G\n1 w\n1 J\n1 j\n1 1 m\n2 2 l\n5 5 m\n6 6 l\n3 3 m\n3 3 l\nS\n");
+            .Should().Be("0 G\n1 w\n1 J\n1 j\n1 1 m\n2 2 l\n5 5 m\n6 6 l\n2.995 3 m\n3.005 3 l\nS\n");
     }
 
     [Fact]
