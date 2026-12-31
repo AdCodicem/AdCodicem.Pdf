@@ -66,7 +66,7 @@ lies while its cell stands, or the reverse, is turned a quarter to fill it; `Kee
 - **Links** are carried to where their page lies, their borders scaled with it. A link, a bookmark or a named destination that led to a page leads to its place on the
   sheet.
 - **Other annotations**, such as comments and form fields, are left out: the report says how many for each page
-  (`geometry.annotations-dropped`). The form goes with them, and so do the page labels.
+  (`geometry.annotations-dropped`). To have the comments and stamps a printer shows [drawn on the sheets](flattening.md#lay-pages-on-sheets-with-their-comments), call `FlattenAnnotations()`. The form goes with them, and so do the page labels.
 - **The logical structure** is left out of a tagged document, with its claim of PDF/UA, or of PDF/A at level A (`geometry.structure-dropped`). Keep the
   original for those who read with a screen reader.
 - **What a page asks of a viewer** — an action when it opens, a transition between slides — is left out, as is the side of the paper the

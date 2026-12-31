@@ -114,6 +114,22 @@ public sealed class PdfImpositionOptionsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfImpositionOptions.FlattenAnnotations"/> to false: the sheets hold the links of the pages, and no other annotation.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfImpositionOptionsBuilder DropAnnotations()
+    {
+        _options = _options with { FlattenAnnotations = false };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfImpositionOptions.FlattenAnnotations"/> to true: the comments and stamps a printer shows are drawn on the sheets.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfImpositionOptionsBuilder FlattenAnnotations()
+    {
+        _options = _options with { FlattenAnnotations = true };
+        return this;
+    }
+
     /// <summary>Changes <see cref="PdfImpositionOptions.SaveOptions"/>, from those this builder holds.</summary>
     /// <param name="configure">Sets the save options to change.</param>
     /// <returns>This builder, to chain another call.</returns>

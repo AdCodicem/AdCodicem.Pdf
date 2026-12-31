@@ -56,6 +56,16 @@ public sealed record PdfImpositionOptions
     public bool TurnPages { get; init; } = true;
 
     /// <summary>
+    /// Gets a value indicating whether the annotations of the pages are drawn on the sheets, those a printer shows
+    /// (<see cref="Annotations.PdfFlattenMode.AsPrinted"/>), as <see cref="Annotations.IPdfAnnotator.Flatten"/> draws them; false by default, which leaves them out.
+    /// </summary>
+    /// <remarks>
+    /// Links are carried either way, and form fields left out. One without an appearance is left out too: <see cref="Annotations.IPdfAnnotator.DrawMissingAppearances"/>
+    /// draws them in the document, which is then saved and laid.
+    /// </remarks>
+    public bool FlattenAnnotations { get; init; }
+
+    /// <summary>
     /// Gets the options the sheets are written under — their version, their cross-reference format, their object streams —;
     /// <see cref="PdfSaveOptions.Default"/> by default. The sheets are a new document: their <see cref="PdfSaveOptions.Mode"/> is
     /// <see cref="PdfSaveMode.FullRewrite"/>. A certified document is refused unless

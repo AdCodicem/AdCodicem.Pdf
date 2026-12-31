@@ -18,6 +18,10 @@ internal sealed record PageTransform(PageMatrix Matrix, PdfRectangle? Clip = nul
         return new PageTransform(Matrix.Then(matrix), Within(Clip, clip));
     }
 
+    /// <summary>Gives what this does to the page as <paramref name="before"/>, which it follows, left it.</summary>
+    public PageTransform Since(PageTransform before) => this == before ? None
+        : new PageTransform(before.Matrix.Inverse().Then(Matrix), Clip is { } clip && Clip != before.Clip ? before.Matrix.Apply(clip) : null);
+
     /// <summary>Gives what a part of the content and a part of the page, as this leaves it, have in common, in the content's own coordinates; null for all.</summary>
     /// <param name="part">A part of the content; null for all of it.</param>
     /// <param name="ofPage">A part of the page; null for all of it.</param>

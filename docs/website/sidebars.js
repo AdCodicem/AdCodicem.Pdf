@@ -39,6 +39,7 @@ const sidebars = {
         'guides/notes-and-replies',
         'guides/exhibits-and-bates-numbers',
         'guides/remove-annotations',
+        'guides/flattening',
         'guides/barcodes-per-page',
         'guides/crop-and-fit-pages',
         'guides/layers',
