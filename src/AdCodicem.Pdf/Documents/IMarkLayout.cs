@@ -10,5 +10,6 @@ internal interface IMarkLayout
     /// <param name="fields">What fills the fields.</param>
     /// <param name="judge">What judges what its drawings draw by what the document claims.</param>
     /// <param name="content">What writes the content put around the page's.</param>
-    void Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content);
+    /// <returns>What the caller's drawing in it was scaled by to fit the page; 1 where it holds none there.</returns>
+    double Draw(PdfPage page, MarkFields fields, ClaimJudge judge, PdfContentWriter content);
 }

@@ -76,9 +76,11 @@ var coded = PdfBatesNumbering.CreateBuilder()
 A stamp and an exhibit stamp take it too: `Barcode(page => Code128.Create($"P-{page.Number:0000}"), 144, 28)`. A numbering and an exhibit stamp have one drawing, which
 `Barcode` and `Drawing` each set.
 
-The size is that of the place, the same on every page, unless the mark is larger than the room a page has for it: it is then scaled down whole, its code with it, so choose a
-size your smallest page holds. A linear code fills it: allow for the longest content, whose bars are the thinnest: `Code128.Create("ABC999999").WidthAt(1.2)` is a width for it. A two-dimensional code
+The size is that of the place, the same on every page. A linear code fills it: allow for the longest content, whose bars are the thinnest: `Code128.Create("ABC999999").WidthAt(1.2)` is a width for it. A two-dimensional code
 is as large as fits, in the middle. [Choose a size a scanner reads](barcodes.md#choose-a-size-a-scanner-reads) says what is large enough.
+
+A mark larger than its room, for a long line beside the code or a small page, is scaled down whole, the code with it: choose a size your smallest page holds. The save's
+report then has a [`stamp.scaled-down`](../reference/stamp-report-codes.md#codes-of-a-mark) entry: check it before you print.
 
 ## Draw text in it
 

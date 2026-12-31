@@ -68,6 +68,9 @@ internal sealed class PageEditWriter : IDisposable
     /// <summary>What reports the annotations that show again.</summary>
     private readonly RevealedAnnotations _revealed;
 
+    /// <summary>What reports the marks whose drawing was scaled down.</summary>
+    private readonly ScaledMarks _scaled;
+
     /// <summary>How the fonts of the marks are embedded, for what the document claims.</summary>
     private readonly PdfGenerationOptions _embedding;
 
@@ -88,6 +91,7 @@ internal sealed class PageEditWriter : IDisposable
         _forms = new MarkForms(writer, map, grouped, version);
         _fields = new MarkFields(document, _entries, _resources);
         _revealed = new RevealedAnnotations(_entries);
+        _scaled = new ScaledMarks(_entries);
 
         // A page whose geometry alone changed has nothing to judge.
         var found = Array.Exists(pages, page => _edits[page.Number].Marks is not PageEdit.NoMark) ? document.Claims.Read() : DocumentClaims.Found.None;
@@ -303,6 +307,7 @@ internal sealed class PageEditWriter : IDisposable
     public void Finish()
     {
         _revealed.Finish();
+        _scaled.Finish();
 
         foreach (var fonts in _fonts)
         {
@@ -468,7 +473,10 @@ internal sealed class PageEditWriter : IDisposable
             {
                 KeptMark kept => Keep(kept, drawing.Moved),
                 NewMark { Placed: var placed } => Draw(drawing, scope =>
-                    _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, JudgeOf(placed.Conformance), new PdfContentWriter(_buffer, scope))),
+                    _scaled.Look(
+                        placed,
+                        drawing.Page.Index,
+                        _forms.LayoutOf(placed, FontsOf(placed.Fonts), JudgeOf(placed.Conformance)).Draw(drawing.Page, _fields, JudgeOf(placed.Conformance), new PdfContentWriter(_buffer, scope)))),
                 NewDrawing { Placed: var placed } => Draw(drawing, scope => MarkCanvas.Draw(placed, drawing.Page, FontsOf(placed.Fonts), _buffer, scope, JudgeOf(placed.Conformance))),
             };
             var (isSeparator, layers) = mark switch
