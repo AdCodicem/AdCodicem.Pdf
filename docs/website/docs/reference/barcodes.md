@@ -12,7 +12,7 @@ The codes of `AdCodicem.Pdf.Barcodes`. [Draw barcodes](../guides/barcodes.md) sa
 | QR Code, ISO/IEC 18004 model 2 | `QrCode` | Any text, or bytes: 2,953 bytes at most | 4 modules | Any width; the height follows |
 | Data Matrix, ISO/IEC 16022 ECC 200 | `DataMatrix` | Any text, or bytes: 1,556 bytes at most | 1 module | Any width; the height follows |
 | PDF417, ISO/IEC 15438 | `Pdf417` | Any text or bytes: 1,850 letters, 2,710 digits or 1,108 bytes at most | 2 modules, above and below too | Any width; the height follows |
-| QR code of a SEPA credit transfer, EPC069-12 version 3.0 | `SepaTransfer.ToQrCode` | A payment, 331 bytes at most: [draw payment codes](../guides/payment-codes.md) | 4 modules | Any width; the height follows |
+| QR code of a SEPA credit transfer, EPC069-12 version 3.1 | `SepaTransfer.ToQrCode` | A payment, 331 bytes at most: [draw payment codes](../guides/payment-codes.md) | 4 modules | Any width; the height follows |
 | Slip of a Swiss QR-bill, SIX's guidelines version 2.4 | `SwissQrBill`, `DrawSwissQrBill` | A bill, 997 bytes at most: [draw payment codes](../guides/payment-codes.md) | 5 mm, in the slip | 210 by 105 mm; its code 46 mm |
 | Code 128, ISO/IEC 15417 | `Code128` | ASCII, U+0000 to U+007F: 250 digits, or 125 letters, at most | 10 modules | Any width and height |
 | GS1-128, GS1 General Specifications | `Code128`, of a `Gs1Data` | [GS1 data](#gs1-data): 48 characters at most, separators included | 10 modules | 165.1 mm wide at most, quiet zones included |
@@ -104,12 +104,15 @@ its stop characters, and 11 more for each symbol character of its content: `ABC-
 December 28, 2026: every Application Identifier it has, the length and the characters of each value, its check digits, its dates, its codes of countries,
 currencies and packages, and the AIs that need another or cannot be with it. Whether GS1 gave a company prefix to anyone is not checked, nor whether a date is past.
 
+Two values are taken as their own standards have them, where GS1's Syntax Engine differs: the International Bank Account Number of AI 8007 may be Kosovo's, `XK`, and the
+digital signature of AI 8030 is completed with `=` to a multiple of four characters, as RFC 4648 has it. Leave those signs out, which both allow.
+
 | Form | Example |
 |---|---|
 | With parentheses, `Gs1Data.Text` | `(01)09506000134352(10)ABC123(17)201231` |
 | As a scanner gives it, `Gs1Data.ElementString`; `␝` is U+001D | `010950600013435210ABC123␝17201231` |
 
-`Parse`, `Check` and `ParseLabel` read both. In the first, an opening parenthesis of a value is written `\(`. The separator follows each value that is not the last, but those of the AIs 00 to 03, 11 to
+`Parse`, `Check` and `ParseLabel` read both. In the first, an opening parenthesis of a value is written `\(`, which `Text` prints without its backslash: keep `ElementString` to read the data again. The separator follows each value that is not the last, but those of the AIs 00 to 03, 11 to
 17 and 20, and of those that start with 31 to 36 or 41. The order of the AIs is kept. A scanner sends `]C1` before the
 data of a GS1-128, `]d2` before that of a GS1 DataMatrix, and `]Q3` before that of a GS1 QR code.
 

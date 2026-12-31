@@ -22,7 +22,7 @@ var transfer = SepaTransfer.CreateBuilder()
 page.DrawBarcode(transfer.ToQrCode(), x: 72, y: 72, width: 85);
 ```
 
-A square of 85 points, 3 cm, suits a printed invoice. The code follows the European Payments Council's guideline EPC069-12, version 3.0; it is known as *GiroCode* in Germany.
+A square of 85 points, 3 cm, suits a printed invoice. The code follows the European Payments Council's guideline EPC069-12, version 3.1; it is known as *GiroCode* in Germany.
 
 - Give a creditor reference with `Reference`, or a text with `Message`: a transfer carries one of the two, and the last given stays.
 - From the number of an invoice, `CreditorReference.Complete("INV2026118")` computes the check digits: `RF52INV2026118`. It takes 21 letters or digits at most, without hyphens.

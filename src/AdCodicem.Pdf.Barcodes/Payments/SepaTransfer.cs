@@ -4,7 +4,7 @@ using System.Text;
 namespace AdCodicem.Pdf.Barcodes;
 
 /// <summary>
-/// A SEPA credit transfer to be made, whose code a banking application reads to fill the transfer in, as version 3.0 of the European Payments
+/// A SEPA credit transfer to be made, whose code a banking application reads to fill the transfer in, as version 3.1 of the European Payments
 /// Council's guidelines has it, in version 002 of its data (EPC069-12, <em>Quick Response Code: Guidelines to Enable the Data Capture for the Initiation of a SEPA Credit
 /// Transfer</em>). Immutable, and built by <see cref="CreateBuilder"/>.
 /// </summary>
