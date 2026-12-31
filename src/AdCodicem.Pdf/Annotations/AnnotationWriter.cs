@@ -86,7 +86,7 @@ internal static class AnnotationWriter
             return [];
         }
 
-        var says = AnnotationSaying.Of(options, stamp.Opacity);
+        var says = AnnotationSaying.Of(options, stamp);
         var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
         judge.Judge(says, AnnotationTag.Places(document));
         judge.Judge(stamp);

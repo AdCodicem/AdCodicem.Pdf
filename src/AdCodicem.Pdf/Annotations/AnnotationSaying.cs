@@ -39,14 +39,16 @@ internal sealed record AnnotationSaying
         Markup = annotation is PdfMarkupAnnotationSpec markup ? new OfMarkup(ColorOf(markup), markup.Author, markup.Subject, markup.Opacity) : null,
     };
 
-    /// <summary>Gives what a stamp that hides as much as <paramref name="opacity"/> says is told by <paramref name="options"/> to say: it has colors of its own, and none as an annotation.</summary>
-    public static AnnotationSaying Of(PdfStampAnnotationOptions options, PdfOpacity opacity) => new()
+    /// <summary>Gives what <paramref name="stamp"/> is told by <paramref name="options"/> to say: it has colors of its own, and none as an annotation.</summary>
+    public static AnnotationSaying Of(PdfStampAnnotationOptions options, PdfStamp stamp) => new()
     {
         Name = options.Name,
         Contents = options.Contents,
         Date = options.Date,
         IsLocked = options.IsLocked,
-        Markup = new OfMarkup(null, options.Author, options.Subject, opacity),
+        Layer = stamp.Layer,
+        Visibility = stamp.Visibility,
+        Markup = new OfMarkup(null, options.Author, options.Subject, stamp.Opacity),
     };
 
     /// <summary>Gives what <paramref name="reply"/> says: nothing shows it on the page, and it has no color.</summary>
