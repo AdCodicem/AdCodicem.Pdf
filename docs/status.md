@@ -17,8 +17,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     Bates numbers ([#1407]); the barcode specification, which
     names a code and its size in a line of text; in the tool, `adpdf barcode`, `adpdf qrbill`, which checks a bill given as JSON and draws its slip, and the codes of
     `stamp` and `bates` ([#1408]).
-  - **What is left**: the adversarial review ([#1409]).
-  - **By the maintainer's hand**: the variants of the Swiss slip through SIX's validation portal, whose result is recorded here.
+  - **What is left**: what the adversarial review ([#1409], `docs/reviews/M10.md`), by a fresh session, filed under M10: 11 of its 35 findings, none of them major, in six
+    issues, [#1422] to [#1427]. The 24 others are fixed with it.
+  - **By the maintainer's hand**: the codes of the Swiss variants through SIX's validation portal, whose result is recorded here.
 - **Last milestone closed**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), on 2026-12-30: its exit criteria ticked, the remote
   rows on `Remote corpus` run 289, green on the closing group's branch at `cdf2011a`, with all 251 remote documents, and every issue filed under
   the [M09 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/10) closed. It opened on 2026-12-29. The
@@ -1627,7 +1628,7 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M10 — barcodes (`docs/milestones/M10.md`): its adversarial review ([#1409]), `/milestone-review M10`, the only issue left under it.
+M10 — barcodes (`docs/milestones/M10.md`): what its adversarial review filed under it, [#1422] to [#1427], each settled by the maintainer; then its closing.
 
 M09 — content on existing documents (`docs/milestones/M09.md`), closed on 2026-12-30: its slices [#1313] to [#1326], the debts found on the
 way, the adversarial review [#1327] (`docs/reviews/M09.md`) and the ten issues that followed it.
@@ -2978,3 +2979,5 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1407]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1407
 [#1408]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1408
 [#1409]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1409
+[#1422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1422
+[#1427]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1427

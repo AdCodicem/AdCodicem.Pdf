@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-31 — M10: its adversarial review
+
+- **A fresh session reviewed M10** ([#1409], [`docs/reviews/M10.md`](reviews/M10.md)): 36 candidates from seven critics who read no justification, one more from what
+  the records say, two refuted. 35 are kept, none of them major: 24 are tests and texts, fixed with the report, and 11 are code, in [#1422] to [#1427].
+- **No code drawn was wrong.** 7,000 random contents, two million UPC-E, 140,000 GS1 strings, 399 SEPA texts and 3,947 Swiss bills agree with a second implementation each.
+- **What the maintainer decided**: the check of a received Swiss bill gains a case, the bill and its faults, where only additional lines are faulty, since SIX forbids to
+  refuse it; the slip asks to be printed at its size; a save reports a code scaled down with its mark; the narrowing of bars is a value object; `SwissQrBillException`
+  is a `FormatException`.
+- **What the tests did not hold**: six ties of the encoders, the length of a run in a Data Matrix, the space printed for a DELETE. Each has a test, which its mutant fails.
+- **The tests of codes failed on a machine set to French**, by five lines of the tests that wrote a decimal comma. They pass under `fr_FR`, `ar_SA` and `de_CH`.
+- **Where GS1's engine and a standard differ**, we follow the standard, and the reference says so: the padding of AI 8030, and Kosovo in AI 8007.
+
 ## 2026-12-30 — M10: the barcode specification, and the end of its slices
 
 - **`BarcodeSpecification` reads `qr?data=…&width=80`** into a code and its size ([#1408]): `Parse` throws the fault and its place, `Check` gives it. The content is bounded
@@ -15,7 +27,7 @@ reason for a past decision. A new entry is short, about thirty lines; the detail
 - **Its review found two faults**, both fixed: a size a reader's numbers allow, 2.5e38, was accepted, then refused by the drawing of the text, so that a side is
   now bounded by a page's, 14,400 points; and `bates --start` at the greatest number crashed with a code, where it now says that no number is left, as without one.
 - **An EAN or a UPC without its check digit is refused with the digit**, never completed. Twelve digits that are a whole UPC-A, given as an EAN-13, are named as such.
-- **What the milestone asked and no slice had**: `qpdf --check` over every code we draw, the slip in its four languages, and the documents that got codes, which it
+- **What the milestone asked and no slice had**: `qpdf --check` over every code we draw, the slip in its five languages, and the documents that got codes, which it
   finds no more fault with; the benchmarks of PDF417, and of a Data Matrix drawn; the costs, in `status.md`.
 - **The mutants**: 48, of which 43 killed, four by tests written for them, three equivalent, and one that showed a condition no input could tell apart, removed.
 
@@ -7533,3 +7545,6 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1413]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1413
 [#1414]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1414
 [#1408]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1408
+[#1409]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1409
+[#1422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1422
+[#1427]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1427
