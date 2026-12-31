@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.Annotations;
 
-/// <summary>What is written along a line, in its middle or above it.</summary>
+/// <summary>What is written along a line, in its middle or above it; under it where the lines that lead to it would strike it above.</summary>
 /// <param name="Text">The text, on one line.</param>
 /// <param name="Style">How it looks.</param>
 /// <param name="Width">How wide it is so.</param>
@@ -25,7 +25,7 @@ internal sealed record LineCaption(string Text, PdfTextStyle Style, double Width
     /// <summary>Gets the room left on each side of the text.</summary>
     private double Margin => Style.Size / 3;
 
-    /// <summary>Gets how much of the line gives way to the text; 0 where the text is above it.</summary>
+    /// <summary>Gets how much of the line gives way to the text; 0 where the text is beside it.</summary>
     public double Gap => IsInline ? Width + (2 * Margin) : 0;
 
     /// <summary>Gives how a caption is written, in <paramref name="color"/>.</summary>
@@ -64,9 +64,27 @@ internal sealed record LineCaption(string Text, PdfTextStyle Style, double Width
         _ = canvas.Content.Restore();
     }
 
-    /// <summary>Gives how far from the line the text stands: over its endings too, which a line too short for it leaves under it.</summary>
-    private double BaselineOf(ShapeFigure.Line line, double lineWidth) =>
-        IsInline ? -Middle * Style.Size : LineEndings.RiseOf(line.StartEnding, line.EndEnding, lineWidth) + (Depth * Style.Size);
+    /// <summary>Gives how far from the line the text stands: past its endings too, which a line too short for it leaves beside it.</summary>
+    private double BaselineOf(ShapeFigure.Line line, double lineWidth)
+    {
+        if (IsInline)
+        {
+            return -Middle * Style.Size;
+        }
+
+        var rise = LineEndings.RiseOf(line.StartEnding, line.EndEnding, lineWidth);
+        var (beside, past) = ShapeDrawing.LeadersOf(line, lineWidth);
+
+        if (Width / 2 <= beside)
+        {
+            return rise + (Depth * Style.Size);
+        }
+
+        // Wider than what it measures: on the side the lines do not come from, past what they go beyond this one.
+        var along = DrawnBounds.Direction(line.Start, line.End);
+        rise = Math.Max(rise, past);
+        return line.LeaderLength > 0 == (Upright(along) == along) ? rise + (Depth * Style.Size) : -rise - (Height * Style.Size);
+    }
 
     /// <summary>Gives the way the text reads: along the line, or against it where it would be upside down.</summary>
     private static (double X, double Y) Upright((double X, double Y) along) => along.X < 0 || (along.X == 0 && along.Y < 0) ? (-along.X, -along.Y) : along;
