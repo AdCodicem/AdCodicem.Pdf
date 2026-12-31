@@ -513,7 +513,7 @@ internal static class OutlineJson
                         Top = item.Top,
                         Right = item.Right,
                         Bottom = item.Bottom,
-                        Zoom = item.Zoom,
+                        Zoom = PdfMagnification.TryCreate(item.Zoom ?? 0, out var zoom) ? zoom : null,
                     }
                     : throw Refused(ref reader, "an item gives a \"page\" and a \"destination\"");
             }

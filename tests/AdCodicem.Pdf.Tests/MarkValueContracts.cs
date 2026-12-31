@@ -51,6 +51,16 @@ public sealed class PdfOpacityContract : ValueObjectContract<PdfOpacity, double>
     protected override IEnumerable<double> RejectedValues => [-0.1, 1.0000001, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
 }
 
+/// <summary>What a magnification owes as a value object.</summary>
+public sealed class PdfMagnificationContract : ValueObjectContract<PdfMagnification, double>
+{
+    /// <inheritdoc/>
+    protected override IEnumerable<double> AcceptedValues => [0.5, 1, 64, double.Epsilon, double.MaxValue];
+
+    /// <inheritdoc/>
+    protected override IEnumerable<double> RejectedValues => [0, -1, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
+}
+
 /// <summary>What a mark's angle owes as a value object.</summary>
 public sealed class PdfMarkAngleContract : ValueObjectContract<PdfMarkAngle, double>
 {

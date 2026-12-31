@@ -218,7 +218,7 @@ public class SplitByOutlineTests
         var item = Write(splitter, splitter.Analyze(document))[1].Outline.Items.Should().ContainSingle().Subject;
 
         item.Should().Match<PdfOutlineItem>(read => read.IsBold && !read.IsOpen && read.Color == new PdfRgbColor(1, 0, 0));
-        item.Target.Should().Be(PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.XYZ, Left = 1, Top = 2, Zoom = 3 }));
+        item.Target.Should().Be(PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.XYZ, Left = 1, Top = 2, Zoom = (PdfMagnification)3 }));
         item.Children.Should().ContainSingle().Which.Target.Should().Be(PdfOutlineTarget.ToUri("https://example.org/"));
     }
 

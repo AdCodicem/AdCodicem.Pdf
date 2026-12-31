@@ -18,7 +18,7 @@ namespace AdCodicem.Pdf.Documents;
 /// Read from a document, a destination is one ISO 32000-1 defines (Table 151), as pdf.js checks one before it opens it: its
 /// page — a page object the page tree lists, or a page's index —, one of the eight fits, and the numbers that fit takes, each
 /// a number or null, a <see cref="PdfDestinationFit.FitR"/>'s four numbers; the document has no other. A number that is not
-/// finite, and a negative magnification, is read as null, which keeps what the viewer shows.
+/// finite, and a magnification that is not above 0, is read as null, which keeps what the viewer shows.
 /// </para>
 /// </remarks>
 public sealed record PdfDestination
@@ -72,13 +72,13 @@ public sealed record PdfDestination
         init => field = Finite(value, nameof(Bottom));
     }
 
-    /// <summary>Gets the magnification <see cref="PdfDestinationFit.XYZ"/> shows the page at, 1 for 100 %; null or 0 to keep the viewer's.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative or not finite.</exception>
-    public double? Zoom
+    /// <summary>Gets the magnification <see cref="PdfDestinationFit.XYZ"/> shows the page at, or null to keep the viewer's.</summary>
+    /// <exception cref="ArgumentException">The value is its type's default, which is no magnification.</exception>
+    public PdfMagnification? Zoom
     {
         get;
-        init => field = Finite(value, nameof(Zoom)) is < 0
-            ? throw new ArgumentOutOfRangeException(nameof(Zoom), value, "A magnification is not negative.")
+        init => field = value is { Value: 0 }
+            ? throw new ArgumentException("The value is no magnification: give null to keep the viewer's.", nameof(Zoom))
             : value;
     }
 

@@ -112,7 +112,7 @@ internal sealed class DestinationReader(PdfDocument document, Func<PdfObject, bo
         var read = new PdfDestination(page) { Fit = fit };
         return fit.Value switch
         {
-            "XYZ" => read with { Left = Number(array, 2), Top = Number(array, 3), Zoom = Number(array, 4) is >= 0 and var zoom ? zoom : null },
+            "XYZ" => read with { Left = Number(array, 2), Top = Number(array, 3), Zoom = PdfMagnification.TryCreate(Number(array, 4) ?? 0, out var zoom) ? zoom : null },
             "FitH" or "FitBH" => read with { Top = Number(array, 2) },
             "FitV" or "FitBV" => read with { Left = Number(array, 2) },
             "FitR" => read with { Left = Number(array, 2), Bottom = Number(array, 3), Right = Number(array, 4), Top = Number(array, 5) },

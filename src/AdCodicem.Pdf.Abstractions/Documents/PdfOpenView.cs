@@ -1,3 +1,5 @@
+using AdCodicem.ValueObjects;
+
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
@@ -21,17 +23,18 @@ public closed record PdfOpenView
     /// <summary>Gives the view of the page magnified by <paramref name="zoom"/>.</summary>
     /// <param name="zoom">The magnification, 1 for 100 %.</param>
     /// <returns>The view.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="zoom"/> is not a positive, finite number.</exception>
-    public static PdfZoomView Magnified(double zoom) => new(Positive(zoom, nameof(zoom)));
+    /// <exception cref="ValueObjectException"><paramref name="zoom"/> is not a finite number above 0.</exception>
+    public static PdfZoomView Magnified(double zoom) => new(PdfMagnification.Create(zoom));
 
     /// <summary>Gives the view of the page magnified by <paramref name="zoom"/>, a point of it at the window's upper left corner.</summary>
     /// <param name="zoom">The magnification, 1 for 100 %.</param>
     /// <param name="left">The point's distance from the page's left edge.</param>
     /// <param name="top">The point's distance from the page's top edge.</param>
     /// <returns>The view.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="zoom"/> is not a positive, finite number, or a distance is not finite.</exception>
+    /// <exception cref="ValueObjectException"><paramref name="zoom"/> is not a finite number above 0.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A distance is not finite.</exception>
     public static PdfZoomView Magnified(double zoom, double left, double top) =>
-        new(Positive(zoom, nameof(zoom)), (Finite(left, nameof(left)), Finite(top, nameof(top))));
+        new(PdfMagnification.Create(zoom), (Finite(left, nameof(left)), Finite(top, nameof(top))));
 
     /// <summary>Gives the view of the page fitted to the window.</summary>
     /// <param name="fit">How: <c>Fit</c>, <c>FitB</c>, <c>FitH</c>, <c>FitBH</c>, <c>FitV</c> or <c>FitBV</c>.</param>
@@ -71,5 +74,5 @@ public closed record PdfOpenView
         double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(name, value, "A distance is finite.");
 
     private static double Positive(double value, string name) =>
-        double.IsFinite(value) && value > 0 ? value : throw new ArgumentOutOfRangeException(name, value, "A magnification or a size is a positive, finite number.");
+        double.IsFinite(value) && value > 0 ? value : throw new ArgumentOutOfRangeException(name, value, "A size is a positive, finite number.");
 }

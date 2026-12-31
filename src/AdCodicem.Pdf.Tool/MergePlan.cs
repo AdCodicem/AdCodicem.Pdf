@@ -522,7 +522,7 @@ internal sealed class MergePlan
             Top = top,
             Right = right,
             Bottom = bottom,
-            Zoom = zoom,
+            Zoom = PdfMagnification.TryCreate(zoom ?? 0, out var magnification) ? magnification : null,
         });
     }
 
