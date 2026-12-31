@@ -6,7 +6,8 @@ description: List a document's comments, highlights and other annotations, expor
 # Read and add annotations
 
 What a reviewer leaves on a page, such as a highlight, a note or a stamp, is an *annotation*: it lies over the page's content
-without changing it. Links and form fields are annotations too.
+without changing it. Links and form fields are annotations too: to add a link, see
+[Put links on existing pages](links-on-existing-pages.md).
 
 ## List the annotations
 

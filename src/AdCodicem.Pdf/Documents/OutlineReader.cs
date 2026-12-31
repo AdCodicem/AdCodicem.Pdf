@@ -6,7 +6,7 @@ using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
 
-/// <summary>Reads a document's outline into a value (<see cref="IPdfDocument.Outline"/>).</summary>
+/// <summary>Reads a document's outline into a value (<see cref="IPdfDocument.Outline"/>), and where the links on its pages lead, which say it as items do.</summary>
 /// <remarks>
 /// <para>
 /// <b>The walk</b> is a merge's (<see cref="OutlineAssembly"/>): from <c>/First</c> and <c>/Next</c> alone — never
@@ -25,6 +25,9 @@ namespace AdCodicem.Pdf.Documents;
 /// </remarks>
 internal sealed class OutlineReader
 {
+    /// <summary>What a link holds at most to be read again whatever the others hold: an address of some two thousand characters, which its bytes count for too.</summary>
+    private const int LightLink = 4_096;
+
     /// <summary>What an item weighs beside its texts, in characters: about the memory its own values take.</summary>
     internal const int ItemWeight = 128;
 
@@ -62,7 +65,22 @@ internal sealed class OutlineReader
     private readonly DestinationReader _destinations;
     private readonly ReferenceChain _chain = new();
     private readonly ContainerWalk _walk = new();
-    private readonly long _bound;
+    private long _bound;
+
+    /// <summary>The objects a link was not read for, past what the long links may hold: none is read again to be weighed.</summary>
+    private readonly HashSet<PdfObjectId>? _tooLong;
+
+    /// <summary>Where the links that weigh more than <see cref="LightLink"/> lead: each by its object, at -1, or by its page and its place there.</summary>
+    private readonly Dictionary<(PdfObjectId Holder, int At), PdfLinkTarget?>? _longLinks;
+
+    /// <summary>What says that the long links hold too much, once they do.</summary>
+    private string? _longSaid;
+
+    /// <summary>What the links that weigh more than <see cref="LightLink"/> hold.</summary>
+    private long _long;
+
+    /// <summary>Whether the link being read holds more than may be read still.</summary>
+    private bool _isLeft;
 
     /// <summary>The reference to the action being read; null for one its item holds.</summary>
     private PdfReference? _action;
@@ -100,6 +118,15 @@ internal sealed class OutlineReader
 
     private bool _cut;
 
+    private OutlineReader(PdfDocument document)
+    {
+        _document = document;
+        _bound = long.MaxValue;
+        _tooLong = [];
+        _longLinks = [];
+        _destinations = new DestinationReader(document, AdmitOfLinks);
+    }
+
     private OutlineReader(PdfDocument document, long bound, bool again = false)
     {
         _document = document;
@@ -128,6 +155,137 @@ internal sealed class OutlineReader
         return _named <= guard.Bound(PdfLimit.OutlineLength)
             ? true
             : throw guard.Refusal(PdfLimit.OutlineLength, "What names the document's destinations, which the outline names one of, holds more characters than an outline may.");
+    }
+
+    /// <summary>
+    /// Weighs what names the document's destinations, which links are read by: past the bound of an outline, the names left are not known, and a link
+    /// that gives one leads to nothing known.
+    /// </summary>
+    private bool AdmitOfLinks(PdfObject value)
+    {
+        var (before, bound) = (_weight, _bound);
+        _bound = long.MaxValue;
+        Weigh(value, NameWeight);
+        _named += _weight - before;
+        _bound = bound + Math.Min(long.MaxValue - bound, _weight - before);
+        var guard = _document.Reader.Guard;
+
+        if (_named <= guard.Bound(PdfLimit.OutlineLength))
+        {
+            return true;
+        }
+
+        guard.Reach(
+            PdfLimit.OutlineLength,
+            "What names the document's destinations, which its links give, holds more characters than an outline may: the names left are not read, and a link that gives one is read without the page it leads to.",
+            -1);
+        return false;
+    }
+
+    /// <summary>
+    /// Gives a reader of where the links on the pages of <paramref name="document"/> lead (<see cref="TargetOf(PdfDictionary, PdfObjectId?, ValueTuple{PdfObjectId, int}?, bool)"/>), as
+    /// its items do, while nothing changes it.
+    /// </summary>
+    public static OutlineReader OfLinks(PdfDocument document) => new(document);
+
+    /// <summary>Gives where the link <paramref name="source"/>, object <paramref name="id"/>, leads; null where it says nothing of it that is read.</summary>
+    /// <remarks>
+    /// Links are read and let go, so that their number is not bounded: what they share is held up to what an outline may hold, then read again. It is
+    /// so of short ones alone, whose reading again costs no more than they do. A long one is read once and kept; what all the
+    /// long ones hold is bounded as an outline is, and past it they are left without a target, told by what they hold up to that length.
+    /// </remarks>
+    /// <param name="source">The link.</param>
+    /// <param name="id">Its object; null for one its page holds.</param>
+    /// <param name="place">The page that lists it, and where in its list; null where the page is no object.</param>
+    /// <param name="isAdded">Whether the caller put it on the page just now: it is read whatever others hold.</param>
+    /// <exception cref="PdfLimitExceededException">It is left without a target, or the first past the bound, and the document was opened to throw on a guard.</exception>
+    public PdfLinkTarget? TargetOf(PdfDictionary source, PdfObjectId? id, (PdfObjectId Page, int At)? place, bool isAdded = false)
+    {
+        var link = id is { } own ? (own, -1) : place;
+
+        if (link is { } known && _longLinks!.TryGetValue(known, out var kept))
+        {
+            return kept;
+        }
+
+        var limit = _document.Reader.Guard.Bound(PdfLimit.OutlineLength);
+        var isPast = _long > limit && !isAdded;
+        _item = id ?? default;
+        _bound = isPast ? _weight + LightLink : long.MaxValue;
+
+        // What the link holds itself is weighed before it is read, whichever of the two it turns out to lead by.
+        foreach (var key in isPast ? (ReadOnlySpan<PdfName>)[Dest, A] : [])
+        {
+            if (source.GetRaw(key) is { } value and not PdfReference)
+            {
+                Weigh(value, 1);
+            }
+        }
+
+        _isLeft = _weight > _bound;
+        var before = _weight - _named;
+        var target = _isLeft ? null : Target(source).Target;
+        var held = _weight - _named - before;
+        _isLeft |= isPast && held > LightLink;
+
+        // Let go whether the link is left out or not: what was read of it before it was is held too.
+        if (_weight - _named > limit)
+        {
+            _texts.Clear();
+            _scalars.Clear();
+            _present.Clear();
+            _destinationTargets.Clear();
+            _actionTargets.Clear();
+            _local.Clear();
+            _remote.Clear();
+            _files.Clear();
+            _uris.Clear();
+            _attachments.Clear();
+            _weight = _named;
+        }
+
+        if (_isLeft)
+        {
+            ReachLong();
+            return null;
+        }
+
+        if (held > LightLink && !isAdded)
+        {
+            _long += held;
+
+            if (_long > limit)
+            {
+                ReachLong();
+            }
+
+            // Not where that threw: it is then read as one past the bound, which throws again.
+            if (link is { } read)
+            {
+                _longLinks![read] = target;
+            }
+        }
+
+        return target;
+    }
+
+    /// <summary>Reports, once, that long links are left without a target from now on; throws each time where the caller asked for it.</summary>
+    private void ReachLong()
+    {
+        var guard = _document.Reader.Guard;
+
+        if (_isLeft)
+        {
+            guard.ThrowIfAsked(PdfLimit.OutlineLength, _longSaid ??= guard.Describe(PdfLimit.OutlineLength, Said()), -1);
+        }
+        else
+        {
+            guard.Reach(PdfLimit.OutlineLength, Said(), -1);
+        }
+
+        static string Said() => string.Create(
+            CultureInfo.InvariantCulture,
+            $"The links of more than {CountText.Of(LightLink, "character", "characters")} hold more together than an outline may: those read from now on are given no target.");
     }
 
     /// <summary>Reads the outline of <paramref name="document"/>: <see cref="PdfOutline.Empty"/> where it has none.</summary>
@@ -464,6 +622,12 @@ internal sealed class OutlineReader
                 {
                     _weight += key.Value.Length;
                     Add(entry);
+
+                    // A link past what it may hold is weighed no further.
+                    if (_tooLong is not null && _weight > _bound)
+                    {
+                        break;
+                    }
                 }
             }
             else
@@ -471,6 +635,11 @@ internal sealed class OutlineReader
                 foreach (var entry in (PdfArray)container)
                 {
                     Add(entry);
+
+                    if (_tooLong is not null && _weight > _bound)
+                    {
+                        break;
+                    }
                 }
             }
         }
@@ -508,15 +677,42 @@ internal sealed class OutlineReader
         // Past the bound the item is left out, whatever else it holds: nothing more is read for it.
         if (_weight > _bound)
         {
+            _isLeft = true;
             return default;
         }
 
         if (!_chain.TryRecall(reference, memo, out var key, out var result))
         {
+            if (_bound < long.MaxValue && key is { } holder && _tooLong?.Contains(holder) == true)
+            {
+                _isLeft = true;
+                return default;
+            }
+
             var held = _chain.Value(reference, key);
+            var weighed = _weight;
             Weigh(held, 1);
+
+            // A link's value is not made, where an item's is, the last of its outline.
+            if (_tooLong is not null && _weight > _bound)
+            {
+                _isLeft = true;
+
+                // Heavy by itself, and not for what the link held before it: another link may lead by it.
+                if (_weight - weighed > LightLink && key is { } heavy)
+                {
+                    _ = _tooLong.Add(heavy);
+                }
+
+                return default;
+            }
+
             result = read(this, held);
-            ReferenceChain.Remember(reference, memo, key, result);
+
+            if (_tooLong is null || !_isLeft)
+            {
+                ReferenceChain.Remember(reference, memo, key, result);
+            }
         }
 
         return result;

@@ -119,10 +119,10 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <summary>
     /// Pins a file on a page: a <c>FileAttachment</c> annotation made over <paramref name="area"/>, its file the one
     /// <paramref name="spec"/> gives, its <c>/Contents</c> the file's description, or its name, listed in the page's own
-    /// <c>/Annots</c>. The annotation has no appearance stream before M11: a viewer draws its own icon. Neither PDF/A nor
-    /// PDF/UA admits it, nor PDF 2.0 over an area: a document that claims either, or declares PDF 2.0 and is given an area,
-    /// refuses it. Nor has it a place in the logical structure: on a tagged document that claims no PDF/UA, it stays
-    /// outside.
+    /// <c>/Annots</c>. The annotation has no appearance stream before M11: a viewer draws its own icon. PDF/A does not
+    /// admit it, nor PDF 2.0 over an area: a document that claims the first, or declares PDF 2.0 and is given an area,
+    /// refuses it. In a tagged document it has its place in the logical structure, as an annotation the annotator adds
+    /// (<see cref="PdfOperationCode.AnnotateTagAppended"/>), which keeps a PDF/UA claim.
     /// </summary>
     /// <param name="page">The page.</param>
     /// <param name="area">Where the annotation lies on the page, in default user space units.</param>
@@ -134,10 +134,12 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is not a page of the document.</exception>
     /// <exception cref="InvalidOperationException">
-    /// The document is read-only, or the page is no page object of its own: repair the page tree first.
+    /// The document is read-only, or the page is no page object of its own: repair the page tree first; or the document's
+    /// structure takes no element more, an object of it being the page's too or its parent tree full.
     /// </exception>
     /// <exception cref="Diagnostics.PdfConformanceException">
-    /// The document's metadata claims PDF/A or PDF/UA, or it declares PDF 2.0 and <paramref name="area"/> is more than a point:
+    /// The document's metadata claims PDF/A; or PDF/UA, and it has no structure, or one its certification keeps as it is, or
+    /// its catalog states no language; or it declares PDF 2.0 and <paramref name="area"/> is more than a point:
     /// <see cref="Add(PdfPageIndex, PdfAttachmentSpec)"/> associates the file with the page instead, where the document admits
     /// associated files.
     /// </exception>

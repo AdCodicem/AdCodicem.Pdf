@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>
 /// Puts an annotation among a document's edits: the annotation and its appearance as objects added, and the page with an <c>/Annots</c> of its own
-/// that names it. What refuses it comes before the first edit.
+/// that names it, with its place in the structure of a tagged one (<see cref="AnnotationTag"/>). What refuses it comes before the first edit.
 /// </summary>
 internal static class AnnotationWriter
 {
@@ -48,12 +48,26 @@ internal static class AnnotationWriter
         }
 
         var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
-        judge.Judge(annotation);
-        var draft = AnnotationDraft.Of(annotation, judge);
+        judge.Judge(annotation, AnnotationTag.Places(document));
+        var draft = AnnotationDraft.Of(annotation, judge, document);
+        var tag = AnnotationTag.For(document, pageId, page);
         var written = Entries(annotation, draft);
+
+        if (tag is not null)
+        {
+            tag.Mark(written);
+
+            if (string.IsNullOrEmpty(annotation.Contents))
+            {
+                written.Set(AnnotationKeys.Contents, PdfString.FromText(draft.Description));
+            }
+        }
+
         var name = document.Annotations.NameOf(index, pageId, page, annotation.Name, written);
         written.Set(AnnotationKeys.NM, PdfString.FromText(name.Value));
         written.Set(AnnotationKeys.P, document.ReferenceTo(pageId));
+
+        var before = document.ChangeState;
 
         // The change set is copied to undo several edits only where there are several that change what the document has.
         PdfDocument.ChangesMark? mark = judge.HasBroken || annotation.Layer is not null ? document.MarkChanges() : null;
@@ -82,8 +96,10 @@ internal static class AnnotationWriter
             var annotations = changed.GetArray(AnnotationKeys.Annots)?.Clone() ?? new PdfArray(1);
             annotations.Add(added);
             changed.Set(AnnotationKeys.Annots, annotations);
+            tag?.Order(changed);
             document.SetObject(pageId, changed);
 
+            tag?.Put(index, added, isLink: annotation is PdfLink);
             document.Require(draft.Need.Version, draft.Need.Cause);
 
             if (annotation is PdfMarkupAnnotationSpec { Date: not null })
@@ -92,8 +108,8 @@ internal static class AnnotationWriter
             }
 
             document.Changes!.Note(PageChanges.Annotations);
-            document.Annotations.Named(pageId, name);
-            return document.Annotations.Read(index, pageId, added, annotations.Count - 1, new AnnotationValues(document, AnnotationUse.Edited))!;
+            document.Annotations.Named(pageId, name, before);
+            return document.Annotations.Read(index, pageId, added, annotations.Count - 1, new AnnotationValues(document, AnnotationUse.Edited), isAdded: true)!;
         }
         catch when (mark is not null)
         {

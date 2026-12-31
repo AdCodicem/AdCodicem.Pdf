@@ -15,6 +15,11 @@ namespace AdCodicem.Pdf.Annotations;
 /// <see cref="PdfAnnotatorOptions.Conformance"/> says. What is judged is the annotation, not whether the document held to its claim before.
 /// </para>
 /// <para>
+/// In a tagged document the annotation is given its place in the logical structure (<see cref="PdfOperationCode.AnnotateTagAppended"/>), and a text that
+/// describes it where <see cref="PdfAnnotationSpec.Contents"/> says nothing. It has none in a certified document
+/// (<see cref="PdfOperationCode.AnnotateTagOmitted"/>), nor in one of PDF 2.0 where it is only printed.
+/// </para>
+/// <para>
 /// <c>PdfAnnotator</c> implements it; a caller depends on the interface, which a test substitutes, and registers the implementation as a singleton: it
 /// holds its options and its fonts, which do not change, and serves any number of threads.
 /// </para>
@@ -30,12 +35,14 @@ public interface IPdfAnnotator
     /// <param name="annotation">The annotation.</param>
     /// <returns>The annotation, as the document now reads it.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="document"/> or <paramref name="annotation"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="document"/> is not one the library's reader opened.</exception>
+    /// <exception cref="ArgumentException"><paramref name="document"/> is not one the library's reader opened; or a link leads to a page the document lacks,
+    /// or runs an action it does not hold (<see cref="PdfOtherTarget"/>).</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> names no page of the document, or the annotation reaches farther than a file writes.</exception>
     /// <exception cref="InvalidOperationException">
     /// The page is no object of its own, which a repair of the document's page tree makes it (<c>IPdfRepairer</c>); or it has an annotation of the same
     /// name (<see cref="PdfAnnotationSpec.Name"/>); or the document is a revision's view, or is being read or saved; or a layer is named, and the
-    /// document's trailer names no catalog to list it.
+    /// document's trailer names no catalog to list it; or the document's structure takes no element more, an object of it being the page's too or its
+    /// parent tree full.
     /// </exception>
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="PdfLimitExceededException">

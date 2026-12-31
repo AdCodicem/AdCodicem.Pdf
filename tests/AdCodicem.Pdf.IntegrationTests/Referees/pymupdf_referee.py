@@ -6,6 +6,8 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
     layout PATH...     for each document, each page as its reader sees it, in points from its upper-left corner: its size, its words
                        with their boxes, the boxes of its links, those of its fields, and those of the areas its highlights
                        and other markups of text cover
+    phrase PATH TEXT   where the text is on the first page that has it, a line break where it has a space: the page, and the corners of
+                       each piece, upper left, upper right, lower left and lower right, in points of the page's own space
     flatten IN OUT     has qpdf, through pikepdf, write IN to OUT with --flatten-rotation
     compare LIST       for each line of LIST - two documents, what the second is scaled by, and whether to draw their annotations, 0 or 1,
                        parted by tabs -, each page of the two drawn at the same size, the first at DPI scaled alike: the share of the pixels that differ, and how many the
@@ -71,6 +73,15 @@ def areas_of(page):
         for first in range(0, len(corners), 4):
             across, down = zip(*corners[first : first + 4])
             yield min(across), min(down), max(across), max(down)
+
+
+def phrase_of(path, text):
+    with pymupdf.open(path) as document:
+        for page in document:
+            quads = [quad * page.derotation_matrix * ~page.transformation_matrix for quad in page.search_for(text, quads=True)]
+            if quads:
+                return {"page": page.number, "quads": [[value for corner in quad for value in corner] for quad in quads]}
+    return None
 
 
 def flatten(source, target):
@@ -315,6 +326,8 @@ def main(arguments):
         answer = painted(paths[0], paths[1:])
     elif command == "layout":
         answer = [layout_of(path) for path in paths]
+    elif command == "phrase":
+        answer = phrase_of(*paths)
     elif command == "trace":
         answer = [trace_of(path) for path in paths]
     elif command == "flatten":
