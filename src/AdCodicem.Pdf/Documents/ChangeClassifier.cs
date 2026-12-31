@@ -148,13 +148,14 @@ internal sealed class ChangeClassifier
         using var newer = history.Revisions[^1].OpenNewestUnder(monitor);
         monitor.CountOn(newer.Reader.LastOperationChecks);
         var diff = RevisionComparer.Compare(document, older, signed.End, newer, olderBytesAreOlder: false, ref monitor, budget);
-        var changes = Classify(signature, older, newer, diff, ref monitor);
+        var origin = new MetadataOrigin(document, history, ofUpdate: false, budget);
+        var changes = Classify(signature, older, newer, diff, ref monitor, origin);
 
         // The roles, the reach and the signed revision's signatures read the views after the comparison reported what its
         // guards cut: what theirs cut is reported too, before the views go.
         RevisionComparer.ReportLimits(older.Diagnostics, document);
         RevisionComparer.ReportLimits(newer.Diagnostics, document);
-        complete = !HasLimit(older.Diagnostics) && !HasLimit(newer.Diagnostics);
+        complete = !HasLimit(older.Diagnostics) && !HasLimit(newer.Diagnostics) && !origin.WasCut;
         return changes;
     }
 
@@ -165,10 +166,11 @@ internal sealed class ChangeClassifier
     /// <remarks>
     /// <paramref name="newer"/> is read through <see cref="PdfDocument.GetObject(int)"/>, its trailer and its catalog alone: a
     /// document with edits in its change set, set against its newest revision's view with a diff of those edits, is classified
-    /// as if it were the next revision — the check a save makes before it writes (M04 slice 9).
+    /// as if it were the next revision — the check a save makes before it writes (M04 slice 9). Without
+    /// <paramref name="origin"/>, a metadata change is judged by what stands in <paramref name="newer"/> alone.
     /// </remarks>
     internal static PdfSignatureChanges Classify(
-        PdfSignatureInfo signature, PdfDocument older, PdfDocument newer, PdfRevisionDiff diff, ref OperationMonitor monitor)
+        PdfSignatureInfo signature, PdfDocument older, PdfDocument newer, PdfRevisionDiff diff, ref OperationMonitor monitor, MetadataOrigin? origin = null)
     {
         var defined = new HashSet<int>(SeededComparer.Instance);
         var redefined = new List<int>();
@@ -216,7 +218,7 @@ internal sealed class ChangeClassifier
         }
 
         found.Sort(static (a, b) => a.Id.Number.CompareTo(b.Id.Number));
-        var judged = classifier.Judge(signature, found, restrictions, ref monitor);
+        var judged = classifier.Judge(signature, found, restrictions, origin, ref monitor);
         monitor.End(total);
         return judged;
     }
@@ -224,7 +226,8 @@ internal sealed class ChangeClassifier
     private static PdfSignatureChanges NotAnalyzed(PdfSignatureInfo signature, PdfNotAnalyzedReason reason) =>
         new(signature, reason);
 
-    private static bool HasLimit(PdfDiagnostics diagnostics)
+    /// <summary>Tells whether <paramref name="diagnostics"/> hold a guard's report.</summary>
+    internal static bool HasLimit(PdfDiagnostics diagnostics)
     {
         foreach (var report in diagnostics)
         {
@@ -240,26 +243,38 @@ internal sealed class ChangeClassifier
     /// <summary>
     /// Gives each change the permission it breaks: a metadata change is allowed under a certification only beside another
     /// change made after the signature, every revision after it judged together — Acrobat touches <c>/Info</c> and the XMP
-    /// with every save —, and breaks DocMDP alone. Any change other than metadata accompanies it, a forbidden one included,
+    /// with every save —, and breaks DocMDP alone, unless it stood beside one when it was written (<see cref="MetadataOrigin"/>,
+    /// #1488). Any change other than metadata accompanies it, a forbidden one included,
     /// which then breaks the permission in its stead; a catalog change of <c>/Version</c> or <c>/Extensions</c> alone, an
     /// object nothing refers to and an object written again unchanged do not (#758).
     /// </summary>
     private PdfSignatureChanges Judge(
         PdfSignatureInfo signature, List<(PdfObjectId Id, PdfObjectChangeKind Kind, Classified Class)> found, ChangeRestrictions restrictions,
-        ref OperationMonitor monitor)
+        MetadataOrigin? origin, ref OperationMonitor monitor)
     {
         var accompanied = false;
         var changed = false;
+        List<int>? metadata = null;
 
-        foreach (var (_, _, classified) in found)
+        foreach (var (id, _, classified) in found)
         {
-            accompanied |= classified.Class is not (PdfChangeClass.Metadata or PdfChangeClass.Unreferenced or PdfChangeClass.Unchanged)
-                && !classified.VersionOnly;
+            accompanied |= classified.AccompaniesMetadata;
             changed |= classified.Class != PdfChangeClass.Unchanged;
+
+            if (classified.Class == PdfChangeClass.Metadata)
+            {
+                (metadata ??= []).Add(id.Number);
+            }
+        }
+
+        if (!accompanied && metadata is not null && restrictions.DocMdp is not null && origin is not null)
+        {
+            accompanied = origin.WasAccompanied(signature, _older, _newer, metadata, ref monitor);
         }
 
         var changes = new PdfObjectChange[found.Count];
         var forbidden = false;
+        var accompanies = false;
         var names = new Dictionary<int, (FieldNameLink? Name, bool Locked)>(SeededComparer.Instance);
         var olderNames = new Dictionary<int, (FieldNameLink? Name, bool Locked)>(SeededComparer.Instance);
         var bound = _newer.Reader.Guard.Bound(PdfLimit.Object);
@@ -303,11 +318,12 @@ internal sealed class ChangeClassifier
 
             var broken = BrokenPermission(classified.Class, locked, restrictions, accompanied);
             forbidden |= broken is not null;
+            accompanies |= broken is null && classified.AccompaniesMetadata;
             changes[i] = new PdfObjectChange(id, kind, classified.Class, broken, name);
         }
 
         var verdict = forbidden ? PdfChangeVerdict.ForbiddenChanges : changed ? PdfChangeVerdict.AllowedChanges : PdfChangeVerdict.Intact;
-        return new PdfSignatureChanges(signature, verdict, changes.AsReadOnly()) { NameBoundReached = check.Reached };
+        return new PdfSignatureChanges(signature, verdict, changes.AsReadOnly()) { NameBoundReached = check.Reached, AccompaniesMetadata = accompanies };
     }
 
     /// <summary>
@@ -1328,6 +1344,10 @@ internal sealed class ChangeClassifier
     /// </summary>
     private readonly record struct Classified(PdfChangeClass Class, int Field, bool VersionOnly = false)
     {
+        /// <summary>Gets a value indicating whether a metadata change beside this one is no change of the metadata alone.</summary>
+        public bool AccompaniesMetadata =>
+            Class is not (PdfChangeClass.Metadata or PdfChangeClass.Unreferenced or PdfChangeClass.Unchanged) && !VersionOnly;
+
         /// <summary>
         /// Gives the one of two classes that asks the most of the permissions in force, the field of the first that does: a
         /// container that changed in several ways takes the class its most demanding change has.

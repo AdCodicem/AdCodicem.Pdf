@@ -216,7 +216,9 @@ an update may have rewritten: the certification its catalog's `/Perms /DocMDP` n
 - *Metadata* is allowed beside another change made after the same signature — the revisions after it are judged
   together —, since writers touch `/Info` and the XMP with every save; alone, it breaks a certification. A catalog's
   `/Version` or `/Extensions` raised does not count as that other change; beside a forbidden change, the forbidden change
-  is the one that breaks the permission, and a metadata change beside it breaks nothing more.
+  is the one that breaks the permission, and a metadata change beside it breaks nothing more. Metadata last
+  written beside an allowed change stays allowed once that change is taken out: the last comment of a
+  document certified at `/P` 3 can go, though the revision that added it wrote the metadata too. Metadata written again after that is a change of its own.
 - An approval signature with neither a certification before it nor a lock allows every change, as the specification
   says. Each *other* change after it is still listed: content a viewer shows and no signature covers.
 

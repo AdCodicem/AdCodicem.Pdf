@@ -323,6 +323,81 @@ public sealed class RevisionDefinitionTests
         definitions.TryGet(new PdfObjectId(90, 0), 0, out _).Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("table with it", 1)]
+    [InlineData("table without it", 0)]
+    [InlineData("two tables, it in the newest", 1)]
+    [InlineData("big table, it first", 1)]
+    [InlineData("big table, it last", 1)]
+    [InlineData("stream with it", 1)]
+    [InlineData("stream without it", 0)]
+    [InlineData("hybrid, in its stream", 1)]
+    [InlineData("hybrid, in its table", 1)]
+    [InlineData("hybrid, stream not found", 0)]
+    [InlineData("hybrid without it", 0)]
+    public void The_newest_revision_whose_sections_give_an_object_a_row_is_the_one_that_wrote_it_last(string shape, int expected)
+    {
+        var signed = SignedFiles.WholeFile();
+        var text = Encoding.Latin1.GetString(signed);
+        var five = text.Length;
+        text += $"5 0 obj\n{BodyOf(signed)}\nendobj\n";
+        text += Section(shape, five, StartXRef(Encoding.Latin1.GetString(signed)), text.Length);
+        using var document = (PdfDocument)new PdfReader().Open(Encoding.Latin1.GetBytes(text));
+        document.GetRevisions().Revisions.Should().HaveCount(2);
+        var monitor = default(OperationMonitor);
+
+        document.NewestRevisionNaming([90_000, 5], ref monitor).Should().Be(expected);
+
+        monitor.Checks.Should().BeGreaterThan(1 - expected);
+        document.NewestRevisionNaming([90_000], ref monitor).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_stream_many_hybrid_tables_name_is_read_once_for_the_revision_that_wrote_an_object_last()
+    {
+        // 30 tables name one stream of 200,000 free rows, which costs three checks of the token to read.
+        const int Rows = 200_000;
+        var text = Encoding.Latin1.GetString(SignedFiles.WholeFile());
+        var stream = text.Length;
+        var data = new string('\0', Rows * 3);
+        text += $"90 0 obj\n<< /Type /XRef /Size {Rows + 100} /Index [100 {Rows}] /W [1 1 1] /Root 1 0 R /Length {data.Length} >>\nstream\n{data}\nendstream\nendobj\n";
+
+        for (var table = 0; table < 30; table++)
+        {
+            var previous = StartXRef(text);
+            var at = text.Length;
+            text += $"xref\n0 0\ntrailer\n<< /Size {Rows + 100} /Root 1 0 R /Prev {previous} /XRefStm {stream} >>\nstartxref\n{at}\n%%EOF\n";
+        }
+
+        using var document = (PdfDocument)new PdfReader().Open(Encoding.Latin1.GetBytes(text));
+        var revisions = document.GetRevisions().Revisions;
+        revisions.SelectMany(revision => revision.Sections).Count(section => section.StreamOffset == stream).Should().Be(30);
+        var monitor = default(OperationMonitor);
+
+        document.NewestRevisionNaming([5], ref monitor).Should().Be(0);
+
+        monitor.Checks.Should().BeLessThan(revisions.Count + 10);
+    }
+
+    [Theory]
+    [InlineData(PdfXRefSectionKind.Missing)]
+    [InlineData(PdfXRefSectionKind.Table)]
+    [InlineData(PdfXRefSectionKind.Stream)]
+    [InlineData(PdfXRefSectionKind.HybridTable)]
+    public void No_revision_is_said_to_have_written_an_object_past_a_section_that_cannot_be_read(PdfXRefSectionKind kind)
+    {
+        // The older revision's table gives the object: the newer section, unreadable, may have too.
+        var file = SignedFiles.WholeFile();
+        using var document = new PdfReader().Open(file);
+        var older = new PdfXRefSection(XRefAt(file), PdfXRefSectionKind.Table);
+        RevisionDefinitions Reading(params PdfXRefSection[][] sections) =>
+            new(document.Reader, new RevisionBoundaries([.. sections.Select(_ => (long)file.Length)], isReliable: true, sections: sections));
+
+        Reading([older]).NewestNaming([5]).Should().Be(0);
+        Reading([older], [new PdfXRefSection(-1, kind)]).NewestNaming([5]).Should().BeNull();
+        Reading([older], [older with { Kind = PdfXRefSectionKind.HybridTable, StreamOffset = -1 }]).NewestNaming([5]).Should().BeNull();
+    }
+
     [Fact]
     public void Nothing_asked_for_reads_no_section()
     {
