@@ -55,6 +55,32 @@ public sealed class StampAnnotationTests
         }
     }
 
+    [Theory]
+    [InlineData(PdfVisibility.EverywhereAlike, PdfAnnotationFlags.Print)]
+    [InlineData(PdfVisibility.OnlyWhenPrinted, PdfAnnotationFlags.Print | PdfAnnotationFlags.NoView)]
+    [InlineData(PdfVisibility.OnlyOnScreen, PdfAnnotationFlags.None)]
+    public void A_stamp_is_in_its_layer_and_seen_where_it_is_asked(PdfVisibility visibility, PdfAnnotationFlags flags)
+    {
+        using var document = Open("", "");
+
+        var added = Annotator.Stamp(document, PdfStamp.CreateBuilder().Line("PAID").InLayer("Office use").Build() with { Visibility = visibility });
+
+        added.Should().HaveCount(2).And.AllSatisfy(annotation => (annotation.Layer, annotation.Flags).Should().Be(("Office use", flags)));
+        document.Layers.Select(static layer => layer.Name).Should().Equal("Office use");
+    }
+
+    [Fact]
+    public void A_stamp_seen_on_paper_alone_breaks_the_claim_of_the_document()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(Corpus.PathOf("vendor/verapdf/pdfa1b-annotations-pass.pdf"));
+        var stamp = PdfStamp.CreateBuilder().Drawing(20, 20, static canvas => canvas.Content.Rectangle(0, 0, 20, 20).Fill()).Build();
+
+        FluentActions.Invoking(() => Annotator.Stamp(document, stamp with { Visibility = PdfVisibility.OnlyWhenPrinted })).Should().Throw<PdfConformanceException>();
+        FluentActions.Invoking(() => Annotator.Stamp(document, stamp with { Layer = "Office use" })).Should().Throw<PdfConformanceException>();
+        document.Layers.Should().BeEmpty();
+        Annotator.Stamp(document, stamp).Should().ContainSingle();
+    }
+
     [Fact]
     public void A_stamp_says_nothing_it_was_not_told()
     {

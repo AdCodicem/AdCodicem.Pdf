@@ -66,7 +66,8 @@ public interface IPdfAnnotator
     /// </para>
     /// <para>
     /// The document's annotations have it (<see cref="IPdfDocument.Annotations"/>), and <see cref="IPdfStamper.Find"/> does not: a page may have
-    /// several of one stamp, and its identifier (<see cref="PdfMark.Id"/>) is not written.
+    /// several of one stamp, and its identifier (<see cref="PdfMark.Id"/>) is not written. It is in the stamp's layer (<see cref="PdfMark.Layer"/>), which stays when
+    /// it is taken out, and is seen where the stamp is (<see cref="PdfMark.Visibility"/>).
     /// </para>
     /// </remarks>
     /// <param name="document">The document, opened by the library's own reader.</param>
