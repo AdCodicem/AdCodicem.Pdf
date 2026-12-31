@@ -241,6 +241,85 @@ public sealed class AnnotationHostileTests
         document.Annotations.Select(annotation => annotation.Layer).Should().Equal(null, "Odd");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_a_guard_leaves_out_of_the_json_is_said_after_the_list(bool weighed)
+    {
+        const int Count = 50;
+        var limits = weighed ? PdfReaderLimits.Default with { MaxContentCheckLength = 100_000 } : PdfReaderLimits.Default with { MaxObjectLength = 300 };
+        using var document = OpenPages(3, page => page == 2 ? "" : $"/Annots {40 + page} 0 R", PdfReaderOptions.Default with { Limits = limits }, file =>
+        {
+            _ = file.WithObject(40, "[<< /Subtype /Text /NM (First) >>]").WithObject(41, $"[{string.Concat(Enumerable.Range(100, Count).Select(number => $"{number} 0 R "))}]");
+
+            for (var i = 0; i < Count; i++)
+            {
+                _ = file.WithObject(100 + i, $"<< /Subtype /Text {(i % 3 == 0 ? "" : $"/IRT {100 + (i / 3 * 3)} 0 R ")}/Contents ({new string('a', 200)}) >>");
+            }
+        });
+
+        var json = document.Annotations.ToJson();
+        AnnotationJsonTests.Follows(json);
+        using var parsed = JsonDocument.Parse(json);
+        parsed.RootElement.EnumerateObject().Select(member => member.Name).Should().Equal("$schema", "version", "annotations", "isComplete");
+        parsed.RootElement.GetProperty("isComplete").GetBoolean().Should().BeFalse();
+        json.Split("\"type\": \"Text\"").Length.Should().BeInRange(5, Count);
+    }
+
+    [Theory]
+    [InlineData("tree", PdfDiagnosticCodes.LimitObject)]
+    [InlineData("annotation", PdfDiagnosticCodes.LimitObject)]
+    [InlineData("depth", PdfDiagnosticCodes.LimitNestingDepth)]
+    [InlineData("index", PdfDiagnosticCodes.LimitIndexEntries)]
+    public void A_guard_that_keeps_annotations_from_the_reader_is_said_in_the_json(string kept, string code)
+    {
+        string Page(int page) => kept switch
+        {
+            "depth" => $"/Annots {new string('[', 40)}{new string(']', 40)}",
+            _ => "/Annots [4000 0 R]",
+        };
+        void More(TestPdfBuilder file) => file.WithObject(4000, kept switch
+        {
+            "annotation" => $"{new string(' ', 600)}<< /Subtype /Text >>",
+            _ => "<< /Subtype /Text >>",
+        });
+        var limits = kept switch
+        {
+            "depth" => PdfReaderLimits.Default with { MaxNestingDepth = 20 },
+            "index" => PdfReaderLimits.Default with { MaxIndexEntries = 100 },
+            _ => PdfReaderLimits.Default with { MaxObjectLength = 400 },
+        };
+        var pages = kept == "tree" ? 100 : 1;
+
+        using var whole = OpenPages(pages, Page, PdfReaderOptions.Default, More);
+        using var cut = OpenPages(pages, Page, PdfReaderOptions.Default with { Limits = limits }, More);
+
+        whole.Annotations.ToJson().Should().NotContain("isComplete");
+        var json = cut.Annotations.ToJson();
+        AnnotationJsonTests.Follows(json);
+        json.Should().EndWith("\"isComplete\": false\n}");
+        cut.Diagnostics.Should().Contain(entry => entry.Code.Value == code);
+    }
+
+    [Fact]
+    public void An_annotation_listed_that_a_guard_cut_is_said_by_the_diagnostics_alone()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = 400 } };
+        using var document = OpenPages(1, _ => "/Annots [40 0 R]", options, file => file.WithObject(40, $"<< /Subtype /Text /Contents ({new string('a', 600)}) >>"));
+
+        document.Annotations.ToJson().Should().Contain("\"Text\"").And.NotContain("isComplete");
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitObject);
+    }
+
+    [Fact]
+    public void A_list_the_file_leaves_open_is_not_said_to_be_cut_by_a_guard()
+    {
+        using var document = OpenPages(1, _ => "/Annots 41 0 R", PdfReaderOptions.Default, file => file.WithObject(40, "<< /Subtype /Text >>").WithObject(41, "[40 0 R"));
+
+        document.Annotations.ToJson().Should().Contain("\"Text\"").And.NotContain("isComplete");
+        document.Diagnostics.Should().NotBeEmpty();
+    }
+
     [Fact]
     public void A_thread_the_guard_ends_is_closed()
     {

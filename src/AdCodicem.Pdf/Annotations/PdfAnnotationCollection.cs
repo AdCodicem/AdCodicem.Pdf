@@ -355,6 +355,9 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         }
     }
 
+    /// <summary>Gets a value indicating whether one of the reader's limits kept pages, or part of one, from the document.</summary>
+    internal bool LacksPages => _document.Pages.Listed().CutByGuard;
+
     /// <summary>Gives the pages, each once: by index, since what the caller does with an annotation may edit the document, whose pages are then listed anew.</summary>
     private IEnumerable<PdfPage> Pages()
     {
@@ -390,6 +393,7 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     internal IEnumerable<(int Position, PdfObject Entry)> EntriesOf(PdfPage page, AnnotationValues values)
     {
         var held = page.Dictionary.Get(AnnotationKeys.Annots);
+        values.Note(page.Dictionary.GetRaw(AnnotationKeys.Annots));
 
         if (held is not PdfArray annotations)
         {
@@ -418,6 +422,7 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
             {
                 case PdfNull:
                     // A reference to nothing is null (ISO 32000-2, 7.3.10): what a removed annotation often leaves.
+                    values.Note(entry);
                     continue;
                 case PdfStream:
                     Report(page.Index, "an entry of its /Annots is a stream, whose dictionary is read");
