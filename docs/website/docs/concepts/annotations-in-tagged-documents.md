@@ -46,3 +46,6 @@ annotation without losing the PDF/UA claim.
 A certification may let annotations be added and nothing else change. Placing one would change the structure, and break the
 certification: the annotation is then put beside the structure, and reported as `annotate.tag-omitted`. A certified
 document that claims PDF/UA cannot keep both, and the annotation is judged to break the claim.
+
+Taking an annotation out leaves the structure as it is for the same reason. Its place there then leads to nothing, reported as
+`annotate.tag-kept`; neither the annotation nor a file it pinned can be reached through that place.

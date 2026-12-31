@@ -154,6 +154,36 @@ public sealed class PyHankoReferee(PythonRefereeContainer container)
         return attached;
     }
 
+    /// <summary>Gives the file as pyHanko certifies it, annotations being the only change it then allows (DocMDP, P 3).</summary>
+    public async Task<byte[]> CertifiedAsync(string path)
+    {
+        var (exitCode, stdout, stderr) = await container.RunScriptAsync("pyhanko_referee.py", "certify", container.Map(path)).ConfigureAwait(false);
+
+        if (exitCode != 0)
+        {
+            throw new InvalidOperationException($"pyHanko could not certify {path}:\n{stderr}");
+        }
+
+        using var answer = JsonDocument.Parse(stdout);
+        return answer.RootElement.GetProperty("file").GetBytesFromBase64();
+    }
+
+    /// <summary>
+    /// Gives the numbers of the objects pyHanko finds changed after the one signature of a file without a rule that explains it: its default policy has none for annotations.
+    /// </summary>
+    public async Task<IReadOnlyList<int>> UnexplainedAsync(string path)
+    {
+        var (exitCode, stdout, stderr) = await container.RunScriptAsync("pyhanko_referee.py", "unexplained", container.Map(path)).ConfigureAwait(false);
+
+        if (exitCode != 0)
+        {
+            throw new InvalidOperationException($"pyHanko could not compare the revisions of {path}:\n{stderr}");
+        }
+
+        using var answer = JsonDocument.Parse(stdout);
+        return [.. answer.RootElement.GetProperty("signatures").EnumerateArray().Single().GetProperty("objects").EnumerateArray().Select(static number => number.GetInt32())];
+    }
+
     private static List<(string Field, bool Intact, bool Valid)> Integrity(JsonElement signatures)
     {
         var found = new List<(string Field, bool Intact, bool Valid)>();

@@ -165,7 +165,8 @@ public interface IPdfAnnotator
     /// </summary>
     /// <remarks>
     /// A file it pinned, or that was associated with it, goes with it, unless the document lists the file elsewhere (<see cref="PdfOperationCode.AnnotateAttachmentRemoved"/>), and so
-    /// does its place in the document's logical structure, with an element that held nothing else. What stays on the page names it no more
+    /// does its place in the document's logical structure, with an element that held nothing else; the structure of a certified document stays as it is, its place then
+    /// leading to nothing (<see cref="PdfOperationCode.AnnotateTagKept"/>). What stays on the page names it no more
     /// (<see cref="PdfOperationCode.AnnotateReferenceDropped"/>), but for a script, which is not read. An incremental update leaves it in the bytes
     /// of the revisions before it, as it does anything taken out; a full rewrite does not write it, unless another page lists it too. What names it from
     /// another page, or from the document, names nothing from then on.

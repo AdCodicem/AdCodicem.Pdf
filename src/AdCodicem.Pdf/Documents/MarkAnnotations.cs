@@ -133,6 +133,12 @@ internal sealed class MarkAnnotations
     /// <summary>Takes annotations out of the document's structure; nothing where that fails.</summary>
     private static void TakeOutOfStructure(PdfDocument document, HashSet<PdfObjectId> removed)
     {
+        if (AnnotationTag.Holds(document))
+        {
+            AnnotationStructure.Keep(document, removed);
+            return;
+        }
+
         // The whole structure is gone through for several: a caller that replaces the mark of each page by a call of its own would have it gone through at each.
         if (!AnnotationTag.IsTagged(document) || (removed.Count == 1 && AnnotationTag.Take(document, removed.Single())))
         {
@@ -143,7 +149,7 @@ internal sealed class MarkAnnotations
 
         try
         {
-            AnnotationStructure.Remove(document, removed);
+            AnnotationStructure.Remove(document, removed, new(SeededComparer.Instance));
         }
         catch
         {

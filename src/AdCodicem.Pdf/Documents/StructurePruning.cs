@@ -46,10 +46,13 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
     private readonly HashSet<(long Key, int Array)> _parents = new(SeededComparer.Instance);
 
     /// <summary>
-    /// Gets whether the parent tree keeps the list it has for a key of what is removed: it is of the content of a page or a form, whose key an annotation
-    /// brought from another document may have.
+    /// Gets whether the parent tree keeps what it has for a key of what is removed where that is of something else, whose key an annotation brought from
+    /// another document may have: the list of the content of a page or a form, or an element that held nothing removed.
     /// </summary>
-    public bool KeepsLists { get; init; }
+    public bool KeepsOthers { get; init; }
+
+    /// <summary>Gets the numbers of the elements that held one of the objects removed: those that hold something else in its place already, and those the walk finds.</summary>
+    public HashSet<int> Emptied { get; init; } = new(SeededComparer.Instance);
 
     /// <summary>Gets how many references to content were taken out.</summary>
     public int Items { get; private set; }
@@ -117,7 +120,7 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
             // It is read here, once for the key.
             weigh(EntryCost);
 
-            if (!KeepsLists || value.Resolve() is not PdfArray)
+            if (!KeepsOthers || !IsOfAnother(value))
             {
                 return null;
             }
@@ -152,6 +155,10 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
         document.SetObject(_ends.Of(reference), left);
         return value;
     }
+
+    /// <summary>Tells whether what the parent tree holds is a list, or an element of the structure that held nothing removed.</summary>
+    private bool IsOfAnother(PdfObject value) => value.Resolve() is PdfArray
+        || (value is PdfReference element && _ends.Of(element).Number is var number && _walked.Contains(number) && !_removed.Contains(number) && !Emptied.Contains(number));
 
     /// <summary>Walks the elements below <paramref name="root"/>, and gives the kids it is left with; null where they are those it had.</summary>
     private PdfArray? Walk(PdfDictionary root)
@@ -266,6 +273,12 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
         void Take(bool isGone)
         {
             Items += isGone ? 1 : 0;
+
+            if (isGone && frame.Id is { } holder)
+            {
+                _ = Emptied.Add(holder.Number);
+            }
+
             Decide(isGone);
         }
 
