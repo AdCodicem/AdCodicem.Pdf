@@ -33,7 +33,7 @@ internal ref struct PdfContentEditor : IDisposable
     private readonly PdfContentSegments _segments;
     private readonly Stack<Section> _sections = new();
 
-    /// <summary>The states saved since what is taken out began: whether in a text object or a path, and the number of the run that saves each.</summary>
+    /// <summary>The states saved since what is taken out began: whether in a text object or a path, or with a clip to come, and the number of the run that saves each.</summary>
     private readonly Stack<(bool IsApart, int Run)> _saved = new();
     private readonly HashSet<int> _painted = new(SeededComparer.Instance);
     private readonly HashSet<int> _emptied = new(SeededComparer.Instance);
@@ -64,6 +64,9 @@ internal ref struct PdfContentEditor : IDisposable
     private bool _tookClip;
     private bool _isClipWidened;
     private bool _isInText;
+
+    /// <summary>Whether what follows depends on what came before otherwise than through the graphics state.</summary>
+    private readonly bool IsApart => _isInText || _isPathBegun || _isClip;
 
     private PdfContentEditor(ReadOnlyMemory<byte> content, IPdfContentEdit edit, PdfDiagnostics diagnostics)
     {
@@ -196,7 +199,7 @@ internal ref struct PdfContentEditor : IDisposable
 
                 if (_hidden > 0)
                 {
-                    _saved.Push((_isInText || _isPathBegun, run));
+                    _saved.Push((IsApart, run));
                 }
 
                 break;
@@ -218,7 +221,7 @@ internal ref struct PdfContentEditor : IDisposable
     /// </summary>
     private void Restore()
     {
-        if (_saved.TryPop(out var saved) && !saved.IsApart && !_isInText && !_isPathBegun)
+        if (_saved.TryPop(out var saved) && !saved.IsApart && !IsApart)
         {
             Drop();
             _segments.TakeBack(saved.Run);

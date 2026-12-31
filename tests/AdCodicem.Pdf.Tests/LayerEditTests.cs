@@ -489,6 +489,107 @@ public sealed class LayerEditTests
         Codes(document).Should().BeEquivalentTo([PdfOperationCode.LayerTextPlaceGuessed, PdfOperationCode.LayerClipWidened]);
     }
 
+    // ---- What draws with the resources of what draws it ----
+
+    [Fact]
+    public void A_form_without_resources_keeps_what_each_page_gives_it()
+    {
+        const string Own = "/Subtype /Form /Resources << /XObject << /I 32 0 R >> >>";
+        using var document = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {Named} /XObject << /F 30 0 R /H 33 0 R >> >> >>"),
+            (4, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {Named} /XObject << /F 30 0 R /H 34 0 R >> >> >>"),
+            (6, Stream("/OC /A BDC 0 0 1 1 re f EMC /F Do")),
+            (30, Stream("/H Do", "/Subtype /Form")),
+            (32, Stream("x", "/Subtype /Image")),
+            (33, Stream("/I Do", Own)),
+            (34, Stream("/I Do", Own)));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Enumerable.Range(33, 2).Should().AllSatisfy(form => document.GetObject(form).Should().BeOfType<PdfStream>().Which.Dictionary.GetDictionary(PdfName.Resources).GetDictionary(PdfName.XObject)!.ContainsKey(PdfName.Get("I")).Should().BeTrue());
+        document.Layers.Names().Should().Be("BCD");
+    }
+
+    [Theory]
+    [InlineData("/Font << /T 30 0 R >>", "BT /T 1 Tf (a) Tj ET", "<< /Type /Font /Subtype /Type3 /CharProcs << /a 31 0 R >> >>")]
+    [InlineData("/ExtGState << /T 30 0 R >>", "/T gs", "<< /SMask << /G 31 0 R >> >>")]
+    [InlineData("/Pattern << /T 31 0 R >>", "/Pattern cs /T scn", "null")]
+    public void What_a_glyph_a_mask_or_a_pattern_without_resources_draws_stays_on_every_page(string resources, string used, string drawnBy)
+    {
+        using var document = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {Named} {resources} /XObject << /I 32 0 R /J 32 0 R >> >> >>"),
+            (4, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {Named} {resources} /XObject << /I 32 0 R >> >> >>"),
+            (6, Stream($"/OC /A BDC /I Do /J Do EMC {used}")),
+            (30, drawnBy),
+            (31, Stream("/I Do", "/Subtype /Form")),
+            (32, Stream("x", "/Subtype /Image")));
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Pages.Select(static page => page.Resources.GetDictionary(PdfName.XObject)!.ContainsKey(PdfName.Get("I"))).Should().AllBeEquivalentTo(true);
+    }
+
+    [Theory]
+    [InlineData("", "/Properties << /A 10 0 R >>")]
+    [InlineData("/Properties << /A 10 0 R >>", "")]
+    [InlineData("/Properties << /A 10 0 R >>", "/Properties << /A 11 0 R >>")]
+    public void A_form_without_resources_pages_give_different_layers_is_left_as_it_is(string first, string second)
+    {
+        using var document = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {first} /XObject 9 0 R >> >>"),
+            (4, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {second} /XObject 9 0 R >> >>"),
+            (6, Stream("/F Do")),
+            (9, "<< /F 30 0 R >>"),
+            (30, Stream("/OC /A BDC 0 0 1 1 re f EMC", "/Subtype /Form")));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Text(document, document.GetObject(30)).Should().Be("/OC /A BDC|0 0 1 1 re|f|EMC");
+        document.Layers.Names().Should().Be("ABCD");
+        document.Layers.VisibilityFor(PdfLayerEvent.View).Shows(document.Layers.First()).Should().BeFalse("it was to be hidden for good");
+        Report(document).Entries.Should().ContainSingle().Which.Should().Match<PdfOperationEntry>(static said => said.Code == PdfOperationCode.LayerContentUnreadable && said.PageIndex == (PdfPageIndex)0);
+    }
+
+    [Fact]
+    public void A_form_without_resources_named_from_two_places_is_edited_where_they_agree()
+    {
+        using var document = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {Named} /XObject << /F 30 0 R >> >> >>"),
+            (4, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties << /A 10 0 R /Z 10 0 R >> /XObject << /F 30 0 R >> >> >>"),
+            (6, Stream("/F Do")),
+            (30, Stream("/OC /A BDC 0 0 1 1 re f EMC 0 0 2 2 re f", "/Subtype /Form")));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Text(document, document.GetObject(30)).Should().Be("0 0 2 2 re|f");
+        document.Layers.Names().Should().Be("BCD");
+        Report(document).Entries.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Text_that_goes_through_many_fonts_has_each_read_once()
+    {
+        var widths = $"/W [{string.Concat(Enumerable.Range(0, 3000).Select(static code => $"{code} [500] "))}]";
+        var fonts = Enumerable.Range(100, 70).ToList();
+        using var document = Open(
+            Declared,
+            [
+                (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {Named} /Font << {string.Concat(fonts.Select(static font => $"/F{font} {font} 0 R "))} >> >> >>"),
+                (6, Stream($"/OC /A BDC (x) Tj EMC BT {string.Concat(Enumerable.Repeat(string.Concat(fonts.Select(static font => $"/F{font} 9 Tf <0001> Tj ")), 300))} ET")),
+                .. fonts.Select(font => (font, $"<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /DescendantFonts [<< /Type /Font {widths} >>] >>")),
+            ]);
+
+        FluentActions.Invoking(() => document.Layers.Remove(document.Layers.First())).Should().NotThrow("no font is read again for each place that names it");
+    }
+
     // ---- The logical structure ----
 
     [Fact]
@@ -548,6 +649,73 @@ public sealed class LayerEditTests
     }
 
     // ---- The library's marks ----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_page_that_names_the_streams_of_a_stamped_one_keeps_what_it_adds(bool ownResources)
+    {
+        using var stamped = Stamped();
+        var page = stamped.Pages[(PdfPageIndex)0];
+        var other = page.Dictionary.Clone();
+
+        if (ownResources)
+        {
+            other.Set(PdfName.Resources, page.Resources!.Clone());
+        }
+        else
+        {
+            var more = stamped.AddObject(new PdfStream([], PdfStreamData.FromMemory("7 w 0 0 1 1 re f"u8.ToArray())));
+            other.Set(PdfName.Contents, new PdfArray([more, .. other.GetArray(PdfName.Contents)!]));
+        }
+
+        AddPage(stamped, other);
+        using var document = Reopened(stamped);
+
+        document.Layers.Remove(document.Layers.First());
+
+        using var saved = Reopened(document);
+        Content(saved).Should().NotContain("BDC /X Do").And.Contain("/Y Do");
+        var second = Content(saved, 1);
+        second.Should().NotContain("/OC").And.Contain("/Y Do");
+        second.Contains("7 w", StringComparison.Ordinal).Should().Be(!ownResources);
+        new PdfStamper().Remove(saved, (PdfMarkId)"mine").Should().Be(ownResources ? 2 : 1);
+    }
+
+    [Fact]
+    public void Pages_that_share_a_stamped_content_and_its_resources_stay_one()
+    {
+        using var stamped = Stamped();
+        var page = stamped.Pages[(PdfPageIndex)0].Dictionary.Clone();
+        page.Set(PdfName.Resources, stamped.AddObject(stamped.Pages[(PdfPageIndex)0].Resources!.Clone()));
+        stamped.SetObject(stamped.Pages[(PdfPageIndex)0].Id!.Value, page);
+        AddPage(stamped, page.Clone());
+        using var document = Reopened(stamped);
+
+        document.Layers.Remove(document.Layers.First());
+
+        using var saved = Reopened(document);
+        Content(saved).Should().NotContain("/X Do").And.Contain("/Y Do").And.Be(Content(saved, 1));
+        saved.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Contents)!.Select(static piece => piece.ToString())
+            .Should().Equal(saved.Pages[(PdfPageIndex)1].Dictionary.GetArray(PdfName.Contents)!.Select(static piece => piece.ToString()));
+        Codes(document).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Two_pages_whose_only_stream_is_that_of_the_marks_are_both_edited()
+    {
+        using var stamped = Stamped();
+        var alone = stamped.Pages[(PdfPageIndex)0].Dictionary.Clone();
+        alone.Set(PdfName.Contents, alone.GetArray(PdfName.Contents)![^1]);
+        stamped.SetObject(stamped.Pages[(PdfPageIndex)0].Id!.Value, alone);
+        AddPage(stamped, alone.Clone());
+        using var document = Reopened(stamped);
+
+        document.Layers.Remove(document.Layers.First());
+
+        Reopened(document).Pages.Should().HaveCount(2);
+        document.Layers.Names().Should().NotContain("A");
+    }
 
     [Fact]
     public void A_mark_put_before_is_still_the_librarys_to_remove()
@@ -872,19 +1040,16 @@ public sealed class LayerEditTests
     }
 
     [Fact]
-    public void Fonts_the_pages_have_read_again_and_again_are_weighed()
+    public void Fonts_that_share_their_widths_are_each_weighed()
     {
-        var pages = Enumerable.Range(100, 20).ToList();
         var fonts = Enumerable.Range(200, 65).ToList();
         var file = Bytes(
             Declared,
             [
-                (2, $"<< /Type /Pages /Kids [{string.Concat(pages.Select(static page => $"{page} 0 R "))}] /Count 20 /Resources 9 0 R >>"),
-                (9, $"<< {Named} /Font << {string.Concat(fonts.Select(static font => $"/F{font} {font} 0 R "))} >> >>"),
-                .. pages.Select(static page => (page, $"<< /Type /Page /Parent 2 0 R /Contents {page + 300} 0 R >>")),
-                .. pages.Select(page => (page + 300, Stream("/OC /A BDC " + string.Concat(fonts.Select(static font => $"/F{font} 1 Tf (a) Tj ")) + "EMC"))),
+                (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {Named} /Font << {string.Concat(fonts.Select(static font => $"/F{font} {font} 0 R "))} >> >> >>"),
+                (6, Stream("/OC /A BDC " + string.Concat(fonts.Select(static font => $"/F{font} 1 Tf (a) Tj ")) + "EMC")),
                 .. fonts.Select(static font => (font, "<< /Subtype /Type0 /Encoding /Identity-H /DescendantFonts [8 0 R] >>")),
-                (8, $"<< /W [0 [{string.Concat(Enumerable.Repeat("1 ", 100))}]] >>"),
+                (8, $"<< /W [0 [{string.Concat(Enumerable.Repeat("1 ", 2000))}]] >>"),
             ]);
         using var document = new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 2_000_000 } }).Open(file);
 
@@ -1006,6 +1171,24 @@ public sealed class LayerEditTests
 
         List<long> Keys() =>
             [.. root.GetDictionary(PdfName.Get("ParentTree")).GetArray(PdfName.Kids)!.SelectMany(static kid => kid.AsDictionary().GetArray(PdfName.Get("Nums"))!.Where(static (_, at) => at % 2 == 0)).Select(static key => key.AsInteger()!.Value)];
+    }
+
+    [Fact]
+    public void Elements_that_share_their_list_and_the_figures_of_a_form_removed_are_forgotten()
+    {
+        using var document = Tagged(
+            "/OC /A BDC /X Do EMC",
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {Named} /XObject << /X 32 0 R >> >> >>"),
+            (32, Stream("/V Do", "/Subtype /Form /Resources << /XObject << /V 34 0 R /W 34 0 R /N 3 >> >>")),
+            (34, Stream("x", "/Subtype /Image /StructParent 1")),
+            (40, "<< /Type /StructTreeRoot /K [41 0 R 42 0 R << /S /P /K /Odd >>] >>"),
+            (41, "<< /S /Figure /P 40 0 R /K 43 0 R >>"),
+            (42, "<< /S /Figure /P 40 0 R /K 43 0 R >>"),
+            (43, "[<< /Type /OBJR /Obj 34 0 R >>]"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Written(document, document.GetObject(40)).Should().NotContain("41 0 R").And.NotContain("42 0 R").And.Contain("Odd");
     }
 
     [Fact]
@@ -1182,6 +1365,15 @@ public sealed class LayerEditTests
         using var document = Page(Declared, Named, "/OC /A BDC /X Do EMC /Y Do");
         new PdfStamper().Stamp(document, PdfStamp.CreateBuilder().KnownAs("mine").Line("Copy").Page(letterhead, (PdfPageIndex)0).Build());
         return Reopened(document);
+    }
+
+    private static void AddPage(PdfDocument document, PdfDictionary page)
+    {
+        var tree = (PdfReference)page.GetRaw(PdfName.Parent)!;
+        var pages = ((PdfDictionary)tree.Resolve()).Clone();
+        pages.Set(PdfName.Kids, new PdfArray([.. pages.GetArray(PdfName.Kids)!, document.AddObject(page)]));
+        pages.Set(PdfName.Count, PdfInteger.Create(2));
+        document.SetObject(tree.Id, pages);
     }
 
     /// <summary>Gives two pages, forms and annotations that wait on random conditions of the four layers.</summary>

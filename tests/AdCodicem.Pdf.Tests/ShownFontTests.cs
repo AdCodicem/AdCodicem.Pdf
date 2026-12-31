@@ -119,6 +119,25 @@ public class ShownFontTests
     }
 
     [Fact]
+    public void Fonts_are_kept_up_to_what_they_weigh_together()
+    {
+        var widths = $"0 [{string.Concat(Enumerable.Repeat("500 ", 50_000))}]";
+        var weighed = new List<long>();
+        var fonts = new ShownFonts(weighed.Add);
+        var given = Enumerable.Range(0, 60).Select(_ => (PdfObject)Parse($"/Subtype /Type0 /Encoding /Identity-H /DescendantFonts [<< /W [{widths}] >>]")).ToList();
+
+        given.ForEach(font => fonts.Of(font));
+        weighed.Should().HaveCount(60).And.OnlyContain(static weight => weight > 1L << 20);
+
+        fonts.Of(given[^1]);
+        weighed.Should().HaveCount(60, "it was read last");
+
+        given.ForEach(font => fonts.Of(font));
+        weighed.Count.Should().BeInRange(61, 120, "the first were let go");
+        given.Count(font => ReferenceEquals(fonts.Of(font), fonts.Of(font))).Should().Be(60);
+    }
+
+    [Fact]
     public void A_cmap_is_read_as_far_as_a_font_may_be()
     {
         const string program = "1 begincodespacerange <00> <7F> endcodespacerange 1 begincidchar <41> 5 endcidchar 1 begincidchar <42> 5 endcidchar";

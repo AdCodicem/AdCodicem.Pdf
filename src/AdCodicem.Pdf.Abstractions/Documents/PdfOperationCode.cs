@@ -961,7 +961,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A page, or a form XObject it draws, was left as it was, though it may hold something of a layer removed or flattened: its content is damaged, or a limit cut it,
-    /// and what it holds is not known whole. The layers it waits on stay in the document, as <see cref="LayerInlineImageGuessed"/> says. Where the entry
+    /// and what it holds is not known whole; or the form has no resources, and pages that draw it give it other layers under the same name. The layers it waits on stay in the document, as <see cref="LayerInlineImageGuessed"/> says. Where the entry
     /// names no page, a limit cut the search for what waits on the layers, and all of them stay.
     /// </summary>
     [KnownValue]

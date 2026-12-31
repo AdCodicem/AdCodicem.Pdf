@@ -20,6 +20,7 @@ public class ContentEditorTests
     [InlineData("/OC /R BDC 2 0 0 2 0 0 cm 1 g /G gs q Q EMC 0 0 1 1 re f", "2 0 0 2 0 0 cm|1 g|/G gs| 0 0 1 1 re f", "the state it sets stays")]
     [InlineData("/OC /R BDC q 2 0 0 2 0 0 cm /G gs 0 0 1 1 re W n q 1 g Q 0 0 1 1 re f Q 2 w EMC 0 0 1 1 re f", "2 w| 0 0 1 1 re f", "unless it is restored")]
     [InlineData("q /OC /R BDC 1 g Q 1 g q EMC 0 0 1 1 re f Q", "q|1 g|Q|1 g|q| 0 0 1 1 re f Q", "but not with a state saved before it, nor restored after it")]
+    [InlineData("/OC /R BDC q W Q b EMC 0 0 1 1 re f", "q|W|Q|n| 0 0 1 1 re f", "nor where it leaves a clip to come")]
     [InlineData("/OC /R BDC BT q 1 0 0 1 5 5 Tm Q ET EMC 0 0 1 1 re f", "BT|q|1 0 0 1 5 5 Tm|Q|ET| 0 0 1 1 re f", "nor in text, whose place no state holds")]
     [InlineData("/OC /R BDC 0 0 5 5 re W f EMC /Im Do", "0 0 5 5 re|W|n| /Im Do", "a clip stays, unpainted")]
     [InlineData("/OC /R BDC 0 0 5 5 re W n EMC /Im Do", "0 0 5 5 re|W|n| /Im Do")]

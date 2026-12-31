@@ -80,8 +80,7 @@ internal sealed class PatchedContent : PdfStreamData
 
         using (var compressor = new ZLibStream(encoded, CompressionLevel.Optimal, leaveOpen: true))
         {
-            // What decoding it meets was reported as it was edited.
-            compressor.Write(_patch.Apply(PdfContentSequence.JoinAndMeasure(_contents, _guard, reader: null, new PdfDiagnostics(), [], out _, out _).Span).Span);
+            compressor.Write(Decoded().Span);
         }
 
         last = encoded.ToArray();
@@ -89,4 +88,10 @@ internal sealed class PatchedContent : PdfStreamData
         _last.SetTarget(last);
         return last;
     }
+
+    /// <summary>Gives the content made: what an edit before this one made is not compressed, to be decoded at once. What decoding meets was reported as it was edited.</summary>
+    private ReadOnlyMemory<byte> Decoded() =>
+        _patch.Apply((_contents is PdfStream { Data: PatchedContent before }
+            ? before.Decoded()
+            : PdfContentSequence.JoinAndMeasure(_contents, _guard, reader: null, new PdfDiagnostics(), [], out _, out _)).Span);
 }
