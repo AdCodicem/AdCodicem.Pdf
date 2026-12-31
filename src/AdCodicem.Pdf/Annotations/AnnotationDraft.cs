@@ -26,5 +26,8 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
     public static AnnotationDraft Of(PdfAnnotationSpec annotation, ClaimJudge judge) => annotation switch
     {
         PdfHighlight highlight => TextMarkupDrafts.Of(highlight, judge),
+        PdfUnderline underline => TextMarkupDrafts.Of(underline, judge),
+        PdfStrikeOut strikeOut => TextMarkupDrafts.Of(strikeOut, judge),
+        PdfSquiggly squiggly => TextMarkupDrafts.Of(squiggly, judge),
     };
 }

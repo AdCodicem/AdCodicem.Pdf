@@ -94,6 +94,7 @@ const sidebars = {
         'reference/object-model',
         'reference/assembly-report-codes',
         'reference/stamp-report-codes',
+        'reference/annotation-and-layer-codes',
         'reference/reader-limits',
         'reference/pdf-versions',
         'reference/barcodes',

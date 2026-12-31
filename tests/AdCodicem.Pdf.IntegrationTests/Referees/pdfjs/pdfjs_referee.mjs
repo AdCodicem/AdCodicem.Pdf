@@ -20,8 +20,11 @@
 //                     the point each link and each bookmark opens on its page, a coordinate its destination leaves out null
 //   annotations       every annotation of every page: its page, object, subtype, rectangle, flags, author, contents, popup, and
 //                     what it answers and how, each null where pdf.js says nothing of it
-import { readFile } from "node:fs/promises";
-import { getDocument, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
+//
+// render LIST         draws each page LIST names, a line each - the document, the page from 0, and the PNG file to write, parted by
+//                     tabs -, at 150 dpi, its annotations with it
+import { readFile, writeFile } from "node:fs/promises";
+import { AnnotationMode, getDocument, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 // pdf.js prints what it has to say through console.log: standard output carries the answers alone.
 console.log = (...values) => console.error(...values);
@@ -276,11 +279,23 @@ async function answer(command, file) {
   }
 }
 
-const [name, ...files] = process.argv.slice(2);
-const command = commands[name];
+async function render(document, page, target) {
+  const drawn = await document.getPage(page + 1);
+  const viewport = drawn.getViewport({ scale: 150 / 72 });
+  const { canvas, context } = document.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
+  await drawn.render({ canvas, canvasContext: context, viewport, annotationMode: AnnotationMode.ENABLE }).promise;
+  await writeFile(target, canvas.toBuffer("image/png"));
+  return { width: canvas.width, height: canvas.height };
+}
+
+const [name, ...operands] = process.argv.slice(2);
+const lines = name === "render" ? (await readFile(operands[0], "utf8")).split("\n").filter(Boolean).map((line) => line.split("\t")) : null;
+const files = lines?.map(([file]) => file) ?? operands;
+let asked = 0;
+const command = lines ? (document) => render(document, Number(lines[asked][1]), lines[asked][2]) : commands[name];
 
 if (command === undefined || files.length === 0) {
-  process.stderr.write(`usage: pdfjs_referee.mjs <${Object.keys(commands).join("|")}> <file>...\n`);
+  process.stderr.write(`usage: pdfjs_referee.mjs <${Object.keys(commands).join("|")}> <file>... | render <list>\n`);
   process.exit(2);
 }
 
@@ -293,5 +308,6 @@ for (const file of files) {
     line = { file, error: String(error?.message ?? error) };
   }
 
+  asked++;
   process.stdout.write(`${JSON.stringify(line)}\n`);
 }

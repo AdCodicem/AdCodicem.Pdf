@@ -7,7 +7,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <remarks>
 /// Node comes from Alpine 3.21's packages, and <c>pdfjs-dist</c> from npm at the exact version
 /// <c>Referees/pdfjs/package.json</c> pins, every file as <c>package-lock.json</c> locks it: <c>npm ci</c> installs nothing
-/// the lock does not name, runs no install script, and leaves out the optional canvas binding, which only rendering wants.
+/// the lock does not name, and runs no install script. The canvas pages are drawn on is an optional dependency of it, prebuilt.
 /// The script the helper runs, <c>Referees/pdfjs/pdfjs_referee.mjs</c>, is mounted read-only at <see cref="ScriptsMount"/>
 /// and copied beside the installed package at start-up, where Node resolves its import.
 /// </remarks>
@@ -47,7 +47,7 @@ public sealed class PdfJsRefereeContainer(RefereeOutput output) : RefereeContain
         .WithCommand(
             $"apk add --no-cache nodejs npm >/dev/null 2>&1 && mkdir -p {Home} && " +
             $"cp {ScriptsMount}/package.json {ScriptsMount}/package-lock.json {ScriptsMount}/pdfjs_referee.mjs {Home}/ && " +
-            $"cd {Home} && npm ci --ignore-scripts --omit=optional --no-audit --no-fund --loglevel=error >/dev/null && " +
+            $"cd {Home} && npm ci --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null && " +
             "touch /ready && sleep infinity")
         .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted(["test", "-f", "/ready"], wait => wait.WithTimeout(StartTimeout)));
 }

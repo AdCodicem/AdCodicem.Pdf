@@ -13,6 +13,13 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
                        when a channel does by more than FAR, and none within a pixel of it in the other drawing matches it
     marks PATH WORD... for each page, its size as it is shown, where each word is on it and whether it reads level from left to
                        right, and what is painted magenta: boxes in points, from the top left corner of the page as it is shown
+    found LIST         for each line of LIST - a document and texts, parted by tabs -, the first page that has each text, and where it is, as
+                       the corners of its quads in default user space: upper left, upper right, lower left, lower right
+    alike LIST         for each line of LIST - a document, a page, and another engine's drawing of it at DPI, parted by tabs -, for each
+                       markup of the page, what compare says of its rectangle, grown by two pixels
+    covered LIST       for each line of LIST - a document, a page, and drawings of it at DPI without its highlights and with them, parted
+                       by tabs -, the least share of a highlighted word that changed, of the pixels a highlight can change, and how many
+                       pixels changed farther than one from every quad
     trace PATH...      for each document, the characters of each page but its spaces, in the order MuPDF draws them
     painted PATH PAGE...  for each of the pages, counted from 0, the share of the square of 40 points in the lower left corner of the
                        page as it is shown that is painted magenta
@@ -139,6 +146,105 @@ def compare(line):
     return pages
 
 
+def found(line):
+    path, *texts = line.split("\t")
+
+    with pymupdf.open(path) as document:
+        return [found_in(document, text) for text in texts]
+
+
+def found_in(document, text):
+    for page in document:
+        quads = page.search_for(text, quads=True)
+
+        if quads:
+            back = ~page.transformation_matrix
+            return {"page": page.number, "quads": [[list(pymupdf.Point(corner) * back) for corner in quad] for quad in quads]}
+
+    return None
+
+
+def image_of(path):
+    pixels = pymupdf.Pixmap(path)
+    pixels = pymupdf.Pixmap(pixels, 0) if pixels.alpha else pixels
+    return numpy.frombuffer(pixels.samples, numpy.uint8).reshape(pixels.h, pixels.w, pixels.n).astype(numpy.int16)
+
+
+def around_of(image):
+    padded = numpy.pad(image, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    height, width = image.shape[:2]
+    return numpy.stack([padded[y:y + height, x:x + width] for y in range(3) for x in range(3)])
+
+
+def beyond(image, other):
+    # Where the mean of the nine pixels around one is farther than FAR from every color between those of the nine there in the other drawing: an
+    # edge or a thin line that falls between pixels is spread by each engine over them in its own measure, the same ink in all.
+    image, around = around_of(image).mean(axis=0), around_of(around_of(other).mean(axis=0))
+    return ((image < around.min(axis=0) - FAR) | (image > around.max(axis=0) + FAR)).any(axis=2)
+
+
+def alike(line):
+    path, number, other = line.split("\t")
+    answer = []
+
+    with pymupdf.open(path) as document:
+        page = document[int(number)]
+        drawn, redrawn = drawing(page, DPI / 72, True), image_of(other)
+
+        if max(abs(drawn.shape[0] - redrawn.shape[0]), abs(drawn.shape[1] - redrawn.shape[1])) > 1:
+            return None
+
+        height, width = min(drawn.shape[0], redrawn.shape[0]), min(drawn.shape[1], redrawn.shape[1])
+        drawn, redrawn = drawn[:height, :width], redrawn[:height, :width]
+        differs = beyond(drawn, redrawn) | beyond(redrawn, drawn)
+        blank = page.get_pixmap(matrix=pymupdf.Matrix(DPI / 72, DPI / 72), alpha=False, annots=False)
+        blank = numpy.frombuffer(blank.samples, numpy.uint8).reshape(blank.h, blank.w, blank.n).astype(numpy.int16)[:height, :width]
+
+        for annotation in page.annots():
+            box = pymupdf.Rect(annotation.rect * page.rotation_matrix).normalize() * (DPI / 72)
+            region = slice(max(0, int(box.y0) - 2), int(box.y1) + 3), slice(max(0, int(box.x0) - 2), int(box.x1) + 3)
+            answer.append({
+                "subtype": annotation.type[1], "share": float(differs[region].mean()), "region": largest_region(differs[region]),
+                "drawn": int((numpy.abs(drawn[region] - blank[region]).max(axis=2) > FAR).sum()),
+            })
+
+    return answer
+
+
+def covered(line):
+    path, number, bare, marked = line.split("\t")
+    before, after = image_of(bare), image_of(marked)
+    changed = numpy.abs(before - after).max(axis=2) > 8
+
+    # Yellow multiplied takes the blue out: what has none is left as it is, whatever covers it.
+    changeable = before[:, :, 2] > 32
+    near = numpy.zeros(changed.shape, bool)
+    least = 1.0
+
+    with pymupdf.open(path) as document:
+        page = document[int(number)]
+        areas = [pymupdf.Rect(area) for area in areas_of(page)]
+
+        def pixels(box, grown):
+            shown = pymupdf.Rect(box * page.rotation_matrix).normalize() * (DPI / 72)
+            return slice(max(0, round(shown.y0) - grown), round(shown.y1) + grown), slice(max(0, round(shown.x0) - grown), round(shown.x1) + grown)
+
+        for area in areas:
+            near[pixels(area, 1)] = True
+
+        words = [pymupdf.Rect(word[:4]) for word in page.get_text("words")]
+
+        # A text found may end within a word, before its comma for one: what is asked is the part named.
+        words = [word & area for word in words for area in areas if area.contains((word.tl + word.br) / 2)]
+
+        for word in words:
+            region = pixels(word, 0)
+            asked = changeable[region]
+            least = min(least, float((changed[region] & asked).sum() / max(1, asked.sum())))
+
+    return {"words": len(words), "least": least, "outside": int((changed & ~near).sum())}
+
+
 def marks_of(path, words):
     with pymupdf.open(path) as document:
         return [marks_on(page, words) for page in document]
@@ -213,9 +319,9 @@ def main(arguments):
         answer = [trace_of(path) for path in paths]
     elif command == "flatten":
         answer = flatten(*paths)
-    elif command == "compare":
+    elif command in ("compare", "found", "alike", "covered"):
         with open(paths[0], encoding="utf-8") as lines:
-            answer = [compare(line) for line in lines.read().splitlines()]
+            answer = [{"compare": compare, "found": found, "alike": alike, "covered": covered}[command](line) for line in lines.read().splitlines()]
     else:
         raise SystemExit(f"unknown command: {command}")
 
