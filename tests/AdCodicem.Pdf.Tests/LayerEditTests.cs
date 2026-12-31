@@ -967,6 +967,47 @@ public sealed class LayerEditTests
         document.Layers.Names().Should().Be("A");
     }
 
+    [Theory]
+    [InlineData("[<< /Limits [0 1] /Nums [0 41 0 R 1 41 0 R] >> 50 0 R << /Kids [<< /Limits [1 2] /Nums [1 41 0 R 2 41 0 R] >>] >>]", false)]
+    [InlineData("51 0 R", true)]
+    public void Nodes_of_the_parent_tree_written_in_their_parent_lose_their_keys(string kids, bool isShared)
+    {
+        const string Written = "[<< /Limits [0 1] /Nums [0 41 0 R 1 41 0 R] >> 50 0 R << /Kids [<< /Limits [1 2] /Nums [1 41 0 R 2 41 0 R] >>] >>]";
+        using var document = Tagged(
+            "",
+            (3, "<< /Type /Page /Parent 2 0 R /Annots [30 0 R] >>"),
+            (30, "<< /Subtype /Link /OC 10 0 R /StructParent 1 >>"),
+            (40, $"<< /Type /StructTreeRoot /ParentTree << /Kids {kids} >> /K << /S /Link /K << /Type /OBJR /Obj 30 0 R >> >> >>"),
+            (41, "<< /S /P >>"),
+            (50, "<< /Nums [1 41 0 R 3 41 0 R] >>"),
+            (51, Written));
+
+        document.Layers.Remove(document.Layers.First());
+
+        var left = isShared ? document.GetObject(51) : document.GetObject(40).AsDictionary().GetDictionary(PdfName.Get("ParentTree"))!.GetRaw(PdfName.Kids)!;
+        LayerEditTests.Written(document, left).Should().Be("[<Limits [0 0] Nums [0 41 0 R]> 50 0 R <Kids [<Limits [2 2] Nums [2 41 0 R]>]>]");
+        LayerEditTests.Written(document, document.GetObject(50)).Should().Be("<Nums [3 41 0 R]>");
+    }
+
+    [Fact]
+    public void The_links_of_a_book_leave_its_parent_tree_whose_nodes_are_written_in_the_root()
+    {
+        using var document = new PdfReader().Open(Corpus.Read("vendor/pdf-association/indesign13-pdfua1-german-book-chapter.pdf"));
+        var links = document.Pages.SelectMany(static page => page.Dictionary.GetArray(PdfName.Annots) ?? []).OfType<PdfReference>().ToList();
+        var keys = links.Select(static link => link.AsDictionary().GetInteger(PdfName.Get("StructParent"))).OfType<long>().ToHashSet();
+        var root = document.Catalog.GetDictionary(PdfName.StructTreeRoot)!;
+        keys.Should().NotBeEmpty();
+        Keys().Should().Contain(keys);
+
+        new StructurePruning(document, [], [.. links.Select(static link => link.Id.Number)], [.. keys], static _ => { }).Run();
+
+        root = document.Catalog.GetDictionary(PdfName.StructTreeRoot)!;
+        Keys().Should().NotBeEmpty().And.NotContain(keys);
+
+        List<long> Keys() =>
+            [.. root.GetDictionary(PdfName.Get("ParentTree")).GetArray(PdfName.Kids)!.SelectMany(static kid => kid.AsDictionary().GetArray(PdfName.Get("Nums"))!.Where(static (_, at) => at % 2 == 0)).Select(static key => key.AsInteger()!.Value)];
+    }
+
     [Fact]
     public void Leaves_of_the_parent_tree_that_share_their_list_lose_the_same_keys()
     {

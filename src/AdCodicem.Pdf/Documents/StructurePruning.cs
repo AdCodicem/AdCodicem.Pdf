@@ -282,79 +282,145 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
     /// Changes the entries of the name or number tree at <paramref name="root"/>: <paramref name="change"/> gives what each key holds, null for a key taken out. A leaf left empty
     /// stays, under the limits it had, which searches read.
     /// </summary>
+    /// <remarks>
+    /// A node written in its parent's list, which ISO 32000 does not let it be but producers write, is changed there: the nodes of one object are gone through in the same order in
+    /// it and in the copy that is written.
+    /// </remarks>
     private void EditTree(ObjectPlace root, PdfObject? raw, PdfName entries, Func<PdfObject, PdfObject, PdfObject?> change)
     {
         var met = new HashSet<int>(SeededComparer.Instance);
         var lists = new Dictionary<int, (PdfArray Left, bool IsSame)>(SeededComparer.Instance);
-        var pending = new Stack<(ObjectPlace Place, PdfObject? Raw)>();
-        pending.Push((root, raw));
+        var pending = new Stack<(ObjectPlace Place, PdfObject? Raw, bool IsList)>();
+        pending.Push((root, raw, IsList: false));
 
         while (pending.TryPop(out var item))
         {
-            if ((item.Raw is PdfReference && !met.Add(item.Place.Holder.Number)) || item.Raw.AsDictionary() is not { } node)
+            // A list that several nodes name leads to the same ones.
+            if (item.Raw is PdfReference && !met.Add(item.Place.Holder.Number))
             {
                 continue;
             }
 
-            var kids = node.GetRaw(PdfName.Kids);
+            var changes = new List<(int Node, PdfArray Left, bool IsOwn)>();
+            var nodes = NodesIn(item.Raw?.Resolve(), item.IsList, (named, isList) => pending.Push((new ObjectPlace(_ends.Of(named), []), named, isList)));
 
-            // A list that several nodes name leads to the same ones.
-            foreach (var kid in kids is PdfReference shared && !met.Add(_ends.Of(shared).Number) ? [] : kids.AsArray() ?? [])
+            for (var at = 0; at < nodes.Count; at++)
             {
-                weigh(EntryCost);
+                if (EntriesLeft(nodes[at], entries, lists, change) is { } left)
+                {
+                    changes.Add((at, left, nodes[at].GetRaw(entries) is not PdfReference));
+                }
+            }
 
-                // One written in its parent, which ISO 32000 does not let it be, is left as it is.
+            if (changes.Count == 0)
+            {
+                continue;
+            }
+
+            if (item.IsList)
+            {
+                _ = item.Place.EditArray(document, Write, keepsCopy: true);
+            }
+            else
+            {
+                item.Place.Edit(document, Write, keepsCopy: true);
+            }
+
+            void Write(PdfObject held)
+            {
+                var copies = NodesIn(held, item.IsList, static (_, _) => { });
+
+                foreach (var (node, left, isOwn) in changes)
+                {
+                    if (isOwn)
+                    {
+                        copies[node].Set(entries, left);
+                    }
+
+                    if (left.Count > 0 && copies[node].ContainsKey(Limits))
+                    {
+                        copies[node].Set(Limits, new PdfArray([left[0], left[^2]]));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Gives the nodes of a tree written in <paramref name="held"/>, a node or a list of them, and says which objects these name.</summary>
+    private List<PdfDictionary> NodesIn(PdfObject? held, bool isList, Action<PdfReference, bool> name)
+    {
+        var nodes = new List<PdfDictionary>();
+
+        if (isList)
+        {
+            AddKids(held as PdfArray);
+        }
+        else if (held.AsDictionary() is { } node)
+        {
+            nodes.Add(node);
+        }
+
+        for (var at = 0; at < nodes.Count; at++)
+        {
+            if (nodes[at].GetRaw(PdfName.Kids) is PdfReference list)
+            {
+                name(list, true);
+            }
+            else
+            {
+                AddKids(nodes[at].GetRaw(PdfName.Kids) as PdfArray);
+            }
+        }
+
+        return nodes;
+
+        void AddKids(PdfArray? kids)
+        {
+            weigh((kids?.Count ?? 0) * (long)EntryCost);
+
+            foreach (var kid in kids ?? [])
+            {
                 if (kid is PdfReference reference)
                 {
-                    pending.Push((new ObjectPlace(_ends.Of(reference), []), reference));
+                    name(reference, false);
+                }
+                else if (kid is PdfDictionary written)
+                {
+                    nodes.Add(written);
                 }
             }
-
-            if (node.GetArray(entries) is not { } pairs)
-            {
-                continue;
-            }
-
-            int? array = node.GetRaw(entries) is PdfReference own ? _ends.Of(own).Number : null;
-
-            if (array is not { } known || !lists.TryGetValue(known, out var list))
-            {
-                var made = Changed(pairs, change);
-                list = (made, ReferenceEquals(made, pairs));
-
-                if (array is { } first)
-                {
-                    lists.Add(first, list);
-
-                    if (!list.IsSame)
-                    {
-                        document.SetObject(_ends.Of((PdfReference)node.GetRaw(entries)!), made);
-                    }
-                }
-            }
-
-            if (list.IsSame)
-            {
-                continue;
-            }
-
-            var left = list.Left;
-            item.Place.Edit(
-                document,
-                held =>
-                {
-                    if (array is null)
-                    {
-                        held.Set(entries, left);
-                    }
-
-                    if (left.Count > 0 && held.ContainsKey(Limits))
-                    {
-                        held.Set(Limits, new PdfArray([left[0], left[^2]]));
-                    }
-                },
-                keepsCopy: true);
         }
+    }
+
+    /// <summary>Gives what is left of the entries of <paramref name="node"/>, once for a list that several name; null where they stay as they are, or it has none.</summary>
+    private PdfArray? EntriesLeft(PdfDictionary node, PdfName entries, Dictionary<int, (PdfArray Left, bool IsSame)> lists, Func<PdfObject, PdfObject, PdfObject?> change)
+    {
+        if (node.GetArray(entries) is not { } pairs)
+        {
+            return null;
+        }
+
+        if (node.GetRaw(entries) is not PdfReference reference)
+        {
+            var own = Changed(pairs, change);
+            return ReferenceEquals(own, pairs) ? null : own;
+        }
+
+        var id = _ends.Of(reference);
+
+        if (!lists.TryGetValue(id.Number, out var list))
+        {
+            var left = Changed(pairs, change);
+            list = (left, ReferenceEquals(left, pairs));
+            lists.Add(id.Number, list);
+
+            if (!list.IsSame)
+            {
+                document.SetObject(id, left);
+            }
+        }
+
+        return list.IsSame ? null : list.Left;
     }
 
     /// <summary>Gives the entries of a leaf as <paramref name="change"/> has them: <paramref name="pairs"/> itself where it changes none.</summary>
