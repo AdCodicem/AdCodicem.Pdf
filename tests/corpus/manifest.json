@@ -17716,7 +17716,10 @@
           "Hello, here is some text without a meaning"
         ],
         "refereeCheckSucceeds": true,
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 9
+        }
       }
     },
     {
@@ -17913,7 +17916,10 @@
             },
             "modificationLevel": "NONE"
           }
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -18673,7 +18679,10 @@
             "coverage": "ENTIRE_FILE",
             "modificationLevel": "NONE"
           }
-        ]
+        ],
+        "annotations": {
+          "Widget": 3
+        }
       }
     },
     {
@@ -19518,7 +19527,10 @@
         ],
         "refereeCheckSucceeds": false,
         "revisionsNotCounted": "pyHanko cannot read the file: PdfStreamError: Stream ended prematurely",
-        "signaturesNotListed": "pyHanko cannot read the file: PdfStreamError: Stream ended prematurely"
+        "signaturesNotListed": "pyHanko cannot read the file: PdfStreamError: Stream ended prematurely",
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -21569,7 +21581,10 @@
             "coverage": "ENTIRE_FILE",
             "modificationLevel": "NONE"
           }
-        ]
+        ],
+        "annotations": {
+          "Widget": 1
+        }
       }
     },
     {
@@ -21985,6 +22000,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 69
         }
       }
     },
@@ -22041,7 +22059,10 @@
         ],
         "refereeCheckSucceeds": false,
         "revisionsNotCounted": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
-        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found"
+        "signaturesNotListed": "pyHanko cannot read the file: PdfReadError: EOF marker not found",
+        "annotations": {
+          "Link": 94
+        }
       }
     },
     {
@@ -22873,6 +22894,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 8
         }
       }
     },
@@ -26060,6 +26084,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 145
         }
       }
     },
@@ -26813,6 +26840,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 18
         }
       }
     },
@@ -28092,7 +28122,11 @@
         "unsupportedTests": [
           "A_stamped_page_says_its_words_and_the_stamp"
         ],
-        "revisions": 1
+        "revisions": 1,
+        "annotations": {
+          "Link": 1,
+          "Widget": 1
+        }
       }
     },
     {
@@ -29011,6 +29045,9 @@
         "revisionsDisagreement": {
           "revisions": 1,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Link": 4447
         }
       }
     },
@@ -29068,6 +29105,9 @@
         "revisionsDisagreement": {
           "revisions": 3,
           "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        },
+        "annotations": {
+          "Screen": 1
         }
       }
     },

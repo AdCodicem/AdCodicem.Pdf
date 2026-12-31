@@ -1,5 +1,5 @@
-using System.Text.RegularExpressions;
 using System.Text;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;

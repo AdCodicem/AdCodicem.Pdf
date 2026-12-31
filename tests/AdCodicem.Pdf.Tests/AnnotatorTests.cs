@@ -87,11 +87,144 @@ public sealed class AnnotatorTests
         state.GetNumber(PdfName.Get("ca")).Should().Be(0.25);
     }
 
+    /// <summary>What marks a line of text 14 points high, whose line is a point wide: 20 to 48 along, its foot at 100.</summary>
+    [Fact]
+    public void A_line_of_text_is_underlined_struck_out_or_underlined_in_a_zigzag()
+    {
+        var line = new PdfRectangle(20, 100, 24, 114);
+
+        Drawn<PdfUnderlineAnnotation>(PdfUnderline.Over(line), new PdfRectangle(19.5, 99.5, 24.5, 114.5)).Should().Be("1 0 0 RG|1 j|1 w|20 100 m|24 100 l|S");
+        Drawn<PdfStrikeOutAnnotation>(PdfStrikeOut.Over(line), new PdfRectangle(19.5, 99.5, 24.5, 114.5)).Should().Be("1 0 0 RG|1 j|1 w|20 107 m|24 107 l|S");
+        Drawn<PdfSquigglyAnnotation>(PdfSquiggly.Over(line), new PdfRectangle(18.5, 98.5, 25.5, 115.5))
+            .Should().Be("1 0 0 RG|1 j|1 w|20 99 m|21.3333 101 l|22.6667 99 l|24 101 l|S");
+    }
+
+    [Fact]
+    public void Text_that_is_turned_is_marked_along_its_own_foot()
+    {
+        // Read upwards: its foot is on the right.
+        var up = new PdfQuad(new PdfPoint(100, 20), new PdfPoint(100, 24), new PdfPoint(114, 20), new PdfPoint(114, 24));
+
+        Drawn<PdfUnderlineAnnotation>(PdfUnderline.Over([up]), new PdfRectangle(99.5, 19.5, 114.5, 24.5)).Should().EndWith("|114 20 m|114 24 l|S");
+        Drawn<PdfStrikeOutAnnotation>(PdfStrikeOut.Over([up]), new PdfRectangle(99.5, 19.5, 114.5, 24.5)).Should().EndWith("|107 20 m|107 24 l|S");
+        Drawn<PdfSquigglyAnnotation>(PdfSquiggly.Over([up]), new PdfRectangle(98.5, 18.5, 115.5, 25.5)).Should().EndWith("|115 20 m|113 21.3333 l|115 22.6667 l|113 24 l|S");
+    }
+
+    [Fact]
+    public void An_area_and_the_quad_it_is_are_marked_alike()
+    {
+        IReadOnlyList<PdfQuad> quads = [new(Line)];
+
+        PdfUnderline.Over(Line, underline => underline.Saying("a")).Should().Be(PdfUnderline.Over(quads, underline => underline.Saying("a")));
+        PdfStrikeOut.Over(Line, strikeOut => strikeOut.Saying("a")).Should().Be(PdfStrikeOut.Over(quads, strikeOut => strikeOut.Saying("a")));
+        PdfSquiggly.Over(Line, squiggly => squiggly.Saying("a")).Should().Be(PdfSquiggly.Over(quads, squiggly => squiggly.Saying("a")));
+    }
+
+    [Fact]
+    public void Quads_and_points_are_compared_by_their_numbers()
+    {
+        var quad = new PdfQuad(Line);
+        var other = new PdfQuad(new PdfRectangle(0, 0, 1, 2));
+
+        (quad == new PdfQuad(Line)).Should().BeTrue();
+        (quad != other).Should().BeTrue();
+        quad.Equals((object)other).Should().BeFalse();
+        other.ToString().Should().Be("[(0, 2) (1, 2) (0, 0) (1, 0)]");
+        (quad.UpperLeft != quad.UpperRight).Should().BeTrue();
+        quad.UpperLeft.Equals((object)"a").Should().BeFalse();
+        FluentActions.Invoking(() => new PdfPoint(double.NaN, 0)).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("x");
+        FluentActions.Invoking(() => new PdfPoint(0, double.PositiveInfinity)).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("y");
+    }
+
+    [Fact]
+    public void Corners_given_in_another_order_mark_the_same_text()
+    {
+        // The upper row for the lower: the text would be mirrored, which none is.
+        var swapped = new PdfQuad(new PdfPoint(20, 100), new PdfPoint(24, 100), new PdfPoint(20, 114), new PdfPoint(24, 114));
+
+        Drawn<PdfUnderlineAnnotation>(PdfUnderline.Over([swapped]), new PdfRectangle(19.5, 99.5, 24.5, 114.5)).Should().EndWith("|20 100 m|24 100 l|S");
+    }
+
+    [Fact]
+    public void Text_read_from_right_to_left_is_underlined_at_its_foot()
+    {
+        var line = new PdfQuad(new PdfPoint(24, 114), new PdfPoint(20, 114), new PdfPoint(24, 100), new PdfPoint(20, 100));
+
+        Drawn<PdfUnderlineAnnotation>(PdfUnderline.Over([line]), new PdfRectangle(19.5, 99.5, 24.5, 114.5)).Should().EndWith("|20 100 m|24 100 l|S");
+    }
+
+    [Fact]
+    public void The_same_annotation_put_many_times_is_known_by_as_many_names()
+    {
+        using var document = Open("");
+
+        for (var i = 0; i < 100; i++)
+        {
+            _ = Annotator.Add(document, (PdfPageIndex)0, PdfUnderline.Over(Line));
+        }
+
+        document.Annotations.Select(annotation => annotation.Name).Distinct().Should().HaveCount(100);
+    }
+
+    [Fact]
+    public void Layers_no_configuration_orders_stay_unordered()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            [""], "/OCProperties << /OCGs [30 0 R] /D << /Name (A) >> >>", more: file => file.WithObject(30, "<< /Type /OCG /Name (Old) >>")));
+
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line, highlight => highlight.InLayer("Review")));
+
+        document.Catalog!.GetDictionary(PdfName.Get("OCProperties"))!.GetDictionary(PdfName.Get("D"))!.GetArray(PdfName.Get("Order")).Should().BeNull();
+    }
+
+    [Fact]
+    public void Each_piece_of_text_is_marked_by_a_line_of_its_own_width()
+    {
+        IReadOnlyList<PdfQuad> quads = [new(new PdfRectangle(20, 100, 24, 114)), new(new PdfRectangle(20, 50, 24, 78))];
+
+        Drawn<PdfUnderlineAnnotation>(PdfUnderline.Over(quads, underline => underline.Faded(0.5)), new PdfRectangle(19, 49, 25, 115)).Should().EndWith("|1 w|20 100 m|24 100 l|S|2 w|20 50 m|24 50 l|S");
+    }
+
+    [Fact]
+    public void A_zigzag_has_so_many_strokes_however_long_and_low_its_text()
+    {
+        var content = Drawn<PdfSquigglyAnnotation>(PdfSquiggly.Over(new PdfRectangle(0, 100, 10_000, 100.01)), null);
+
+        content.Split('|').Count(line => line.EndsWith(" l", StringComparison.Ordinal)).Should().Be(4096);
+        Drawn<PdfSquigglyAnnotation>(PdfSquiggly.Over([new PdfQuad(new PdfPoint(0, 10), new PdfPoint(10, 10), new PdfPoint(5, 0), new PdfPoint(5, 0))]), null).Should().EndWith("|5 0 m|5 0 l|S");
+    }
+
+    /// <summary>Marks a page, and gives the operations of the annotation's appearance once saved and read, but for its state.</summary>
+    private static string Drawn<T>(PdfTextMarkup markup, PdfRectangle? area)
+        where T : PdfTextMarkupAnnotation
+    {
+        using var document = Open("");
+        var added = Annotator.Add(document, (PdfPageIndex)0, markup).Should().BeOfType<T>().Subject;
+        added.Color.Should().Be(markup.Color);
+        added.Opacity.Should().Be(markup.Opacity);
+        added.Quads.Should().HaveCount(markup.Quads.Count);
+
+        if (area is not null)
+        {
+            added.Area.Should().Be(area);
+        }
+
+        var (written, _) = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite);
+
+        using (written)
+        {
+            var form = Dictionary(written, written.Annotations.Single()).GetDictionary(PdfName.Get("AP"))!.GetStream(PdfName.Get("N"))!;
+            var state = form.Dictionary.GetDictionary(PdfName.Resources)?.GetDictionary(PdfName.Get("ExtGState"))?.Single().Value.AsDictionary();
+            (state?.GetNumber(PdfName.Get("CA")) ?? 1).Should().Be(markup.Opacity);
+            return string.Join('|', Encoding.ASCII.GetString(form.Decode().Span).Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(static line => !line.EndsWith(" gs", StringComparison.Ordinal)));
+        }
+    }
+
     [Theory]
-    [InlineData(PdfAnnotationVisibility.EverywhereAlike, PdfAnnotationFlags.Print)]
-    [InlineData(PdfAnnotationVisibility.OnlyWhenPrinted, PdfAnnotationFlags.Print | PdfAnnotationFlags.NoView)]
-    [InlineData(PdfAnnotationVisibility.OnlyOnScreen, PdfAnnotationFlags.None)]
-    public void Where_an_annotation_is_seen_is_said_by_its_flags(PdfAnnotationVisibility visibility, PdfAnnotationFlags flags)
+    [InlineData(PdfVisibility.EverywhereAlike, PdfAnnotationFlags.Print)]
+    [InlineData(PdfVisibility.OnlyWhenPrinted, PdfAnnotationFlags.Print | PdfAnnotationFlags.NoView)]
+    [InlineData(PdfVisibility.OnlyOnScreen, PdfAnnotationFlags.None)]
+    public void Where_an_annotation_is_seen_is_said_by_its_flags(PdfVisibility visibility, PdfAnnotationFlags flags)
     {
         using var document = Open("");
 
@@ -168,8 +301,26 @@ public sealed class AnnotatorTests
         var configuration = properties.GetDictionary(PdfName.Get("D"))!;
         configuration.GetArray(PdfName.Get("ON"))!.Count.Should().Be(2);
         configuration.GetArray(PdfName.Get("Order"))!.Count.Should().Be(2);
+        configuration.GetText(PdfName.Get("Name")).Should().Be("Layers");
 
         PdfObjectId LayerOf(PdfAnnotation annotation) => ((PdfReference)Dictionary(document, annotation).GetRaw(PdfName.Get("OC"))!).Id;
+    }
+
+    [Fact]
+    public void A_layer_made_leaves_each_configuration_named_and_ordering_every_layer()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(
+            [""],
+            "/OCProperties << /OCGs [30 0 R] /D << /Name () /Order [30 0 R] >> /Configs [<< /Name (Layers) /Order [30 0 R] >> << /Name (Layers 2) >> 31 0 R] >>",
+            more: file => file.WithObject(30, "<< /Type /OCG /Name (Old) >>").WithObject(31, "<< /Order [30 0 R] >>")));
+
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line, highlight => highlight.InLayer("Review")));
+
+        var properties = document.Catalog!.GetDictionary(PdfName.Get("OCProperties"))!;
+        var configuration = properties.GetDictionary(PdfName.Get("D"))!;
+        configuration.GetText(PdfName.Get("Name")).Should().Be("Layers 3");
+        configuration.GetArray(PdfName.Get("Order"))!.Count.Should().Be(2);
+        properties.GetArray(PdfName.Get("Configs"))!.Select(other => other.AsDictionary()!.GetArray(PdfName.Get("Order"))?.Count ?? 0).Should().Equal(2, 0, 2);
     }
 
     [Fact]
@@ -211,6 +362,10 @@ public sealed class AnnotatorTests
         Version(PdfHighlight.Over(Line)).Should().Be("%PDF-1.4");
         Version(PdfHighlight.Over(Line, highlight => highlight.At(Noon))).Should().Be("%PDF-1.5");
         Version(PdfHighlight.Over(Line, highlight => highlight.InLayer("Review"))).Should().Be("%PDF-1.5");
+        Version(PdfUnderline.Over(Line)).Should().Be("%PDF-1.3");
+        Version(PdfStrikeOut.Over(Line)).Should().Be("%PDF-1.3");
+        Version(PdfStrikeOut.Over(Line, strikeOut => strikeOut.Faded(0.5))).Should().Be("%PDF-1.4");
+        Version(PdfSquiggly.Over(Line)).Should().Be("%PDF-1.4");
         Version(PdfNote.At(50, 50)).Should().Be("%PDF-1.4");
         Version(PdfCaret.At(50, 50)).Should().Be("%PDF-1.5");
         Version(PdfNote.At(50, 50), isAnswered: true).Should().Be("%PDF-1.6");

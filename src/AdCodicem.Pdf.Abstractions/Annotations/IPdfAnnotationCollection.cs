@@ -14,8 +14,13 @@ namespace AdCodicem.Pdf.Annotations;
 /// the tree gives several times is read once, where it is first.
 /// </para>
 /// <para>
-/// An entry that is no annotation is left out, and what an annotation writes wrong is read as absent. The document's diagnostics say so
-/// (<see cref="PdfDiagnosticCode.AnnotationEntryIgnored"/>).
+/// An entry of a page that is no annotation is left out, which the document's diagnostics say (<see cref="PdfDiagnosticCode.AnnotationEntryIgnored"/>).
+/// What an annotation writes wrong is read as absent.
+/// </para>
+/// <para>
+/// A file may have its pages name the same annotations, and its annotations the same texts, without end: past
+/// <see cref="PdfReaderLimits.MaxContentCheckLength"/> read, the annotations left are not listed, which the diagnostics say, or the reading throws
+/// (<see cref="PdfReaderOptions.ThrowOnLimit"/>).
 /// </para>
 /// </remarks>
 public interface IPdfAnnotationCollection : IEnumerable<PdfAnnotation>
@@ -34,7 +39,7 @@ public interface IPdfAnnotationCollection : IEnumerable<PdfAnnotation>
     /// </summary>
     /// <remarks>
     /// They are read and written page after page. A reply is among the <c>replies</c> of what it answers, down to 16 levels; one deeper, or that answers an
-    /// annotation the page does not list or one that answers it in turn, is listed on its own and says what it answers (<c>repliesTo</c>).
+    /// annotation the page does not list, or whose thread closes in a circle, is listed on its own and says what it answers (<c>repliesTo</c>).
     /// </remarks>
     /// <param name="writer">Where to write; its options decide the layout. It is flushed, not disposed.</param>
     /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>

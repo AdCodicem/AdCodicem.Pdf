@@ -763,7 +763,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// stream left unchecked starts. Or a copy of pages did, to find the resources they use: the pages left keep every
     /// resource they had (<see cref="Documents.PdfOperationCode.ResourcesKept"/>). Or the removal of a page did, to find whether the pages
     /// left use the layers its marks had brought: those layers stay listed. Or the embedded font programs did, for <c>adpdf fonts</c>:
-    /// those of the fonts left are not read.
+    /// those of the fonts left are not read. Or the annotations did: those left are not listed
+    /// (<see cref="Documents.IPdfDocument.Annotations"/>).
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitContentCheck = Known(PdfDiagnosticCodes.LimitContentCheck);

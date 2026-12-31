@@ -18,6 +18,11 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
                        which cuts it; and the text each draws
     marks PATH WORD... for each page, its size as it is shown, where each word is on it and whether it reads level from left to
                        right, and what is painted magenta: boxes in points, from the top left corner of the page as it is shown
+    found LIST         for each line of LIST - a document and texts, parted by tabs -, the first page that has each text, and where it is, as
+                       the corners of its quads in default user space: upper left, upper right, lower left, lower right
+    covered LIST       for each line of LIST - a document, a page, and drawings of it at DPI without its highlights and with them, parted
+                       by tabs -, the least share of a highlighted word that changed, of the pixels a highlight can change, and how many
+                       pixels changed farther than one from every quad
     trace PATH...      for each document, the characters of each page but its spaces, in the order MuPDF draws them
     replies PATH...    for each document, every note of every page as pdfjs_referee.mjs gives them
     picture IN OUT...  draws the first page of each IN into the OUT after it, a pixel a point
@@ -192,6 +197,64 @@ def uncut(path):
     return {"grown": int(grown_by.sum()), "cut": [int(cut[int(area.y0) : int(area.y1) + 1, int(area.x0) : int(area.x1) + 1].sum()) for area in areas], "texts": texts}
 
 
+def found(line):
+    path, *texts = line.split("\t")
+
+    with pymupdf.open(path) as document:
+        return [found_in(document, text) for text in texts]
+
+
+def found_in(document, text):
+    for page in document:
+        quads = page.search_for(text, quads=True)
+
+        if quads:
+            back = ~page.transformation_matrix
+            return {"page": page.number, "quads": [[list(pymupdf.Point(corner) * back) for corner in quad] for quad in quads]}
+
+    return None
+
+
+def image_of(path):
+    pixels = pymupdf.Pixmap(path)
+    pixels = pymupdf.Pixmap(pixels, 0) if pixels.alpha else pixels
+    return numpy.frombuffer(pixels.samples, numpy.uint8).reshape(pixels.h, pixels.w, pixels.n).astype(numpy.int16)
+
+
+def covered(line):
+    path, number, bare, marked = line.split("\t")
+    before, after = image_of(bare), image_of(marked)
+    changed = numpy.abs(before - after).max(axis=2) > 8
+
+    # Yellow multiplied takes the blue out: what has none is left as it is, whatever covers it.
+    changeable = before[:, :, 2] > 32
+    near = numpy.zeros(changed.shape, bool)
+    least = 1.0
+
+    with pymupdf.open(path) as document:
+        page = document[int(number)]
+        areas = [pymupdf.Rect(area) for area in areas_of(page)]
+
+        def pixels(box, grown):
+            shown = pymupdf.Rect(box * page.rotation_matrix).normalize() * (DPI / 72)
+            return slice(max(0, round(shown.y0) - grown), round(shown.y1) + grown), slice(max(0, round(shown.x0) - grown), round(shown.x1) + grown)
+
+        for area in areas:
+            near[pixels(area, 1)] = True
+
+        words = [pymupdf.Rect(word[:4]) for word in page.get_text("words")]
+
+        # A text found may end within a word, before its comma for one: what is asked is the part named.
+        words = [word & area for word in words for area in areas if area.contains((word.tl + word.br) / 2)]
+
+        for word in words:
+            region = pixels(word, 0)
+            asked = changeable[region]
+            least = min(least, float((changed[region] & asked).sum() / max(1, asked.sum())))
+
+    return {"words": len(words), "least": least, "outside": int((changed & ~near).sum())}
+
+
 def marks_of(path, words):
     with pymupdf.open(path) as document:
         return [marks_on(page, words) for page in document]
@@ -303,9 +366,9 @@ def main(arguments):
         answer = picture(paths)
     elif command == "flatten":
         answer = flatten(*paths)
-    elif command == "compare":
+    elif command in ("compare", "found", "covered"):
         with open(paths[0], encoding="utf-8") as lines:
-            answer = [compare(line) for line in lines.read().splitlines()]
+            answer = [{"compare": compare, "found": found, "covered": covered}[command](line) for line in lines.read().splitlines()]
     else:
         raise SystemExit(f"unknown command: {command}")
 

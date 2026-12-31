@@ -117,7 +117,7 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
             return;
         }
 
-        if (annotation.Visibility != PdfAnnotationVisibility.EverywhereAlike)
+        if (annotation.Visibility != PdfVisibility.EverywhereAlike)
         {
             BreakPdfA("the annotation is not shown on the screen and on paper alike", "6.5.3", "6.3.2", "6.3.2", "show it everywhere");
         }
@@ -142,6 +142,12 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
         }
 
         Structure(isPlaced);
+
+        // Of what is put on a page, a link alone is no markup, and has an element of its own type.
+        if (isPlaced && _claims.LacksAnnot && annotation.Markup is not null)
+        {
+            BreakPdfUA("the annotation is to be in an element of a type PDF/A-1a, which the document claims too, does not have", "7.18.1", "put none on it");
+        }
     }
 
     /// <summary>Judges an annotation of a kind PDF/A-1 does not have.</summary>

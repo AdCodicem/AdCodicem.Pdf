@@ -8,8 +8,8 @@ public closed record PdfTextMarkupAnnotation : PdfMarkupAnnotation
     }
 
     /// <summary>
-    /// Gets the pieces of lines the annotation lies over, its <c>/QuadPoints</c>, their corners named whichever order the file has them in; what is no
-    /// group of eight numbers is left out. Empty where the file gives none.
+    /// Gets the pieces of lines the annotation lies over, its <c>/QuadPoints</c>, their corners named whichever order the file has them in; what is left
+    /// over of groups of eight numbers is left out. Empty where the file gives none, or something else among the numbers.
     /// </summary>
     public IReadOnlyList<PdfQuad> Quads { get; internal init; } = ValueList<PdfQuad>.Empty;
 }

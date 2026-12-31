@@ -167,6 +167,33 @@ public class ServiceRegistrationTests
     }
 
     [Fact]
+    public void The_registered_annotator_has_the_options_given_and_draws_with_the_registered_fonts()
+    {
+        var removing = PdfAnnotatorOptions.CreateBuilder().RemoveBrokenClaims().Build();
+        using var alone = new ServiceCollection().AddPdfAnnotator(removing).BuildServiceProvider();
+        using var provider = new ServiceCollection().AddPdfAnnotator(options => options.RemoveBrokenClaims())
+            .AddPdfFontRegistry(fonts => fonts.AddFont(TestFonts.PathOf(TestFonts.NotoSansLatin))).BuildServiceProvider();
+
+        alone.GetRequiredService<IPdfAnnotator>().Options.Should().Be(removing);
+        provider.GetRequiredService<IPdfAnnotator>().Options.Should().Be(removing);
+        FontsOf(alone).Should().NotContain("NotoSans");
+        FontsOf(provider).Should().Contain("NotoSans");
+
+        static string FontsOf(IServiceProvider services)
+        {
+            using var document = new PdfReader().Open(PdfTemplate.Build(PdfTemplate.Sound));
+            services.GetRequiredService<IPdfAnnotator>().Add(document, (PdfPageIndex)0, PdfFreeText.In(new PdfRectangle(10, 10, 100, 40), "Seen"));
+            var output = new MemoryStream();
+            _ = document.Save(output);
+            using var saved = new PdfReader().Open(output.ToArray());
+            var annotation = saved.Pages[(PdfPageIndex)0].Dictionary.Get(PdfName.Get("Annots")).AsArray()![0].AsDictionary()!;
+            var drawn = ((PdfStream)annotation.Get(PdfName.Get("AP")).AsDictionary()!.Get(PdfName.Get("N"))!).Dictionary;
+            var fonts = drawn.Get(PdfName.Resources).AsDictionary()!.Get(PdfName.Font).AsDictionary()!;
+            return string.Join(' ', fonts.Select(font => font.Value.AsDictionary()!.Get(PdfName.Get("BaseFont"))));
+        }
+    }
+
+    [Fact]
     public void The_builder_gives_its_service_collection_to_a_package_that_extends_the_library()
     {
         var services = new ServiceCollection();

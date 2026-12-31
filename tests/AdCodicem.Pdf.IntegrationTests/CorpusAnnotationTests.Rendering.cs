@@ -64,5 +64,10 @@ public partial class CorpusAnnotationTests
             var area = new PdfRectangle(left + (40 * at), top - 140, left + (40 * at) + 30, top - 110);
             _ = document.Attachments.Add(page, area, new PdfAttachmentSpec($"annexe-{at}.txt", static () => new MemoryStream([1])), icon);
         }
+
+        foreach (var (at, kind) in Kinds.Index())
+        {
+            _ = annotator.Add(document, page, kind([new PdfQuad(new PdfRectangle(left + (60 * at), top - 180, left + (60 * at) + 50, top - 168))]));
+        }
     }
 }

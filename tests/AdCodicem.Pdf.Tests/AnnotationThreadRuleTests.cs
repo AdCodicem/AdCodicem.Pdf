@@ -47,6 +47,50 @@ public sealed class AnnotationThreadRuleTests
         new PdfValidator().Validate(document).Findings.Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.AnnotationReplyCycle);
     }
 
+    [Theory]
+    [InlineData("[30 0 R]", "/IRT 30 0 R {0}", "")]
+    [InlineData("[30 0 R {1}]", "/IRT 30 0 R", "")]
+    [InlineData("[30 0 R]", "/Popup 31 0 R", "/Parent 32 0 R {0}")]
+    public void What_a_guard_cut_is_not_judged(string annotations, string first, string popup)
+    {
+        IReadOnlyList<PdfValidationFinding> With(int length)
+        {
+            var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxObjectLength = length } };
+            using var document = new PdfReader(options).Open(ImposedDocument.Of(["/Annots 40 0 R"], more: builder => builder
+                .WithObject(40, Filled(annotations)).WithObject(30, $"<< /Subtype /Text {Filled(first)} >>").WithObject(31, $"<< /Subtype /Popup {Filled(popup)} >>")));
+            return Judged(document);
+        }
+
+        With(4096).Should().BeEmpty();
+        With(100_000).Should().ContainSingle();
+
+        static string Filled(string entries) => string.Format(
+            System.Globalization.CultureInfo.InvariantCulture, entries, $"/ZZ ({new string('a', 8000)})", string.Concat(Enumerable.Repeat("99 0 R ", 2000)));
+    }
+
+    [Fact]
+    public void An_annotation_a_page_lists_twice_is_judged_once()
+    {
+        using var document = new PdfReader().Open(ImposedDocument.Of(
+            ["/Annots [30 0 R 30 0 R]", "/Annots [30 0 R]"], more: builder => builder.WithObject(30, "<< /Subtype /Popup /Parent 30 0 R >>")));
+
+        Judged(document).Should().ContainSingle();
+    }
+
+    [Fact]
+    public void An_array_every_page_names_is_read_once()
+    {
+        using var document = new PdfReader().Open(ImposedDocument.Of(
+            [.. Enumerable.Repeat("/Annots 40 0 R", 20_000)],
+            more: builder => builder.WithObject(30, "<< /Subtype /Text /IRT 30 0 R >>").WithObject(40, $"[{string.Concat(Enumerable.Repeat("30 0 R ", 100_000))}]")));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        new PdfValidator(new PdfValidatorOptions { IncludeContentRules = false, FindingCapacity = int.MaxValue }).Validate(document).Findings
+            .Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.AnnotationReplyCycle);
+
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20), "two billion entries take longer to look at");
+    }
+
     [Fact]
     public void Findings_past_the_report_s_room_are_counted()
     {
@@ -66,6 +110,9 @@ public sealed class AnnotationThreadRuleTests
     private static IReadOnlyList<PdfValidationFinding> Findings(params (string Number, string Entries)[] annotations)
     {
         using var document = new PdfReader().Open(File(annotations));
-        return [.. new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.AnnotationReplyCycle || finding.RuleId == PdfValidationRuleId.AnnotationPopupParentMismatch)];
+        return Judged(document);
     }
+
+    private static IReadOnlyList<PdfValidationFinding> Judged(IPdfDocument document) =>
+        [.. new PdfValidator().Validate(document).Findings.Where(finding => finding.RuleId == PdfValidationRuleId.AnnotationReplyCycle || finding.RuleId == PdfValidationRuleId.AnnotationPopupParentMismatch)];
 }

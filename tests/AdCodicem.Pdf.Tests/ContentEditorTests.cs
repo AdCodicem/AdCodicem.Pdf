@@ -1,6 +1,7 @@
 using System.Text;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
@@ -15,6 +16,72 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public class ContentEditorTests
 {
+    [Fact]
+    public void A_content_edited_again_and_again_is_made_from_the_last_one_kept_whole()
+    {
+        var bytes = new byte[2000];
+        new Random(1).NextBytes(bytes);
+        var guard = new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false);
+        var edited = new PdfStream([], PdfStreamData.FromMemory(bytes));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (var edit = 0; edit < 1000; edit++)
+        {
+            var segments = new PdfContentSegments(bytes.Length);
+            segments.Keep(0, bytes.Length);
+            edited = PatchedContent.Stream(edited.Dictionary, edited, segments.ToPatch(), guard);
+        }
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(100_000_000);
+        PdfContentSequence.Join(edited, guard, null, new PdfDiagnostics()).ToArray().Should().Equal(bytes);
+    }
+
+    [Theory]
+    [InlineData(16, 1, true, "a few small edits are what is kept, and not the content")]
+    [InlineData(17, 1, false, "but not without end")]
+    [InlineData(1, 3000, true, "nor is it kept where it is larger than an edit that is not small")]
+    [InlineData(1, 60_000, false, "it is where the edit is the larger")]
+    public void An_edit_keeps_the_smaller_of_what_it_changed_and_what_it_gave(int edits, int pieces, bool isEdit, string because)
+    {
+        const int Length = 120_000;
+        var bytes = new byte[Length];
+        new Random(1).NextBytes(bytes);
+        var guard = new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false);
+        var edited = new PdfStream([], PdfStreamData.FromMemory(bytes));
+
+        for (var edit = 0; edit < edits; edit++)
+        {
+            var segments = new PdfContentSegments(Length);
+
+            var apart = Length / pieces;
+
+            for (var piece = 0; piece < pieces; piece++)
+            {
+                segments.Keep(piece * apart, pieces == 1 ? Length : ((piece + 1) * apart) - 1);
+            }
+
+            edited = PatchedContent.Stream(edited.Dictionary, edited, segments.ToPatch(), guard);
+        }
+
+        (edited.Data is PatchedContent).Should().Be(isEdit, because);
+    }
+
+    [Fact]
+    public void A_content_edited_thousands_of_times_is_read_back()
+    {
+        var guard = new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false);
+        var edited = new PdfStream([], PdfStreamData.FromMemory("f"u8.ToArray()));
+
+        for (var edit = 0; edit < 300_000; edit++)
+        {
+            var segments = new PdfContentSegments(1);
+            segments.Keep(0, 1);
+            edited = PatchedContent.Stream(edited.Dictionary, edited, segments.ToPatch(), guard);
+        }
+
+        PdfContentSequence.Join(edited, guard, null, new PdfDiagnostics()).ToArray().Should().Equal("f"u8.ToArray());
+    }
+
     [Theory]
     [InlineData("q /OC /R BDC 0 0 9 9 re f EMC Q", "q| Q", "a path goes with what paints it")]
     [InlineData("/OC /R BDC 2 0 0 2 0 0 cm 1 g /G gs q Q EMC 0 0 1 1 re f", "2 0 0 2 0 0 cm|1 g|/G gs| 0 0 1 1 re f", "the state it sets stays")]

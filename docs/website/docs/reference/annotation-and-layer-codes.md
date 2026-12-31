@@ -1,14 +1,29 @@
 ---
 title: Annotation and layer report codes
-description: The entries a save reports for the layers removed or flattened, and the code of each.
+description: The entries a save reports for the annotations and the layers it writes, and the code of each.
 ---
 
 # Annotation and layer report codes
 
-A save that writes the removal or the flattening of [layers](../guides/layers.md) says in `PdfSaveResult.Report`, a
-[`PdfOperationReport`](api/AdCodicem.Pdf.Documents.PdfOperationReport.md), what it did besides what it was asked, and what it could not do. Each
-[`PdfOperationEntry`](api/AdCodicem.Pdf.Documents.PdfOperationEntry.md) names the page by its index in the document read. The codes are named values of
-[`PdfOperationCode`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md), whose documentation says each one's meaning.
+A save that writes the annotations of an [`IPdfAnnotator`](api/AdCodicem.Pdf.Annotations.IPdfAnnotator.md), or the removal or the flattening of
+[layers](../guides/layers.md), says in `PdfSaveResult.Report`, a [`PdfOperationReport`](api/AdCodicem.Pdf.Documents.PdfOperationReport.md), what it did
+besides what it was asked, and what it could not do. Each [`PdfOperationEntry`](api/AdCodicem.Pdf.Documents.PdfOperationEntry.md) names the page by its
+index in the document read. The codes are named values of [`PdfOperationCode`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md), whose documentation says
+each one's meaning.
+
+## Codes of an annotation
+
+| Code | Raised when |
+|---|---|
+| `annotate.tag-appended` | An annotation put in a tagged document has its element in the structure, after what the page says ([`AnnotateTagAppended`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AnnotateTagAppended)) |
+| `annotate.tag-omitted` | An annotation put in a certified document has no element in the structure, which the certification keeps as it is ([`AnnotateTagOmitted`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AnnotateTagOmitted)) |
+| `annotate.text-cut` | A free text does not fit in its area: the lines that do are drawn, and the annotation says it whole ([`AnnotateTextCut`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AnnotateTextCut)) |
+| `annotate.conformance-claim-removed` | An annotation broke the document's PDF/A or PDF/UA claim, which was taken out of its metadata, as the annotator was asked to ([`AnnotateConformanceClaimRemoved`](api/AdCodicem.Pdf.Documents.PdfOperationCode.md#AdCodicem_Pdf_Documents_PdfOperationCode_AnnotateConformanceClaimRemoved)) |
+
+`annotate.conformance-claim-removed` comes once for each claim, and says what broke it: the document saved no longer says that it conforms. After
+`annotate.text-cut`, give the text a larger area or a smaller size.
+
+A stamp put as an annotation is also reported by [`stamp.field-empty` and `stamp.scaled-down`](stamp-report-codes.md), as a mark is.
 
 ## Codes of a layer removed or flattened
 

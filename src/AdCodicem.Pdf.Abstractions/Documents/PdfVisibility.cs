@@ -1,7 +1,7 @@
-namespace AdCodicem.Pdf.Annotations;
+namespace AdCodicem.Pdf.Documents;
 
-/// <summary>Where an annotation we write is seen.</summary>
-public enum PdfAnnotationVisibility
+/// <summary>Where something of a page is seen: on a screen, on paper, or on both.</summary>
+public enum PdfVisibility
 {
     /// <summary>On the screen and on paper.</summary>
     EverywhereAlike,

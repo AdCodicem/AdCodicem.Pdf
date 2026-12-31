@@ -119,7 +119,7 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
 
     /// <summary>
     /// Pins a file on a page: a <c>FileAttachment</c> annotation made over <paramref name="area"/>, its file the one
-    /// <paramref name="spec"/> gives, its <c>/Contents</c> the file's description, or its name, listed in the page's own
+    /// <paramref name="spec"/> gives, its <c>/Contents</c> the file's description, or its name where it has none or an empty one, listed in the page's own
     /// <c>/Annots</c>. Its icon is drawn as large as the area holds it, in its middle, so that every viewer shows the same. In a tagged document it has its
     /// place in the logical structure, as an annotation the annotator adds (<see cref="PdfOperationCode.AnnotateTagAppended"/>), which keeps a PDF/UA claim.
     /// </summary>
@@ -204,7 +204,8 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
 
     /// <summary>
     /// Removes an attachment from where it is held: its key from the name tree and its file from the catalog's <c>/AF</c>, its
-    /// file from a page's or an annotation's <c>/AF</c>, or its <c>FileAttachment</c> annotation from its page.
+    /// file from a page's or an annotation's <c>/AF</c>, or its <c>FileAttachment</c> annotation from its page, with its
+    /// pop-ups there and its place in the logical structure, where no other page lists it.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -218,7 +219,7 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// their number, that change and every edit made in it, the caller's among them: only the files taken out leave them, unless the document still lists
     /// the annotation or another holder of the array — the files leave the arrays, and a file a <see cref="Replace"/> gave a
     /// <c>FileAttachment</c> annotation gives its place back to the one it replaced, with the text the replacement wrote. An
-    /// object of the file that still refers to the annotation — a structure element's object reference, a pop-up's parent —
+    /// object of the file that still refers to the annotation — an answer given to it —
     /// finds it so, and one that shares the array finds it without those files. One the caller recorded again since is the
     /// caller's: what it names stays.
     /// The nodes of the name tree the collection writes are its own: each edit of the tree writes it anew and takes out the
@@ -248,7 +249,8 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// </exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
     /// Reading the document's metadata for its PDF/A claim reached one of <see cref="PdfReaderOptions.Limits"/>, and
-    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set: nothing changed.
+    /// <see cref="PdfReaderOptions.ThrowOnLimit"/> is set; or the elements of the document's
+    /// structure share lists, for more than may be read again: nothing changed.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void Remove(PdfAttachment attachment);

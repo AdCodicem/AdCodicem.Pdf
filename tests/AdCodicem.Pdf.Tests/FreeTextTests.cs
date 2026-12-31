@@ -49,7 +49,7 @@ public sealed class FreeTextTests
         using var document = Open("");
         var style = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Inter", PdfFontFamily.Serif).Bold().Italic().OfSize(9.5).Colored(new PdfRgbColor(0, 0.5, 1)).Build();
 
-        var entries = Entries(document, PdfFreeText.In(Area, "a <b>\r\n\"c\" & d\n\n  e  f\u0001 \u00E9\uFFFE\U0001F600 ", text => text.StyledAs(style).AlignedRight()));
+        var entries = Entries(document, PdfFreeText.In(Area, "a <b>\r\n\"c\" & d\n\n  e  f\u0001 \u00E9\uFFFE\U0001F600\U00010000~\u007F ", text => text.StyledAs(style).AlignedRight()));
 
         Text(entries, "DA").Should().Be("0 0.5 1 rg /TiRo 9.5 Tf");
         const string Style = "font-family:'Inter',Times,serif;font-size:9.5pt;text-align:right;color:#0080FF;font-weight:bold;font-style:italic";
@@ -58,7 +58,7 @@ public sealed class FreeTextTests
         Text(entries, "RC").Should().Be(
             "<?xml version=\"1.0\"?><body xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:xfa=\"http://www.xfa.org/schema/xfa-data/1.0/\" xfa:spec=\"2.0.2\" style=\"" + Style + "\">"
             + "<p>a &lt;b&gt;</p><p>&quot;c&quot; &amp; d</p><p></p>"
-            + $"<p>{Run}&#xA0;&#xA0;</span>e{Run}&#xA0;&#xA0;</span>f &#xE9;&#x1F600;{Run}&#xA0;</span></p></body>");
+            + $"<p>{Run}&#xA0;&#xA0;</span>e{Run}&#xA0;&#xA0;</span>f &#xE9;&#x1F600;&#x10000;~&#x7F;{Run}&#xA0;</span></p></body>");
         entries.GetInteger(PdfName.Get("Q"), 0).Should().Be(2);
         entries.GetName(PdfName.Get("IT"))!.Value.Should().Be("FreeText");
         entries.GetDictionary(PdfName.Get("BS"))!.GetNumber(PdfName.Get("W")).Should().Be(0);
@@ -229,13 +229,20 @@ public sealed class FreeTextTests
     public void A_text_no_save_could_write_is_refused_as_it_is_put()
     {
         const double Largest = float.MaxValue;
+
+        foreach (var far in (PdfRectangle[])[
+            new(-1.5 * Largest, 0, -0.9 * Largest, 9), new(0.9 * Largest, 0, 1.5 * Largest, 9), new(0, -1.5 * Largest, 9, -0.9 * Largest), new(0, 0.9 * Largest, 9, 1.5 * Largest)])
+        {
+            FluentActions.Invoking(() => PdfFreeText.In(far, "x")).Should().Throw<ArgumentOutOfRangeException>();
+        }
+
         FluentActions.Invoking(() => PdfFreeText.In(new PdfRectangle(-Largest, 0, Largest, 100), "x")).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => PdfFreeText.In(new PdfRectangle(0, -Largest, 100, Largest), "x")).Should().Throw<ArgumentOutOfRangeException>();
 
         using var document = Open("");
-        PdfFreeText[] far = [PdfFreeText.In(new PdfRectangle(0, 0, Largest, 100), "abc"), PdfFreeText.In(Area, "a b", text => text.StyledAs(style => style.SpaceCharactersBy(Largest / 2)))];
+        PdfFreeText[] texts = [PdfFreeText.In(new PdfRectangle(0, 0, Largest, 100), "abc"), PdfFreeText.In(Area, "a b", text => text.StyledAs(style => style.SpaceCharactersBy(Largest / 2)))];
 
-        foreach (var text in far)
+        foreach (var text in texts)
         {
             FluentActions.Invoking(() => Annotator.Add(document, default, text)).Should().Throw<ArgumentException>();
         }
@@ -244,6 +251,53 @@ public sealed class FreeTextTests
         _ = Annotator.Add(document, default, PdfFreeText.In(new PdfRectangle(0, 0, Largest, 100), string.Empty));
         using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
         written.Annotations.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(100, 6)]
+    [InlineData(6, 100)]
+    [InlineData(10, 100)]
+    [InlineData(100, 10)]
+    public void A_text_its_frame_leaves_no_room_for_is_cut_whole(double width, double height)
+    {
+        using var document = Open("");
+
+        // Five points a side: the line, and what is left empty within it.
+        _ = Annotator.Add(document, default, PdfFreeText.In(new PdfRectangle(20, 100, 20 + width, 100 + height), "abc", text => text.Framed(frame => frame.Padded(4)).StyledAs(style => style.OfSize(1))));
+
+        var (written, result) = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite);
+
+        using (written)
+        {
+            result.Report.Entries.Should().ContainSingle().Which.Message.Should().Contain("3 characters at its end were");
+            Shown(written, written.Annotations.Single()).Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public void A_text_with_no_room_draws_nothing_a_claim_made_since_would_refuse()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(StampConformanceTests.Claiming("", 3));
+        using var claiming = (PdfDocument)new PdfReader().Open(StampConformanceTests.Claiming("pdfuaid:part=\"1\"", 3));
+        _ = Annotator.Add(document, default, PdfFreeText.In(new PdfRectangle(20, 100, 120, 110), "abc", text => text
+            .Framed(frame => frame.Padded(4)).StyledAs(style => style.UseStandardFont(PdfStandardFont.Helvetica))));
+        document.SetObject(new PdfObjectId(4, 0), claiming.GetObject(new PdfObjectId(4, 0)));
+
+        var (written, result) = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite);
+
+        using (written)
+        {
+            result.Report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.AnnotateTextCut);
+        }
+    }
+
+    [Fact]
+    public void A_font_of_the_form_whose_name_is_empty_is_not_named()
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of([""], "/AcroForm << /Fields [] /DR << /Font << / 5 0 R >> >> >>", file => file
+            .WithObject(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")));
+
+        Text(Entries(document, PdfFreeText.In(Area, "x")), "DA").Should().Be("0 g /Helv 12 Tf");
     }
 
     [Fact]

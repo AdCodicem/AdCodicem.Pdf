@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Documents;
 using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Annotations;
@@ -82,7 +83,7 @@ public abstract class PdfAnnotationBuilder<TBuilder>
     /// <returns>This builder, to chain another call.</returns>
     public TBuilder EverywhereAlike()
     {
-        Spec = Spec with { Visibility = PdfAnnotationVisibility.EverywhereAlike };
+        Spec = Spec with { Visibility = PdfVisibility.EverywhereAlike };
         return Self;
     }
 
@@ -90,7 +91,7 @@ public abstract class PdfAnnotationBuilder<TBuilder>
     /// <returns>This builder, to chain another call.</returns>
     public TBuilder OnlyWhenPrinted()
     {
-        Spec = Spec with { Visibility = PdfAnnotationVisibility.OnlyWhenPrinted };
+        Spec = Spec with { Visibility = PdfVisibility.OnlyWhenPrinted };
         return Self;
     }
 
@@ -98,7 +99,7 @@ public abstract class PdfAnnotationBuilder<TBuilder>
     /// <returns>This builder, to chain another call.</returns>
     public TBuilder OnlyOnScreen()
     {
-        Spec = Spec with { Visibility = PdfAnnotationVisibility.OnlyOnScreen };
+        Spec = Spec with { Visibility = PdfVisibility.OnlyOnScreen };
         return Self;
     }
 }

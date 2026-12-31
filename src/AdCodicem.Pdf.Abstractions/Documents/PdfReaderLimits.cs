@@ -543,6 +543,11 @@ public sealed record PdfReaderLimits
     /// and throw the same past it; so does a page a stamp draws, for its own document.
     /// </para>
     /// <para>
+    /// An enumeration of the annotations of a document (<see cref="IPdfDocument.Annotations"/>) weighs against it what it reads: 64 for each,
+    /// their texts by the character and their points; and their JSON, eight times as much, for each annotation that names it. Once it is spent, the annotations left are not
+    /// listed, reported once by the guard. The JSON of a document with a few hundred thousand annotations may need it raised.
+    /// </para>
+    /// <para>
     /// <c>adpdf fonts</c> weighs what it decodes of the embedded font programs against it: once it is spent, the programs left are not read.
     /// </para>
     /// </remarks>
