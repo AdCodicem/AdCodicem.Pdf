@@ -49,6 +49,27 @@ public sealed class CaretAnnotationTests
         DrawingOf(document, caret).Should().Contain("28 16 m\n", "the mark ends where the rectangle does").And.EndWith("h\nf\n");
     }
 
+    /// <summary>The tip is where the caller says, and all the rest under it and to its right as the page is shown.</summary>
+    [Theory]
+    [InlineData(90, 100, 52, 116, 80, new[] { 0, 0, 0, 12 }, "0 1 -1 0 16 0 cm")]
+    [InlineData(180, 80, 60, 108, 76, new[] { 12, 0, 0, 0 }, "-1 0 0 -1 28 16 cm")]
+    [InlineData(270, 84, 40, 100, 68, new[] { 0, 12, 0, 0 }, "0 -1 1 0 0 28 cm")]
+    public void A_caret_stands_upright_about_its_tip_as_the_page_is_shown(int rotation, double left, double bottom, double right, double top, int[] sides, string turn)
+    {
+        using var document = Open($"/Rotate {rotation}");
+        using var upright = Open();
+        var spec = PdfCaret.At(100, 60, static caret => caret.OfHeight(16).NewParagraph());
+        var alike = DrawingOf(upright, new PdfAnnotator().Add(upright, First, spec));
+
+        var caret = new PdfAnnotator().Add(document, First, spec);
+
+        caret.Area.Should().Be(new PdfRectangle(left, bottom, right, top));
+        Dictionary(document, caret).GetArray(PdfName.Get("RD"))!.Select(static side => (int)side.AsNumber()!.Value).Should().Equal(sides);
+        DrawingOf(document, caret).Should().Be($"{turn}\n{alike}");
+        Dictionary(document, caret).GetDictionary(PdfName.Get("AP"))!.GetStream(PdfName.Get("N"))!.Dictionary.GetArray(PdfName.Get("BBox"))!
+            .Select(static side => side.AsNumber()).Should().Equal(0, 0, right - left, top - bottom);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
@@ -67,5 +88,5 @@ public sealed class CaretAnnotationTests
 
     private static PdfDictionary Dictionary(PdfDocument document, PdfAnnotation annotation) => (PdfDictionary)document.GetObject(annotation.Id!.Value);
 
-    private static PdfDocument Open() => (PdfDocument)new PdfReader().Open(ImposedDocument.Of([""]));
+    private static PdfDocument Open(string page = "") => (PdfDocument)new PdfReader().Open(ImposedDocument.Of([page]));
 }

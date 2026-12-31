@@ -220,6 +220,15 @@ public sealed class MissingAppearanceTests
             $"/Rotate {rotation}", "/Subtype /Line /Rect [0 0 200 200] /L [20 100 180 100] /Cap true /Contents (width)",
             PdfLine.Between(new(20, 100), new(180, 100), line => line.Captioned("width").Colored(PdfColor.Black)));
 
+    /// <summary>The height is that of the rectangle as shown, which on a page turned by a quarter is its width.</summary>
+    [Theory]
+    [InlineData(0, "20 20 37.5 30")]
+    [InlineData(90, "20 20 30 37.5")]
+    [InlineData(180, "20 20 37.5 30")]
+    [InlineData(270, "20 20 30 37.5")]
+    public void A_caret_of_a_turned_page_is_drawn_as_the_one_we_write(int rotation, string area) =>
+        IsDrawnAs($"/Rotate {rotation}", $"/Subtype /Caret /Rect [{area}] /Sy /P", PdfCaret.At(25, 30, caret => caret.OfHeight(10).NewParagraph()));
+
     private static void IsDrawnAs(string page, string said, PdfAnnotationSpec alike)
     {
         using var document = Open($"{page} /Annots [<< {said} >>]");
@@ -318,6 +327,8 @@ public sealed class MissingAppearanceTests
     [InlineData("/Subtype /Caret /Rect [-2000000009 0 9 9]")]
     [InlineData("/Subtype /FileAttachment /Rect [0 -2000000009 9 9]")]
     [InlineData("/Subtype /Caret /Rect [5 5 5 5]")]
+    [InlineData("/Subtype /Caret /Rect [5 5 5 9]")]
+    [InlineData("/Subtype /Caret /Rect [5 5 9 5]")]
     [InlineData("/Subtype /Caret")]
     [InlineData("/Subtype /FileAttachment /Rect [5 5 5 5]")]
     [InlineData("/Subtype /FileAttachment")]

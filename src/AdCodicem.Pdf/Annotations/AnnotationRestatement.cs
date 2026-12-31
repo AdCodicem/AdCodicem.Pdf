@@ -72,7 +72,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
         PdfFreeTextAnnotation text => IsNear(text.Area) && BoxOf(text.Area!.Value, SourceOf(text)) is { } box && !ContentNumber.IsWrittenEmpty(box)
             && (TextOf(text) is { Length: > 0 } || FrameOf(text, SourceOf(text), PdfColor.Black) is PdfLineFrame),
         PdfNoteAnnotation => IsNear(annotation.Area) && !IsAnswer(annotation),
-        PdfCaretAnnotation => IsNear(annotation.Area) && PdfLength.TryCreate(annotation.Area!.Value.Height, out _) && !ContentNumber.IsWrittenEmpty(annotation.Area!.Value),
+        PdfCaretAnnotation => IsNear(annotation.Area) && annotation.Area is { } area && PdfLength.TryCreate(area.Height, out _) && PdfLength.TryCreate(area.Width, out _),
         PdfFileAttachmentAnnotation => IsNear(annotation.Area) && !ContentNumber.IsWrittenEmpty(annotation.Area!.Value),
         _ => false,
     };
@@ -97,7 +97,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
 
             // Where it was: a viewer brings the form's box to the whole of the annotation's rectangle.
             PdfCaretAnnotation { Area: { } area } caret => new Redrawn(
-                Drafted(Colored(PdfCaret.At(area.Left, area.Top) with { Height = (PdfLength)area.Height, IsParagraph = caret.IsParagraph }, caret)), null, IsApproximated: false),
+                Drafted(Colored(PdfCaret.At(area.Left, area.Top) with { Height = (PdfLength)(page.Rotate.Value % 180 == 0 ? area.Height : area.Width), IsParagraph = caret.IsParagraph }, caret)), null, IsApproximated: false),
             PdfFileAttachmentAnnotation { Area: { } area } pin => new Redrawn(
                 Looking(pin, area, new AnnotationAppearance.Drawn(PinAppearance.Of(pin.Icon, area, page.Rotate)!), PdfOpacity.Opaque), null, IsApproximated: pin.Opacity != PdfOpacity.Opaque),
             _ => throw new InvalidOperationException("Only what is drawn is asked for."),

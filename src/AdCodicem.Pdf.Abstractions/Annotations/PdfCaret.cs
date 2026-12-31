@@ -3,7 +3,9 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>The mark of a text to insert, a caret under the line: red by default.</summary>
-/// <remarks>It needs PDF 1.5: the save raises the document to it, and PDF/A-1 forbids it.</remarks>
+/// <remarks>
+/// It stands upright about its tip as the page is shown, whatever its rotation. It needs PDF 1.5: the save raises the document to it, and PDF/A-1 forbids it.
+/// </remarks>
 public sealed record PdfCaret : PdfColoredAnnotationSpec
 {
     private static readonly PdfColor Red = new PdfRgbColor(1, 0, 0);
@@ -11,7 +13,7 @@ public sealed record PdfCaret : PdfColoredAnnotationSpec
     private PdfCaret(PdfPoint position)
         : base(Red) => Position = position;
 
-    /// <summary>Gets where the caret points at: its tip, which is its highest point.</summary>
+    /// <summary>Gets where the caret points at: its tip, which is its highest point as the page is shown.</summary>
     public PdfPoint Position { get; }
 
     /// <summary>Gets how high the caret is, and how wide: 8 by default.</summary>

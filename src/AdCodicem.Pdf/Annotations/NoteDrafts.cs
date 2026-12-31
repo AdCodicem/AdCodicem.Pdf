@@ -27,24 +27,36 @@ internal static class NoteDrafts
         };
     }
 
-    /// <summary>Drafts a caret, and the mark of a paragraph to its right where it asks for one.</summary>
-    public static AnnotationDraft Of(PdfCaret caret, ClaimJudge judge)
+    /// <summary>Drafts a caret, and the mark of a paragraph to its right where it asks for one, upright about its tip on a page shown turned by <paramref name="rotation"/>.</summary>
+    public static AnnotationDraft Of(PdfCaret caret, ClaimJudge judge, PdfPageRotation rotation)
     {
         judge.Newer("a caret, a kind PDF 1.5 brought", "put a note there");
-        var (x, y, height) = (caret.Position.X, caret.Position.Y, caret.Height);
+        double height = caret.Height;
         var symbol = caret.IsParagraph ? height * AnnotationIcons.PilcrowWidth : 0;
-        var area = new PdfRectangle(x - (height / 2), y - height, x + (height / 2) + symbol, y);
+        var quarters = rotation.Value / 90;
+
+        // What is under the tip and beside it is so as shown: turned back, it is where that is on the page.
+        var area = PageMatrix.Turn((4 - quarters) % 4).Then(PageMatrix.Translation(caret.Position.X, caret.Position.Y))
+            .Apply(new PdfRectangle(-height / 2, -height, (height / 2) + symbol, 0));
         var entries = new PdfDictionary(2);
 
         if (caret.IsParagraph)
         {
-            // How far the caret itself lies inside the rectangle: the mark is on its right.
+            // How far the caret itself lies inside the rectangle, in the order viewers read such sides in: on its left, under it, on its right and over it.
+            // The mark is on its right as shown.
+            PdfObject[] sides = [PdfInteger.Zero, PdfInteger.Zero, PdfInteger.Zero, PdfInteger.Zero];
+            sides[(quarters + 2) % 4] = PdfPageCollection.Number(symbol);
             entries.Set(AnnotationKeys.Sy, P);
-            entries.Set(RD, new PdfArray([PdfInteger.Zero, PdfInteger.Zero, PdfPageCollection.Number(symbol), PdfInteger.Zero]));
+            entries.Set(RD, new PdfArray(sides));
         }
 
         return new AnnotationDraft(PdfAnnotationSubtype.Caret, area, Drawn(area, caret, judge, content =>
         {
+            if (quarters != 0)
+            {
+                PageMatrix.FromDisplay(new PdfRectangle(0, 0, area.Width, area.Height), rotation, 1).ApplyTo(content);
+            }
+
             _ = content.SetFillColor(caret.Color);
             AnnotationIcons.Caret(content, 0, 0, height);
 
