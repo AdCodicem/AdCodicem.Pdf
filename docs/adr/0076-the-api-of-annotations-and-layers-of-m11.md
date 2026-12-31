@@ -13,7 +13,8 @@ M11 opened; what this record adds to them is listed under *Added here*. To be im
 [ADR 74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md) (marks), to which it adds a layer and an audience.
 
 Amended the same day, by the maintainer, as the slices were written: points 12 to 15 of *Added here*, the names the first slices needed; then points 16 to 20,
-the names of what the next ones write, the color of a free text, the lines a file gives, the lengths and what a certified document keeps.
+the names of what the next ones write, the color of a free text, the lines a file gives, the lengths and what a certified document keeps; then points 21 to 24,
+the names and the codes of removal, flattening and layers, what they do, the name of a layer and the size of a text as value objects, and the command line.
 
 ## Context
 
@@ -145,7 +146,7 @@ tree: a file may write one that holds itself.
 | `PdfReviewState` | `Accepted`, `Rejected`, `Cancelled`, `Completed`, `None`, `Marked`, `Unmarked` |
 | `PdfLineEnding` | The ten of table 179 |
 
-`PdfPoint` and `PdfQuad` are structures. An author, a subject and a layer's name stay text: they have no rule.
+`PdfPoint` and `PdfQuad` are structures. An author and a subject stay text: they have no rule. A layer's name has one, and is the eighth (point 23).
 
 **The command line.**
 
@@ -214,6 +215,32 @@ reported.
     length stays a number, which has a sign and is 0 for none. A line's width a file gives as 0 is read as none.
 20. **A certified document that allows annotations keeps its structure and its certification** (2026-12-31): an annotation put in one is not tagged, and
     `annotate.tag-omitted` says so.
+21. **Removal, flattening and layers, the names the last slices needed** (2026-12-31):
+
+    | Type | Names |
+    |---|---|
+    | `PdfAnnotationFilterBuilder`, the verbs that take a condition back | `OnEveryPage`, `OfAnySubtype`, `ByAnyone`, `AtAnyTime`, `WithoutCondition` |
+    | `PdfFlattenOptions` | `Mode`, a `PdfFlattenMode`: `Everything`*, `AsPrinted`, `AsShown`; `Filter`, `DrawsMissingAppearances`, `KeepsLayers` |
+    | `PdfLayerOptions` | `IsVisible`, `IsLocked`, `IsListedInPanel`, `Visibility` |
+    | What is written | `PdfColoredAnnotationSpec`, over what has a color; `PdfLinkFrame`, a width and a color; `PdfCalloutFreeTextBuilder` |
+
+    And the codes that say what they did, beside those named above: `annotate.reference-dropped`, `annotate.tag-kept`, `annotate.conformance-claim-removed`,
+    `annotate.appearance-not-drawn` and `annotate.appearance-approximated`; the five of `flatten.*`; and those of `optional-content.*`, one for each thing a layer
+    taken out leaves guessed, widened, joined or unreadable. The reference of the codes says what each one means.
+22. **What they do where several answers were possible** (2026-12-31). Nothing goes in silence: each case is refused, or reported.
+    - A filter that names links or form fields is refused by `Flatten`, which leaves both as they are.
+    - An annotation seen nowhere is left where it is by `Everything`, and reported.
+    - With `ApplyLayers`, an annotation in a layer that is not shown goes with it, and is reported.
+    - `Layers.Add` refuses a name the document has. The layers the library makes by itself are named *Printed only* and *On screen only*.
+    - A file pinned on a page that took the place of another goes with its annotation, and the other does not come back: the result is the same before and after a save.
+23. **Two more values with a rule** (2026-12-31). `PdfLayerName`, not empty and without a lone surrogate, is the `Layer` of a mark and of an annotation we write; the
+    layer of a file, which may have any name or none, stays a text, and `InLayer` and `Layers.Add` take one. `PdfTextStyle.Size` is a `PdfLength`, and `OfSize` takes
+    the number. `PdfGraphicsState.LineWidth` stays a number: 0 is the thinnest line there.
+24. **The command line** (2026-12-31). `annotations remove` and `flatten` take `--type` and `--by`, each given again for another, and `--pages`; `remove` takes `--before` and
+    `--after` as well, both strict, a day starting at midnight UTC. Taking nothing is a success, the file is written, and a kind or an author no annotation has is named
+    on the standard error. `flatten --layers` flattens the annotations and the layers; with it, as with `layers remove`, the exit code is 5 where a layer stays. In JSON:
+    `flattened`, `removed` and `layers`, with its `before`, `after` and `annotationsRemoved`; in a plan of stamps, `layer` and `visibility`, one of
+    `everywhereAlike`, `onlyWhenPrinted` and `onlyOnScreen`.
 
 ## Rejected
 
