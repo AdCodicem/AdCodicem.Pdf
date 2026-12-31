@@ -1071,7 +1071,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A page, or a form XObject it draws, was left as it was, though it holds something of a layer removed or flattened: it has an image written in its content
-    /// whose end had to be guessed, and what the layer holds may start or end there. The layers it waits on stay in the document, hidden or shown as they
+    /// whose end had to be guessed, its data not saying it, and what the layer holds may start or end there. The layers it waits on stay in the document, hidden or shown as they
     /// were to be for good; what they hold elsewhere is taken out all the same. One entry for each content, which names the first page that draws it.
     /// </summary>
     [KnownValue]

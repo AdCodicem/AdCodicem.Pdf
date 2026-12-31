@@ -37,6 +37,7 @@ internal ref struct PdfContentEditor : IDisposable
     private readonly Stack<(bool IsApart, int Run)> _saved = new();
     private readonly HashSet<int> _painted = new(SeededComparer.Instance);
     private readonly HashSet<int> _emptied = new(SeededComparer.Instance);
+    private readonly PdfInlineImageEnd _imageEnd = new();
     private PdfContentReader _reader;
 
     /// <summary>Where the operation before the one read ends.</summary>
@@ -105,7 +106,7 @@ internal ref struct PdfContentEditor : IDisposable
         {
             var kind = PdfContentOperators.KindOf(_reader.Operator);
 
-            if (kind == PdfContentOperatorKind.InlineImage && _reader.Image.Guessed && (_hidden > 0 || HoldsMark(_reader.Image)))
+            if (kind == PdfContentOperatorKind.InlineImage && _reader.Image.Guessed && (_hidden > 0 || HoldsMark(_reader.Image)) && !IsImageEndSure())
             {
                 return PdfContentEdited.Uncertain.Instance;
             }
@@ -233,6 +234,18 @@ internal ref struct PdfContentEditor : IDisposable
     {
         var data = _content.Span[image.DataStart..image.DataEnd];
         return data.IndexOf("BDC"u8) >= 0 || data.IndexOf("BMC"u8) >= 0 || data.IndexOf("EMC"u8) >= 0;
+    }
+
+    /// <summary>Tells whether the image read, whose end was guessed, says itself that it ends there (<see cref="PdfInlineImageEnd"/>).</summary>
+    private readonly bool IsImageEndSure()
+    {
+        const int MarkerLength = 2;
+        var content = _content.Span;
+        var start = _reader.Image.DataStart;
+
+        // One without an EI runs to the end of the content: whether something follows it, nothing tells.
+        return !_reader.EndsInToken
+            && _imageEnd.IsSure(content[start..(_reader.End - MarkerLength)], _reader.ImageEncoding, isStartSure: !content[..start].EndsWith("\r\n"u8));
     }
 
     // What stays and what goes.
