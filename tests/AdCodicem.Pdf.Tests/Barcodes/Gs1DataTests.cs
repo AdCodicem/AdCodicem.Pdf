@@ -148,6 +148,10 @@ public class Gs1DataTests
         Gs1Data.ParseLabel(Pallet, "020950600013435237" + "20").Select(data => data.ElementString).Should().Equal("00395011015300000011", "02095060001343523720");
         Gs1Data.ParseLabel(Pallet, Pallet).Should().HaveCount(2, "a code may repeat what another says");
         Gs1Data.ParseLabel(Gtin).Should().Equal(Gs1Data.Parse(Gtin));
+
+        // An array says that it is a read-only list, and takes a value all the same.
+        var list = Gs1Data.ParseLabel(Gtin).Should().BeAssignableTo<IList<Gs1Data>>().Subject;
+        FluentActions.Invoking(() => list[0] = Gs1Data.Parse(Gtin)).Should().Throw<NotSupportedException>("a cast gives no way to change it");
     }
 
     [Theory]

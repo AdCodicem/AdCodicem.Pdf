@@ -145,7 +145,7 @@ A UPC-E stands for a UPC-A of number system 0 or 1 whose zeros it leaves out:
 |---|---|---|
 | `Color` | `Colored` | Black |
 | `Background` | `BackgroundAsNeeded`, `OnBackground`, `WithoutBackground` | [As needed](api/AdCodicem.Pdf.Barcodes.BarcodeBackgroundAsNeeded.md): white in a mark's `Barcode`, nothing where `DrawBarcode` draws |
-| `Narrowing`, in modules, 0 to 0.5 | `NarrowBars` | 0 |
+| [`Narrowing`](api/AdCodicem.Pdf.Barcodes.BarcodeNarrowing.md), in modules, 0 to 0.5 | `NarrowBars` | `BarcodeNarrowing.None`, 0 |
 | `Text`, a linear code's alone | `ShowText`, `HideText`, `TextInFont` | Shown, in the registry's sans-serif font; the digits of an EAN or a UPC in groups, between its longer bars |
 
 [`BarcodeShownText`](api/AdCodicem.Pdf.Barcodes.BarcodeShownText.md) says what size the text has.

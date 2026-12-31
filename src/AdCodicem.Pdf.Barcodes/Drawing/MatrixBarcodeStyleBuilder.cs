@@ -54,10 +54,10 @@ public sealed class MatrixBarcodeStyleBuilder
     /// <summary>Sets <see cref="MatrixBarcodeStyle.Narrowing"/>.</summary>
     /// <param name="fraction">The part of a module each dark area is narrowed by, from 0 to 0.5.</param>
     /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fraction"/> is not from 0 to 0.5.</exception>
+    /// <exception cref="ValueObjects.ValueObjectException"><paramref name="fraction"/> is not from 0 to 0.5.</exception>
     public MatrixBarcodeStyleBuilder NarrowBars(double fraction)
     {
-        _style = _style with { Narrowing = fraction };
+        _style = _style with { Narrowing = BarcodeNarrowing.Create(fraction) };
         return this;
     }
 

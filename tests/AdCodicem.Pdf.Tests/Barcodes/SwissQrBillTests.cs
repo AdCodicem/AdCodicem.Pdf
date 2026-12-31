@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Barcodes;
-using AdCodicem.Pdf.Diagnostics;
 using FsCheck;
 using FsCheck.Fluent;
 
@@ -311,7 +310,7 @@ public sealed class SwissQrBillTests
             SwissQrBillField.Reference, SwissQrBillField.Message, SwissQrBillField.BillingInformation, SwissQrBillField.AlternativeSchemes);
 
         var exception = FluentActions.Invoking(builder.Build).Should().Throw<SwissQrBillException>().Which;
-        exception.Should().BeAssignableTo<PdfException>();
+        exception.Should().BeAssignableTo<FormatException>();
         exception.Faults.Items.Should().Equal(Faults(builder));
         exception.Message.Should().StartWith("This is not a Swiss QR-bill. CreditorName: The name is blank. CreditorStreet: The street is blank.");
     }

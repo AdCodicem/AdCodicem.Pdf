@@ -1,11 +1,10 @@
 using System.Text;
-using AdCodicem.Pdf.Diagnostics;
 
 namespace AdCodicem.Pdf.Barcodes;
 
 /// <summary>Thrown where a <see cref="SwissQrBill"/> is asked for and what was given is none. Its message has every fault.</summary>
 /// <remarks><see cref="SwissQrBillBuilder.Check"/> and <see cref="SwissQrBill.CheckPayload"/> give the same faults without an exception.</remarks>
-public sealed class SwissQrBillException : PdfException
+public sealed class SwissQrBillException : FormatException
 {
     internal SwissQrBillException(SwissQrBillFaults faults)
         : base(Describe(faults)) => Faults = faults;

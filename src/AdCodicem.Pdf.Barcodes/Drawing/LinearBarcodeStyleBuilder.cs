@@ -56,10 +56,10 @@ public sealed class LinearBarcodeStyleBuilder
     /// <summary>Sets <see cref="LinearBarcodeStyle.Narrowing"/>.</summary>
     /// <param name="fraction">The part of a module each bar is narrowed by, from 0 to 0.5.</param>
     /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="fraction"/> is not from 0 to 0.5.</exception>
+    /// <exception cref="ValueObjects.ValueObjectException"><paramref name="fraction"/> is not from 0 to 0.5.</exception>
     public LinearBarcodeStyleBuilder NarrowBars(double fraction)
     {
-        _style = _style with { Narrowing = fraction };
+        _style = _style with { Narrowing = BarcodeNarrowing.Create(fraction) };
         return this;
     }
 
