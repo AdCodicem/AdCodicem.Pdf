@@ -329,11 +329,11 @@ public sealed class PdfPageCollection : IPdfPageCollection
             var marked = new PiecePages(places, counted);
 
             // Those of an earlier stamping this one says nothing in the place of.
-            var stale = owners.Keys.Where(stamped.Contains).Except(places.Select(static place => place.Page), SeededComparer.Instance).Concat(lost).ToDictionary(static page => page, static _ => true, SeededComparer.Instance);
+            var stale = owners.Keys.Where(stamped.Contains).Except(places.Select(static place => place.Page), SeededComparer.Instance).Concat(lost).ToHashSet(SeededComparer.Instance);
 
             if (stale.Count > 0)
             {
-                _document.Unmark(stale, exhibit.Id, [], []);
+                _document.UnmarkInFile(stale, exhibit.Id);
             }
 
             var forms = MarkLayers.Bring(_document, exhibit, form, PageEdit.BroughtForms.None);
@@ -1158,7 +1158,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         try
         {
-            LayerRemoval.WithAll(_document, replaced.Layers, near, () =>
+            HashSet<int> edited = new(replaced.InContent.Keys.Concat(replaced.Annotations.Select(static taken => taken.Page.Number)), SeededComparer.Instance);
+            LayerRemoval.WithAll(_document, replaced.Layers, near, edited, () =>
             {
                 if (replaced.Annotations.Count > 0)
                 {
@@ -1174,7 +1175,8 @@ public sealed class PdfPageCollection : IPdfPageCollection
                 if (isElsewhere && replaced.InContent.Count > 0)
                 {
                     // Not replaced in its place: what comes may be no part of the content.
-                    _document.Unmark(replaced.InContent, mark!.Id, [], []);
+                    _document.UnmarkInFile(replaced.InContent.Keys, mark!.Id);
+                    Settle();
                 }
 
                 edit();
