@@ -312,6 +312,28 @@ public class PdfGeneratorTests
         silent.Trailer.GetArray(PdfName.Get("ID"))!.Count.Should().Be(2, "an identifier is derived from the bytes");
     }
 
+    [Theory]
+    [InlineData(PdfOutputVersion.Pdf17)]
+    [InlineData(PdfOutputVersion.Pdf20)]
+    public void A_document_asks_of_a_viewer_what_the_options_give(PdfOutputVersion version)
+    {
+        var preferences = PdfViewerPreferences.CreateBuilder().PrintUnscaled().ShowDocumentTitle().PrintCopies(2).Build();
+        using var read = new PdfReader().Open(GeneratedText.Generate(
+            document => document.AddPage(PdfPageSize.A4), new PdfGenerationOptions { Version = version, ViewerPreferences = preferences }).File);
+
+        read.ViewerPreferences.Should().Be(preferences);
+        read.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Nothing_asked_of_a_viewer_is_not_written()
+    {
+        using var read = new PdfReader().Open(GeneratedText.Generate(document => document.AddPage(PdfPageSize.A4), PdfGenerationOptions.Default).File);
+
+        read.Catalog!.ContainsKey(PdfName.Get("ViewerPreferences")).Should().BeFalse();
+        FluentActions.Invoking(() => new PdfGenerationOptions { ViewerPreferences = null! }).Should().Throw<ArgumentNullException>().WithParameterName("ViewerPreferences");
+    }
+
     [Fact]
     public void An_information_that_says_nothing_is_not_written()
     {

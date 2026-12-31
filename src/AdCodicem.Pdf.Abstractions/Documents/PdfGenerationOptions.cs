@@ -37,6 +37,21 @@ public sealed record PdfGenerationOptions
     }
 
     /// <summary>
+    /// Gets how the documents ask a viewer to present them, and its print dialog to start; <see cref="PdfViewerPreferences.None"/> by default, which
+    /// writes nothing.
+    /// </summary>
+    /// <remarks>
+    /// Give <see cref="PdfViewerPreferences.PrintScaling"/> as <see cref="PdfPrintScaling.None"/> where a page has something to print at its size, such as the
+    /// slip of a Swiss QR-bill.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public PdfViewerPreferences ViewerPreferences
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(ViewerPreferences));
+    } = PdfViewerPreferences.None;
+
+    /// <summary>
     /// Gets the file identifier written, or null, the default, for one computed from the bytes written: the same for the same document.
     /// </summary>
     public PdfDocumentId? DocumentId { get; init; }

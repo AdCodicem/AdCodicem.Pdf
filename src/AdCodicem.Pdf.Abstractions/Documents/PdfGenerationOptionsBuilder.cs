@@ -69,6 +69,24 @@ public sealed class PdfGenerationOptionsBuilder
         return this;
     }
 
+    /// <summary>Changes <see cref="PdfGenerationOptions.ViewerPreferences"/>, from those this builder holds.</summary>
+    /// <param name="configure">Sets the preferences to change.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="configure"/> is null.</exception>
+    public PdfGenerationOptionsBuilder ViewedWith(Action<PdfViewerPreferencesBuilder> configure)
+    {
+        _options = _options with { ViewerPreferences = PdfViewerPreferencesBuilder.Apply(_options.ViewerPreferences, configure) };
+        return this;
+    }
+
+    /// <summary>Has the documents ask nothing of a viewer: <see cref="PdfViewerPreferences.None"/>.</summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfGenerationOptionsBuilder WithoutViewerPreferences()
+    {
+        _options = _options with { ViewerPreferences = PdfViewerPreferences.None };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfGenerationOptions.DocumentId"/>.</summary>
     /// <param name="documentId">The identifier.</param>
     /// <returns>This builder, to chain another call.</returns>

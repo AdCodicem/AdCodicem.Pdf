@@ -148,8 +148,8 @@ in UTF-8 with line feeds. A control character a file's text holds, such as an es
 | `qrbill` | `--check` | Lists everything wrong with the bill, a line each, with the member at fault and the section of the guidelines, and writes no document. The exit code is 1 where there is something. Only `--json` goes with it. |
 | `qrbill` | `-o`, `--output OUT` | The file to write. Required, but with `--check`; it may be the `FILE` of `--append-to`, and is refused, with exit code 2, where it is `BILL.json`. [The output](#the-output) says the rest. |
 | `qrbill` | `--language LANGUAGE` | The language of the slip's headings, that of the invoice: `de`, `fr`, `it`, `rm` or `en`. Required, but with `--check`. |
-| `qrbill` | `--append-to FILE` | Puts an A4 page after the last of `FILE`, and the slip at its bottom. |
-| `qrbill` | `--page SIZE` | The page of a slip alone: `a4`, the default, the slip at its bottom, or `slip`, a page of the slip's own size, 210 by 105 mm, with no line around it. Not with `--append-to`. |
+| `qrbill` | `--append-to FILE` | Puts an A4 page after the last of `FILE`, and the slip at its bottom. The viewer preferences of `FILE` stay as they are. |
+| `qrbill` | `--page SIZE` | The page of a slip alone: `a4`, the default, the slip at its bottom, or `slip`, a page of the slip's own size, 210 by 105 mm, with no line around it. Either way the document asks a viewer to print it unscaled (`/PrintScaling /None`). Not with `--append-to`. |
 | `qrbill` | `--perforated` | Leaves out the lines and the scissors of an A4 page, for paper perforated where they are. |
 | `qrbill` | `--remove-broken-claims`, `--incremental`, `--allow-invalidating-signatures`, `--no-limits` | As for `stamp`, with `--append-to` only. |
 | `outline` | `--no-limits` | As for every verb, and for `import` it also lifts the bounds of the JSON: 64 MiB, 1,000 levels, a million bookmarks and 65,536 characters a title. |
