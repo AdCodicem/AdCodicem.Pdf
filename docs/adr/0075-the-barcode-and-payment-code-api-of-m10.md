@@ -13,8 +13,8 @@ M10 opened; what this record adds to them is listed under *Added here*. To be im
 [ADR 73](0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md) (the fonts). Adds to
 [ADR 74](0074-the-api-of-marks-page-geometry-and-imposition-of-m09.md), M09's marks, a drawing that knows its page.
 
-Amended the same day, by the maintainer, as the slices were written: points 10 to 20 of *Added here*, and the rows of the tables they
-complete.
+Amended by the maintainer: the same day, as the slices were written, points 10 to 23 of *Added here* and the rows of the tables they
+complete; on 2026-12-31, after the milestone's review (`docs/reviews/M10.md`), points 24 to 27, which change points 18 and 22.
 
 ## Context
 
@@ -114,8 +114,8 @@ Amounts, names and messages stay primitives: their bounds are those of the payme
 | `Message`, `BillingInformation`, `AlternativeScheme` | `WithoutMessage`*, `WithoutBillingInformation`*, `WithoutAlternativeSchemes`* |
 
 - **Every fault is given at once.** Its rules tie fields together, and whoever fills a form in corrects them together. `Build` throws
-  `SwissQrBillException`, which has them all; `Check` gives a union, `SwissQrBillCheck(SwissQrBill, SwissQrBillFaults)`. A `SwissQrBillFault` has the field, the
-  message and the guideline's section.
+  `SwissQrBillException`, which has them all; `Check` gives a union, `SwissQrBillCheck(SwissQrBill, SwissQrBillFaults, SwissQrBillWithFaults)`, whose third
+  case only a code that is read has (point 24). A `SwissQrBillFault` has the field, the message and the guideline's section.
 - `SwissQrBill.FromPayload(text)` and `CheckPayload(text)` read back the text of a code.
 - **The language has no default.** `SwissQrBillLayout` has `WithScissors`* / `OnPerforatedPaper`, and `At(x, y)`, the page's bottom left corner by default.
 - **The bold face comes from the caller's fonts.** Without a bold Liberation Sans, Arial, Helvetica or Frutiger the drawing is refused, and
@@ -171,7 +171,7 @@ What writing the record down brought, beyond the answers given:
     `SwissQrBillFault.Field`, `.Message` and `.Section`, and the enumeration `SwissQrBillField`. The text of the code stays internal.
 18. **Where the guidelines and the milestone file differ, the guidelines win**: an amount of 0.00 is accepted with the message they give for a notice
     that is not to be paid; an alternative scheme too long for its line ends with an ellipsis; a street is left out of a receipt that lacks the room; and a code
-    is read as strictly as a bill is built.
+    is read as strictly as a bill is built, but for its additional lines (point 24).
 19. **A label may split its GS1 data over several codes.** `Gs1Data.ParseLabel(texts)` gives one `Gs1Data` for each and checks over all of them the data GS1 wants
     together; `Parse` checks one code on its own. The most common logistic label has its content in one GS1-128 and its SSCC in another.
 20. **The names of GS1**: `Gs1Data.Text`, with its parentheses, as printed; `Gs1Data.ElementString`, as a scanner gives it; `Gs1Fault.Position`, `.Message`
@@ -182,13 +182,24 @@ What writing the record down brought, beyond the answers given:
     font installed.
 22. **A specification has a content and few options**: `data`, `width`, `height`, `correct`, `gs1=yes` and `text=hide`; one unknown, repeated or that does not go with the
     symbology is a fault. Without a size, a matrix code and a Code 128 have modules of 1 point and bars of 15 mm, and an EAN or a UPC its nominal size. An EAN or a
-    UPC without its check digit is refused, with the digit in the message. The names: `BarcodeSpecification.Parse` and `Check`, `Code`, `Width` and `Height`; the union
+    UPC without its check digit is refused, with the digit in the message; twelve digits given as an EAN-13 that are also a whole UPC-A are told both. The names: `BarcodeSpecification.Parse` and `Check`, `Code`, `Width` and `Height`; the union
     `BarcodeSpecificationCheck(BarcodeSpecification, BarcodeSpecificationFault)`; `BarcodeSpecificationFault.Position` and `.Message`;
     `BarcodeSpecificationException.Fault`; `canvas.DrawBarcode(specification, x, y)`; `ShowsText`, whether the text under a linear code is drawn. A position counts
-    from 0. A side is 14,400 points at most, a page's: a greater one is a fault. A PDF417 is as large as fits its width and its height, and its height alone
+    from 0, and is the character's own where one is refused. A side is 14,400 points at most, a page's: a greater one is a fault. A PDF417 is as large as fits its width and its height, and its height alone
     gives its width. A GS1-128 without a width is 468 points wide at most.
 23. **`adpdf barcode` draws a page of the code's size**, for another program to place, and has `--json` and `--overwrite` as the other verbs that write a file. `stamp --barcode` takes its content as it is, as a stamp plan does: no field is read in it.
     `bates --barcode` takes a specification without its content, which is each page's number, and refuses an EAN or a UPC, the number of an article.
+24. **A received bill faulty in its additional lines alone is given without them.** The guidelines ask not to reject a bill for an error in the billing information or the
+    alternative schemes (4.2.1, table 7, status A). `CheckPayload` gives a `SwissQrBillWithFaults`, with `Bill`, which has not the faulty lines, and `Faults`; a message and
+    billing information too long only together leave the message. `FromPayload` throws all the same, so that nothing is lost in silence, and a bill is built as strictly as before.
+25. **The generation options take M06's viewer preferences.** `PdfGenerationOptions.ViewerPreferences` is `PdfViewerPreferences.None` by default, never null, and writes nothing
+    then; `ViewedWith(configure)` changes it and `WithoutViewerPreferences` takes it away. `adpdf qrbill` asks for no print scaling on a document of the slip alone; one the slip is appended
+    to keeps its own.
+26. **A mark scaled down with its drawing is reported**: `PdfOperationCode.MarkScaledDown`, `stamp.scaled-down`: one entry in a save for each stamp, and for each call that puts an
+    exhibit stamp or numbers pages, with the first page, how many there are and the smallest scale. A code in it may be too small for its scanner. A scale above 99.9 % is not
+    reported, nor is a mark without a drawing.
+27. **`BarcodeNarrowing` is a value object**, from 0 to 0.5 of a module, `None` its 0 and the default; `NarrowBars` takes the plain number. **`SwissQrBillException` is a
+    `FormatException`**, as `Gs1DataException` and `BarcodeSpecificationException` are: no PDF is involved.
 
 ## Rejected alternatives
 

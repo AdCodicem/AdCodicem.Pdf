@@ -7,6 +7,21 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-31 — M10: what its review found is paid
+
+- **Seven issues, by three parallel sessions**, landed as one group: [#1422] to [#1427], and [#1428], which the payment of [#1424] brought. The maintainer settled the names (ADR 75, points 24 to 27).
+- **A received Swiss bill faulty in its additional lines alone is given without them** ([#1422]), as `SwissQrBillWithFaults`: SIX asks not to reject it. A third case of the union was
+  preferred to a looser rule, so that nothing is dropped in silence; `FromPayload` still throws.
+- **The slip asks to be printed at its size** ([#1425]): `M10.md` promised it, and nothing wrote it, for want of the option. The generation options take M06's viewer preferences.
+- **A drawing on a caller's canvas sets every line parameter it relies on** ([#1423]): the slip set its color and its width, and inherited the page's dash.
+- **A save reports a mark scaled down with its drawing** ([#1426]), once a stamp or a call. A first version keyed its table by `PdfMark`, a type others derive from, which
+  `SeededComparerTests` refused.
+- **The advice to put a 0 before twelve digits drew another article's code** about one time in ten ([#1424]): both readings are given now. A refused character has its own place, which the
+  tool gives in what was typed ([#1428]).
+- **An array seen as `IList<T>` says that it is read-only and takes a write all the same** ([#1427]): a test of a read-only list tries the write.
+- **A timing job was red on a pull request without code**: `GC.GetTotalMemory` counts 8 KB for each other thread that allocates. The growth of three documents is judged, and
+  the exact count of the collector is [#1430]'s.
+
 ## 2026-12-31 — M10: its adversarial review
 
 - **A fresh session reviewed M10** ([#1409], [`docs/reviews/M10.md`](reviews/M10.md)): 36 candidates from seven critics who read no justification, one more from what
@@ -7547,4 +7562,10 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1408]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1408
 [#1409]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1409
 [#1422]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1422
+[#1423]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1423
+[#1424]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1424
+[#1425]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1425
+[#1426]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1426
 [#1427]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1427
+[#1428]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1428
+[#1430]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1430
