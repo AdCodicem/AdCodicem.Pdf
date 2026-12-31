@@ -114,7 +114,8 @@ annotator.Add(document, page, PdfLine.Between(new(72, 400), new(272, 400), line 
     .WithLeaders(20)));
 ```
 
-The caption stands in the line, or above it and its endings where the line is too short; under it where its leaders come from above. It is also what the annotation says, the
+The caption stands in the line, or above it and its endings where the line is too short; under it where its leaders come from above. It reads upright whichever way
+the line goes and the page is turned. It is also what the annotation says, the
 text a viewer shows as its comment: give a line `Captioned` or `Saying`, not both, the last one replacing the other's text. The leaders put the line to the left of the way from
 its start to its end; a negative length puts it to the right.
 

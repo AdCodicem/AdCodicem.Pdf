@@ -186,9 +186,20 @@ public sealed class MissingAppearanceTests
 
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void Every_kind_is_drawn_as_the_one_we_write(string said, PdfAnnotationSpec alike)
+    public void Every_kind_is_drawn_as_the_one_we_write(string said, PdfAnnotationSpec alike) => IsDrawnAs("", said, alike);
+
+    [Theory]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public void A_captioned_line_of_a_turned_page_is_drawn_as_the_one_we_write(int rotation) =>
+        IsDrawnAs(
+            $"/Rotate {rotation}", "/Subtype /Line /Rect [0 0 200 200] /L [20 100 180 100] /Cap true /Contents (width)",
+            PdfLine.Between(new(20, 100), new(180, 100), line => line.Captioned("width").Colored(PdfColor.Black)));
+
+    private static void IsDrawnAs(string page, string said, PdfAnnotationSpec alike)
     {
-        using var document = Open($"/Annots [<< {said} >>]");
+        using var document = Open($"{page} /Annots [<< {said} >>]");
         Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
         _ = Annotator.Add(document, (PdfPageIndex)0, alike);
 

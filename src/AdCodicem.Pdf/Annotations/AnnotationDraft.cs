@@ -40,7 +40,7 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
     {
         PdfHighlight highlight => TextMarkupDrafts.Of(highlight, judge),
         PdfLink link => LinkDrafts.Of(link, judge, document),
-        PdfShape shape => ShapeDrafts.Of(shape, judge, new AnnotationFonts(fonts)),
+        PdfShape shape => ShapeDrafts.Of(shape, judge, new AnnotationFonts(fonts), page.Rotate),
         PdfFreeText text => FreeTextDrafts.Of(text, document, page, fonts.Value, judge),
         PdfNote note => NoteDrafts.Of(note, judge),
         PdfCaret caret => NoteDrafts.Of(caret, judge),

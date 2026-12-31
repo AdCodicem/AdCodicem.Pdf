@@ -1330,7 +1330,7 @@ public sealed class StampConformanceTests
         using var accessible = (PdfDocument)Open(Claiming(UA1, 3, language: ""));
         var figure = new ShapeFigure.Line(line.Start, line.End, line.StartEnding, line.EndEnding);
         var pen = new ShapePen(1, line.Color, null, []);
-        var captioned = ShapeDrafts.Captioned(figure, "Width", line.Color, pen, new AnnotationFonts(new Lazy<PdfFontRegistry>(Fonts)));
+        var captioned = ShapeDrafts.Captioned(figure, "Width", line.Color, pen, new AnnotationFonts(new Lazy<PdfFontRegistry>(Fonts)), PdfPageRotation.None);
         FluentActions.Invoking(() => ShapeDrafts.AppearanceOf(
                 captioned, pen, new PdfRectangle(0, 0, 200, 100), PdfOpacity.Opaque, accessible.Claims.JudgeOf(PdfConformancePolicy.RefuseConformanceLoss, ClaimSubject.Annotation)))
             .Should().Throw<PdfConformanceException>().WithMessage("*caption*language*");
