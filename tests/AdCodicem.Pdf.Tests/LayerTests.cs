@@ -449,6 +449,7 @@ public sealed class LayerTests
         var audience = new PdfLayerAudience(PdfLayerAudienceKind.Title, names);
         names.Clear();
         PdfLayerAudience same = new(PdfLayerAudienceKind.Title, ["Clerk", "Judge"]);
+        (audience with { }).Should().Be(audience, "it shares the names");
 
         audience.Should().Be(same).And.NotBe(same with { Names = ["Judge", "Clerk"] }).And.NotBe(same with { Kind = PdfLayerAudienceKind.Organization });
         audience.GetHashCode().Should().Be(same.GetHashCode());
@@ -652,5 +653,53 @@ public sealed class LayerTests
         FluentActions.Invoking(() => new PdfLayerContext { Zoom = default(PdfMagnification) }).Should().Throw<ArgumentException>();
         FluentActions.Invoking(() => new PdfLayerContext { Language = default(PdfLanguage) }).Should().Throw<ArgumentException>();
 #pragma warning restore VO0010
+    }
+
+    [Fact]
+    public void Configurations_gone_back_to_are_read_once_until_they_hold_too_much()
+    {
+        // 2,000 layers that 60 configurations show: 120,000 entries.
+        var numbers = Enumerable.Range(100, 2_000).ToList();
+        var file = Bytes(
+            $"/OCGs [{string.Concat(numbers.Select(static number => $"{number} 0 R "))}] /D << >> /Configs [{string.Concat(Enumerable.Range(0, 60).Select(static name => $"<< /Name ({name}) >> "))}]",
+            [.. numbers.Select(static number => (number, "<< /Type /OCG /Name (L) >>"))]);
+        using var document = new PdfReader().Open(file);
+        var configurations = document.Layers.Configurations;
+        var initial = document.Layers.Default.Shown;
+        var (first, locked) = (configurations[0].Shown, configurations[0].Locked);
+
+        for (var i = 1; i < 45; i++)
+        {
+            _ = configurations[i].Shown;
+        }
+
+        configurations[0].Shown.Should().BeSameAs(first);
+        configurations[0].Locked.Should().BeSameAs(locked);
+
+        for (var i = 45; i < 60; i++)
+        {
+            _ = configurations[i].Shown;
+        }
+
+        var last = configurations[59].Shown;
+        configurations[0].Shown.Should().NotBeSameAs(first).And.Equal(first);
+        configurations[59].Shown.Should().BeSameAs(last);
+        document.Layers.Default.Shown.Should().BeSameAs(initial);
+    }
+
+    [Fact]
+    public void A_configuration_that_holds_too_much_alone_is_kept_until_another_is_asked_for()
+    {
+        // One layer, listed 100,001 times in the panel.
+        using var document = Open($"/OCGs [10 0 R] /D << /Order [] >> /Configs [<< /Order [{string.Concat(Enumerable.Repeat("10 0 R ", 100_001))}] >> << >>]");
+        var configurations = document.Layers.Configurations;
+        var panel = configurations[0].Panel;
+
+        configurations[0].Panel.Should().BeSameAs(panel);
+        configurations[0].Shown.Should().ContainSingle();
+        configurations[0].Panel.Should().BeSameAs(panel);
+        _ = configurations[1].Shown;
+
+        configurations[0].Panel.Should().NotBeSameAs(panel).And.HaveCount(100_001);
     }
 }

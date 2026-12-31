@@ -4,8 +4,8 @@ namespace AdCodicem.Pdf.Layers;
 
 /// <summary>One way of presenting a document's layers (ISO 32000-1, 8.11.4.3): which are shown, which are locked, and how a viewer lists them.</summary>
 /// <remarks>
-/// Its lists are read when they are asked for, and only those of the last configuration asked, besides the default's, are kept: hold in a variable a list that is gone back
-/// to between two configurations. Once the document has changed, ask <see cref="IPdfLayerCollection"/> for the configuration again: a list this one reads then may mix
+/// Its lists are read when they are asked for, and kept until those of the configurations asked since hold 100,000 entries: past that, hold in a variable a list that is gone
+/// back to between two configurations. Once the document has changed, ask <see cref="IPdfLayerCollection"/> for the configuration again: a list this one reads then may mix
 /// what the document held with what it holds.
 /// A list names only layers the document declares: any other object is passed over, which validation reports (<see cref="Validation.PdfValidationRuleId.LayerConfigurationUnknownGroup"/>).
 /// </remarks>

@@ -53,7 +53,12 @@ internal sealed class LayerReader
     private readonly Dictionary<PdfObjectId, int> _parts = [];
     private readonly Dictionary<(PdfObjectId List, LayerOperator Operator), int> _lists = [];
 
-    private LayerConfigurationReader? _kept;
+    /// <summary>The most entries kept of the lists of all configurations but the default's: a file may have thousands show the same thousands of layers.</summary>
+    private const int MaxKeptEntries = 100_000;
+
+    /// <summary>The configurations whose lists are kept, the oldest first, and what they hold.</summary>
+    private readonly Queue<LayerConfigurationReader> _kept = [];
+    private long _keptEntries;
 
     private LayerReader(PdfDocument document) => _document = document;
 
@@ -161,18 +166,36 @@ internal sealed class LayerReader
         : null;
 
     /// <summary>
-    /// Keeps what <paramref name="configuration"/> reads of its lists, and lets go of what the last one read: a file may have thousands of configurations show
-    /// the same thousands of layers. The default's, which the others start from, is always kept.
+    /// Keeps the <paramref name="added"/> entries <paramref name="configuration"/> just read of its lists, and lets go of what the oldest ones read where all hold too many.
+    /// The default's, which the others start from, is always kept.
     /// </summary>
-    public void Keep(LayerConfigurationReader configuration)
+    public void Keep(LayerConfigurationReader configuration, long added)
     {
-        if (configuration == _kept || configuration.IsDefault)
+        if (added == 0 || configuration.IsDefault)
         {
             return;
         }
 
-        _kept?.Forget();
-        _kept = configuration;
+        if (configuration.Entries == added)
+        {
+            _kept.Enqueue(configuration);
+        }
+
+        _keptEntries += added;
+
+        while (_keptEntries > MaxKeptEntries && _kept.Count > 1)
+        {
+            var oldest = _kept.Dequeue();
+
+            if (oldest == configuration)
+            {
+                _kept.Enqueue(oldest);
+                continue;
+            }
+
+            _keptEntries -= oldest.Entries;
+            oldest.Forget();
+        }
     }
 
     /// <summary>Reads in one walk of the document, which bounds what it decodes.</summary>
