@@ -176,7 +176,7 @@ for file in "${contract[@]}"; do
   same stamp "$file" -o @.pdf --overwrite --text "PAPER" --print-only --layer "Office use" --remove-broken-claims --json
   "$aot" annotations "$file" add "$work/notes.json" -o "$work/noted.pdf" --overwrite --remove-broken-claims >/dev/null
   same annotations "$work/noted.pdf" remove --type highlight --by "Me Martin" --before 2027-01-01 -o @.pdf --overwrite --incremental --json
-  same flatten "$work/noted.pdf" --as printed --type FreeText --pages 1 -o @.pdf --overwrite --remove-broken-claims
+  same flatten "$work/noted.pdf" --as printed --type FreeText --pages 1 -o @.pdf --overwrite --remove-broken-claims --json
 done
 same annotations "${contract[0]}" add "$work/wrong.json" -o @.pdf --overwrite
 "$aot" annotations "$corpus/documents/contract/pdfjs-contract-fr-annotated-in-editor.pdf" list --json >"$work/reviewed.json"
