@@ -126,8 +126,7 @@ internal static class TextMarkupDrafts
 
         for (var i = 0; i < quads.Length; i++)
         {
-            var quad = given[i];
-            quads[i] = PdfQuad.Of(quad.UpperLeft, quad.UpperRight, quad.LowerLeft, quad.LowerRight);
+            quads[i] = given[i].LeftToRight();
         }
 
         return quads;
