@@ -147,6 +147,24 @@ public sealed partial class AnnotationFlatteningTests
         element.GetArray(K)!.Select(static kid => kid.AsDictionary().GetName(PdfName.Type)!.Value).Should().Equal("MCR", "OBJR");
     }
 
+    /// <summary>What an element held beside the stamp goes in the same edit: nothing of it is an annotation any more.</summary>
+    [Fact]
+    public void An_element_whose_other_annotation_goes_too_is_one_no_more()
+    {
+        using var document = Open("/Annots [40 0 R 41 0 R]", file => file
+            .WithObject(40, $"<< /Subtype /Stamp /StructParent 1 /Popup 41 0 R {Appearance} >>")
+            .WithObject(41, "<< /Subtype /Popup /StructParent 2 /Parent 40 0 R >>")
+            .WithObject(50, "<< /Type /StructTreeRoot /K 52 0 R /ParentTree << /Nums [1 52 0 R 2 52 0 R] >> >>")
+            .WithObject(52, "<< /Type /StructElem /S /Annot /P 50 0 R /K [<< /Type /OBJR /Obj 40 0 R >> << /Type /OBJR /Obj 41 0 R >>] >>"), "/StructTreeRoot 50 0 R");
+
+        Annotator.Flatten(document).Should().Be(1);
+
+        using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+        var element = written.Catalog.GetDictionary(PdfName.StructTreeRoot).GetDictionary(K)!;
+        element.GetName(PdfName.Get("S"))!.Value.Should().Be("Span");
+        (element.Get(K) as PdfArray ?? new PdfArray([element.Get(K)!])).Should().ContainSingle().Which.AsDictionary().GetName(PdfName.Type)!.Value.Should().Be("MCR");
+    }
+
     /// <summary>Pages that had no entry in the parent tree each have one, in nodes of no more than a leaf holds.</summary>
     [Fact]
     public void Words_drawn_on_many_pages_have_an_entry_for_each()

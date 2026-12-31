@@ -30,7 +30,7 @@ internal sealed class FlattenedTags
     private static readonly PdfName StructParents = PdfName.Get("StructParents");
 
     private readonly PdfDocument _document;
-    private readonly HashSet<PdfObjectId> _listed;
+    private readonly HashSet<PdfObjectId> _gone;
     private readonly Action<long> _weigh;
     private readonly Dictionary<PdfObjectId, Drawing> _drawings = [];
 
@@ -51,9 +51,9 @@ internal sealed class FlattenedTags
 
     /// <summary>Prepares the tags of a document's drawings.</summary>
     /// <param name="document">The document.</param>
-    /// <param name="listed">The annotations that stay on another page, and in the structure.</param>
+    /// <param name="gone">The annotations the edit takes out of the document, and of its structure.</param>
     /// <param name="weigh">Weighs what is gone through again.</param>
-    public FlattenedTags(PdfDocument document, HashSet<PdfObjectId> listed, Action<long> weigh) => (_document, _listed, _weigh) = (document, listed, weigh);
+    public FlattenedTags(PdfDocument document, HashSet<PdfObjectId> gone, Action<long> weigh) => (_document, _gone, _weigh) = (document, gone, weigh);
 
     /// <summary>An annotation drawn whose words are in its drawing.</summary>
     /// <param name="Page">Its page.</param>
@@ -79,7 +79,7 @@ internal sealed class FlattenedTags
     /// <param name="dictionary">The dictionary of the annotation.</param>
     public void Note(PdfObjectId page, PdfAnnotation annotation, PdfObject entry, PdfDictionary dictionary)
     {
-        if (annotation is PdfFreeTextAnnotation or PdfStampAnnotation && entry is PdfReference reference && dictionary.GetRaw(StructParent).AsInteger() is { } key && !_listed.Contains(reference.Target()))
+        if (annotation is PdfFreeTextAnnotation or PdfStampAnnotation && entry is PdfReference reference && dictionary.GetRaw(StructParent).AsInteger() is { } key && _gone.Contains(reference.Target()))
         {
             _ = _drawings.TryAdd(reference.Target(), new Drawing(page, key));
         }
@@ -236,7 +236,7 @@ internal sealed class FlattenedTags
         changed.Set(K, written);
 
         // One that still holds an annotation stays the element of that.
-        if (changed.GetName(S) == AnnotationKeys.Annot && !written.Any(static kid => kid.AsDictionary().GetName(PdfName.Type) == Objr))
+        if (changed.GetName(S) == AnnotationKeys.Annot && !written.Any(kid => kid.AsDictionary() is { } left && left.GetName(PdfName.Type) == Objr && !(left.GetRaw(Obj) is PdfReference named && _gone.Contains(named.Target()))))
         {
             changed.Set(S, Span);
         }

@@ -24,7 +24,7 @@ internal static class AnnotationFlattener
     private static readonly PdfName Matrix = PdfName.Get("Matrix");
 
     /// <summary>The subtypes PDF names: one of another is hidden by <see cref="PdfAnnotationFlags.Invisible"/>, which says nothing of these.</summary>
-    private static readonly HashSet<PdfAnnotationSubtype> s_standard = [.. PdfAnnotationSubtype.KnownValues];
+    internal static readonly HashSet<PdfAnnotationSubtype> Standard = [.. PdfAnnotationSubtype.KnownValues];
 
     /// <summary>The kinds that play something, of which a drawing shows a still picture.</summary>
     private static readonly HashSet<PdfAnnotationSubtype> s_played =
@@ -56,7 +56,7 @@ internal static class AnnotationFlattener
         var flags = annotation.Flags;
 
         return !flags.HasFlag(PdfAnnotationFlags.Hidden)
-            && !(flags.HasFlag(PdfAnnotationFlags.Invisible) && !(annotation.Subtype is { } subtype && s_standard.Contains(subtype)))
+            && !(flags.HasFlag(PdfAnnotationFlags.Invisible) && !(annotation.Subtype is { } subtype && Standard.Contains(subtype)))
             && mode switch
             {
                 PdfFlattenMode.AsPrinted => flags.HasFlag(PdfAnnotationFlags.Print),
@@ -141,11 +141,12 @@ internal static class AnnotationFlattener
 
         var count = 0;
         var listed = AnnotationRemover.ListedElsewhere(document, pages);
+        HashSet<PdfObjectId> gone = [.. pages.SelectMany(static page => page.Removed).Where(id => !listed.Contains(id))];
         var placed = new List<(PdfObjectId Page, (PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] Appearances)>(pages.Count);
         using var weighed = new MarksInFile(document);
         var pass = new AnnotationPass(document, weighed);
         var layers = new Dictionary<PdfObjectId, PdfReference>();
-        var tags = new FlattenedTags(document, listed, size => weighed.Weigh(size, "The lists the elements of the document's structure share, gone through again for each, are more than may be read."));
+        var tags = new FlattenedTags(document, gone, size => weighed.Weigh(size, "The lists the elements of the document's structure share, gone through again for each, are more than may be read."));
 
         foreach (var page in pages)
         {

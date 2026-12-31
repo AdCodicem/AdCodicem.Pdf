@@ -168,8 +168,10 @@ internal static class AnnotationRemover
     }
 
     /// <summary>Tells whether an object a page lists is an annotation: a damaged file may list its catalog, which the rest of it needs.</summary>
-    private static bool IsAnnotation(PdfObject listed) => listed.AsDictionary() is { } held && held.GetName(PdfName.Subtype) is not null
-        && (held.GetRaw(PdfName.Type) is null || held.GetName(PdfName.Type) == AnnotationKeys.Annot);
+    private static bool IsAnnotation(PdfObject listed) => listed.AsDictionary() is { } held
+        && (held.GetName(PdfName.Type) == AnnotationKeys.Annot
+            || (held.GetName(PdfName.Subtype) is { } said && PdfAnnotationSubtype.TryCreate(said.Value, out var subtype) && AnnotationFlattener.Standard.Contains(subtype))
+            || (!held.ContainsKey(PdfName.Type) && (held.ContainsKey(PdfName.Subtype) || held.ContainsKey(AnnotationKeys.Rect))));
 
     /// <summary>Gives the annotations taken that a page they are not taken out of lists as well, which stay there.</summary>
     public static HashSet<PdfObjectId> ListedElsewhere(PdfDocument document, List<PageAnnotations> pages)

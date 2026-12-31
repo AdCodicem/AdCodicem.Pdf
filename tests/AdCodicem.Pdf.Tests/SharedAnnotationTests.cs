@@ -206,6 +206,21 @@ public sealed class SharedAnnotationTests
         written.Annotations.Should().BeEmpty();
     }
 
+    /// <summary>An annotation that says little of itself, or says it wrong, goes whole, whatever else names it.</summary>
+    [Theory]
+    [InlineData("/Type /Annot")]
+    [InlineData("/Rect [0 0 9 9]")]
+    [InlineData("/Subtype /Unheard")]
+    [InlineData("/Subtype /Text /Type /Annotation")]
+    public void An_annotation_that_says_little_of_itself_goes_whole(string annotation)
+    {
+        using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of(["/Annots [1040 0 R]"], "/Mine 1040 0 R", file => file.WithObject(1040, $"<< {annotation} >>")));
+
+        Annotator.Remove(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        document.GetObject(1040).Should().BeOfType<PdfNull>();
+    }
+
     /// <summary>Any number of elements may name one list of kids: the first alone is given its own.</summary>
     [Fact]
     public void A_list_of_kids_several_elements_share_is_copied_once()
