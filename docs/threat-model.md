@@ -1194,12 +1194,14 @@ its style are the application's own.
 `Code128Tests`, `RetailBarcodeTests`, `Pdf417Tests`, `QrCodeTests`, `DataMatrixTests`, `Gs1DataTests`, `Gs1LintersTests`, `BarcodeSpecificationTests`, `LinearBarcodeDrawingTests`, `MatrixBarcodeDrawingTests` and `BarcodeMarkTests` hold
 these, the first six and `BarcodeSpecificationTests` over any content by a property.
 
-A payment tells a banking application where money goes, so that what is read back is as strict as what is written:
+A payment tells a banking application where money goes, so that what is read back is as strict as what is written, the additional lines of a Swiss QR-bill, which pay nothing, aside:
 
 - **The text of a Swiss QR-bill is bounded before it is read**, at the 997 characters its code holds, whatever comes next being a pass over them
   (`SwissQrBillReader`). It is an internal constant: the guidelines allow no more. What is not a bill is faults, never another exception.
 - **What is read goes through the checks of what is built** (`SwissQrBillRules`): the check digits of the account and of the reference, the characters
-  the guidelines allow, the lengths. Nothing is cut, replaced or completed, so that no name is shown that the code does not hold.
+  the guidelines allow, the lengths. Nothing is cut, replaced or completed, so that no name is shown that the code does not hold. The billing information and the
+  alternative schemes alone are left out where they are faulty, whole, with their faults (`SwissQrBillWithFaults`): a line after the 34th is
+  left out with a fault too, unread. A fault in any other line, or line ends that differ, give no bill.
 - **A field cannot end its line.** A character that would is refused by `SepaTransferBuilder` and is a fault of `SwissQrBillRules`: a message cannot
   write the line after it.
 - **A fault quotes a character, or the two letters an IBAN starts with, at most**, the character by its code where it is a control or a mark, and never the value it is about.

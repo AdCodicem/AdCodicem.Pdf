@@ -1,6 +1,9 @@
 namespace AdCodicem.Pdf.Barcodes;
 
-/// <summary>Everything that keeps a <see cref="SwissQrBill"/> from being one, given at once so that whoever fills it in corrects it at once.</summary>
+/// <summary>
+/// Everything that keeps a <see cref="SwissQrBill"/> from being one, given at once so that whoever fills it in corrects it at once; or, in a
+/// <see cref="SwissQrBillWithFaults"/>, everything that is wrong with the lines left out.
+/// </summary>
 public sealed class SwissQrBillFaults
 {
     internal SwissQrBillFaults(IReadOnlyList<SwissQrBillFault> items) => Items = items;

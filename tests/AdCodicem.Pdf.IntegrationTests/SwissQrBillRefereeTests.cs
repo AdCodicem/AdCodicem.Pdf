@@ -69,7 +69,9 @@ public class SwissQrBillRefereeTests(SwissQrBillRefereeContainer container, Refe
         foreach (var ((change, text), reading) in changes.Zip(texts).Zip(readings))
         {
             var place = string.Create(CultureInfo.InvariantCulture, $"line {change.Line} is {change.Text}");
-            (SwissQrBill.CheckPayload(text) is SwissQrBillFaults).Should().BeTrue(place);
+            // Of the additional lines, and of the message only for the length it shares with them, a fault leaves the bill.
+            var check = SwissQrBill.CheckPayload(text);
+            (change.Line is 30 or 32 or 33 ? check is SwissQrBillWithFaults : check is SwissQrBillFaults).Should().BeTrue(place);
             reading.Messages.Should().Contain(message => message.StartsWith($"ERROR {change.Field} ", StringComparison.Ordinal), $"{place}: {string.Join(", ", reading.Messages)}");
         }
     }

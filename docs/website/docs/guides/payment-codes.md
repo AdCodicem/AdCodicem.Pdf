@@ -78,7 +78,7 @@ var message = builder.Check() switch
 {
     SwissQrBill valid => $"Ready: {valid.Creditor.Name}",
     SwissQrBillFaults faults => string.Join(Environment.NewLine, faults.Items.Select(fault => $"{fault.Field}: {fault.Message}")),
-    null => string.Empty,
+    SwissQrBillWithFaults or null => string.Empty, // Never what a bill being built gives.
 };
 ```
 
@@ -86,7 +86,28 @@ Each fault names the field, and the section of the guidelines it breaks. An empt
 
 From a shell, [`adpdf qrbill`](command-line/draw-a-qr-bill.md) checks a bill given as JSON, and draws it.
 
-The same check reads a bill you received, from the text its code holds: `SwissQrBill.CheckPayload(text)`.
+## Read a bill you received
+
+`SwissQrBill.CheckPayload(text)` checks a bill in the same way, from the text its code holds:
+
+```csharp
+switch (SwissQrBill.CheckPayload(text))
+{
+    case SwissQrBill read:
+        Pay(read);
+        break;
+    case SwissQrBillWithFaults read:
+        Pay(read.Bill);
+        Warn(read.Faults.Items);
+        break;
+    case SwissQrBillFaults faults:
+        Reject(faults.Items);
+        break;
+}
+```
+
+A bill whose billing information or alternative schemes alone are faulty can be paid: the guidelines ask not to reject it. `SwissQrBillWithFaults` has the bill
+without those lines, and what is wrong with them. `SwissQrBill.FromPayload(text)` gives the bill or throws, for such a bill too.
 
 ## Print it at its size
 

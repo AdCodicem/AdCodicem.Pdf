@@ -179,7 +179,7 @@ internal sealed class QrBillFile
                     .OrderBy(fault => fault.Field)
                     .Select(fault => fault.Fault),
             ]),
-            null => throw new System.Diagnostics.UnreachableException(),
+            SwissQrBillWithFaults or null => throw new System.Diagnostics.UnreachableException(),
         };
     }
 

@@ -972,6 +972,11 @@ namespace AdCodicem.Pdf.Barcodes
         public object? Value { get; }
         public override string ToString() { }
     }
+    public sealed class SwissQrBillWithFaults
+    {
+        public AdCodicem.Pdf.Barcodes.SwissQrBill Bill { get; }
+        public AdCodicem.Pdf.Barcodes.SwissQrBillFaults Faults { get; }
+    }
     public enum SwissQrCurrency
     {
         Francs = 0,
@@ -1303,6 +1308,7 @@ namespace AdCodicem.Pdf.Barcodes
 // AdCodicem.Pdf.Barcodes.SwissQrBill.op_Inequality(AdCodicem.Pdf.Barcodes.SwissQrBill left, AdCodicem.Pdf.Barcodes.SwissQrBill right) : System.Boolean
 // AdCodicem.Pdf.Barcodes.SwissQrBillCheck(AdCodicem.Pdf.Barcodes.SwissQrBill value)
 // AdCodicem.Pdf.Barcodes.SwissQrBillCheck(AdCodicem.Pdf.Barcodes.SwissQrBillFaults value)
+// AdCodicem.Pdf.Barcodes.SwissQrBillCheck(AdCodicem.Pdf.Barcodes.SwissQrBillWithFaults value)
 // AdCodicem.Pdf.Barcodes.SwissQrBillFault.Equals(AdCodicem.Pdf.Barcodes.SwissQrBillFault other) : System.Boolean
 // AdCodicem.Pdf.Barcodes.SwissQrBillFault.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Barcodes.SwissQrBillFault.GetHashCode() : System.Int32

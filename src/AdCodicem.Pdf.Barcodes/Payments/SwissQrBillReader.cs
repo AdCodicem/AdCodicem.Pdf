@@ -17,7 +17,7 @@ internal static class SwissQrBillReader
 
     /// <summary>Reads a bill.</summary>
     /// <param name="text">The text of the code.</param>
-    /// <returns>The bill, or all its faults.</returns>
+    /// <returns>The bill, without the additional lines that are faulty where nothing else is, or all its faults.</returns>
     public static SwissQrBillCheck Read(string text)
     {
         var rules = new SwissQrBillRules();
@@ -36,8 +36,6 @@ internal static class SwissQrBillReader
         }
 
         var message = Optional(lines[29]);
-        var billingInformation = lines.Length > LineCount ? Optional(lines[LineCount]) : null;
-        var schemes = lines.Skip(LineCount + 1).Where(static line => line.Length > 0).ToArray();
         var currency = ReadCurrency(lines[19], rules);
         var debtorLines = lines.AsSpan(20, PartyLineCount);
         var debtor = AreEmpty(debtorLines) ? null : ReadParty(debtorLines, SwissQrBillField.Debtor, rules);
@@ -59,12 +57,26 @@ internal static class SwissQrBillReader
             }
         }
 
-        rules.CheckAdditionalInformation(message, billingInformation);
-        rules.CheckAlternativeSchemes(schemes);
+        rules.CheckMessage(message);
+
+        // What follows is what a bill may not be rejected for (4.2.1, table 7, status A): it is left out where it is faulty.
+        var isPayable = !rules.HasFaults;
+        var billingInformation = lines.Length > LineCount ? Optional(lines[LineCount]) : null;
+        billingInformation = rules.CheckBillingInformation(billingInformation, message) ? billingInformation : null;
+        var schemes = lines.Skip(LineCount + 1).Take(SwissQrGuidelines.MaximumAlternativeSchemes)
+            .Where(line => line.Length > 0 && rules.CheckAlternativeScheme(line)).ToArray();
+
+        if (lines.Length > MaximumLineCount)
+        {
+            rules.Add(
+                SwissQrBillField.AlternativeSchemes,
+                "4.2.2",
+                FormattableString.Invariant($"The code of a QR-bill has {MaximumLineCount} lines at most, the last two its alternative schemes, and this text {lines.Length}."));
+        }
 
         // What could not be read is null here and has its fault, so that no bill is made without it.
-        return account is { } paid && creditor is not null && currency is { } asked
-            ? rules.Conclude(() => new(paid, creditor, debtor, amount, asked, reference, message, billingInformation, Array.AsReadOnly(schemes)))
+        return account is { } paid && creditor is not null && currency is { } asked && isPayable
+            ? rules.Conclude(new SwissQrBill(paid, creditor, debtor, amount, asked, reference, message, billingInformation, Array.AsReadOnly(schemes)))
             : rules.Conclude();
     }
 
@@ -104,7 +116,7 @@ internal static class SwissQrBillReader
             return Refuse("4.1.4", $"The lines are not all ended in the same way, by a line feed or by a carriage return and a line feed.");
         }
 
-        if (lines.Length is < LineCount or > MaximumLineCount)
+        if (lines.Length < LineCount)
         {
             return Refuse("4.2.2", $"The code of a QR-bill has {LineCount} to {MaximumLineCount} lines, and this text {lines.Length}.");
         }
