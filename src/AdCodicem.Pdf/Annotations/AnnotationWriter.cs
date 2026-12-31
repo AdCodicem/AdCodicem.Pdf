@@ -185,8 +185,9 @@ internal static class AnnotationWriter
             }
 
             // The page as the edits so far leave it, with an array written in it: one another page shares would put the annotation on that page too.
-            var changed = ((PdfDictionary)document.GetObject(pageId)).Clone();
-            var annotations = changed.GetArray(AnnotationKeys.Annots)?.Clone() ?? new PdfArray(1);
+            var standing = (PdfDictionary)document.GetObject(pageId);
+            var changed = standing.CloneWithout(AnnotationKeys.Annots);
+            var annotations = standing.GetArray(AnnotationKeys.Annots)?.CloneToExtend() ?? new PdfArray(1);
 
             if (answered is not null)
             {

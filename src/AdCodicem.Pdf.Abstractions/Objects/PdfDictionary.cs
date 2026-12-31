@@ -104,6 +104,9 @@ public sealed class PdfDictionary : PdfObject, IEnumerable<KeyValuePair<PdfName,
     /// </remarks>
     public PdfDictionary Clone() => (PdfDictionary)PdfContainerCopier.Copy(this);
 
+    /// <summary>Returns what <see cref="Clone"/> does, without the entry of <paramref name="key"/>, which is not copied: the caller sets another.</summary>
+    internal PdfDictionary CloneWithout(PdfName key) => (PdfDictionary)PdfContainerCopier.Copy(this, key);
+
     /// <summary>Creates an empty dictionary that refuses a caller's change: the reader's, which fills it through
     /// <see cref="SetEntry"/>, <see cref="TryAdd"/> and <see cref="RemoveEntry"/>.</summary>
     internal static PdfDictionary CreateReadOnly(int capacity = 0) => new(capacity, readOnly: true);
