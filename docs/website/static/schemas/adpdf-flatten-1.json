@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-flatten-1.json",
+  "title": "adpdf flatten --json, version 1",
+  "description": "What 'adpdf flatten FILE -o OUT --json' writes: how many annotations were drawn into the pages, what became of the layers, and the save. A program ignores a member it does not know.",
+  "type": "object",
+  "required": [
+    "$schema",
+    "flattened",
+    "mode",
+    "version",
+    "bytesWritten",
+    "report",
+    "diagnostics"
+  ],
+  "properties": {
+    "$schema": {
+      "const": "https://adcodicem.github.io/AdCodicem.Pdf/schemas/adpdf-flatten-1.json"
+    },
+    "flattened": {
+      "description": "How many annotations were drawn into the pages; one that shows nothing, as a reply, is taken out and not counted.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "layers": {
+      "description": "With --layers: how many layers the document had, and has in the file written. Where some are left, a page that draws in them could not be read, and the exit code is 5.",
+      "type": "object",
+      "required": [
+        "before",
+        "after",
+        "annotationsRemoved"
+      ],
+      "properties": {
+        "before": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "annotationsRemoved": {
+          "description": "How many annotations that were not flattened, such as links, went with the layers that hid them.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "mode": {
+      "description": "PdfSaveResult.Mode.",
+      "enum": [
+        "fullRewrite",
+        "incremental"
+      ]
+    },
+    "version": {
+      "description": "PdfSaveResult.Version: the version the file written declares.",
+      "type": "string",
+      "pattern": "^[12]\\.[0-9]$"
+    },
+    "bytesWritten": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "report": {
+      "description": "PdfSaveResult.Report's entries, in their order.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "description": "A code of PdfOperationCode: a family, such as assembly or signature, a period and a kebab-case name.",
+            "type": "string",
+            "pattern": "^[a-z]+(-[a-z]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "pageIndex": {
+            "description": "The page the entry concerns, counted from 0 in the document before the edit.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "object": {
+            "$ref": "#/$defs/objectId"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "$ref": "#/$defs/diagnostics"
+    }
+  },
+  "$defs": {
+    "objectId": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "generation"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "generation": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "severity",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "severity": {
+            "enum": [
+              "information",
+              "repair",
+              "warning",
+              "conformanceLoss"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "position": {
+            "description": "The byte offset in the file the diagnostic concerns.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

@@ -65,6 +65,37 @@ public partial class CorpusAnnotationTests
         }
     }
 
+    /// <summary>A certification that lets comments be added takes a note, and a stamp as an annotation, seen or printed alone too, in an update that asks for nothing else.</summary>
+    [Fact]
+    public async Task Annotations_are_allowed_where_the_certification_allows_them()
+    {
+        var annotator = new PdfAnnotator();
+        var cancellation = TestContext.Current.CancellationToken;
+        var annotated = output.PathOf("certified-annotated.pdf");
+
+        using (var document = new PdfReader().Open(Corpus.PathOf("documents/signed/pyhanko-contract-certified-p3.pdf"), cancellationToken: cancellation))
+        {
+            var stamp = PdfStamp.CreateBuilder().Line("RECEIVED").AtTopRight().Build();
+            _ = annotator.Add(document, (PdfPageIndex)0, PdfNote.At(20, 800) with { Contents = "To be checked" });
+            annotator.Stamp(document, stamp).Should().HaveCount(document.Pages.Count);
+            annotator.Stamp(document, stamp with { Visibility = PdfVisibility.OnlyWhenPrinted }).Should().HaveCount(document.Pages.Count);
+            document.Save(annotated, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: cancellation)
+                .Diagnostics.Should().NotContain(static entry => entry.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
+        }
+
+        using (var document = new PdfReader().Open(annotated, cancellationToken: cancellation))
+        {
+            document.ClassifyChanges(document.GetSignatures(cancellationToken: cancellation).Single(), cancellationToken: cancellation).Verdict.Should().Be(PdfChangeVerdict.AllowedChanges);
+        }
+
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var hanko = new PyHankoReferee(referee);
+
+        // Its policy on what may follow a signature takes no annotation but a field's for one, and tells nothing here.
+        (await hanko.IntegrityAsync(annotated)).Should().Equal(("Certification", true, true));
+        (await hanko.CoverageAsync(annotated)).Should().ContainSingle().Which.Coverage.Should().Be(PyHankoCoverage.EntireRevision);
+    }
+
     /// <summary>Of a tagged document certified for annotations alone, a pin taken out with its answer changes nothing else, and its file is out of reach.</summary>
     [Fact]
     public async Task Removing_a_tagged_pin_keeps_the_certification()

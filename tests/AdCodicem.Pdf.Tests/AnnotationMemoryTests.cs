@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -21,13 +22,16 @@ public sealed class AnnotationMemoryTests
     [InlineData("note and highlight")]
     [InlineData("stamp")]
     [InlineData("layer removed")]
+    [InlineData("annotations removed")]
+    [InlineData("flattened")]
+    [InlineData("flattened with the layers")]
     public void Annotating_a_thousand_pages_holds_memory_flat(string edit)
     {
         var token = TestContext.Current.CancellationToken;
         var journal = Corpus.PathOf("documents/stress/reportlab-journal-1000-pages.pdf");
         using var directory = new TempDirectory();
 
-        if (edit == "layer removed")
+        if (edit is not ("note and highlight" or "stamp"))
         {
             using var layered = new PdfReader().Open(journal);
             Annotate(layered);
@@ -47,6 +51,17 @@ public sealed class AnnotationMemoryTests
                 break;
             case "stamp":
                 _ = new PdfAnnotator().Stamp(document, PdfStamp.CreateBuilder().Line("RECEIVED {page}").AtTopRight().Build());
+                break;
+            case "annotations removed":
+                new PdfAnnotator().Remove(document, PdfAnnotationFilter.Default).Should().Be(3000, "the window of each note goes with it");
+                break;
+            case "flattened":
+                new PdfAnnotator().Flatten(document).Should().Be(2000);
+                break;
+            case "flattened with the layers":
+                new PdfAnnotator().Flatten(document, static options => options.ApplyLayers()).Should().Be(2000);
+                document.Layers.Flatten(PdfLayerEvent.View);
+                document.Layers.Should().BeEmpty();
                 break;
             default:
                 document.Layers.Remove(document.Layers.First());

@@ -7,8 +7,8 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Cli;
 
 /// <summary>
-/// <c>adpdf annotations FILE list|add</c>: M11's annotations — those of a document listed, as text or as the JSON <c>annotations-1.json</c>
-/// describes, and those of such a file written on its pages (<see cref="AnnotationList"/>).
+/// <c>adpdf annotations FILE list|add|remove</c>: M11's annotations — those of a document listed, as text or as the JSON <c>annotations-1.json</c>
+/// describes, those of such a file written on its pages (<see cref="AnnotationList"/>), and those a few conditions take removed.
 /// </summary>
 internal sealed class AnnotationsCommand(IDocumentOpener opener, Func<PdfAnnotatorOptions, IPdfAnnotator> annotators) : IToolCommand
 {
@@ -21,29 +21,35 @@ internal sealed class AnnotationsCommand(IDocumentOpener opener, Func<PdfAnnotat
     /// <summary>How much of what an annotation says its line shows.</summary>
     private const int ShownLength = 80;
 
-    private static readonly ToolOption Output = new("--output", "add: the file to write, which may be FILE.", "OUT", "-o");
+    private static readonly ToolOption Output = new("--output", "add, remove: the file to write, which may be FILE.", "OUT", "-o");
     private static readonly ToolOption RemoveBrokenClaims =
         new("--remove-broken-claims", "add: write an annotation that breaks the PDF/A or PDF/UA conformance the document claims, and take the claim out.");
-    private static readonly ToolOption Incremental = new("--incremental", "add: save as an incremental update, which leaves the signed revisions as they are.");
-    private static readonly ToolOption AllowInvalidating = new("--allow-invalidating-signatures", "add: write the annotations even where they void a signature.");
+    private static readonly ToolOption Incremental = new("--incremental", "add, remove: save as an incremental update, which leaves the signed revisions as they are, and in the file what is removed.");
+    private static readonly ToolOption AllowInvalidating = new("--allow-invalidating-signatures", "add, remove: write the edit even where it voids a signature.");
     private static readonly ToolOption NoLimits =
         ToolOption.NoLimits with { Description = "Read without the reader's limits, nor those of NOTES.json but its depth, for files you trust." };
 
+    private static readonly ToolOption Before = new("--before", "remove: the annotations changed before a day or a moment alone, as 2026-12-18 or 2026-12-18T10:30:00+01:00; a day starts at midnight UTC.", "DATE");
+    private static readonly ToolOption After = new("--after", "remove: those changed after it alone, as --before takes it.", "DATE");
+
     /// <summary>What goes with an edit only.</summary>
-    private static readonly ToolOption[] OfEdit = [Output, OutputFile.Overwrite, RemoveBrokenClaims, Incremental, AllowInvalidating];
+    private static readonly ToolOption[] OfEdit = [Output, OutputFile.Overwrite, Incremental, AllowInvalidating];
+
+    /// <summary>What goes with a removal only: the annotations it takes.</summary>
+    private static readonly ToolOption[] OfRemoval = [Edits.Type, Edits.By, Before, After, Edits.Pages];
 
     /// <inheritdoc/>
     public string Name => "annotations";
 
     /// <inheritdoc/>
-    public string Summary => "List the annotations of a document, or add those a JSON file describes.";
+    public string Summary => "List the annotations of a document, add those a JSON file describes, or remove some.";
 
     /// <inheritdoc/>
-    public string Synopsis => "annotations FILE list | add NOTES.json -o OUT";
+    public string Synopsis => "annotations FILE list | add NOTES.json -o OUT | remove -o OUT";
 
     /// <inheritdoc/>
     public IReadOnlyList<ToolOption> Options { get; } =
-        [Output, OutputFile.OverwriteBut("FILE needs no asking, NOTES.json is never replaced", "add: replace"), RemoveBrokenClaims, Incremental, AllowInvalidating, NoLimits, ToolOption.Json];
+        [Output, OutputFile.OverwriteBut("FILE needs no asking, NOTES.json is never replaced", "add, remove: replace"), RemoveBrokenClaims, .. OfRemoval.Select(OfRemove), Incremental, AllowInvalidating, NoLimits, ToolOption.Json];
 
     /// <inheritdoc/>
     public ToolExitCode Run(ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
@@ -52,19 +58,37 @@ internal sealed class AnnotationsCommand(IDocumentOpener opener, Func<PdfAnnotat
 
         if (positionals.Count < 2)
         {
-            throw new ToolUsageException(positionals.Count == 0 ? "Missing arguments: FILE, then the action." : "Missing argument: the action, list or add.");
+            throw new ToolUsageException(positionals.Count == 0 ? "Missing arguments: FILE, then the action." : "Missing argument: the action, list, add or remove.");
         }
 
         var expected = positionals[1] switch
         {
             "list" => 2,
             "add" => 3,
-            _ => throw new ToolUsageException($"Unknown action '{positionals[1].Printable()}': list or add."),
+            "remove" => 2,
+            _ => throw new ToolUsageException($"Unknown action '{positionals[1].Printable()}': list, add or remove."),
         };
 
         if (positionals.Count > expected)
         {
             throw new ToolUsageException($"Unexpected argument '{positionals[expected].Printable()}'.");
+        }
+
+        var isRemoval = positionals[1] == "remove";
+
+        if (!isRemoval && Array.Find(OfRemoval, option => arguments.Has(option.Name)) is { } condition)
+        {
+            throw new ToolUsageException($"Option '{condition.Name}' goes with remove only.");
+        }
+
+        if (expected == 2 && arguments.Has(RemoveBrokenClaims.Name))
+        {
+            throw new ToolUsageException($"Option '{RemoveBrokenClaims.Name}' goes with add only.");
+        }
+
+        if (isRemoval)
+        {
+            return Remove(positionals[0], arguments, console, cancellationToken);
         }
 
         if (expected == 3)
@@ -76,7 +100,7 @@ internal sealed class AnnotationsCommand(IDocumentOpener opener, Func<PdfAnnotat
 
         if (Array.Find(OfEdit, option => arguments.Has(option.Name)) is { } stray)
         {
-            throw new ToolUsageException($"Option '{stray.Name}' goes with add only.");
+            throw new ToolUsageException($"Option '{stray.Name}' goes with add and remove only.");
         }
 
         return List(positionals[0], arguments, console);
@@ -126,15 +150,8 @@ internal sealed class AnnotationsCommand(IDocumentOpener opener, Func<PdfAnnotat
 
         var unbounded = arguments.Has(ToolOption.NoLimits.Name);
         var planned = AnnotationList.Read(json, unbounded);
-        var options = new PdfSaveOptions
-        {
-            Mode = arguments.Has(Incremental.Name) ? PdfSaveMode.Incremental : PdfSaveMode.FullRewrite,
-            Signatures = arguments.Has(AllowInvalidating.Name) ? PdfSignaturePolicy.AllowInvalidatingSignatures : PdfSignaturePolicy.ProtectSignatures,
-        };
-        var annotator = annotators(new PdfAnnotatorOptions
-        {
-            Conformance = arguments.Has(RemoveBrokenClaims.Name) ? PdfConformancePolicy.RemoveBrokenClaims : PdfConformancePolicy.RefuseConformanceLoss,
-        });
+        var options = Edits.Saving(arguments);
+        var annotator = annotators(Edits.Annotating(arguments));
         using var file = OutputFile.For(output, arguments, console, input);
         AddResult result;
 
@@ -172,9 +189,64 @@ internal sealed class AnnotationsCommand(IDocumentOpener opener, Func<PdfAnnotat
         return ToolExitCode.Success;
     }
 
+    private ToolExitCode Remove(string input, ToolArguments arguments, ToolConsole console, CancellationToken cancellationToken)
+    {
+        var output = arguments.Required(Output);
+        var filter = Edits.Taken(arguments) with { Before = Edits.Moment(arguments, Before), After = Edits.Moment(arguments, After) };
+
+        if (filter is { After: { } after, Before: { } before } && after >= before)
+        {
+            throw new ToolUsageException($"Options '{After.Name}' and '{Before.Name}' leave no moment between them.");
+        }
+
+        using var file = OutputFile.For(output, arguments, console, input);
+        int removed;
+        IReadOnlyList<string> unmatched;
+        PdfSaveResult saved;
+
+        using (var document = opener.Open(input, allowEncrypted: false, arguments.Has(ToolOption.NoLimits.Name)))
+        {
+            DocumentOpener.RequirePages(document, input);
+            unmatched = Edits.Unmatched(document, filter);
+            removed = Edits.Edit(document, filter, input, () => annotators(PdfAnnotatorOptions.Default).Remove(document, filter));
+            saved = DocumentSaver.Save(document, file, Edits.Saving(arguments), input, cancellationToken);
+        }
+
+        file.Commit();
+
+        if (arguments.Has(ToolOption.Json.Name))
+        {
+            console.WriteJson((removed, saved), static (writer, result) =>
+            {
+                writer.WriteStartObject();
+                writer.WriteString("$schema", SchemaUri);
+                writer.WriteString("action", "remove");
+                writer.WriteNumber("removed", result.removed);
+                writer.WriteSaved(result.saved);
+                writer.WriteEndObject();
+            });
+        }
+        else
+        {
+            console.Out.WriteLine($"Removed {(removed == 0 ? "no annotation" : Counted(removed, "annotation"))} from {output.Printable()}: {saved.ModeInWords}, {saved.BytesWritten} bytes.");
+            console.Out.WriteCountsByCode(saved);
+        }
+
+        foreach (var line in unmatched)
+        {
+            console.Error.WriteLine(line);
+        }
+
+        return ToolExitCode.Success;
+    }
+
+    /// <summary>Gives <paramref name="option"/> as the help of this verb says it.</summary>
+    private static ToolOption OfRemove(ToolOption option) =>
+        option.Description.StartsWith("remove: ", StringComparison.Ordinal) ? option : option with { Description = $"remove: {char.ToLowerInvariant(option.Description[0])}{option.Description[1..]}" };
+
     private static void WriteText(TextWriter writer, AddResult result, string output)
     {
-        var mode = result.Saved.Mode == PdfSaveMode.Incremental ? "incremental update" : "full rewrite";
+        var mode = result.Saved.ModeInWords;
         writer.WriteLine(
             $"Added {Counted(result.Annotations, "annotation")}{(result.Replies == 0 ? string.Empty : $" and {(result.Replies == 1 ? "1 reply" : $"{result.Replies} replies")}")} into {output.Printable()}: {mode}, {result.Saved.BytesWritten} bytes.");
 
@@ -206,11 +278,7 @@ internal sealed class AnnotationsCommand(IDocumentOpener opener, Func<PdfAnnotat
         }
 
         writer.WriteEndArray();
-        writer.WriteString("mode", result.Saved.Mode.ToCamelCase());
-        writer.WriteString("version", result.Saved.Version.Value);
-        writer.WriteNumber("bytesWritten", result.Saved.BytesWritten);
-        writer.WriteOperationEntries("report", result.Saved.Report);
-        writer.WriteDiagnostics("diagnostics", result.Saved.Diagnostics);
+        writer.WriteSaved(result.Saved);
         writer.WriteEndObject();
     }
 

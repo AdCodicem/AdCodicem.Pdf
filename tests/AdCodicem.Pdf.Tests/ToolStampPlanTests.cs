@@ -123,7 +123,7 @@ public class ToolStampPlanTests
                   "header": { "left": "a", "center": "b", "right": "c" },
                   "footer": { "center": "{page} / {pages}" },
                   "style": { "font": { "standard": "Times-Bold" } },
-                  "sideMargin": 30, "edgeMargin": 12, "skipFirstPage": true, "pages": "1,3", "under": false, "opacity": 1, "id": "pagination"
+                  "sideMargin": 30, "edgeMargin": 12, "skipFirstPage": true, "pages": "1,3", "under": false, "opacity": 1, "id": "pagination", "layer": "Office use", "visibility": "onlyWhenPrinted"
                 },
                 { "kind": "stamp", "elements": [{ "kind": "rule" }, { "kind": "text", "text": "x" }], "frame": { "lines": 1, "corners": "squared" }, "place": "bottomLeft" }
               ]
@@ -179,6 +179,8 @@ public class ToolStampPlanTests
             SkipFirstPage = true,
             Pages = PdfPageSelection.Parse("1,3"),
             Id = (PdfMarkId)"pagination",
+            Layer = "Office use",
+            Visibility = PdfVisibility.OnlyWhenPrinted,
         });
         marks[2].Mark.Should().Be(PdfStamp.CreateBuilder().Rule().Line("x").Framed(PdfLineFrame.Default).AtBottomLeft().Build());
         sources.Paths.Should().Equal(Path.Combine(directory.Path, "in.pdf"), Path.Combine(directory.Path, "logo.png"));
@@ -249,6 +251,8 @@ public class ToolStampPlanTests
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a" }], "angle": "90" }] }""", "marks[0].angle is not a finite number.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a" }], "opacity": 1.5 }] }""", "marks[0].opacity: The value must be less than or equal to 1.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a" }], "under": 1 }] }""", "marks[0].under is not true or false.")]
+    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a" }], "layer": "" }] }""", "marks[0].layer: ")]
+    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a" }], "visibility": "printed" }] }""", "marks[0].visibility is 'printed', none of everywhereAlike, onlyWhenPrinted, onlyOnScreen.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a" }], "pages": "0" }] }""", "marks[0].pages: Invalid pages '0'")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a" }], "place": "top" }] }""", "marks[0].place is 'top', none of topLeft, ")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "text", "text": "a" }], "place": 1 }] }""", "marks[0].place is not the name of a place, or an object giving its anchor.")]

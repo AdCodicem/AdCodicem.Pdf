@@ -39,6 +39,12 @@
               "opacity": {
                 "$ref": "#/$defs/opacity"
               },
+              "layer": {
+                "$ref": "#/$defs/layer"
+              },
+              "visibility": {
+                "$ref": "#/$defs/visibility"
+              },
               "pages": {
                 "$ref": "#/$defs/pages"
               },
@@ -88,6 +94,12 @@
               },
               "opacity": {
                 "$ref": "#/$defs/opacity"
+              },
+              "layer": {
+                "$ref": "#/$defs/layer"
+              },
+              "visibility": {
+                "$ref": "#/$defs/visibility"
               },
               "pages": {
                 "$ref": "#/$defs/pages"
@@ -163,6 +175,12 @@
               },
               "opacity": {
                 "$ref": "#/$defs/opacity"
+              },
+              "layer": {
+                "$ref": "#/$defs/layer"
+              },
+              "visibility": {
+                "$ref": "#/$defs/visibility"
               },
               "style": {
                 "$ref": "#/$defs/style"
@@ -305,6 +323,19 @@
     "under": {
       "description": "Whether the mark goes under what the page shows; false by default.",
       "type": "boolean"
+    },
+    "layer": {
+      "description": "The name of the layer the mark is in, made where the document has none; in none by default.",
+      "type": "string",
+      "minLength": 1
+    },
+    "visibility": {
+      "description": "PdfMark.Visibility: where the mark is seen; everywhereAlike by default.",
+      "enum": [
+        "everywhereAlike",
+        "onlyWhenPrinted",
+        "onlyOnScreen"
+      ]
     },
     "opacity": {
       "description": "PdfMark.Opacity: 0, invisible, to 1, opaque, the default.",

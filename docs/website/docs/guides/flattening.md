@@ -23,6 +23,8 @@ document.Save("final.pdf");
 
 `Flatten` gives how many annotations it drew. Links go on working, and form fields can still be filled: neither is flattened.
 
+From a shell, [`adpdf flatten`](command-line/flatten-annotations.md) does the same.
+
 ## Choose what is drawn
 
 An annotation says whether it is printed and whether a screen shows it. Choose which of the two the pages must look like:

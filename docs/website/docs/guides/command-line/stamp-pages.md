@@ -32,6 +32,13 @@ adpdf stamp letter.pdf -o letter.pdf --pdf letterhead.pdf --under
 
 A page with a white background painted over its whole surface, as a scan has, hides what is under it.
 
+Put a mark that is only printed, or only seen on a screen, or one in a layer a reader can turn off:
+
+```bash
+adpdf stamp contract.pdf -o draft.pdf --text "PRINTED COPY" --print-only
+adpdf stamp contract.pdf -o office.pdf --text "Office use" --layer "Office"
+```
+
 For several marks at once, or for their style, describe them in a plan. A watermark of large gray letters across each page, and a framed
 stamp:
 

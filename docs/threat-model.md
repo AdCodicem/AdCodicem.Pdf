@@ -1271,7 +1271,7 @@ information, the pages and their labels, the page mode and layout, the files car
 signatures; `validate` and `repair` are the validator and the repairer above; `pages`
 edits pages through `PdfDocument.Pages`, inserting those of a second file the same way; `split` is the splitter; `merge` is the assembler, and so are `collate` and `images`, which gives it image files; `unpack` is the unpacker; `outline` writes the bookmarks as
 JSON and reads them back through `PdfOutline`; `attachments` lists, writes out and edits files
-through `PdfDocument.Attachments`; `annotations` lists annotations and adds those of a JSON file through `IPdfAnnotator`; `layers` lists layers and removes them through `PdfDocument.Layers`; `barcode` draws a code; `qrbill` draws a slip, on a page it adds to a document where one is named; `fonts` lists what the library's own walk finds, which no public API gives yet. The
+through `PdfDocument.Attachments`; `annotations` lists annotations, adds those of a JSON file and removes some, and `flatten` draws them, through `IPdfAnnotator`; `layers` lists layers and removes them through `PdfDocument.Layers`; `barcode` draws a code; `qrbill` draws a slip, on a page it adds to a document where one is named; `fonts` lists what the library's own walk finds, which no public API gives yet. The
 arguments, a barcode specification among them, are the caller's, and so are a plan of `merge` or `stamp`, the bill of `qrbill`, and the JSON an outline or annotations are read from, which another person may have written; every byte of the files is hostile, and so is every string the tool
 prints from them.
 

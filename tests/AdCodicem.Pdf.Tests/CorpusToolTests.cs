@@ -28,6 +28,7 @@ public class CorpusToolTests
     internal static readonly Lazy<JsonSchema> StampSchema = new(() => LoadSchema("adpdf-stamp-1.json"));
     internal static readonly Lazy<JsonSchema> AnnotationsSchema = new(() => LoadSchema("adpdf-annotations-1.json"));
     internal static readonly Lazy<JsonSchema> LayersSchema = new(() => LoadSchema("adpdf-layers-1.json"));
+    internal static readonly Lazy<JsonSchema> FlattenSchema = new(() => LoadSchema("adpdf-flatten-1.json"));
     internal static readonly Lazy<JsonSchema> BarcodeSchema = new(() => LoadSchema("adpdf-barcode-1.json"));
     internal static readonly Lazy<JsonSchema> BatesSchema = new(() => LoadSchema("adpdf-bates-1.json"));
     private static readonly Lazy<JsonSchema> FontsSchema = new(() => LoadSchema("adpdf-fonts-1.json"));
@@ -505,7 +506,7 @@ public class CorpusToolTests
 
     [Theory]
     [MemberData(nameof(WritableDocuments))]
-    public void Annotations_and_layers_match_the_api(string file)
+    public void Annotations_flatten_and_layers_match_the_api(string file)
     {
         using var directory = new TempDirectory();
         var token = TestContext.Current.CancellationToken;
@@ -550,6 +551,20 @@ public class CorpusToolTests
             annotator.Add(edited, (PdfPageIndex)0, PdfLink.In(new PdfRectangle(100, 400, 300, 412), PdfLinkTarget.ToUri("https://example.com")) with { Contents = "Site" });
         });
 
+        if (add.ExitCode == ToolExitCode.Success)
+        {
+            // From the document with our own on it, so that every document has some to take out and to draw.
+            var added = Path.Combine(directory.Path, "added.pdf");
+            File.Copy(output, added);
+            Same(ToolRun.Of("annotations", added, "remove", "--by", "Me Martin", "--type", "highlight", "-o", output, "--overwrite", "--allow-invalidating-signatures", "--json"), AnnotationsSchema.Value, edited =>
+                annotator.Remove(edited, PdfAnnotationFilter.CreateBuilder().By("Me Martin").OfSubtype(PdfAnnotationSubtype.Highlight).Build()), added);
+            Same(ToolRun.Of("flatten", added, "--as", "printed", "--layers", "--remove-broken-claims", "-o", output, "--overwrite", "--allow-invalidating-signatures", "--json"), FlattenSchema.Value, edited =>
+            {
+                _ = annotator.Flatten(edited, PdfFlattenOptions.CreateBuilder().AsPrinted().ApplyLayers().Build());
+                edited.Layers.Flatten(PdfLayerEvent.Print);
+            }, added);
+        }
+
         if (document.Layers.Count == 0)
         {
             return;
@@ -564,9 +579,9 @@ public class CorpusToolTests
             }
         });
 
-        void Same(ToolRun run, JsonSchema schema, Action<IPdfDocument> edit)
+        void Same(ToolRun run, JsonSchema schema, Action<IPdfDocument> edit, string? source = null)
         {
-            using var edited = new PdfReader().Open(input, cancellationToken: token);
+            using var edited = new PdfReader().Open(source ?? input, cancellationToken: token);
             var written = new MemoryStream();
             PdfSaveResult result;
 
@@ -581,7 +596,9 @@ public class CorpusToolTests
                 return;
             }
 
-            run.ExitCode.Should().Be(ToolExitCode.Success, $"{file}: {run.Error}");
+            // A layer that a page that could not be read may draw in stays.
+            var stays = schema == FlattenSchema.Value && edited.Layers.Count > 0;
+            run.ExitCode.Should().Be(stays ? ToolExitCode.Undecided : ToolExitCode.Success, $"{file}: {run.Error}");
             File.ReadAllBytes(output).AsSpan().SequenceEqual(written.ToArray()).Should().BeTrue($"{file}: the tool writes what the library writes");
             using var json = JsonDocument.Parse(run.Output);
             Evaluate(schema, json, file);
@@ -1012,6 +1029,7 @@ public class CorpusToolTests
     [InlineData("adpdf-fonts-1.json", FontsCommand.SchemaUri)]
     [InlineData("adpdf-images-1.json", ImagesCommand.SchemaUri)]
     [InlineData("adpdf-impose-1.json", ImposeCommand.SchemaUri)]
+    [InlineData("adpdf-flatten-1.json", FlattenCommand.SchemaUri)]
     [InlineData("adpdf-layers-1.json", LayersCommand.SchemaUri)]
     [InlineData("adpdf-normalize-1.json", NormalizeCommand.SchemaUri)]
     [InlineData("adpdf-stamp-1.json", StampCommand.SchemaUri)]

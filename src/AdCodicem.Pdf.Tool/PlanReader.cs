@@ -191,13 +191,22 @@ internal readonly partial struct PlanReader(string path, string schema)
             throw Invalid(where, $"is '{text.Shortened(Shown).Printable()}', which is no date and time with its offset as RFC 3339 writes one: 2026-12-18T10:30:00+01:00.");
         }
 
-        // RFC 3339 lets the T and the Z be written in lower case.
-        if (!DateTimeOffset.TryParseExact(text.ToUpperInvariant(), DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date))
+        if (!TryReadDate(text, out var date))
         {
             throw Invalid(where, $"is '{text.Shortened(Shown).Printable()}', which names no moment a date can hold: a month, day, hour, minute or second past its range — a leap second included —, an offset past ±14:00, or a moment outside years 1 to 9999 once the offset is applied.");
         }
 
         return date;
+    }
+
+    /// <summary>Reads <paramref name="text"/> as <see cref="Date"/> does; false where it is no moment written so.</summary>
+    public static bool TryReadDate(string text, out DateTimeOffset date)
+    {
+        date = default;
+
+        // RFC 3339 lets the T and the Z be written in lower case.
+        return DateShape().IsMatch(text)
+            && DateTimeOffset.TryParseExact(text.ToUpperInvariant(), DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out date);
     }
 
     /// <summary>Reads an array of one item at least, each named by its place in it.</summary>

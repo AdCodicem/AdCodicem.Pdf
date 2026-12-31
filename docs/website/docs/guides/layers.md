@@ -69,6 +69,8 @@ Some producers list layers no page uses, which clutter a viewer's panel:
 document.Layers.RemoveUnused();
 ```
 
+From a shell, [`adpdf layers`](command-line/remove-a-layer.md) removes a layer, and [`adpdf flatten --layers`](command-line/flatten-annotations.md) flattens them all.
+
 ## When the document is signed
 
 Removing or flattening a layer changes what the pages hold: a certified document does not allow it, and a signature reports the change. See
