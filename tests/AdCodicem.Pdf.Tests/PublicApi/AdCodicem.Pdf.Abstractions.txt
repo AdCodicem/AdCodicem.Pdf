@@ -128,6 +128,7 @@ namespace AdCodicem.Pdf.Annotations
         Group = 1,
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type?[]?[] {
+            typeof(AdCodicem.Pdf.Annotations.PdfLink?),
             typeof(AdCodicem.Pdf.Annotations.PdfMarkupAnnotationSpec?)})]
     public abstract record PdfAnnotationSpec : System.IEquatable<AdCodicem.Pdf.Annotations.PdfAnnotationSpec>
     {
@@ -451,9 +452,36 @@ namespace AdCodicem.Pdf.Annotations
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
+    public sealed record PdfLink : AdCodicem.Pdf.Annotations.PdfAnnotationSpec, System.IEquatable<AdCodicem.Pdf.Annotations.PdfLink>
+    {
+        public AdCodicem.Pdf.Documents.PdfRectangle Area { get; }
+        public AdCodicem.Pdf.Annotations.PdfLinkFrame? Frame { get; init; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Annotations.PdfQuad> Quads { get; }
+        public AdCodicem.Pdf.Documents.PdfLinkTarget Target { get; }
+        public AdCodicem.Pdf.Annotations.PdfLinkBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Annotations.PdfLinkBuilder CreateBuilder(AdCodicem.Pdf.Documents.PdfRectangle area, AdCodicem.Pdf.Documents.PdfLinkTarget target) { }
+        public static AdCodicem.Pdf.Annotations.PdfLinkBuilder CreateBuilder(System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Annotations.PdfQuad> quads, AdCodicem.Pdf.Documents.PdfLinkTarget target) { }
+        public static AdCodicem.Pdf.Annotations.PdfLink In(AdCodicem.Pdf.Documents.PdfRectangle area, AdCodicem.Pdf.Documents.PdfLinkTarget target) { }
+        public static AdCodicem.Pdf.Annotations.PdfLink In(AdCodicem.Pdf.Documents.PdfRectangle area, AdCodicem.Pdf.Documents.PdfLinkTarget target, System.Action<AdCodicem.Pdf.Annotations.PdfLinkBuilder> configure) { }
+        public static AdCodicem.Pdf.Annotations.PdfLink Over(System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Annotations.PdfQuad> quads, AdCodicem.Pdf.Documents.PdfLinkTarget target) { }
+        public static AdCodicem.Pdf.Annotations.PdfLink Over(System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Annotations.PdfQuad> quads, AdCodicem.Pdf.Documents.PdfLinkTarget target, System.Action<AdCodicem.Pdf.Annotations.PdfLinkBuilder> configure) { }
+    }
     public sealed record PdfLinkAnnotation : AdCodicem.Pdf.Annotations.PdfAnnotation, System.IEquatable<AdCodicem.Pdf.Annotations.PdfLinkAnnotation>
     {
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Annotations.PdfQuad> Quads { get; }
+        public AdCodicem.Pdf.Documents.PdfLinkTarget? Target { get; }
+    }
+    public sealed class PdfLinkBuilder : AdCodicem.Pdf.Annotations.PdfAnnotationBuilder<AdCodicem.Pdf.Annotations.PdfLinkBuilder>
+    {
+        public AdCodicem.Pdf.Annotations.PdfLink Build() { }
+        public AdCodicem.Pdf.Annotations.PdfLinkBuilder Framed(double width, AdCodicem.Pdf.Documents.PdfColor color) { }
+        public AdCodicem.Pdf.Annotations.PdfLinkBuilder Unframed() { }
+    }
+    public sealed record PdfLinkFrame : System.IEquatable<AdCodicem.Pdf.Annotations.PdfLinkFrame>
+    {
+        public PdfLinkFrame(double width, AdCodicem.Pdf.Documents.PdfColor color) { }
+        public AdCodicem.Pdf.Documents.PdfColor Color { get; }
+        public double Width { get; }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type?[]?[] {
             typeof(AdCodicem.Pdf.Annotations.PdfCaretAnnotation?),
@@ -3305,6 +3333,10 @@ namespace AdCodicem.Pdf.Documents
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ActiveContentCarried;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode AnnotateConformanceClaimRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode AnnotateTagAppended;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode AnnotateTagOmitted;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode AnnotationNotTransformed;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -7189,6 +7221,13 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Annotations.PdfLineAnnotation.ToString() : System.String
 // AdCodicem.Pdf.Annotations.PdfLineAnnotation.op_Equality(AdCodicem.Pdf.Annotations.PdfLineAnnotation left, AdCodicem.Pdf.Annotations.PdfLineAnnotation right) : System.Boolean
 // AdCodicem.Pdf.Annotations.PdfLineAnnotation.op_Inequality(AdCodicem.Pdf.Annotations.PdfLineAnnotation left, AdCodicem.Pdf.Annotations.PdfLineAnnotation right) : System.Boolean
+// AdCodicem.Pdf.Annotations.PdfLink.Equals(AdCodicem.Pdf.Annotations.PdfAnnotationSpec other) : System.Boolean
+// AdCodicem.Pdf.Annotations.PdfLink.Equals(AdCodicem.Pdf.Annotations.PdfLink other) : System.Boolean
+// AdCodicem.Pdf.Annotations.PdfLink.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Annotations.PdfLink.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Annotations.PdfLink.ToString() : System.String
+// AdCodicem.Pdf.Annotations.PdfLink.op_Equality(AdCodicem.Pdf.Annotations.PdfLink left, AdCodicem.Pdf.Annotations.PdfLink right) : System.Boolean
+// AdCodicem.Pdf.Annotations.PdfLink.op_Inequality(AdCodicem.Pdf.Annotations.PdfLink left, AdCodicem.Pdf.Annotations.PdfLink right) : System.Boolean
 // AdCodicem.Pdf.Annotations.PdfLinkAnnotation.Equals(AdCodicem.Pdf.Annotations.PdfAnnotation other) : System.Boolean
 // AdCodicem.Pdf.Annotations.PdfLinkAnnotation.Equals(AdCodicem.Pdf.Annotations.PdfLinkAnnotation other) : System.Boolean
 // AdCodicem.Pdf.Annotations.PdfLinkAnnotation.Equals(System.Object obj) : System.Boolean
@@ -7196,6 +7235,12 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Annotations.PdfLinkAnnotation.ToString() : System.String
 // AdCodicem.Pdf.Annotations.PdfLinkAnnotation.op_Equality(AdCodicem.Pdf.Annotations.PdfLinkAnnotation left, AdCodicem.Pdf.Annotations.PdfLinkAnnotation right) : System.Boolean
 // AdCodicem.Pdf.Annotations.PdfLinkAnnotation.op_Inequality(AdCodicem.Pdf.Annotations.PdfLinkAnnotation left, AdCodicem.Pdf.Annotations.PdfLinkAnnotation right) : System.Boolean
+// AdCodicem.Pdf.Annotations.PdfLinkFrame.Equals(AdCodicem.Pdf.Annotations.PdfLinkFrame other) : System.Boolean
+// AdCodicem.Pdf.Annotations.PdfLinkFrame.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Annotations.PdfLinkFrame.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Annotations.PdfLinkFrame.ToString() : System.String
+// AdCodicem.Pdf.Annotations.PdfLinkFrame.op_Equality(AdCodicem.Pdf.Annotations.PdfLinkFrame left, AdCodicem.Pdf.Annotations.PdfLinkFrame right) : System.Boolean
+// AdCodicem.Pdf.Annotations.PdfLinkFrame.op_Inequality(AdCodicem.Pdf.Annotations.PdfLinkFrame left, AdCodicem.Pdf.Annotations.PdfLinkFrame right) : System.Boolean
 // AdCodicem.Pdf.Annotations.PdfMarkupAnnotation.Equals(AdCodicem.Pdf.Annotations.PdfAnnotation other) : System.Boolean
 // AdCodicem.Pdf.Annotations.PdfMarkupAnnotation.Equals(AdCodicem.Pdf.Annotations.PdfMarkupAnnotation other) : System.Boolean
 // AdCodicem.Pdf.Annotations.PdfMarkupAnnotation.Equals(System.Object obj) : System.Boolean

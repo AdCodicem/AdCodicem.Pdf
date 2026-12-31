@@ -829,7 +829,9 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <summary>
     /// The outline holds more than <see cref="Documents.PdfReaderLimits.MaxOutlineLength"/> characters, every object it
     /// is read from counted, when it is read as a value (<see cref="Documents.IPdfDocument.Outline"/>): it is read up to the item
-    /// that passes the bound, the rest left out. Warning, with no position, reported once each time the outline is read.
+    /// that passes the bound, the rest left out. Or the long links of the pages hold as much together, or what names the destinations links lead to
+    /// does: those read past it have no <see cref="Annotations.PdfLinkAnnotation.Target"/>, or none known. Warning, with no position, reported once
+    /// each time the outline is read, and once for the long links and once for the names until the document is edited.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitOutline = Known(PdfDiagnosticCodes.LimitOutline);

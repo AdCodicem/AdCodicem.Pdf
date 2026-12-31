@@ -23,6 +23,8 @@
 //                     the point each link and each bookmark opens on its page, a coordinate its destination leaves out null
 //   annotations       every annotation of every page: its page, object, subtype, rectangle, flags, author, contents, popup, and
 //                     what it answers and how, each null where pdf.js says nothing of it
+//   links             each page's links: the page each opens, or its URL as written, and its quadrilaterals' corners as pdf.js has
+//                     them, null where the link has none it reads
 import { readFile } from "node:fs/promises";
 import { AnnotationMode, getDocument, OPS, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -38,6 +40,7 @@ const commands = {
   openaction: openAction,
   places,
   annotations,
+  links,
 };
 
 async function optionalContent(document) {
@@ -293,6 +296,29 @@ async function navigation(document) {
   }
 
   return { outline, links, rotations };
+}
+
+async function links(document) {
+  const pages = [];
+
+  for (let index = 1; index <= document.numPages; index++) {
+    const listed = [];
+
+    for (const annotation of await (await document.getPage(index)).getAnnotations()) {
+      if (annotation.subtype === "Link") {
+        listed.push({
+          page: annotation.dest == null ? null : await pageOf(document, annotation.dest),
+          name: typeof annotation.dest === "string" ? annotation.dest : null,
+          uri: annotation.unsafeUrl ?? annotation.url ?? null,
+          quads: annotation.quadPoints ? Array.from(annotation.quadPoints) : null,
+        });
+      }
+    }
+
+    pages.push(listed);
+  }
+
+  return { pages };
 }
 
 async function answer(command, file) {

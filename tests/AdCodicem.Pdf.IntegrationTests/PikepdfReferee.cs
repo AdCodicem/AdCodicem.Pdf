@@ -221,6 +221,26 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
     }
 
     /// <summary>
+    /// Reads each document's annotations: the page of each, its subtype, its <c>/Contents</c>, the type of the structure element that
+    /// holds it, null where the structure tree and the parent tree do not agree on one, and its page's <c>/Tabs</c>. A problem qpdf finds fails.
+    /// </summary>
+    public async Task<IReadOnlyList<IReadOnlyList<(int Page, string Subtype, string? Contents, string? Element, string? Tabs)>>> TaggedAnnotationsAsync(params IReadOnlyList<string> paths)
+    {
+        using var answer = await RunAsync(["tagged-annotations", .. paths.Select(container.Map)]).ConfigureAwait(false);
+        var documents = new List<IReadOnlyList<(int, string, string?, string?, string?)>>();
+
+        foreach (var document in answer.RootElement.GetProperty("documents").EnumerateArray())
+        {
+            Strings(document.GetProperty("problems")).Should().BeEmpty();
+            documents.Add([.. document.GetProperty("annotations").EnumerateArray().Select(annotation => (
+                annotation.GetProperty("page").GetInt32(), annotation.GetProperty("subtype").GetString()!, annotation.GetProperty("contents").GetString(),
+                annotation.GetProperty("element").GetString(), annotation.GetProperty("tabs").GetString()))]);
+        }
+
+        return documents;
+    }
+
+    /// <summary>
     /// Reads the content of each page of each document, as qpdf's tokenizer and pikepdf's <c>parse_content_stream</c> have it; null for
     /// a document pikepdf cannot open. One run of the referee reads them all.
     /// </summary>

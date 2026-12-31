@@ -26,6 +26,12 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     /// <summary>The names of the annotations of the page one was last added to, while no other edit is made: many are put on one page in a row.</summary>
     private (PdfObjectId Page, long State, HashSet<string> Names)? _names;
 
+    /// <summary>What placing annotations in the structure asks of the pages, while nothing but annotations changes.</summary>
+    private (StructuredPages Pages, long State, bool Rebuilt)? _structured;
+
+    /// <summary>What reads where links lead, while nothing they lead to changes.</summary>
+    private (OutlineReader Reader, long State, bool Rebuilt)? _targets;
+
     internal PdfAnnotationCollection(PdfDocument document) => _document = document;
 
     /// <summary>Gives the annotations of every page, read one at a time.</summary>
@@ -84,15 +90,56 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     /// <param name="entry">The entry, as the array has it.</param>
     /// <param name="position">Its place in the array.</param>
     /// <param name="values">What reads the values annotations of the page may share.</param>
-    internal PdfAnnotation? Read(PdfPageIndex page, PdfObjectId? holder, PdfObject entry, int position, AnnotationValues values) =>
-        entry.AsDictionary() is { } dictionary
-            ? AnnotationReader.Read(dictionary, values) with
-            {
-                Page = page,
-                Id = entry is PdfReference reference ? reference.Target() : null,
-                Source = new AnnotationSource(this, holder, position),
-            }
-            : null;
+    /// <param name="isAdded">Whether it was put on the page just now.</param>
+    internal PdfAnnotation? Read(PdfPageIndex page, PdfObjectId? holder, PdfObject entry, int position, AnnotationValues values, bool isAdded = false)
+    {
+        if (entry.AsDictionary() is not { } dictionary)
+        {
+            return null;
+        }
+
+        var annotation = AnnotationReader.Read(dictionary, values) with
+        {
+            Page = page,
+            Id = entry is PdfReference reference ? reference.Target() : null,
+            Source = new AnnotationSource(this, holder, position),
+        };
+
+        return annotation is PdfLinkAnnotation link ? link with { Target = Targets().TargetOf(dictionary, link.Id, holder is { } listing ? (listing, position) : null, isAdded) } : annotation;
+    }
+
+    /// <summary>Gives what placing an annotation in the document's structure asks of its pages, as they stand.</summary>
+    internal StructuredPages Structured()
+    {
+        if (_structured is not { } known || known.State != _document.ChangeState || known.Rebuilt != _document.Reader.IndexRebuilt)
+        {
+            known = (new StructuredPages(_document), _document.ChangeState, _document.Reader.IndexRebuilt);
+            _structured = known;
+        }
+
+        return known.Pages;
+    }
+
+    /// <summary>Notes that an annotation was put on a page, the only edit made since the document was at <paramref name="before"/>: what it asks of all of them stands.</summary>
+    internal void Placed(long before)
+    {
+        if (_structured is { } structured && structured.State == before)
+        {
+            _structured = structured with { State = _document.ChangeState };
+        }
+    }
+
+    /// <summary>Gives what reads where the document's links lead, as it stands.</summary>
+    internal OutlineReader Targets()
+    {
+        if (_targets is not { } known || known.State != _document.ChangeState || known.Rebuilt != _document.Reader.IndexRebuilt)
+        {
+            known = (OutlineReader.OfLinks(_document), _document.ChangeState, _document.Reader.IndexRebuilt);
+            _targets = known;
+        }
+
+        return known.Reader;
+    }
 
     /// <summary>
     /// Gives what an annotation about to be added is known by: <paramref name="asked"/>, or a name derived from the page and from
@@ -139,9 +186,17 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         }
     }
 
-    /// <summary>Notes that the page was given an annotation known as <paramref name="name"/>, the last edit made.</summary>
-    internal void Named(PdfObjectId id, PdfAnnotationName name)
+    /// <summary>Notes that the page was given an annotation known as <paramref name="name"/>, the only edit made since the document was at <paramref name="before"/>.</summary>
+    internal void Named(PdfObjectId id, PdfAnnotationName name, long before)
     {
+        Placed(before);
+
+        if (_targets is { } targets && targets.State == before)
+        {
+            // No link leads to an annotation: the many that are put in a row are led by names read once.
+            _targets = targets with { State = _document.ChangeState };
+        }
+
         if (_names is { } known && known.Page == id)
         {
             _ = known.Names.Add(name.Value);
