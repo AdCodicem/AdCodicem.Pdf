@@ -97,6 +97,9 @@ Content/      PdfContentWriter, whose state machine lets through only what reads
               one sequence (PdfContentSequence); PdfContentBalance, what that sequence leaves open or takes from before
               it; PdfContentNames, every name any reader may find in it. SimpleText, the core's own path from a text to a
               page, a glyph a character. The interpreter of extraction (M15).
+Layers/       Optional content (M11): IPdfLayerCollection, a document's layers, its configurations and what each shows for
+              an event. LayerReader reads the groups and what a content waits on, LayerConfigurationReader the
+              configurations; the evaluator is in the abstractions, on values alone, an expression a flat list there.
 Structure/    The logical structure tree (tagged PDF), marked content, the parent tree.
 Security/     RC4 and AES decryption and encryption, permissions; MD5, RC4 and AES managed wherever
               the platform lacks them, browser WebAssembly first (ADR 41).

@@ -1,6 +1,7 @@
 using System.Reflection;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Layers;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -32,6 +33,9 @@ public class OptionsBuilderCoverageTests
         typeof(PdfPortfolioText),
         typeof(PdfPortfolioNumber),
         typeof(PdfPortfolioDate),
+
+        // What a document says of a layer, which a file gives: only what stands in for a document sets it.
+        typeof(PdfLayerUsage),
 
         // What an imposition's plan says of a sheet, which no caller sets.
         typeof(PdfImposedCell),

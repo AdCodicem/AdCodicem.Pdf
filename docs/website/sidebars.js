@@ -135,6 +135,7 @@ const sidebars = {
         'concepts/links-between-pieces',
         'concepts/text-and-content-streams',
         'concepts/fonts',
+        'concepts/optional-content',
       ],
     },
   ],

@@ -199,6 +199,15 @@ The `limit.*` codes report the reader's own limits, not faults of the file; each
 | `names.tree-entries-ignored` | Another name tree of the catalog's `/Names` — `/Dests`, `/AP`, `/JavaScript`, `/Templates`, `/Pages`, `/Renditions`, `/AlternatePresentations`, `/IDS`, `/URLS` — holds a key met again, a pair whose key is no string, or a node met again or that is no dictionary, its root among them: what they hold is not read, and a merge carries none of it. Warning, with no position, once for each document and tree ([`NameTreeEntriesIgnored`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_NameTreeEntriesIgnored)) |
 | `outline.items-ignored` | The outline, read as a value (`IPdfDocument.Outline`), holds an item met again, one that is no dictionary, or one written inside another item: each is left out, with what only it leads to. Warning, with no position, once each time the outline is read ([`OutlineItemsIgnored`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_OutlineItemsIgnored)) |
 
+### Codes the layers report
+
+`IPdfDocument.Layers` reports in the document's diagnostics as what it reads is asked for.
+
+| Code | Raised when |
+|---|---|
+| `layer.expression-ignored` | The visibility expression a content waits on means nothing, or holds itself: the layers given beside it decide. Warning, once for each such condition ([`LayerExpressionIgnored`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LayerExpressionIgnored)) |
+| `layer.radio-group-conflict` | A configuration shows two layers of a set of which one shows at a time: both are read as shown. Warning, once for each such configuration ([`LayerRadioGroupConflict`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LayerRadioGroupConflict)) |
+
 ### Codes a font program reports
 
 A font program is one a document embeds or a font file. What is wrong with it is reported with no position, its offsets

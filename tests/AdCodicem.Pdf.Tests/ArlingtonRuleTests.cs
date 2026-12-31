@@ -764,7 +764,7 @@ public class ArlingtonRuleTests
         var report = Validate(Pdf(
             "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [4 0 R] /D << /Order [4 0 R] >> >> >>",
             Root,
-            Page,
+            Page.Replace("/Resources << >>", "/Resources << /Properties << /Layer 4 0 R >> >>", StringComparison.Ordinal),
             $"<< /Type /OCG /Name (Layer) /Usage << /CreatorInfo << {entries} >> >> >>"));
 
         report.Findings.Select(finding => finding.RuleId).Should().BeEquivalentTo<PdfValidationRuleId>(ruleId is null ? [] : [PdfValidationRuleId.Create(ruleId)]);

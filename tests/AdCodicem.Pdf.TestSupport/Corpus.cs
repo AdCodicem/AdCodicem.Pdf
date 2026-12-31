@@ -69,6 +69,12 @@ public sealed record CorpusExpectation
     public string[]? FormFields { get; init; }
 
     /// <summary>
+    /// The document's layers, in the order it declares them, as pikepdf lists them, each with whether the default configuration shows it (M11); null where it has
+    /// none.
+    /// </summary>
+    public CorpusLayer[]? Layers { get; init; }
+
+    /// <summary>
     /// The label of each page, in page order, as qpdf's <c>--json</c> gives it (M06); null where the document has no
     /// <c>/PageLabels</c> tree.
     /// </summary>
@@ -145,6 +151,12 @@ public sealed record CorpusExpectation
     public bool IsUnsupportedIn(string test) =>
         Unsupported is not null && (UnsupportedTests is null || UnsupportedTests.Contains(test, StringComparer.Ordinal));
 }
+
+/// <summary>One layer of a document, as a referee lists it.</summary>
+/// <param name="Name">Its name; empty where the file gives none.</param>
+/// <param name="Shown">Whether the default configuration shows it when the document is opened.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record CorpusLayer(string Name, bool Shown);
 
 /// <summary>
 /// The reader's guards a corpus document is opened with, where it is valid and exceeds a default (ADR 34):

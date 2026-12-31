@@ -816,6 +816,9 @@ public sealed partial class PdfDocument : IPdfDocument
     /// <summary>Ends a read <see cref="BeginFileRead"/> started.</summary>
     internal void EndFileRead() => _fileReads--;
 
+    /// <summary>Gets a value indicating whether the document now answers as its file holds it, its edits left aside: what is read is not what it is otherwise.</summary>
+    internal bool LeavesEditsAside => _fileReads > 0 && _changes is not null;
+
     /// <summary>The name of a save, as <see cref="BeginOperation"/> takes it.</summary>
     internal const string SaveOperation = "save";
 

@@ -65,7 +65,7 @@ The referees are qpdf, whose `qpdf --check` is the verdict the integration tests
 `--json` gives each page's label (M06, record_page_labels), and, from
 M04, pyHanko, pinned in requirements.txt: its count of revisions and, for each signature, the revision it closes, its
 coverage and the modification level of what follows (referee_signatures). From M06, qpdf through pikepdf names the
-form fields (record_form_fields). From M07, Pillow reads the image files (record_image). No expectation comes from our own reader.
+form fields (record_form_fields), and, from M11, the layers (record_layers). From M07, Pillow reads the image files (record_image). No expectation comes from our own reader.
 """
 
 from __future__ import annotations
@@ -2089,6 +2089,31 @@ def record_form_fields(entry: dict, path: Path) -> None:
         expect["formFields"] = names
 
 
+def record_layers(entry: dict, path: Path) -> None:
+    """
+    Writes into the entry's expectation each layer pikepdf finds in the document's /OCGs, in their order: its name, and whether
+    the default configuration shows it when the document is opened, from its /BaseState, then its /ON, then its /OFF; none, and
+    no entry, where the document has none or cannot be opened (M11).
+    """
+    import pikepdf
+
+    expect = entry.setdefault("expect", {})
+    expect.pop("layers", None)
+    try:
+        with pikepdf.open(path, password=expect.get("password") or "") as pdf:
+            properties = pdf.Root.get("/OCProperties", {})
+            default = properties.get("/D", {})
+            groups = [group for group in properties.get("/OCGs", []) if isinstance(group, pikepdf.Dictionary)]
+            on, off = ({item.objgen for item in default.get(key, [])} for key in ("/ON", "/OFF"))
+            base = default.get("/BaseState") != "/OFF"
+            layers = [{"name": str(group.get("/Name", "")), "shown": (base or group.objgen in on) and group.objgen not in off}
+                      for group in groups]
+    except (pikepdf.PdfError, pikepdf.PasswordError):
+        return
+    if layers:
+        expect["layers"] = layers
+
+
 def read_manifest() -> dict:
     """
     The manifest as committed. It is the only record of the entries this script does not build, so a missing
@@ -2184,6 +2209,7 @@ def refresh_verdicts(entries: list[dict]) -> None:
         record_page_labels(entry, path)
         record_signatures(entry, path)
         record_form_fields(entry, path)
+        record_layers(entry, path)
 
 
 def clear_generated_documents(kept: list[dict]) -> None:
@@ -2290,6 +2316,7 @@ def make_entry(path: Path, table: bool = False, **fields) -> dict:
     record_page_labels(entry, path)
     record_signatures(entry, path)
     record_form_fields(entry, path)
+    record_layers(entry, path)
     return entry
 
 
