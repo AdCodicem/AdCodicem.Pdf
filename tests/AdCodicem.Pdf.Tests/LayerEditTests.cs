@@ -624,6 +624,76 @@ public sealed class LayerEditTests
         Codes(document).Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_page_whose_content_is_also_a_form_keeps_its_marks_the_librarys(bool isListed, bool isMarkFirst)
+    {
+        using var opened = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            (3, $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 99 99] /Contents {(isListed ? "[8 0 R 6 0 R]" : "6 0 R")} /Resources << >> >>"),
+            (4, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 99 99] /Contents 7 0 R /Resources << /XObject << /F 6 0 R >> >> >>"),
+            (6, Stream("/OC /A BDC 0 0 1 1 re f EMC 2 w", "/Subtype /Form /Resources << /Properties << /A 10 0 R >> >>")),
+            (7, Stream("/F Do")),
+            (8, Stream("1 w")));
+        new PdfStamper().Stamp(opened, PdfStamp.CreateBuilder().KnownAs("mine").Line("Copy").Build());
+        using var document = Reopened(opened);
+
+        if (isMarkFirst)
+        {
+            new PdfStamper().Remove(document, (PdfMarkId)"mine").Should().Be(2);
+            document.Layers.Remove(document.Layers.First());
+        }
+        else
+        {
+            document.Layers.Remove(document.Layers.First());
+        }
+
+        using var saved = Reopened(document);
+        new PdfStamper().Remove(saved, (PdfMarkId)"mine").Should().Be(isMarkFirst ? 0 : 2);
+        using var left = Reopened(saved);
+        Content(left).Should().Be($"{(isListed ? "1 w|" : "")}/OC /A BDC|0 0 1 1 re|f|EMC|2 w");
+        Content(left, 1).Should().Be("/F Do");
+    }
+
+    [Fact]
+    public void The_copy_a_page_is_given_of_a_form_names_nothing_the_form_drew()
+    {
+        using var document = Open(
+            Declared,
+            (2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>"),
+            (3, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << >> >>"),
+            (4, "<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Resources << /XObject << /F 6 0 R >> >> >>"),
+            (6, Stream("/OC /A BDC /H Do EMC", "/Subtype /Form /Resources << /Properties << /A 10 0 R >> /XObject << /H 30 0 R >> >>")),
+            (7, Stream("/F Do")),
+            (30, Stream("(secret) Tj", "/Subtype /Form")));
+
+        document.Layers.Remove(document.Layers.First());
+
+        Texts(document).Should().NotContain("secret").And.NotContain("(A)");
+    }
+
+    [Fact]
+    public void A_hidden_form_many_names_lead_to_is_emptied_once()
+    {
+        const int Names = 3000;
+        using var document = Open(
+            Declared,
+            (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Pattern << {string.Concat(Enumerable.Range(0, Names).Select(static name => $"/P{name} 30 0 R "))} >> >> >>"),
+            (6, Stream("")),
+            (30, Stream("f", $"/Subtype /Form /OC 10 0 R {string.Concat(Enumerable.Range(0, Names).Select(static key => $"/K{key} 0 "))}")));
+        var layer = document.Layers.First();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        document.Layers.Remove(layer);
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(40_000_000, "its dictionary is copied once, not for each name");
+        ((PdfStream)document.GetObject(30)).Data.Length.Should().Be(0);
+    }
+
     [Fact]
     public void A_form_left_as_it_is_keeps_its_generation()
     {
