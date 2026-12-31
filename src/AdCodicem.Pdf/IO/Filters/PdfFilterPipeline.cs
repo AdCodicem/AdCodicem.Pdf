@@ -157,6 +157,14 @@ internal static class PdfFilterPipeline
         Decode(stream, diagnostics, stream.Data.LimitGuard, endHidden: false, reachedBefore: false, discard: false, out _, out _, out _, out _, out produced);
 
     /// <summary>
+    /// Decodes a stream's data as <see cref="Decode(PdfStream, PdfDiagnostics?, bool, bool, out bool, out bool, out bool)"/> does, and says how many bytes that
+    /// produced, as <see cref="Check"/> gives it.
+    /// </summary>
+    internal static ReadOnlyMemory<byte> Decode(
+        PdfStream stream, PdfDiagnostics diagnostics, bool endHidden, bool reachedBefore, out bool leftEncoded, out bool cutByGuard, out bool undecoded, out long produced) =>
+        Decode(stream, diagnostics, stream.Data.LimitGuard, endHidden, reachedBefore, discard: false, out leftEncoded, out cutByGuard, out undecoded, out _, out produced);
+
+    /// <summary>
     /// Decodes a stream's data apart, as <see cref="Decode(PdfStream, PdfDiagnostics?, bool, bool, out bool, out bool, out bool)"/>
     /// does but under guards that neither throw nor report (<see cref="PdfLimitGuard.Apart"/>), what it meets reported
     /// nowhere: for a reading that only learns what the data holds, which a load of the stream reports.

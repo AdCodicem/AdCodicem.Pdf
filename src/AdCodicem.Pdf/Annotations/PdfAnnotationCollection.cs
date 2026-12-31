@@ -19,13 +19,16 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     /// <summary>How many annotations <see cref="ToJson"/> indents: more, and what indents them outweighs what they say.</summary>
     private const int IndentedCount = 10_000;
 
+    /// <summary>What a name is long from: one hashed again costs more than telling that it was.</summary>
+    private const int LongName = 64;
+
     private readonly PdfDocument _document;
 
     /// <summary>The pages whose <c>/Annots</c> was reported (<see cref="PdfDiagnosticCode.AnnotationEntryIgnored"/>).</summary>
     private readonly HashSet<int> _reported = new(SeededComparer.Instance);
 
     /// <summary>The names of the annotations of the page one was last added to, while no other edit is made: many are put on one page in a row.</summary>
-    private (PdfObjectId Page, long State, HashSet<string> Names)? _names;
+    private (PdfObjectId Page, long State, HashSet<string> Names, Dictionary<string, int> Tries)? _names;
 
     /// <summary>What placing annotations in the structure asks of the pages, while nothing but annotations changes.</summary>
     private (StructuredPages Pages, long State, bool Rebuilt)? _structured;
@@ -52,7 +55,7 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     public IEnumerable<PdfAnnotation> OnPage(PdfPageIndex page)
     {
         ThrowIfUnreadable();
-        return On(_document.Pages[page]);
+        return On(_document.Pages[page], new AnnotationValues(_document, AnnotationUse.Listed));
     }
 
     /// <inheritdoc/>
@@ -60,7 +63,7 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     {
         ArgumentNullException.ThrowIfNull(writer);
         ThrowIfUnreadable();
-        AnnotationJson.Write(this, Pages(), writer);
+        AnnotationJson.Write(this, Pages(), new AnnotationValues(_document, AnnotationUse.Written), writer);
         writer.Flush();
     }
 
@@ -85,7 +88,7 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
-    /// <summary>Gives the annotation <paramref name="entry"/> of a page's <c>/Annots</c> is; null for none.</summary>
+    /// <summary>Gives the annotation <paramref name="entry"/> of a page's <c>/Annots</c> is; null for none, and once there is no room to read it whole.</summary>
     /// <param name="page">The page.</param>
     /// <param name="holder">The page's object; null for none.</param>
     /// <param name="entry">The entry, as the array has it.</param>
@@ -94,11 +97,13 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     /// <param name="isAdded">Whether it was put on the page just now.</param>
     internal PdfAnnotation? Read(PdfPageIndex page, PdfObjectId? holder, PdfObject entry, int position, AnnotationValues values, bool isAdded = false)
     {
-        if (entry.AsDictionary() is not { } dictionary)
-        {
-            return null;
-        }
+        var loaded = _document.Reader.LoadingCost;
+        var annotation = values.TakeAnnotation() && entry.AsDictionary() is { } dictionary ? Read(page, holder, entry, position, dictionary, values, isAdded) : null;
+        return values.TakeLoaded(loaded) ? annotation : null;
+    }
 
+    private PdfAnnotation Read(PdfPageIndex page, PdfObjectId? holder, PdfObject entry, int position, PdfDictionary dictionary, AnnotationValues values, bool isAdded)
+    {
         var annotation = AnnotationReader.Read(dictionary, values) with
         {
             Page = page,
@@ -158,7 +163,7 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
 
         if (PageOf(annotation.Page, source.Holder) is { } page && page.Dictionary.GetArray(AnnotationKeys.Annots) is { } annotations)
         {
-            var values = new AnnotationValues();
+            var values = new AnnotationValues(_document, AnnotationUse.Edited);
 
             for (var i = -1; i < annotations.Count; i++)
             {
@@ -184,17 +189,24 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         if (_names is not { } known || known.Page != id || known.State != _document.ChangeState)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
-            var values = new AnnotationValues();
+            var values = new AnnotationValues(_document, AnnotationUse.Edited);
+            var shared = new HashSet<string>(ReferenceEqualityComparer.Instance);
 
             foreach (var annotation in dictionary.GetArray(AnnotationKeys.Annots) ?? [])
             {
-                if (values.Text(annotation.AsDictionary(), AnnotationKeys.NM) is { } name)
+                // An annotation listed again has the same name, and a long name many share is the same string for each: it is looked at once.
+                if (annotation is PdfReference reference && !values.IsNew(reference.Target(), "annotation"))
+                {
+                    continue;
+                }
+
+                if (values.Text(annotation.AsDictionary(), AnnotationKeys.NM) is { } name && (name.Length < LongName || shared.Add(name)))
                 {
                     _ = names.Add(name);
                 }
             }
 
-            known = (id, _document.ChangeState, names);
+            known = (id, _document.ChangeState, names, new Dictionary<string, int>(StringComparer.Ordinal));
             _names = known;
         }
 
@@ -205,17 +217,26 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
                 : given;
         }
 
-        for (var again = 0; ; again++)
+        // The same annotation put many times is numbered from where the last was.
+        var first = Derived(0);
+
+        for (var again = known.Tries.GetValueOrDefault(first); ; again++)
+        {
+            var derived = again == 0 ? first : Derived(again);
+
+            if (!known.Names.Contains(derived))
+            {
+                known.Tries[first] = again;
+                return PdfAnnotationName.Create(derived);
+            }
+        }
+
+        string Derived(int again)
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             hash.AppendData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{page} {again} ")));
             Describe(hash, entries);
-            var derived = Convert.ToHexStringLower(hash.GetHashAndReset().AsSpan(0, 16));
-
-            if (!known.Names.Contains(derived))
-            {
-                return PdfAnnotationName.Create(derived);
-            }
+            return Convert.ToHexStringLower(hash.GetHashAndReset().AsSpan(0, 16));
         }
     }
 
@@ -318,11 +339,18 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
 
     private IEnumerable<PdfAnnotation> All()
     {
+        var values = new AnnotationValues(_document, AnnotationUse.Listed);
+
         foreach (var page in Pages())
         {
-            foreach (var annotation in On(page))
+            foreach (var annotation in On(page, values))
             {
                 yield return annotation;
+            }
+
+            if (values.IsSpent)
+            {
+                yield break;
             }
         }
     }
@@ -343,11 +371,11 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         }
     }
 
-    private IEnumerable<PdfAnnotation> On(PdfPage page)
+    private IEnumerable<PdfAnnotation> On(PdfPage page, AnnotationValues values)
     {
-        var values = new AnnotationValues();
+        values.Clear();
 
-        foreach (var (position, entry) in EntriesOf(page))
+        foreach (var (position, entry) in EntriesOf(page, values))
         {
             if (Read(page.Index, page.Id, entry, position, values) is { } annotation)
             {
@@ -357,7 +385,9 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     }
 
     /// <summary>Gives the entries of a page's <c>/Annots</c> that are annotations, each with its place in the array, and reports the others.</summary>
-    internal IEnumerable<(int Position, PdfObject Entry)> EntriesOf(PdfPage page)
+    /// <param name="page">The page.</param>
+    /// <param name="values">What weighs them: many pages may name one array, or the same annotations.</param>
+    internal IEnumerable<(int Position, PdfObject Entry)> EntriesOf(PdfPage page, AnnotationValues values)
     {
         var held = page.Dictionary.Get(AnnotationKeys.Annots);
 
@@ -376,8 +406,15 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         for (var i = 0; i < annotations.Count; i++)
         {
             var entry = annotations[i];
+            var loaded = _document.Reader.LoadingCost;
+            var found = entry.Resolve();
 
-            switch (entry.Resolve())
+            if (!values.TakeEntry() || !values.TakeLoaded(loaded))
+            {
+                yield break;
+            }
+
+            switch (found)
             {
                 case PdfNull:
                     // A reference to nothing is null (ISO 32000-2, 7.3.10): what a removed annotation often leaves.

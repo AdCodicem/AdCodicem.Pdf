@@ -7,7 +7,7 @@ namespace AdCodicem.Pdf.Annotations;
 public static class PdfAnnotatorExtensions
 {
     /// <summary>Puts a stamp on the pages it names as an annotation on each, which says what <paramref name="configure"/> tells.</summary>
-    /// <inheritdoc cref="IPdfAnnotator.Stamp(IPdfDocument, PdfStamp, PdfStampAnnotationOptions?)"/>
+    /// <inheritdoc cref="IPdfAnnotator.Stamp(IPdfDocument, PdfStamp, PdfStampAnnotationOptions?)" path="/*[not(self::summary or self::param)]"/>
     /// <param name="annotator">What puts it.</param>
     /// <param name="document">The document, opened by the library's own reader.</param>
     /// <param name="stamp">The stamp, over the pages.</param>

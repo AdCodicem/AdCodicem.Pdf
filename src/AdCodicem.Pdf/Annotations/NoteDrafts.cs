@@ -86,6 +86,7 @@ internal static class NoteDrafts
         {
             Entries = entries,
             Flags = PdfAnnotationFlags.NoZoom | PdfAnnotationFlags.NoRotate,
+            Description = state?.Value ?? PdfAnnotationSubtype.Text.Value,
             Window = state is null ? new AnnotationWindow(IsOpen: false) : null,
             Need = (15, "an answer to an annotation"),
         };

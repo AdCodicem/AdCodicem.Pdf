@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -101,6 +102,18 @@ public sealed class PdfJsReferee(PdfJsRefereeContainer container)
         }
 
         return views;
+    }
+
+    /// <summary>Draws pages as PNG files at 150 dpi, with their annotations, in one run.</summary>
+    /// <param name="list">A file of the output directory to list them in.</param>
+    /// <param name="pages">The document, the page and the file to write of each.</param>
+    public async Task RenderAsync(string list, params (string Document, int Page, string Target)[] pages)
+    {
+        await File.WriteAllLinesAsync(list, pages.Select(page => string.Create(
+            CultureInfo.InvariantCulture, $"{container.Map(page.Document)}\t{page.Page}\t{container.Map(page.Target)}"))).ConfigureAwait(false);
+        var (exitCode, stdout, stderr) = await container.RunScriptAsync("render", container.Map(list)).ConfigureAwait(false);
+        exitCode.Should().Be(0, stderr);
+        stdout.Should().NotContain("\"error\"", stderr);
     }
 
     /// <summary>Runs a command of the script over documents: its answers, one per document, in the order given.</summary>

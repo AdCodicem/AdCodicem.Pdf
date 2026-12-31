@@ -1,7 +1,7 @@
 using System.Globalization;
 using AdCodicem.Pdf.Content;
-using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Annotations;

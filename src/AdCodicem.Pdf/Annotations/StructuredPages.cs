@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Annotations;
@@ -23,6 +24,9 @@ internal sealed class StructuredPages
     {
         var read = new HashSet<PdfObjectId>();
 
+        // Which object each reference leads to is known without reading it again, where the reader has let it go.
+        var chain = new ReferenceChain();
+
         foreach (var page in document.Pages)
         {
             if (page.Id is { } id)
@@ -32,23 +36,25 @@ internal sealed class StructuredPages
 
             Ask(page.Dictionary.GetRaw(StructParents));
 
-            if (page.Dictionary.GetRaw(AnnotationKeys.Annots) is not { } listed || (listed is PdfReference held && !read.Add(held.Target())))
+            if (page.Dictionary.GetRaw(AnnotationKeys.Annots) is not { } listed || (listed is PdfReference held && !IsNew(held)))
             {
                 continue;
             }
 
             foreach (var annotation in listed.AsArray() ?? [])
             {
-                if (annotation is not PdfReference reference || read.Add(reference.Target()))
+                if (annotation is not PdfReference reference || IsNew(reference))
                 {
                     Ask(annotation.AsDictionary().GetRaw(StructParent));
                 }
             }
         }
+
+        bool IsNew(PdfReference reference) => chain.Holder(reference) is { } held && read.Add(held);
     }
 
     /// <summary>Gets the keys looked for in the parent tree, which has none of them.</summary>
-    public HashSet<long> Missing { get; } = [];
+    public HashSet<long> Missing { get; } = new(SeededComparer.Instance);
 
     /// <summary>Gets the last element put after another for the annotations of a page: those before it are not looked at again.</summary>
     public Dictionary<(PdfObjectId Page, PdfObjectId Element), PdfObjectId> LastPlaced { get; } = [];

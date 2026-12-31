@@ -1,3 +1,5 @@
+using AdCodicem.Pdf.Documents;
+
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>
@@ -53,9 +55,9 @@ public closed record PdfAnnotationSpec
             : SpecText.Checked(value, nameof(Layer));
     }
 
-    /// <summary>Gets where the annotation is seen; <see cref="PdfAnnotationVisibility.EverywhereAlike"/> by default, the only one PDF/A allows.</summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfAnnotationVisibility"/>'s.</exception>
-    public PdfAnnotationVisibility Visibility
+    /// <summary>Gets where the annotation is seen; <see cref="PdfVisibility.EverywhereAlike"/> by default, the only one PDF/A allows.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="PdfVisibility"/>'s.</exception>
+    public PdfVisibility Visibility
     {
         get;
         init => field = Enum.IsDefined(value)

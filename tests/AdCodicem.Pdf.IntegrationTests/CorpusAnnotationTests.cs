@@ -1,6 +1,7 @@
 using System.Text.Json;
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -34,7 +35,7 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
         var files = Annotated;
         var ours = files.Select(Read).ToArray();
         var list = output.PathOf("annotations-listed.txt");
-        await File.WriteAllLinesAsync(list, files.Select(referee.Map), TestContext.Current.CancellationToken);
+        await File.WriteAllLinesAsync(list, files.Select(referee.Map), cancellationToken: TestContext.Current.CancellationToken);
         var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pikepdf_referee.py", ["annotations", referee.Map(list)]);
         exitCode.Should().Be(0, stderr);
         using var answer = JsonDocument.Parse(stdout);
@@ -153,6 +154,7 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
                 }
             }
 
+            PutEveryOther(document);
             paths.Add(output.PathOf($"annotation-ua-{paths.Count}.pdf"));
             document.Save(paths[^1], cancellationToken: TestContext.Current.CancellationToken).Report.Entries.Where(entry => entry.Code != PdfOperationCode.AnnotateTagAppended).Should().BeEmpty(file);
         }
@@ -178,9 +180,257 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
         }
     }
 
+    /// <summary>Puts one of each kind the PDF/UA test does not put on every page, saying nothing where the kind lets it.</summary>
+    private static void PutEveryOther(IPdfDocument document)
+    {
+        var first = (PdfPageIndex)0;
+        var area = new PdfRectangle(80, 340, 220, 380);
+        PdfPoint[] stroke = [new(80, 400), new(120, 420), new(160, 400)];
+
+        var answer = Annotator.Reply(document, Annotator.Add(document, first, PdfNote.At(240, 380)), static reply => reply.Saying("Vérifié"));
+        Annotator.Review(document, answer, PdfReviewState.Accepted);
+        Annotator.Add(document, first, PdfCaret.At(260, 380));
+        Annotator.Add(document, first, PdfUnderline.Over(area));
+        Annotator.Add(document, first, PdfSquare.In(area));
+        Annotator.Add(document, first, PdfLine.Between(stroke[0], stroke[2], static line => line.Captioned("40 mm")));
+        Annotator.Add(document, first, PdfInk.Along([stroke]));
+        Annotator.Add(document, first, PdfFreeText.In(area, "À vérifier"));
+        Annotator.Stamp(document, PdfStamp.CreateBuilder().Line("PAYÉ").OnPages(PdfPageSelection.Parse("1")).Build()).Should().ContainSingle();
+    }
+
+    /// <summary>The pages the annotations we make are drawn on: upright, turned a quarter either way, and with a unit of their own.</summary>
+    private static readonly string[] Pages =
+    [
+        "documents/invoice/chromium-invoice-fr.pdf",
+        "documents/contract/chromium-contract-fr.pdf",
+        "vendor/uk-ogl/word2019-ccs-contract-schedule.pdf",
+        "vendor/opf-format-corpus/pdfmaker7-powerpoint-va-cancer-database-course.pdf",
+        "vendor/us-federal/docusign-pdfkit-gsa-sf30-contract-modification.pdf",
+        "vendor/pdf-association/handwritten-compacted-syntax.pdf",
+    ];
+
+    /// <summary>Every kind of annotation we write.</summary>
+    private static readonly Func<IReadOnlyList<PdfQuad>, PdfAnnotationSpec>[] Kinds =
+    [
+        quads => PdfHighlight.Over(quads, highlight => highlight.By("Me Martin").Saying("À vérifier").KnownAs("h")),
+        quads => PdfUnderline.Over(quads, underline => underline.Colored(new PdfRgbColor(0, 0.5, 0))),
+        quads => PdfStrikeOut.Over(quads, strikeOut => strikeOut.About("Clause 4").At(new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero))),
+        quads => PdfSquiggly.Over(quads, squiggly => squiggly.Colored(new PdfRgbColor(0, 0, 1)).Faded(0.6)),
+    ];
+
+    [Fact]
+    public async Task Highlights_cover_the_text_their_quads_name()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        Assert.SkipWhen(viewer.Unavailable is not null, viewer.Unavailable ?? string.Empty);
+        var places = await PlacesAsync("covered");
+        var drawings = new List<(string Document, int Page, string Bare, string Marked)>();
+
+        foreach (var file in Pages)
+        {
+            var path = Annotate(file, "covered", places[file], isEmptied: false, static quads => PdfHighlight.Over(quads));
+            drawings.AddRange(places[file].Select(place => (int)place.Page).Distinct().Select(page => (path, page, $"{path}.{page}.bare.png", $"{path}.{page}.png")));
+        }
+
+        await new PdfJsReferee(viewer).RenderAsync(output.PathOf("annotations-covered-render.txt"), [
+            .. drawings.Select(drawing => (drawing.Document, drawing.Page, drawing.Marked)),
+            .. drawings.Select(drawing => (Pages[Array.FindIndex(Pages, file => drawing.Document.EndsWith(file.Replace('/', '_'), StringComparison.Ordinal))], drawing.Page, drawing.Bare))]);
+        using var answer = await AskAsync("covered", drawings.Select(drawing =>
+            $"{referee.Map(drawing.Document)}\t{drawing.Page}\t{referee.Map(drawing.Bare)}\t{referee.Map(drawing.Marked)}"));
+
+        using var scope = new AssertionScope();
+
+        for (var i = 0; i < drawings.Count; i++)
+        {
+            var said = answer.RootElement[i];
+            var what = $"{Path.GetFileName(drawings[i].Document)}, page {drawings[i].Page}: {said}";
+            said.GetProperty("words").GetInt32().Should().BePositive(what);
+            said.GetProperty("least").GetDouble().Should().BeGreaterThanOrEqualTo(0.95, what);
+            said.GetProperty("outside").GetInt32().Should().Be(0, what);
+        }
+    }
+
+    [Fact]
+    public async Task Every_annotation_we_create_survives_a_qpdf_round_trip()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var places = await PlacesAsync("round-trip");
+        var pikepdf = new PikepdfReferee(referee);
+
+        foreach (var file in Pages)
+        {
+            var path = Annotate(file, "round-trip", places[file], isEmptied: false, Kinds);
+            var rewritten = output.PathOf($"annotations-rewritten-{file.Replace('/', '_')}");
+            await pikepdf.RewriteAsync(path, rewritten);
+
+            // Objects are numbered anew, and nothing else changes.
+            var ours = Read(path).Where(IsWritten).Select(annotation => annotation with { Id = null, Source = null }).ToList();
+            ours.Should().HaveCount(Kinds.Length * places[file].Count, file);
+            Read(rewritten).Where(IsWritten).Select(annotation => annotation with { Id = null, Source = null }).Should().Equal(ours, file);
+            (await pikepdf.NavigationAsync(path))[0].Problems.Should().BeLessThanOrEqualTo((await pikepdf.NavigationAsync(Corpus.PathOf(file)))[0].Problems, file);
+        }
+    }
+
+    [Theory]
+    [InlineData("vendor/eu-publications/pdflib-oj-exchange-rates-greek.pdf")]
+    [InlineData("vendor/eu-publications/3heights-eu-consolidated-regulation-2026.pdf")]
+    [InlineData("vendor/verapdf/pdfa2b-content-pass.pdf")]
+    [InlineData("vendor/zugferd/mustang-zugferd2-en16931-invoice.pdf")]
+    [InlineData("vendor/docentric/fop-factur-x-visualization.pdf")]
+    [InlineData("vendor/verapdf/pdfa1b-annotations-pass.pdf")]
+    [InlineData("vendor/eu-publications/antenna-house-oj-exchange-rates-2019.pdf")]
+    public async Task Annotating_a_pdfa_document_keeps_its_claim_or_reports_the_loss(string file)
+    {
+        Assert.SkipWhen(validator.Unavailable is not null, validator.Unavailable ?? string.Empty);
+        var claim = Corpus.Get(file).Expect.ClaimsConformance!;
+        IReadOnlyList<PdfQuad> quads = [new(new PdfRectangle(80, 80, 180, 92))];
+        var kept = new List<Func<IReadOnlyList<PdfQuad>, PdfAnnotationSpec>>();
+        var broken = 0;
+
+        foreach (var kind in Kinds)
+        {
+            using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+
+            try
+            {
+                _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, kind(quads));
+                kept.Add(kind);
+            }
+            catch (PdfConformanceException)
+            {
+                broken++;
+                _ = new PdfAnnotator(annotator => annotator.RemoveBrokenClaims()).Add(document, (PdfPageIndex)0, kind(quads));
+                using var written = new MemoryStream();
+                document.Save(written, cancellationToken: TestContext.Current.CancellationToken).Report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.AnnotateConformanceClaimRemoved);
+                using var saved = new PdfReader().Open(written.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+                saved.Claims.Read().Claims.PdfAPart.Should().Be(0);
+            }
+        }
+
+        // PDF/A-1 has no transparency: neither the highlight, which is multiplied with the page, nor what is faded.
+        broken.Should().Be(claim.StartsWith("PDF/A-1", StringComparison.Ordinal) ? 2 : 0);
+
+        if (broken == 0)
+        {
+            kept.Add(static quads => PdfUnderline.Over(quads, underline => underline.InLayer("Review")));
+        }
+
+        kept.Add(static quads => PdfLink.Over(quads, PdfLinkTarget.ToPage((PdfPageIndex)0)));
+        var path = Annotate(file, "pdfa", [((PdfPageIndex)0, quads)], isEmptied: false, [.. kept]);
+        (await new VeraPdfReferee(validator).VerdictAsync(path)).Should().Be(new VeraPdfVerdict(claim, true), file);
+    }
+
+    [Theory]
+    [InlineData("vendor/us-federal/itext-govinfo-us-code-certified.pdf", true)]
+    [InlineData("vendor/pyhanko/acrobat-reader-signed-twice.pdf", false)]
+    [InlineData("vendor/fr-licence-ouverte/fop-dictao-dila-signed-joafe-notice.pdf", false)]
+    public async Task Annotating_a_signed_document_stays_within_its_permissions(string file, bool isForbidden)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var pyHanko = new PyHankoReferee(referee);
+        var path = output.PathOf($"annotations-signed-{file.Replace('/', '_')}");
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+        _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(80, 80, 180, 92)));
+        var options = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
+
+        if (isForbidden)
+        {
+            FluentActions.Invoking(() => document.Save(Stream.Null, options, cancellationToken: TestContext.Current.CancellationToken)).Should().Throw<PdfSignatureInvalidationException>();
+            var result = document.Save(path, options with { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: TestContext.Current.CancellationToken);
+            result.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
+        }
+        else
+        {
+            document.Save(path, options, cancellationToken: TestContext.Current.CancellationToken).Diagnostics.Should().NotContain(entry => entry.Code == PdfDiagnosticCode.WriteSignatureInvalidated);
+        }
+
+        (await pyHanko.IntegrityAsync(path)).Should().Equal(await pyHanko.IntegrityAsync(Corpus.PathOf(file)), "no byte the signatures cover changed");
+        Read(path).OfType<PdfHighlightAnnotation>().Should().ContainSingle();
+    }
+
+    [Fact]
+    public void Annotation_and_layer_edits_are_deterministic()
+    {
+        foreach (var file in Pages)
+        {
+            Saved().Should().Equal(Saved(), file);
+
+            byte[] Saved()
+            {
+                using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+
+                foreach (var kind in Kinds)
+                {
+                    _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, kind([new PdfQuad(new PdfRectangle(80, 80, 180, 92))]) with { Layer = "Review" });
+                }
+
+                using var saved = new MemoryStream();
+                document.Save(saved, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+                return saved.ToArray();
+            }
+        }
+    }
+
+    private static readonly string[] Written = ["Highlight", "Underline", "StrikeOut", "Squiggly"];
+
+    private static bool IsWritten(PdfAnnotation annotation) => annotation is PdfTextMarkupAnnotation;
+
+    /// <summary>Writes a document of the corpus with an annotation of each of <paramref name="kinds"/> at each of <paramref name="places"/>.</summary>
+    private string Annotate(string file, string name, IReadOnlyList<(PdfPageIndex Page, IReadOnlyList<PdfQuad> Quads)> places, bool isEmptied, params Func<IReadOnlyList<PdfQuad>, PdfAnnotationSpec>[] kinds)
+    {
+        var path = output.PathOf($"annotations-{name}-{file.Replace('/', '_')}");
+        using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+
+        foreach (var (page, quads) in places)
+        {
+            foreach (var kind in kinds)
+            {
+                var annotation = kind(quads);
+                _ = new PdfAnnotator().Add(document, page, places.Count > 1 ? annotation with { Name = null } : annotation);
+            }
+
+            if (isEmptied)
+            {
+                var emptied = document.Pages[page].Dictionary.Clone();
+                _ = emptied.Remove(PdfName.Contents);
+                document.SetObject(document.Pages[page].Id!.Value, emptied);
+            }
+        }
+
+        document.Save(path, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+        return path;
+    }
+
+    /// <summary>Has PyMuPDF find the texts the manifest says each document holds.</summary>
+    private async Task<Dictionary<string, IReadOnlyList<(PdfPageIndex Page, IReadOnlyList<PdfQuad> Quads)>>> PlacesAsync(string name)
+    {
+        using var answer = await AskAsync("found", Pages.Select(file => string.Join('\t', [referee.Map(file), .. Corpus.Get(file).Expect.TextContains!])), name);
+        var places = new Dictionary<string, IReadOnlyList<(PdfPageIndex Page, IReadOnlyList<PdfQuad> Quads)>>();
+
+        for (var i = 0; i < Pages.Length; i++)
+        {
+            places.Add(Pages[i], [.. answer.RootElement[i].EnumerateArray().Select(place => (
+                (PdfPageIndex)place.GetProperty("page").GetInt32(),
+                (IReadOnlyList<PdfQuad>)[.. place.GetProperty("quads").EnumerateArray().Select(static quad => new PdfQuad(PointOf(quad[0]), PointOf(quad[1]), PointOf(quad[2]), PointOf(quad[3])))]))]);
+        }
+
+        return places;
+
+        static PdfPoint PointOf(JsonElement corner) => new(corner[0].GetDouble(), corner[1].GetDouble());
+    }
+
+    private async Task<JsonDocument> AskAsync(string command, IEnumerable<string> lines, string name = "")
+    {
+        var list = output.PathOf($"annotations-{command}-{name}.txt");
+        await File.WriteAllLinesAsync(list, lines, cancellationToken: TestContext.Current.CancellationToken);
+        var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pymupdf_referee.py", command, referee.Map(list));
+        exitCode.Should().Be(0, stderr);
+        return JsonDocument.Parse(stdout);
+    }
+
     private static List<PdfAnnotation> Read(string file)
     {
-        using var document = new PdfReader().Open(Corpus.PathOf(file));
+        using var document = new PdfReader().Open(Path.IsPathRooted(file) ? file : Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
         return [.. document.Annotations];
     }
 
@@ -206,22 +456,34 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
                 double[] corners = [given.Left, given.Top, given.Right, given.Bottom];
                 double[] drawn = [area[0].GetDouble(), area[3].GetDouble(), area[2].GetDouble(), area[1].GetDouble()];
 
-                // pdf.js gives a note with no appearance the size of the icon it draws, from the upper-left corner.
-                for (var corner = 0; corner < (!isPikepdf && our is PdfNoteAnnotation { HasAppearance: false } ? 2 : 4); corner++)
+                // pdf.js draws what has no appearance, and gives it the area of what it draws: a note's icon from the upper-left corner, a shape or a line
+                // of text around its points.
+                var compared = isPikepdf || our.HasAppearance ? 4 : our switch
+                {
+                    PdfNoteAnnotation => 2,
+                    PdfTextMarkupAnnotation or PdfShapeAnnotation => 0,
+                    _ => 4,
+                };
+
+                for (var corner = 0; corner < compared; corner++)
                 {
                     corners[corner].Should().BeApproximately(drawn[corner], Near, why);
                 }
             }
 
+            // pdf.js gives what is grouped with another the author, the text and the window of that one (ISO 32000-2, 12.5.6.2).
+            var said = !isPikepdf && our is PdfMarkupAnnotation { Parent: { Relation: PdfAnnotationRelation.Group } head } ? ours.Find(annotation => annotation.Id == head.Id) ?? our : our;
+
             // pdf.js gives a popup the text of what it is the window of.
             if (isPikepdf || our is not PdfPopupAnnotation)
             {
-                Text(their, "contents").ReplaceLineEndings("\n").Should().Be((our.Contents ?? string.Empty).ReplaceLineEndings("\n"), why);
+                Text(their, "contents").ReplaceLineEndings("\n").Should().Be((said.Contents ?? string.Empty).ReplaceLineEndings("\n"), why);
             }
 
             if (our is PdfMarkupAnnotation markup)
             {
-                Text(their, "by").Should().Be(markup.Author ?? string.Empty, why);
+                // pdf.js does not know what marks a text to be redacted, and says nothing of who marked it.
+                Text(their, "by").Should().Be(isPikepdf || our is not PdfRedactAnnotation ? (said as PdfMarkupAnnotation)?.Author ?? string.Empty : string.Empty, why);
                 (markup.Parent?.Id.Number).Should().Be(Number(their, "answers"), why);
 
                 if (markup.Parent is { } parent)
@@ -232,7 +494,7 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
 
             if (Number(their, "popup") is { } popup)
             {
-                popups.Should().ContainKey(popup, why).WhoseValue.Parent.Should().Be(our.Id, why);
+                popups.Should().ContainKey(popup, why).WhoseValue.Parent.Should().Be(said.Id, why);
             }
 
             if (isPikepdf)

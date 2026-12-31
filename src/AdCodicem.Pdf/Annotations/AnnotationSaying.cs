@@ -22,7 +22,7 @@ internal sealed record AnnotationSaying
     public string? Layer { get; init; }
 
     /// <inheritdoc cref="PdfAnnotationSpec.Visibility"/>
-    public PdfAnnotationVisibility Visibility { get; init; }
+    public PdfVisibility Visibility { get; init; }
 
     /// <summary>Gets what it says as one someone makes; null for a link.</summary>
     public OfMarkup? Markup { get; init; }

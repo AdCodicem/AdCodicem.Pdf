@@ -35,6 +35,12 @@ reported: no reader comes to what no screen shows.
 PDF/UA-2 also asks that a link within the document lead to an element of its structure, not to a page alone. Only a named
 destination can say so; a link to a page breaks that claim.
 
+## PDF/A-1a
+
+PDF/A-1 is made of PDF 1.4, which has no `Annot` element. In a document that claims its level A, the element is a `Note`
+instead, and the claim holds. PDF/UA asks for an `Annot`: a document that claims both can take links, and no other
+annotation without losing the PDF/UA claim.
+
 ## Certified documents
 
 A certification may let annotations be added and nothing else change. Placing one would change the structure, and break the

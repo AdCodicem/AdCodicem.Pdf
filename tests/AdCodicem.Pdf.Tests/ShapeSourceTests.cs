@@ -30,7 +30,7 @@ public sealed class ShapeSourceTests
         {
             using var document = (PdfDocument)new PdfReader().Open(ImposedDocument.Of([""]));
             var entries = (PdfDictionary)document.GetObject(new PdfAnnotator().Add(document, (PdfPageIndex)0, shape).Id!.Value);
-            var source = ShapeSource.Read(entries, new AnnotationValues())!;
+            var source = ShapeSource.Read(entries, new AnnotationValues(document, AnnotationUse.Edited))!;
 
             Drawn(source).Should().Be(Encoding.Latin1.GetString(entries.GetDictionary(PdfName.Get("AP"))!.GetStream(PdfName.Get("N"))!.Decode().Span));
             source.IsApproximated.Should().BeFalse();
@@ -55,7 +55,7 @@ public sealed class ShapeSourceTests
             .WithObject(31, shared ?? $"[{string.Join(' ', Enumerable.Range(1, 1024))}]")
             .WithObject(32, "[10 20 110 80]")
             .BuildClassic(1));
-        var values = new AnnotationValues();
+        var values = new AnnotationValues(document, AnnotationUse.Edited);
 
         var annotation = (PdfDictionary)document.GetObject(new PdfObjectId(30, 0));
 
@@ -229,6 +229,6 @@ public sealed class ShapeSourceTests
             .WithObject(30, $"<< {entries} >>")
             .WithObject(31, "[5 5 6 6]")
             .BuildClassic(1));
-        return ShapeSource.Read((PdfDictionary)document.GetObject(new PdfObjectId(30, 0)), new AnnotationValues());
+        return ShapeSource.Read((PdfDictionary)document.GetObject(new PdfObjectId(30, 0)), new AnnotationValues(document, AnnotationUse.Edited));
     }
 }

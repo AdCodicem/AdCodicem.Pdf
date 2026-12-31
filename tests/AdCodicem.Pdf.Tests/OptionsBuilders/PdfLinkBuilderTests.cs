@@ -11,9 +11,9 @@ public sealed class PdfLinkBuilderTests() : OptionsBuilderTests<PdfLink, PdfLink
     new("Unlocked", builder => builder.Unlocked(), link => link with { IsLocked = false }),
     new("Locked", builder => builder.Locked(), link => link with { IsLocked = true }),
     new("InLayer", builder => builder.InLayer("Review"), link => link with { Layer = "Review" }),
-    new("EverywhereAlike", builder => builder.EverywhereAlike(), link => link with { Visibility = PdfAnnotationVisibility.EverywhereAlike }),
-    new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), link => link with { Visibility = PdfAnnotationVisibility.OnlyWhenPrinted }),
-    new("OnlyOnScreen", builder => builder.OnlyOnScreen(), link => link with { Visibility = PdfAnnotationVisibility.OnlyOnScreen }),
+    new("EverywhereAlike", builder => builder.EverywhereAlike(), link => link with { Visibility = PdfVisibility.EverywhereAlike }),
+    new("OnlyWhenPrinted", builder => builder.OnlyWhenPrinted(), link => link with { Visibility = PdfVisibility.OnlyWhenPrinted }),
+    new("OnlyOnScreen", builder => builder.OnlyOnScreen(), link => link with { Visibility = PdfVisibility.OnlyOnScreen }),
     new("Unframed", builder => builder.Unframed(), link => link with { Frame = null }),
     new("Framed", builder => builder.Framed(2, new PdfRgbColor(1, 0, 0)), link => link with { Frame = new PdfLinkFrame(2, new PdfRgbColor(1, 0, 0)) }))
 {

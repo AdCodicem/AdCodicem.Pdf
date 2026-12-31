@@ -1,6 +1,7 @@
 using System.Text;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
@@ -15,6 +16,22 @@ namespace AdCodicem.Pdf.Tests;
 /// </summary>
 public class ContentEditorTests
 {
+    [Fact]
+    public void A_content_edited_thousands_of_times_is_read_back()
+    {
+        var guard = new PdfLimitGuard(PdfReaderLimits.Default, throwOnLimit: false);
+        var edited = new PdfStream([], PdfStreamData.FromMemory("f"u8.ToArray()));
+
+        for (var edit = 0; edit < 30_000; edit++)
+        {
+            var segments = new PdfContentSegments(1);
+            segments.Keep(0, 1);
+            edited = PatchedContent.Stream(edited.Dictionary, edited, segments.ToPatch(), guard);
+        }
+
+        PdfContentSequence.Join(edited, guard, null, new PdfDiagnostics()).ToArray().Should().Equal("f"u8.ToArray());
+    }
+
     [Theory]
     [InlineData("q /OC /R BDC 0 0 9 9 re f EMC Q", "q| Q", "a path goes with what paints it")]
     [InlineData("/OC /R BDC 2 0 0 2 0 0 cm 1 g /G gs q Q EMC 0 0 1 1 re f", "2 0 0 2 0 0 cm|1 g|/G gs| 0 0 1 1 re f", "the state it sets stays")]

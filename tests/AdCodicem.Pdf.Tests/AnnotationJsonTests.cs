@@ -112,7 +112,7 @@ public sealed class AnnotationJsonTests
     [InlineData("/Subtype /Text /Open true /Name /Key", """{"icon":"Key","open":true}""")]
     [InlineData("/Subtype /Caret /Sy /P", """{"paragraph":true}""")]
     [InlineData("/Subtype /FreeText /CL [1 2 3 4] /LE /Circle", """{"typewritten":false,"callout":[[1,2],[3,4]],"calloutEnding":"Circle"}""")]
-    [InlineData("/Subtype /FreeText /IT /FreeTextTypeWriter", """{"typewritten":true}""")]
+    [InlineData("/Subtype /FreeText /IT /FreeTextTypewriter", """{"typewritten":true}""")]
     [InlineData("/Subtype /Square /IC [0.5]", """{"lineWidth":1,"fill":[0.5]}""")]
     [InlineData("/Subtype /Circle /IC [0 0 0 1] /BS << /W 2.5 >>", """{"lineWidth":2.5,"fill":[0,0,0,1]}""")]
     [InlineData("/Subtype /Line /L [1 2 3 4] /LE [/None /Butt] /LL 6 /Cap true", """{"lineWidth":1,"points":[[1,2],[3,4]],"endings":["None","Butt"],"captioned":true,"leaders":6}""")]
@@ -127,6 +127,7 @@ public sealed class AnnotationJsonTests
     [InlineData("/Subtype /Popup", """{"open":false}""")]
     [InlineData("/Subtype /Widget", "{}")]
     [InlineData("/Subtype /Highlight /RC (<p>Rich</p>) /IRT 40 0 R /RT /Group", """{"richText":"Rich","groupedWith":{"number":40,"generation":0}}""")]
+    [InlineData("/Subtype /Text /State (Accepted)", """{"icon":"Note","open":false}""")]
     [InlineData("/Subtype /Highlight /IRT 40 0 R", """{"repliesTo":{"number":40,"generation":0}}""")]
     public void What_a_kind_of_annotation_has_of_its_own_is_written(string entries, string own)
     {

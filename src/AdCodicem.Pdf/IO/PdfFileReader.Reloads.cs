@@ -14,7 +14,7 @@ internal sealed partial class PdfFileReader
     private Dictionary<int, ulong>? _decodedOnce;
 
     /// <summary>What reading a byte into objects takes, in bytes decoded, about: it makes objects of them.</summary>
-    private const int ParsingCost = 8;
+    internal const int ParsingCost = 8;
 
     /// <summary>What loading objects took so far, first loads included.</summary>
     private long _loadingCost;

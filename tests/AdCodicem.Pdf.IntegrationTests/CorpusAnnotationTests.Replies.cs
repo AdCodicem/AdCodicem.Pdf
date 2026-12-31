@@ -7,8 +7,7 @@ using AdCodicem.Pdf.TestSupport;
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>Notes, answers and review states, as pdf.js, MuPDF and poppler read and draw them.</summary>
-[Collection(PythonRefereeCollection.Name)]
-public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJsRefereeContainer viewer, RefereeOutput output) : IClassFixture<PdfJsRefereeContainer>
+public partial class CorpusAnnotationTests
 {
     private static readonly string[] Answerable =
     [

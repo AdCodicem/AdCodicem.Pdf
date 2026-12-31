@@ -36,9 +36,7 @@ internal static class FrameDrawing
         if (frame.Fill is { } fill)
         {
             _ = content.SetFillColor(fill);
-
-            // To the middle of the line, which covers its edge: under all of it, the fill would show through the smoothed outer edge.
-            Outline(content, frame.Corners, right - (Line / 2), top - (Line / 2), Radius);
+            Outline(content, frame.Corners, right, top, Radius);
             _ = content.Fill();
         }
 
