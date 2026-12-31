@@ -104,6 +104,10 @@ public static class ContentLines
             case PdfDictionary dictionary:
                 line.Append('<').AppendJoin(' ', dictionary.Select(Entry).Order(StringComparer.Ordinal)).Append('>');
                 break;
+            case PdfReference:
+                // Content may hold none (ISO 32000-1, 7.8.2): it leads to nothing.
+                line.Append("null");
+                break;
             default:
                 throw new InvalidOperationException($"A content stream holds a {value.GetType().Name}.");
         }

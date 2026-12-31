@@ -129,7 +129,7 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
         var root = answer.RootElement;
         return new PikepdfMarkedContent(
             root.GetProperty("marked").GetInt32(), Strings(root.GetProperty("unnamed")), Strings(root.GetProperty("unreached")),
-            Strings(root.GetProperty("twice")), Strings(root.GetProperty("warnings")));
+            Strings(root.GetProperty("twice")), Strings(root.GetProperty("dangling")), Strings(root.GetProperty("warnings")));
     }
 
     /// <summary>

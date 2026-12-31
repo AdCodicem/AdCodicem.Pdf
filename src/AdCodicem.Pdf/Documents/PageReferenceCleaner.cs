@@ -132,13 +132,6 @@ internal sealed class PageReferenceCleaner
         Array.Sort(_order);
     }
 
-    /// <summary>A place an owner is written: an object, and the keys of the dictionaries written directly in it.</summary>
-    private readonly record struct Place(PdfObjectId Holder, PdfName[] Path)
-    {
-        public Place Below(PdfName key, PdfObject? raw) =>
-            raw is PdfReference reference ? new Place(reference.Id, []) : new Place(Holder, [.. Path, key]);
-    }
-
     /// <summary>Drops every reference to the removed pages, and reports each drop.</summary>
     public void Clean()
     {
@@ -148,7 +141,7 @@ internal sealed class PageReferenceCleaner
             return;
         }
 
-        var catalogPlace = new Place(root, []);
+        var catalogPlace = new ObjectPlace(root, []);
         NamedDestinations(catalog, catalogPlace);
         Outline(catalog);
         OpenActionOf(catalog, root);
@@ -161,7 +154,7 @@ internal sealed class PageReferenceCleaner
 
     // ---- Named destinations ----
 
-    private void NamedDestinations(PdfDictionary catalog, Place catalogPlace)
+    private void NamedDestinations(PdfDictionary catalog, ObjectPlace catalogPlace)
     {
         // The /Dests dictionary of PDF 1.1: a name for each destination.
         var destsRaw = catalog.GetRaw(PdfName.Dests);
@@ -208,7 +201,7 @@ internal sealed class PageReferenceCleaner
     /// once, by number, and a <c>/Kids</c> or <c>/Names</c> array that is an object of its own once, under the node that names
     /// it first, by the object its chain of references ends at (#1008): nodes that share one cost what the file holds.
     /// </summary>
-    private void NameTree(Place rootPlace)
+    private void NameTree(ObjectPlace rootPlace)
     {
         var visited = new HashSet<int>(SeededComparer.Instance);
         var ends = new ChainEnds();
@@ -216,7 +209,7 @@ internal sealed class PageReferenceCleaner
 
         // Whether each key that is an object of its own was a string, read and reported once however many pairs name it.
         var keys = new Dictionary<PdfObjectId, bool>();
-        var pending = new Stack<Place>();
+        var pending = new Stack<ObjectPlace>();
         pending.Push(rootPlace);
 
         while (pending.Count > 0)
@@ -243,7 +236,7 @@ internal sealed class PageReferenceCleaner
                     // edit could name, and is left.
                     if (kids[at] is PdfReference kid)
                     {
-                        pending.Push(new Place(kid.Id, []));
+                        pending.Push(new ObjectPlace(kid.Id, []));
                     }
                 }
             }
@@ -261,7 +254,7 @@ internal sealed class PageReferenceCleaner
                     continue;
                 }
 
-                namesPlace = new Place(end, []);
+                namesPlace = new ObjectPlace(end, []);
             }
 
             if (namesRaw.AsArray() is not { } pairs)
@@ -375,7 +368,7 @@ internal sealed class PageReferenceCleaner
 
             if (page is { } index)
             {
-                Edit(new Place(id, []), dictionary =>
+                Edit(new ObjectPlace(id, []), dictionary =>
                 {
                     dictionary.Remove(Dest);
                     dictionary.Remove(A);
@@ -394,7 +387,7 @@ internal sealed class PageReferenceCleaner
 
         if (page is { } index)
         {
-            Edit(new Place(root, []), dictionary => dictionary.Remove(OpenAction));
+            Edit(new ObjectPlace(root, []), dictionary => dictionary.Remove(OpenAction));
             Report(PdfOperationCode.OpenActionRemoved, "The document opened at a page removed: it opens at its first page.", index, raw);
         }
     }
@@ -424,7 +417,7 @@ internal sealed class PageReferenceCleaner
             }
 
             // An array of its own is edited where its chain of references ends; one written in the page, in the page.
-            Place place;
+            ObjectPlace place;
 
             if (annotsRaw is PdfReference arrayReference)
             {
@@ -435,11 +428,11 @@ internal sealed class PageReferenceCleaner
                     continue;
                 }
 
-                place = new Place(end, []);
+                place = new ObjectPlace(end, []);
             }
             else
             {
-                place = new Place(slot.Id, [PdfName.Annots]);
+                place = new ObjectPlace(slot.Id, [PdfName.Annots]);
             }
 
             if (annotsRaw.AsArray() is not { } annots)
@@ -765,10 +758,10 @@ internal sealed class PageReferenceCleaner
 
             if (lost is not null && array is { } arrayId)
             {
-                _ = cleaner.EditArray(new Place(arrayId, []), items => RemoveAll(items, lost));
+                _ = cleaner.EditArray(new ObjectPlace(arrayId, []), items => RemoveAll(items, lost));
             }
 
-            cleaner.Edit(new Place(holder, []), dictionary =>
+            cleaner.Edit(new ObjectPlace(holder, []), dictionary =>
             {
                 if (dropAll)
                 {
@@ -952,7 +945,7 @@ internal sealed class PageReferenceCleaner
     /// once, by the object its chain of references ends at (#1008): fields that share one, which no valid file writes, cost
     /// what the file holds, and each goes when every kid in it went.
     /// </summary>
-    private void FormFields(PdfDictionary catalog, Place catalogPlace)
+    private void FormFields(PdfDictionary catalog, ObjectPlace catalogPlace)
     {
         var gone = _widgets;
         var formRaw = catalog.GetRaw(AcroForm);
@@ -1016,7 +1009,7 @@ internal sealed class PageReferenceCleaner
 
             // An array of its own is edited where its chain of references ends; one written in the field, in the field, and
             // goes with it if it went.
-            var place = new Place(id, [PdfName.Kids]);
+            var place = new ObjectPlace(id, [PdfName.Kids]);
 
             if (kidsRaw is PdfReference shared)
             {
@@ -1040,7 +1033,7 @@ internal sealed class PageReferenceCleaner
                     continue;
                 }
 
-                place = new Place(end, []);
+                place = new ObjectPlace(end, []);
                 judged.Add(end, false);
             }
             else if (went)
@@ -1124,7 +1117,7 @@ internal sealed class PageReferenceCleaner
     /// first bead the walk kept if its own went, and goes if none was kept —, and one whose ring runs into another's keeps
     /// the beads it reached first.
     /// </summary>
-    private void ArticleThreads(PdfDictionary catalog, Place catalogPlace)
+    private void ArticleThreads(PdfDictionary catalog, ObjectPlace catalogPlace)
     {
         var threadsRaw = catalog.GetRaw(Threads);
 
@@ -1180,7 +1173,7 @@ internal sealed class PageReferenceCleaner
 
                 if (moved is { } to)
                 {
-                    Edit(new Place(article, []), dictionary => dictionary.Set(F, _document.ReferenceTo(to)));
+                    Edit(new ObjectPlace(article, []), dictionary => dictionary.Set(F, _document.ReferenceTo(to)));
                     Report(PdfOperationCode.ThreadShortened, "An article began at a bead on a page removed that another article's ring holds.", article);
                 }
                 else
@@ -1244,7 +1237,7 @@ internal sealed class PageReferenceCleaner
                 if ((bead.GetRaw(PdfName.N) as PdfReference)?.Id != next || (bead.GetRaw(Previous) as PdfReference)?.Id != previous ||
                     (index == 0 && !bead.ContainsKey(T)))
                 {
-                    Edit(new Place(kept[index], []), dictionary =>
+                    Edit(new ObjectPlace(kept[index], []), dictionary =>
                     {
                         dictionary.Set(PdfName.N, _document.ReferenceTo(next));
                         dictionary.Set(Previous, _document.ReferenceTo(previous));
@@ -1260,7 +1253,7 @@ internal sealed class PageReferenceCleaner
 
             if (kept[0] != first.Id)
             {
-                Edit(new Place(article, []), dictionary => dictionary.Set(F, _document.ReferenceTo(kept[0])));
+                Edit(new ObjectPlace(article, []), dictionary => dictionary.Set(F, _document.ReferenceTo(kept[0])));
             }
 
             Report(PdfOperationCode.ThreadShortened, string.Create(
@@ -1451,7 +1444,7 @@ internal sealed class PageReferenceCleaner
 
     // ---- Writing ----
 
-    private PdfDictionary? Read(Place place)
+    private PdfDictionary? Read(ObjectPlace place)
     {
         var current = _document.GetObject(place.Holder) switch
         {
@@ -1468,61 +1461,24 @@ internal sealed class PageReferenceCleaner
         return current;
     }
 
-    /// <summary>Changes the dictionary at <paramref name="place"/> in a writable copy of its holder, recorded in the change set.</summary>
-    private void Edit(Place place, Action<PdfDictionary> change)
-    {
-        if (_document.GetObject(place.Holder) is not PdfDictionary holder)
-        {
-            return;
-        }
+    /// <inheritdoc cref="ObjectPlace.Edit"/>
+    private void Edit(ObjectPlace place, Action<PdfDictionary> change) => place.Edit(_document, change);
 
-        var writable = holder.IsReadOnly ? holder.Clone() : holder;
-        var current = writable;
-
-        foreach (var key in place.Path)
-        {
-            if (current.GetRaw(key) is not PdfDictionary inner)
-            {
-                return;
-            }
-
-            current = inner;
-        }
-
-        change(current);
-        _document.SetObject(place.Holder, writable);
-    }
-
-    /// <summary>
-    /// Changes the array that <paramref name="place"/> names, an object of its own, in a writable copy recorded in the
-    /// change set.
-    /// </summary>
-    /// <returns>False where the place names no such array, and nothing is changed.</returns>
-    private bool EditArray(Place place, Action<PdfArray> change)
-    {
-        if (place.Path.Length > 0 || _document.GetObject(place.Holder) is not PdfArray own)
-        {
-            return false;
-        }
-
-        var copy = own.IsReadOnly ? own.Clone() : own;
-        change(copy);
-        _document.SetObject(place.Holder, copy);
-        return true;
-    }
+    /// <inheritdoc cref="ObjectPlace.EditArray"/>
+    private bool EditArray(ObjectPlace place, Action<PdfArray> change) => place.EditArray(_document, change);
 
     /// <summary>
     /// Changes the array under <paramref name="key"/> of the dictionary at <paramref name="place"/>, or the array that place
     /// names, in a writable copy recorded in the change set.
     /// </summary>
-    private void EditArray(Place place, PdfName key, Action<PdfArray> change)
+    private void EditArray(ObjectPlace place, PdfName key, Action<PdfArray> change)
     {
         if (EditArray(place, change) || place.Path.Length == 0)
         {
             return;
         }
 
-        Edit(new Place(place.Holder, place.Path[..^1]), dictionary =>
+        Edit(new ObjectPlace(place.Holder, place.Path[..^1]), dictionary =>
         {
             if (dictionary.GetRaw(key) is PdfArray array)
             {

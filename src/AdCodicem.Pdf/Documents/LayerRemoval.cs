@@ -54,8 +54,7 @@ internal static class LayerRemoval
     /// <exception cref="PdfLimitExceededException">A limit was reached, and the document asked to throw there.</exception>
     public static void Unlist(PdfDocument document, HashSet<PdfObjectId> layers, int near = 0)
     {
-        if (layers.Count == 0 || document.Trailer.GetRaw(PdfName.Root) is not PdfReference { Id: var id } || document.Catalog is not { } catalog
-            || catalog.GetRaw(OptionalContentMerge.OCProperties) is not { } listed)
+        if (layers.Count == 0 || !HasLayers(document))
         {
             return;
         }
@@ -64,13 +63,27 @@ internal static class LayerRemoval
         var count = layers.Count;
         LeaveUsed(document, marks, layers, near);
 
-        if (layers.Count == 0)
+        if (layers.Count > 0)
+        {
+            Unlist(document, marks, layers, areAll: layers.Count == count);
+        }
+    }
+
+    /// <summary>Takes <paramref name="layers"/> out of the layers of <paramref name="document"/>, whatever uses them.</summary>
+    /// <param name="document">The document.</param>
+    /// <param name="marks">What weighs what is gone through.</param>
+    /// <param name="layers">The layers, one at least.</param>
+    /// <param name="areAll">Whether they are all that came with pages, so that the document's own may be put back as they were.</param>
+    public static void Unlist(PdfDocument document, MarksInFile marks, HashSet<PdfObjectId> layers, bool areAll = false)
+    {
+        if (document.Trailer.GetRaw(PdfName.Root) is not PdfReference { Id: var id } || document.Catalog is not { } catalog
+            || catalog.GetRaw(OptionalContentMerge.OCProperties) is not { } listed)
         {
             return;
         }
 
         // As they were, where what the pages brought added is all that is to be taken out.
-        var left = layers.Count == count && document.Changes?.TryGetLayersBefore(listed, out var before) == true ? before : listed;
+        var left = areAll && document.Changes?.TryGetLayersBefore(listed, out var before) == true ? before : listed;
         var written = catalog.Clone();
 
         if (left is not null && new LayerLists(document, layers, marks.Weigh).Without(left) is { } others)
@@ -115,7 +128,7 @@ internal static class LayerRemoval
     /// From the page <paramref name="near"/> out, the pages after it and those before in turn: where each page is marked by a call of its own, in either
     /// order, one beside it most often has the mark replaced still, and the look ends there rather than read every page at each call.
     /// </remarks>
-    private static void LeaveUsed(PdfDocument document, MarksInFile marks, HashSet<PdfObjectId> layers, int near)
+    public static void LeaveUsed(PdfDocument document, MarksInFile marks, HashSet<PdfObjectId> layers, int near)
     {
         var reader = document.Reader;
         var cuts = reader.WalkCuts;

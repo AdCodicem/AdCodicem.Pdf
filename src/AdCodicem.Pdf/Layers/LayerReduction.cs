@@ -1,0 +1,250 @@
+using System.Runtime.InteropServices;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Layers;
+
+/// <summary>
+/// What each condition of a document says once some of its layers are shown or hidden for good: that its content is shown, that it is hidden, or a simpler condition on the
+/// layers that are left.
+/// </summary>
+/// <remarks>
+/// The table of conditions is gone through once, a node after its operands, as <see cref="PdfLayerVisibility"/> does: what conditions share is said once, and written once.
+/// </remarks>
+/// <param name="document">The document, which the conditions left are added to.</param>
+/// <param name="reader">What reads its layers.</param>
+/// <param name="decided">Whether each layer decided is shown.</param>
+internal sealed class LayerReduction(PdfDocument document, LayerReader reader, IReadOnlyDictionary<PdfObjectId, bool> decided)
+{
+    /// <summary>How deep an expression is written in one object: a part of one deeper is an object of its own, as readers do not follow arrays nested without end.</summary>
+    private const int MostNested = 16;
+
+    /// <summary>How many values an expression has at most in one object: what several conditions share is then written again for each at no more than that.</summary>
+    private const int MostWritten = 64;
+
+    private readonly bool _areAllDecided = reader.Layers.All(layer => decided.ContainsKey(layer.Id));
+    private readonly List<Said> _said = [];
+    private readonly LayerExpressions _left = new();
+
+    private readonly Dictionary<int, PdfReference> _conditions = new(SeededComparer.Instance);
+    private readonly Dictionary<int, Part> _parts = new(SeededComparer.Instance);
+
+    private readonly HashSet<int> _reduced = new(SeededComparer.Instance);
+
+    /// <summary>Gets how many conditions wait on fewer layers than they did.</summary>
+    public int Reduced => _reduced.Count;
+
+    /// <summary>What a node says.</summary>
+    /// <param name="Value">Whether it is true; null where that waits on the layers left.</param>
+    /// <param name="Node">Its node among those left, where it waits.</param>
+    /// <param name="IsKept">Whether it names no layer decided.</param>
+    private readonly record struct Said(bool? Value, int Node, bool IsKept);
+
+    /// <summary>A part of an expression, as it is written.</summary>
+    /// <param name="Value">What names it: itself, a layer, or a reference to it.</param>
+    /// <param name="Depth">How deep it is nested in the object that names it.</param>
+    /// <param name="Size">How many values it writes there.</param>
+    private readonly record struct Part(PdfObject Value, int Depth, int Size);
+
+    /// <summary>Says what becomes of a content whose <c>/OC</c>, or whose property list, is <paramref name="content"/>.</summary>
+    public LayerVerdict Of(PdfObject? content)
+    {
+        if (content is null || reader.ConditionOf(content) is not { } condition)
+        {
+            return LayerVerdict.Kept.Instance;
+        }
+
+        if (condition.Root == LayerExpressions.Nothing)
+        {
+            // It waits on a layer the document does not declare, and is shown: once no layer is left, nothing says so any more.
+            return _areAllDecided ? LayerVerdict.Shown.Instance : LayerVerdict.Kept.Instance;
+        }
+
+        for (var node = _said.Count; node <= condition.Root; node++)
+        {
+            _said.Add(Say(condition.Expressions, node));
+        }
+
+        var said = _said[condition.Root];
+
+        if (said is { IsKept: false, Value: null })
+        {
+            _ = _reduced.Add(condition.Root);
+        }
+
+        return said.IsKept ? LayerVerdict.Kept.Instance
+            : said.Value is not { } isShown ? new LayerVerdict.Reduced(Condition(said.Node))
+            : isShown ? LayerVerdict.Shown.Instance
+            : LayerVerdict.Hidden.Instance;
+    }
+
+    /// <summary>Gives the layers decided that <paramref name="content"/> waits on.</summary>
+    public IEnumerable<PdfObjectId> DecidedIn(PdfObject content) =>
+        reader.ConditionOf(content) is { } condition ? condition.Expressions.LayersOf(condition.Root).Select(static layer => layer.Id).Where(decided.ContainsKey) : [];
+
+    private Said Say(LayerExpressions expressions, int node)
+    {
+        var @operator = expressions.OperatorOf(node);
+
+        if (@operator == LayerOperator.Layer)
+        {
+            var layer = expressions.LayerOf(node);
+            return decided.TryGetValue(layer.Id, out var isShown) ? new Said(isShown, LayerExpressions.Nothing, IsKept: false) : new Said(null, _left.Add(layer), IsKept: true);
+        }
+
+        var operands = new List<int>();
+        var isKept = true;
+
+        foreach (var operand in expressions.OperandsOf(node))
+        {
+            var said = _said[operand];
+            isKept &= said.IsKept;
+
+            if (said.Value is not { } value)
+            {
+                operands.Add(said.Node);
+            }
+            else if (@operator == LayerOperator.Not)
+            {
+                return new Said(!value, LayerExpressions.Nothing, IsKept: false);
+            }
+            else if (value != (@operator == LayerOperator.All))
+            {
+                return new Said(value, LayerExpressions.Nothing, IsKept: false);
+            }
+        }
+
+        if (operands.Count == 0)
+        {
+            return new Said(@operator == LayerOperator.All, LayerExpressions.Nothing, IsKept: false);
+        }
+
+        return new Said(null, _left.Add(@operator, CollectionsMarshal.AsSpan(operands)), isKept);
+    }
+
+    /// <summary>Gives what a content that waits on <paramref name="node"/> names: the layer, or a membership.</summary>
+    private PdfReference Condition(int node)
+    {
+        if (_left.OperatorOf(node) == LayerOperator.Layer)
+        {
+            return document.ReferenceTo(_left.LayerOf(node).Id);
+        }
+
+        if (!_conditions.TryGetValue(node, out var condition))
+        {
+            var membership = new PdfDictionary(3);
+            membership.Set(PdfName.Type, LayerKeys.OCMD);
+
+            // A viewer that knows no expression knows the older rules, which say as much of a list of layers.
+            var isNegated = _left.OperatorOf(node) == LayerOperator.Not;
+            var list = isNegated ? _left.OperandsOf(node)[0] : node;
+
+            if (LayersIn(list) is { } layers)
+            {
+                membership.Set(LayerKeys.OCGs, layers);
+                membership.Set(LayerKeys.P, PdfName.Get((_left.OperatorOf(list), isNegated) switch
+                {
+                    (LayerOperator.All, false) => "AllOn",
+                    (LayerOperator.All, true) => "AnyOff",
+                    (_, false) => "AnyOn",
+                    (_, true) => "AllOff",
+                }));
+            }
+            else
+            {
+                membership.Set(LayerKeys.VE, Expression(node));
+            }
+
+            condition = document.AddObject(membership);
+            _conditions.Add(node, condition);
+        }
+
+        return condition;
+    }
+
+    /// <summary>Gives the layers <paramref name="node"/> joins, or the one it is; null where it joins something else.</summary>
+    private PdfArray? LayersIn(int node)
+    {
+        if (_left.OperatorOf(node) == LayerOperator.Layer)
+        {
+            return new PdfArray([document.ReferenceTo(_left.LayerOf(node).Id)]);
+        }
+
+        var layers = new PdfArray();
+
+        foreach (var operand in _left.OperandsOf(node))
+        {
+            if (_left.OperatorOf(operand) != LayerOperator.Layer)
+            {
+                return null;
+            }
+
+            layers.Add(document.ReferenceTo(_left.LayerOf(operand).Id));
+        }
+
+        return _left.OperatorOf(node) == LayerOperator.Not ? null : layers;
+    }
+
+    /// <summary>Writes <paramref name="root"/> as an expression, its larger parts as objects of their own.</summary>
+    private PdfObject Expression(int root)
+    {
+        var open = new Stack<int>();
+        open.Push(root);
+
+        while (open.TryPeek(out var node))
+        {
+            if (_parts.ContainsKey(node))
+            {
+                _ = open.Pop();
+                continue;
+            }
+
+            if (_left.OperatorOf(node) == LayerOperator.Layer)
+            {
+                _parts.Add(node, new Part(document.ReferenceTo(_left.LayerOf(node).Id), 0, 1));
+                continue;
+            }
+
+            var isReady = true;
+
+            foreach (var operand in _left.OperandsOf(node))
+            {
+                if (!_parts.ContainsKey(operand))
+                {
+                    open.Push(operand);
+                    isReady = false;
+                }
+            }
+
+            if (isReady)
+            {
+                _parts.Add(node, Write(node));
+            }
+        }
+
+        return _parts[root].Value;
+    }
+
+    private Part Write(int node)
+    {
+        var operands = _left.OperandsOf(node);
+        var array = new PdfArray(operands.Length + 1);
+        array.Add(PdfName.Get(_left.OperatorOf(node) switch
+        {
+            LayerOperator.All => "And",
+            LayerOperator.Any => "Or",
+            _ => "Not",
+        }));
+        var (depth, size) = (1, 1);
+
+        foreach (var operand in operands)
+        {
+            var part = _parts[operand];
+            array.Add(part.Value);
+            (depth, size) = (Math.Max(depth, part.Depth + 1), size + part.Size);
+        }
+
+        return depth == MostNested || size > MostWritten ? new Part(document.AddObject(array), 0, 1) : new Part(array, depth, size);
+    }
+}

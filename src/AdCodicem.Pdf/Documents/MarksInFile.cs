@@ -90,7 +90,7 @@ internal sealed class MarksInFile : IDisposable
 
         if (_weighed + _document.Reader.ReloadingCost - _reloaded > PageContentScan.Most(_document.Reader.Guard))
         {
-            throw _document.Reader.Guard.Refusal(PdfLimit.ContentCheck, "The marks of the document's pages, which name the same streams again and again, are more than may be read.");
+            throw _document.Reader.Guard.Refusal(PdfLimit.ContentCheck, "What the document's pages name, the same streams again and again, is more than may be read.");
         }
     }
 }

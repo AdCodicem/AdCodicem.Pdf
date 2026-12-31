@@ -493,15 +493,16 @@ def marked_content(path):
     with pdf:
         root = pdf.Root.get("/StructTreeRoot")
         if not isinstance(root, pikepdf.Dictionary):
-            return {"marked": 0, "unnamed": [], "unreached": [], "twice": [], "warnings": said + pdf.get_warnings()}
+            return {"marked": 0, "unnamed": [], "unreached": [], "twice": [], "dangling": [], "warnings": said + pdf.get_warnings()}
         tree = _parent_tree(root)
         reached = _reached(root)
-        marked, unnamed, unreached, twice = 0, [], [], []
+        marked, unnamed, unreached, twice, held = 0, [], [], [], set()
         for page in pdf.pages:
             found = []
             _marks(page.obj, page.obj.get("/Resources"), page.obj.objgen, frozenset(), found)
             for holder, mcid in found:
                 marked += 1
+                held.add((holder, mcid))
                 where = f"{holder[0]} {holder[1]} R, MCID {mcid}"
                 owner = page.obj if holder == page.obj.objgen else pdf.get_object(holder)
                 key = owner.get("/StructParents")
@@ -514,7 +515,8 @@ def marked_content(path):
                     twice.append(where)
                 if value[mcid].objgen not in elements:
                     unreached.append(where)
-        return {"marked": marked, "unnamed": unnamed, "unreached": unreached, "twice": twice,
+        dangling = [f"{holder[0]} {holder[1]} R, MCID {mcid}" for holder, mcid in reached if (holder, mcid) not in held]
+        return {"marked": marked, "unnamed": unnamed, "unreached": unreached, "twice": twice, "dangling": dangling,
                 "warnings": said + pdf.get_warnings()}
 
 

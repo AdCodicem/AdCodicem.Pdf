@@ -10,6 +10,8 @@
 //   layers            under each of pdf.js's two intents, display and print: whether each group is visible, in /OCGs order; and
 //                     for each page, whether each content its operators mark as optional is, a form or an image that has an /OC
 //                     among them, in the order they are drawn, annotations aside
+//   shown             what each page draws on a display once the contents pdf.js hides are passed over, annotations aside: in
+//                     order, each text shown, as its characters, and the name of each other operator that paints
 //   pagelabels        doc.getPageLabels() as it returns it: one label per page, or null when the document has none
 //   navigation        where the bookmarks and links lead: the outline depth first — title, depth, and the page its
 //                     destination opens through getDestination and getPageIndex —, each page's links (the page, or the
@@ -36,6 +38,7 @@ console.log = (...values) => console.error(...values);
 const commands = {
   "optional-content": optionalContent,
   layers: layerStates,
+  shown,
   pagelabels: pageLabels,
   navigation,
   outline: outlineItems,
@@ -99,6 +102,52 @@ async function layerStates(document) {
   }
 
   return { groups: configs.map((config) => [...config].map(([, group]) => group.visible)), pages };
+}
+
+async function shown(document) {
+  const config = await document.getOptionalContentConfig();
+  const names = new Map(Object.entries(OPS).map(([name, code]) => [code, name]));
+  const pages = [];
+
+  for (let index = 1; index <= document.numPages; index++) {
+    const page = await document.getPage(index);
+    const { fnArray, argsArray } = await page.getOperatorList({ annotationMode: AnnotationMode.DISABLE });
+    const drawn = [];
+    const sections = [];
+
+    for (let at = 0; at < fnArray.length; at++) {
+      const name = names.get(fnArray[at]);
+
+      if (name === "beginMarkedContent" || name === "beginMarkedContentProps") {
+        sections.push(argsArray[at][0] === "OC" && !config.isVisible(argsArray[at][1]));
+      } else if (name === "endMarkedContent") {
+        sections.pop();
+      } else if (sections.includes(true)) {
+        continue;
+      } else if (name === "showText") {
+        const text = argsArray[at][0].map((glyph) => glyph?.unicode ?? "").join("");
+
+        if (text !== "") {
+          drawn.push(text);
+        }
+      } else if (name === "constructPath") {
+        const paint = names.get(argsArray[at][0]);
+
+        if (paint !== undefined && paint !== "endPath") {
+          drawn.push(`/${paint}`);
+        }
+      } else if (name.startsWith("paint") && !name.startsWith("paintFormXObject")) {
+        drawn.push(`/${name}`);
+      } else if (name === "shadingFill") {
+        drawn.push("/shadingFill");
+      }
+    }
+
+    pages.push(drawn);
+    page.cleanup();
+  }
+
+  return { pages };
 }
 
 function named(order, names) {

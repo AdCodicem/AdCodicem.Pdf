@@ -78,6 +78,60 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
         return new PdfLayerVisibility(source.HiddenFor(@event, context ?? PdfLayerContext.Default), reader.Owner);
     }
 
+    /// <inheritdoc/>
+    public void Remove(PdfLayer layer)
+    {
+        var reader = Editable();
+        LayerEdits.Decide(_document, reader, new() { [Listed(reader, layer)] = false });
+    }
+
+    /// <inheritdoc/>
+    public void Flatten(PdfLayerEvent @event)
+    {
+        var reader = Editable();
+        var shown = VisibilityFor(@event);
+
+        if (reader.Layers.Count > 0)
+        {
+            LayerEdits.Decide(_document, reader, new(reader.Layers.Select(layer => KeyValuePair.Create(layer.Id, shown.Shows(layer)))));
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Flatten(PdfLayer layer, PdfLayerEvent @event)
+    {
+        var reader = Editable();
+        var id = Listed(reader, layer);
+        LayerEdits.Decide(_document, reader, new() { [id] = VisibilityFor(@event).Shows(layer) });
+    }
+
+    /// <inheritdoc/>
+    public void RemoveUnused()
+    {
+        var reader = Editable();
+
+        if (reader.Layers.Count > 0)
+        {
+            LayerEdits.RemoveUnused(_document, reader);
+        }
+    }
+
+    private LayerReader Editable()
+    {
+        var reader = Reader;
+        _document.ThrowIfReadOnly();
+        return reader;
+    }
+
+    /// <summary>Gives the object of <paramref name="layer"/>, one of those the document has now.</summary>
+    private static PdfObjectId Listed(LayerReader reader, PdfLayer layer)
+    {
+        ArgumentNullException.ThrowIfNull(layer);
+        return ReferenceEquals(layer.Owner, reader.Owner) && reader.Layers.Any(listed => listed.Id == layer.Id)
+            ? layer.Id
+            : throw new ArgumentException("The layer is another document's, or was removed.", nameof(layer));
+    }
+
     /// <summary>Gives what a content waits on that names <paramref name="content"/>, as <see cref="LayerReader.ConditionOf(PdfObject)"/> does.</summary>
     /// <remarks>What asks for many asks <see cref="Reader"/> once instead, within a walk of its own.</remarks>
     internal PdfLayerCondition? ConditionOf(PdfObject content)
