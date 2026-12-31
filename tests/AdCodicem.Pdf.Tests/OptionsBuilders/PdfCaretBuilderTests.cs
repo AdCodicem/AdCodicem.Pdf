@@ -20,7 +20,7 @@ public sealed class PdfCaretBuilderTests() : OptionsBuilderTests<PdfCaret, PdfCa
     new("By", builder => builder.By("Me Martin"), caret => caret with { Author = "Me Martin" }),
     new("About", builder => builder.About("Clause 4"), caret => caret with { Subject = "Clause 4" }),
     new("Faded", builder => builder.Faded(0.5), caret => caret with { Opacity = PdfOpacity.Create(0.5) }),
-    new("OfHeight", builder => builder.OfHeight(12), caret => caret with { Height = 12 }),
+    new("OfHeight", builder => builder.OfHeight(12), caret => caret with { Height = (PdfLength)12 }),
     new("WithoutSymbol", builder => builder.WithoutSymbol(), caret => caret with { IsParagraph = false }),
     new("NewParagraph", builder => builder.NewParagraph(), caret => caret with { IsParagraph = true }))
 {

@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -449,24 +450,22 @@ public class PageOverlayTests
         form.ScaleAt(PdfStampSize.High(50), 1, 1).Should().Be(0.5);
         form.ScaleAt(PdfStampSize.FitPage, 100, 400).Should().Be(0.5);
         form.ScaleAt(PdfStampSize.FitPage, 1000, 200).Should().Be(2);
-        form.ScaleAt(PdfStampSize.Wide(1e-12), 1, 1).Should().Be(0);
+        form.ScaleAt(PdfStampSize.FitPage, 1e-12, 1e-12).Should().Be(0);
         form.ScaleAt(PdfStampSize.FitPage, 1e30, 1e30).Should().Be(0);
-        (form with { Width = 1, Height = 1 }).ScaleAt(PdfStampSize.Wide(1e-9), 1, 1).Should().Be(1e-9, "the least a file is given");
-        form.ScaleAt(PdfStampSize.High(1e12), 1, 1).Should().Be(0, "it would be twice as wide as what may be drawn");
-        (form with { Width = 100, Height = 200 }).ScaleAt(PdfStampSize.Wide(1e12), 1, 1).Should().Be(0, "or as high");
-        (form with { Width = 1e-6, Height = 1e-6 }).ScaleAt(PdfStampSize.Wide(1e12), 1, 1).Should().Be(1e18, "the most");
+        (form with { Width = 1, Height = 1 }).ScaleAt(PdfStampSize.FitPage, 1e-9, 1e-9).Should().Be(1e-9, "the least a file is given");
+        (form with { Width = 2000, Height = 1 }).ScaleAt(PdfStampSize.High(1e9), 1, 1).Should().Be(0, "it would be twice as wide as what may be drawn");
+        (form with { Width = 1, Height = 2000 }).ScaleAt(PdfStampSize.Wide(1e9), 1, 1).Should().Be(0, "or as high");
+        (form with { Width = 1, Height = 1 }).ScaleAt(PdfStampSize.FitPage, 1e12, 1e12).Should().Be(1e12, "the most");
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    [InlineData(double.NaN)]
-    [InlineData(1.1e12)]
-    [InlineData(double.PositiveInfinity)]
-    public void A_size_is_a_number_of_points_above_zero_that_a_page_may_have(double points)
+    [InlineData(1.1e9)]
+    public void A_size_is_a_length(double points)
     {
-        FluentActions.Invoking(() => PdfStampSize.Wide(points)).Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(points));
-        FluentActions.Invoking(() => PdfStampSize.High(points)).Should().Throw<ArgumentOutOfRangeException>().WithParameterName(nameof(points));
+        FluentActions.Invoking(() => PdfStampSize.Wide(points)).Should().Throw<ValueObjectException>();
+        FluentActions.Invoking(() => PdfStampSize.High(points)).Should().Throw<ValueObjectException>();
         PdfStampSize.Wide(0.5).Should().Be(PdfStampSize.Wide(0.5)).And.NotBe(PdfStampSize.High(0.5));
     }
 

@@ -28,7 +28,7 @@ public abstract class ShapeBuilderTests<TShape, TBuilder>(params OptionsBuilderT
         Of("By", builder => builder.By("Me Martin"), shape => shape with { Author = "Me Martin" }),
         Of("About", builder => builder.About("Clause 4"), shape => shape with { Subject = "Clause 4" }),
         Of("Faded", builder => builder.Faded(0.5), shape => shape with { Opacity = PdfOpacity.Create(0.5) }),
-        Of("Outlined", builder => builder.Outlined(2.5), shape => shape with { LineWidth = 2.5 }),
+        Of("Outlined", builder => builder.Outlined(2.5), shape => shape with { LineWidth = (PdfLength)2.5 }),
     ];
 
     protected override IReadOnlyCollection<(string Property, object Value)> LeftToTheRecord => [(nameof(PdfShape.Opacity), PdfOpacity.Opaque)];

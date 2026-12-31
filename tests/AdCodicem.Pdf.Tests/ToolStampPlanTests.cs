@@ -220,7 +220,7 @@ public class ToolStampPlanTests
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "a", "size": 3 }] }] }""", "marks[0].elements[0].size is not trueSize, fitPage, or an object giving its width or its height.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "a", "size": {} }] }] }""", "marks[0].elements[0].size is not trueSize, fitPage, or an object giving its width or its height.")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "a", "size": { "width": 1, "height": 1 } }] }] }""", "marks[0].elements[0].size gives a width and a height: proportions are kept, give one.")]
-    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "a", "size": { "width": 0 } }] }] }""", "marks[0].elements[0].size.width: A size is a number of points above 0")]
+    [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "a", "size": { "width": 0 } }] }] }""", "marks[0].elements[0].size.width: A length is above 0")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "image", "file": "a", "size": { "depth": 1 } }] }] }""", "marks[0].elements[0].size has a member 'depth' that")]
     [InlineData("""{ "marks": [{ "kind": "stamp", "elements": [{ "kind": "page" }] }] }""", "marks[0].elements[0] names no file: give its file.")]
     [InlineData("""{ "marks": [{ "kind": "exhibit", "pieces": [{ "number": "1" }] }] }""", "marks[0] says nothing: give its lines, or french.")]

@@ -92,7 +92,7 @@ internal static class NoteDrafts
         };
     }
 
-    private static bool IsNear(double coordinate) => Math.Abs(coordinate) <= SpecNumber.Farthest;
+    private static bool IsNear(double coordinate) => Math.Abs(coordinate) <= PdfLength.Longest;
 
     private static PdfRectangle IconAt(double left, double top) => new(left, top - PdfNote.IconSize, left + PdfNote.IconSize, top);
 

@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Annotations;
 
@@ -25,7 +26,7 @@ public abstract class PdfFilledShapeBuilder<TBuilder> : PdfShapeBuilder<TBuilder
     /// <param name="on">How long each dash is, in points.</param>
     /// <param name="off">How long the gap between two is, in points.</param>
     /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">A length is not above 0, or is no finite number a reader holds.</exception>
+    /// <exception cref="ValueObjectException">One of them is no length (<see cref="PdfLength"/>).</exception>
     public TBuilder Dashed(double on, double off)
     {
         Spec = (PdfFilledShape)Spec with { LineStyle = PdfLineStyle.Dashed(on, off) };

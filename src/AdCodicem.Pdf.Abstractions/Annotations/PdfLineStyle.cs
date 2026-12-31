@@ -1,4 +1,5 @@
-using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Annotations;
 
@@ -16,10 +17,6 @@ public closed record PdfLineStyle
     /// <param name="on">How long each dash is, in points.</param>
     /// <param name="off">How long the gap between two is, in points.</param>
     /// <returns>The style.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">A length is not above 0, once written with four decimals, or is no finite number a reader holds.</exception>
-    public static PdfLineStyle Dashed(double on, double off) => new PdfDashedLine(Length(on, nameof(on)), Length(off, nameof(off)));
-
-    private static double Length(double value, string name) => ContentNumber.IsWritable(value) && !ContentNumber.IsWrittenZero(value)
-        ? value
-        : throw new ArgumentOutOfRangeException(name, value, "The length of a dash or of a gap is above 0.");
+    /// <exception cref="ValueObjectException">One of them is no length (<see cref="PdfLength"/>).</exception>
+    public static PdfLineStyle Dashed(double on, double off) => new PdfDashedLine((PdfLength)on, (PdfLength)off);
 }

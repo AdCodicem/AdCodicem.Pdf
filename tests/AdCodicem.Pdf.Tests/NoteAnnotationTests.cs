@@ -120,7 +120,7 @@ public sealed class NoteAnnotationTests
     public void What_is_as_far_and_as_high_as_a_viewer_holds_is_put()
     {
         PdfNote.At(1e9, -1e9).Position.Should().Be(new PdfPoint(1e9, -1e9));
-        PdfCaret.At(0, 0, static caret => caret.OfHeight(1e9)).Height.Should().Be(1e9);
+        PdfCaret.At(0, 0, static caret => caret.OfHeight(1e9)).Height.Value.Should().Be(1e9);
     }
 
     [Fact]

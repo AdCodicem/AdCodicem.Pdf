@@ -6,6 +6,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.TestSupport;
+using AdCodicem.ValueObjects;
 
 namespace AdCodicem.Pdf.Tests;
 
@@ -113,12 +114,9 @@ public sealed class LinkAnnotationTests
         FluentActions.Invoking(() => PdfLink.Over([], target)).Should().Throw<ArgumentException>().WithParameterName("quads");
         FluentActions.Invoking(() => PdfLink.Over(null!, target)).Should().Throw<ArgumentNullException>().WithParameterName("quads");
         FluentActions.Invoking(() => PdfLink.Over([new PdfQuad(Line)], target, null!)).Should().Throw<ArgumentNullException>().WithParameterName("configure");
-        FluentActions.Invoking(() => new PdfLinkFrame(1, null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new PdfLinkFrame((PdfLength)1, null!)).Should().Throw<ArgumentNullException>();
 
-        foreach (var width in (double[])[0, -1, double.NaN, double.PositiveInfinity])
-        {
-            FluentActions.Invoking(() => new PdfLinkFrame(width, new PdfGrayColor(0))).Should().Throw<ArgumentOutOfRangeException>();
-        }
+        FluentActions.Invoking(() => PdfLink.In(Line, target, link => link.Framed(0, new PdfGrayColor(0)))).Should().Throw<ValueObjectException>();
 
         PdfLink.Over([new PdfQuad(Line)], target).Should().Be(PdfLink.Over([new PdfQuad(Line)], target)).And.NotBe(PdfLink.In(Line, target));
         PdfLink.In(Line, target, link => link.Saying("a").Unframed()).Contents.Should().Be("a");

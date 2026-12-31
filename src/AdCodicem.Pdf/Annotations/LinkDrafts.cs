@@ -30,7 +30,7 @@ internal static class LinkDrafts
         judge.Link(link, value, document);
         var entries = link.Quads.Count == 0 ? new PdfDictionary(3) : TextMarkupDrafts.EntriesOf(TextMarkupDrafts.Named(link.Quads));
         entries.Set(key, value);
-        entries.Set(Border, new PdfArray([PdfInteger.Create(0), PdfInteger.Create(0), PdfPageCollection.Number(link.Frame?.Width ?? 0)]));
+        entries.Set(Border, new PdfArray([PdfInteger.Create(0), PdfInteger.Create(0), PdfPageCollection.Number(link.Frame?.Width.Value ?? 0)]));
 
         if (link.Frame is { } frame)
         {
