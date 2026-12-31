@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
@@ -63,5 +64,36 @@ public partial class CorpusAnnotationTests
         written.Where(static annotation => !annotation.Second.IsAlike && !BetweenPixels.Contains(annotation.First)).Should().BeEmpty("the two draw what we wrote alike");
         own.Where(static annotation => !annotation.Second.IsAlike && !OtherwiseInPdfJs.Contains(annotation.First)).Should().BeEmpty("what we write is what pdf.js draws of an annotation without");
         own.Count(static annotation => annotation.Second.IsAlike).Should().BeGreaterThan(9);
+    }
+
+    /// <summary>
+    /// The ends and the corners of the figures whose files give a rectangle that touches them, Okular's line and pypdf's polyline among them, are drawn whole:
+    /// a larger rectangle shows nothing more.
+    /// </summary>
+    [Fact]
+    public async Task No_missing_appearance_is_cut_by_the_rectangle_of_its_file()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        string[] files =
+        [
+            "vendor/pdfjs/okular-libreoffice62-line-without-appearance.pdf", "documents/contract/pypdf-contract-fr-annotated-without-appearances.pdf",
+            "documents/report/pdfium-ink-annot.pdf", "documents/report/pdfium-polygon-annot.pdf",
+        ];
+        var paths = files.Select(file =>
+        {
+            var path = output.PathOf($"held-{Path.GetFileName(file)}");
+            using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+            Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().BeGreaterThan(0, file);
+
+            // The referee has a box to enlarge in an annotation that has an appearance alone.
+            _ = Annotator.Remove(document, static filter => filter.Matching(static annotation => !annotation.HasAppearance));
+            _ = document.Save(path, cancellationToken: TestContext.Current.CancellationToken);
+            return path;
+        }).ToArray();
+
+        var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pymupdf_referee.py", ["uncut", .. paths.Select(referee.Map)]);
+
+        exitCode.Should().Be(0, stderr);
+        JsonSerializer.Deserialize<Uncut[]>(stdout, JsonSerializerOptions.Web)!.Select(static document => document.Grown).Should().Equal(0, 0, 0, 0);
     }
 }
