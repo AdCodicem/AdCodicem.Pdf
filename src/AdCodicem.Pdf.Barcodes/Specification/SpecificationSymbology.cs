@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace AdCodicem.Pdf.Barcodes;
 
 /// <summary>A symbology a <see cref="BarcodeSpecification"/> names.</summary>
@@ -15,11 +17,13 @@ internal sealed record SpecificationSymbology(
     public static readonly SpecificationSymbology[] All =
     [
         new("code128", 250, [SpecificationOption.Height, SpecificationOption.Gs1, SpecificationOption.Text],
-            static (content, _, isGs1) => isGs1 ? OfGs1(content, Code128.Create) : Code128.Create(content)),
+            static (content, _, isGs1) => isGs1 ? OfGs1(content, Code128.Create)
+                : Foreign(content, '\0', '\x7F', "A Code 128 holds ASCII characters alone") is { } flaw ? flaw
+                : Code128.Create(content)),
         Retail("ean13", 13, "An EAN-13", Ean13.Create),
         Retail("ean8", 8, "An EAN-8", Ean8.Create),
         Retail("upca", 12, "A UPC-A", UpcA.Create),
-        Retail("upce", 12, [7, 11], CompressedNumber.Whole, CompressedNumber.Completed, UpcE.Create),
+        Retail("upce", 12, [7, 11], "A UPC-E", CompressedNumber.Whole, CompressedNumber.Completed, UpcE.Create),
         new("pdf417", 2710, [SpecificationOption.Height, SpecificationOption.Correct],
             static (content, correct, _) => correct switch
             {
@@ -72,19 +76,28 @@ internal sealed record SpecificationSymbology(
         };
 
     private static SpecificationSymbology Retail(string name, int length, string called, Func<string, LinearBarcode> make) =>
-        Retail(name, length, [length - 1], digits => RetailNumber.Whole(digits, length, called), digits => RetailNumber.Completed(digits, length, called), make);
+        Retail(name, length, [length - 1], called, digits => RetailNumber.Whole(digits, length, called), digits => RetailNumber.Completed(digits, length, called), make);
 
     private static SpecificationSymbology Retail(
-        string name, int length, int[] lacking, Func<string, RetailNumber> whole, Func<string, RetailNumber> completed, Func<string, LinearBarcode> make) =>
+        string name, int length, int[] lacking, string called, Func<string, RetailNumber> whole, Func<string, RetailNumber> completed, Func<string, LinearBarcode> make) =>
         new(name, length, [SpecificationOption.Height, SpecificationOption.Text], (digits, _, _) =>
+            Foreign(digits, '0', '9', $"{called} holds digits alone") is { } flaw ? flaw
             // One that lacks its check digit is told which it would be, and never given it: a digit left out would make another article's.
-            (lacking.Contains(digits.Length) ? completed(digits) : whole(digits)) switch
+            : (lacking.Contains(digits.Length) ? completed(digits) : whole(digits)) switch
             {
                 RefusedRetailNumber refused => new SpecificationFlaw(SpecificationOption.Data, refused.Reason),
                 CheckedRetailNumber when !lacking.Contains(digits.Length) => make(digits),
-                CheckedRetailNumber when RetailNumber.Whole(digits, 12, "A UPC-A") is CheckedRetailNumber =>
-                    new SpecificationFlaw(SpecificationOption.Data, "These 12 digits are the whole number of a UPC-A: draw a upca, or write a 0 before them."),
                 CheckedRetailNumber number => new SpecificationFlaw(SpecificationOption.Data, FormattableString.Invariant(
-                    $"These {digits.Length} digits lack their check digit, the last of the number: where none of them is missing or wrong, it is {number.Digits[^1]}.")),
+                    $"These {digits.Length} digits lack their check digit, the last of the number: where none of them is missing or wrong, it is {number.Digits[^1]}.{OrUpcA(digits)}")),
             });
+
+    /// <summary>Says that digits that lack a check digit are also a whole UPC-A, where they are: one in ten of the first 12 of an EAN-13 is.</summary>
+    private static string OrUpcA(string digits) =>
+        RetailNumber.Whole(digits, 12, "A UPC-A") is CheckedRetailNumber ? " They can also be a whole UPC-A, which upca draws." : string.Empty;
+
+    /// <summary>Refuses the first character a code does not hold, at its place in the content; null where it holds them all.</summary>
+    private static SpecificationFlaw? Foreign(string content, char first, char last, string rule) =>
+        content.AsSpan().IndexOfAnyExceptInRange(first, last) is >= 0 and var place
+            ? new(SpecificationOption.Data, FormattableString.Invariant($"{rule}, and U+{Rune.GetRuneAt(content, place).Value:X4} is none."), place)
+            : null;
 }
