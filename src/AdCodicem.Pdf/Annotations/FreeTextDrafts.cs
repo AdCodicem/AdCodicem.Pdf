@@ -50,7 +50,11 @@ internal static class FreeTextDrafts
         return new AnnotationDraft(
             PdfAnnotationSubtype.FreeText,
             area,
-            new AnnotationAppearance.Saved(area, canvas => Draw(canvas, text, laid, callout, isAlone ? text.Opacity : PdfOpacity.Opaque)) { Opacity = isAlone ? PdfOpacity.Opaque : text.Opacity })
+            new AnnotationAppearance.Saved(area, canvas => Draw(canvas, text, laid, callout, isAlone ? text.Opacity : PdfOpacity.Opaque))
+            {
+                Opacity = isAlone ? PdfOpacity.Opaque : text.Opacity,
+                Settings = canvas => Set(canvas, text, laid),
+            })
         {
             Entries = EntriesOf(text, document, page, area, callout),
             Need = (16, "a free text annotation"),
@@ -93,6 +97,15 @@ internal static class FreeTextDrafts
         }
 
         _ = content.Restore();
+    }
+
+    /// <summary>Sets what the text is drawn with first, where any is.</summary>
+    private static void Set(GeneratedCanvas canvas, PdfFreeText text, Laid laid)
+    {
+        if (laid.Within is { } within && text.Contents is { } said)
+        {
+            canvas.SetText(said, within, text.Style, laid.Block);
+        }
     }
 
     /// <summary>Gives how many characters of <paramref name="text"/> do not fit.</summary>

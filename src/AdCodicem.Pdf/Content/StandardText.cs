@@ -85,7 +85,10 @@ internal sealed class StandardText : SimpleText
 
     /// <inheritdoc/>
     protected override void Set(PdfContentWriter content, DrawingHost document, bool shared) =>
-        TextSettings.Set(content, document.ReferenceTo(Font), Style, shared, strokes: HasMissing || (_fallsBack && _faces!.IsBold));
+        TextSettings.Set(content, FontOf(document), Style, shared, strokes: HasMissing || (_fallsBack && _faces!.IsBold));
+
+    /// <inheritdoc/>
+    public override PdfFontReference FontOf(DrawingHost document) => document.ReferenceTo(Font);
 
     /// <inheritdoc/>
     protected override void Draw(PdfContentWriter content, DrawingHost document, Line line, double x, double y)

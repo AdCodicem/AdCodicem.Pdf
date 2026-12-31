@@ -173,22 +173,41 @@ internal sealed class FaceText : SimpleText
     protected override void Set(PdfContentWriter content, DrawingHost document, bool shared)
     {
         var strokes = HasMissing;
-        var first = default(RegisteredFont);
 
         foreach (var line in Lines)
         {
             for (var at = line.Start; at < line.End;)
             {
                 var item = ItemAt(at);
-                first ??= item.Kind == FontClusterKind.Nothing ? null : item.Font;
                 strokes |= Thickens(item.Font);
                 at += item.Length;
             }
         }
 
-        _face = document.FaceOf(first!.Face);
+        _face = FirstFace(document);
         (_drawn, _isBold) = (null, false);
         TextSettings.Set(content, document.ReferenceTo(_face.Font), Style, shared, strokes);
+    }
+
+    /// <inheritdoc/>
+    public override PdfFontReference FontOf(DrawingHost document) => document.ReferenceTo(FirstFace(document).Font);
+
+    /// <summary>Gives the face of the first character that shows something.</summary>
+    private EmbeddedFace FirstFace(DrawingHost document)
+    {
+        var first = default(RegisteredFont);
+
+        foreach (var line in Lines)
+        {
+            for (var at = line.Start; first is null && at < line.End;)
+            {
+                var item = ItemAt(at);
+                first = item.Kind == FontClusterKind.Nothing ? null : item.Font;
+                at += item.Length;
+            }
+        }
+
+        return document.FaceOf(first!.Face);
     }
 
     /// <inheritdoc/>

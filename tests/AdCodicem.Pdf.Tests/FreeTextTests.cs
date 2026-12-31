@@ -429,7 +429,7 @@ public sealed class FreeTextTests
     public void A_faded_text_is_faded_as_one_object(string which, Action<PdfFreeTextBuilder> configure)
     {
         using var document = Open("");
-        _ = Annotator.Add(document, default, PdfFreeText.In(Area, "x", text => configure(text.Faded(0.5))));
+        _ = Annotator.Add(document, default, PdfFreeText.In(Area, "x", text => configure(text.StyledAs(style => style.Colored(new PdfRgbColor(1, 0, 0))).Faded(0.5))));
 
         using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
         var annotation = written.Annotations.Single();
@@ -445,13 +445,32 @@ public sealed class FreeTextTests
             var group = (PdfStream)forms!.Get(forms!.Keys.Single())!;
             group.Dictionary.GetDictionary(PdfName.Get("Group")).Should().NotBeNull();
             group.Dictionary.GetDictionary(PdfName.Resources)!.Entry("ExtGState").Should().BeNull();
+
+            // A viewer that edits it reads its size and its color where the form is drawn, set after it.
+            Latin(form).Should().MatchRegex(@"^/\w+ gs\n/\w+ Do\n1 0 0 rg\n/\w+ 12 Tf\n$");
+            Fonts(form).Should().Equal(Fonts(group)[0]);
         }
         else
         {
-            // A viewer that edits it reads its size where it is drawn.
+            // Or where it is drawn.
             forms.Should().BeNull();
-            Latin(form).Should().Contain(" 12 Tf");
+            Latin(form).Should().Contain("1 0 0 rg").And.Contain(" 12 Tf");
         }
+
+        static PdfObjectId[] Fonts(PdfStream form) => [.. form.Dictionary.GetDictionary(PdfName.Resources)!.GetDictionary(PdfName.Font)!.Select(font => ((PdfReference)font.Value).Id)];
+    }
+
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("a word longer than the area")]
+    public void A_faded_text_that_shows_nothing_names_no_font(string said)
+    {
+        using var document = Open("");
+        _ = Annotator.Add(document, default, PdfFreeText.In(new PdfRectangle(10, 10, 60, 12), said, text => text.Framed(PdfLineFrame.Default).Faded(0.5)));
+
+        using var written = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite).Written;
+
+        Latin(Appearance(written, written.Annotations.Single())).Should().EndWith("Do\n");
     }
 
     [Fact]

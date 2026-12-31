@@ -29,6 +29,12 @@ internal closed record AnnotationAppearance
     {
         /// <summary>Gets how much what it draws hides, composed together first; what draws it alone may set its own instead.</summary>
         public PdfOpacity Opacity { get; init; } = PdfOpacity.Opaque;
+
+        /// <summary>
+        /// Gets what is set, and draws nothing, beside what is composed together: pdf.js reads there the size and the color of the text it edits, and not in a
+        /// form within the appearance. Null for nothing.
+        /// </summary>
+        public Action<GeneratedCanvas>? Settings { get; init; }
     }
 
     /// <summary>A mark of the stamper's, which the save draws with the code that draws it on a page.</summary>
