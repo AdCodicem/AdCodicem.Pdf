@@ -65,6 +65,51 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
         }
     }
 
+    /// <summary>
+    /// The remote documents the manifest records no count for, compared where they are fetched, the Remote corpus job alone: the
+    /// unit suite's class of this name compares every other with the count recorded (#1481).
+    /// </summary>
+    [Fact]
+    public async Task Annotations_of_a_remote_document_with_no_count_recorded_are_those_pikepdf_counts()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var files = Corpus.PathsWhere(document => document.Origin == "remote" && document.Expect.Annotations is null && !document.Expect.Encrypted);
+        Assert.SkipWhen(files.Count == 0, "No remote document is fetched here: the Remote corpus job compares them.");
+        var list = output.PathOf("annotations-uncounted.txt");
+        await File.WriteAllLinesAsync(list, files.Select(file => referee.Map(Corpus.PathOf(file))), TestContext.Current.CancellationToken);
+        var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pikepdf_referee.py", "annotation-counts", referee.Map(list));
+        exitCode.Should().Be(0, stderr);
+        using var answer = JsonDocument.Parse(stdout);
+        var documents = answer.RootElement.GetProperty("documents");
+        documents.GetArrayLength().Should().Be(files.Count);
+        var compared = 0;
+        using var scope = new AssertionScope();
+
+        for (var at = 0; at < files.Count; at++)
+        {
+            if (documents[at].TryGetProperty("unread", out var reason))
+            {
+                // What the library recovers of a file pikepdf cannot open, no referee says: only a damaged one is excused.
+                Corpus.Get(files[at]).Expect.RefereeCheckSucceeds.Should().BeFalse($"pikepdf does not read {files[at]}: {reason}");
+                continue;
+            }
+
+            compared++;
+            var theirs = documents[at].GetProperty("counts").Deserialize<Dictionary<string, int>>()!;
+
+            // Whatever one document throws, the others are compared.
+            FluentActions.Invoking(() => Counted(files[at]).Should().BeEquivalentTo(theirs, files[at])).Should().NotThrow(files[at]);
+        }
+
+        compared.Should().BePositive("a run that compares nothing says nothing");
+
+        static Dictionary<string, int> Counted(string file)
+        {
+            using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+            return document.Annotations.GroupBy(annotation => annotation.Subtype?.Value ?? string.Empty).ToDictionary(group => group.Key, group => group.Count());
+        }
+    }
+
     [Theory]
     [InlineData(Contract, "Droit applicable", 1, "page")]
     [InlineData(Chapter, "strategischen Umsetzung betraut sind und Publikationsprozesse planen und steuern", 2, "name")]

@@ -317,7 +317,8 @@ level, key, name, MIME type, relationship and bytes to pikepdf's `attachments` c
 **Annotations (M11).** `annotations` counts the annotations the pages list, by subtype, as pikepdf finds them. Left out, the
 pages list none, or pikepdf cannot open the file. The unit suite's `CorpusAnnotationTests` holds every document to it, and the
 integration suite's holds each annotation's subtype, rectangle, flags, author, text, window, reply and layer to pikepdf's
-`annotations` command and to pdf.js's `getAnnotations()`.
+`annotations` command and to pdf.js's `getAnnotations()`. A remote document may have annotations and no count, not having been at
+hand when they were recorded: the integration suite asks pikepdf for the count of each, in the `Remote corpus` job.
 
 **The signed variants (M04)** live under `documents/signed/`, each a recorded transformation of `build_corpus.py` that its
 `derivedFrom` names: the signed twin of our contract, approved; certifications followed by changes — at P=2 a field
