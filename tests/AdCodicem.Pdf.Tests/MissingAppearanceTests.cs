@@ -11,6 +11,7 @@ namespace AdCodicem.Pdf.Tests;
 public sealed class MissingAppearanceTests
 {
     private const string Quads = "/QuadPoints [20 212 120 212 20 200 120 200]";
+    private static readonly int[] Corners = [20, 212, 120, 212, 20, 200, 120, 200];
     private static readonly PdfAnnotator Annotator = new();
 
     [Theory]
@@ -78,7 +79,7 @@ public sealed class MissingAppearanceTests
         var page = ((PdfDictionary)document.GetObject(id)).Clone();
         var highlight = new PdfDictionary(2);
         highlight.Set(PdfName.Subtype, PdfName.Get("Highlight"));
-        highlight.Set(PdfName.Get("QuadPoints"), new PdfArray([.. new[] { 20, 212, 120, 212, 20, 200, 120, 200 }.Select(static number => PdfInteger.Create(number))]));
+        highlight.Set(PdfName.Get("QuadPoints"), new PdfArray([.. Corners.Select(static number => PdfInteger.Create(number))]));
         page.Set(PdfName.Get("Annots"), new PdfArray([highlight]));
         document.SetObject(id, page);
         var before = document.ChangeState;

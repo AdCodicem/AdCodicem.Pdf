@@ -15,6 +15,9 @@ namespace AdCodicem.Pdf.Annotations;
 /// </remarks>
 internal static class AnnotationRemover
 {
+    /// <summary>What an entry of an array of annotations weighs where another page shares it: what its number, its state and its place in the page's own take.</summary>
+    private const int EntryCost = 128;
+
     private const string Encrypted = "The document is encrypted: no annotation is taken out of it, since the library cannot save it yet.";
 
     /// <summary>Takes out one annotation.</summary>
@@ -85,11 +88,14 @@ internal static class AnnotationRemover
     /// with those.
     /// </summary>
     /// <exception cref="InvalidOperationException">A page with some is no object of its own, or the filter's condition changed the document.</exception>
+    /// <exception cref="PdfLimitExceededException">Pages share arrays of annotations, for more than may be gone through again.</exception>
     public static List<PageAnnotations> Chosen(PdfDocument document, PdfAnnotationFilter filter, Func<PdfAnnotation, bool> choice, bool cascades)
     {
         ThrowIfWidgets(filter);
         var pages = new List<PageAnnotations>();
         var walked = new HashSet<PdfObjectId>();
+        var arrays = new HashSet<PdfObjectId>();
+        using var marks = new MarksInFile(document);
         var takesPopups = filter.Subtypes.Contains(PdfAnnotationSubtype.Popup);
         var state = document.ChangeState;
 
@@ -99,6 +105,14 @@ internal static class AnnotationRemover
             if (document.Pages[(PdfPageIndex)index].Id is { } id && !walked.Add(id))
             {
                 continue;
+            }
+
+            // Each page is given an array of its own, however many share one.
+            if (document.Pages[(PdfPageIndex)index].Dictionary.GetRaw(AnnotationKeys.Annots) is PdfReference shared && !arrays.Add(shared.Target()))
+            {
+                marks.Weigh(
+                    shared.AsArray() is { } array ? array.Count * (long)EntryCost : 0,
+                    "The arrays of annotations the document's pages share, each written again for each page, are more than may be read.");
             }
 
             if (PageAnnotations.Of(document, index, choice, takesPopups, cascades) is { } taken)

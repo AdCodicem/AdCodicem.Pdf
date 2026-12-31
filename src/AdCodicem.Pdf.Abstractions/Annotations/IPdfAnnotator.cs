@@ -69,6 +69,10 @@ public interface IPdfAnnotator
     /// <exception cref="PdfConformanceException">
     /// The document claims PDF/A-3, and would still embed a file the annotation alone associated with it: nothing changed.
     /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Elements of the logical structure share the same lists, for more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again: nothing changed.
+    /// </exception>
     int Remove(IPdfDocument document, PdfAnnotation annotation);
 
     /// <summary>Takes the annotations of a filter out of their pages, each as <see cref="Remove(IPdfDocument, PdfAnnotation)"/> does.</summary>
@@ -92,6 +96,10 @@ public interface IPdfAnnotator
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="PdfConformanceException">
     /// The document claims PDF/A-3, and would still embed a file an annotation taken out alone associated with it: nothing changed.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Pages share arrays of annotations, or elements of the logical structure the same lists, for more than
+    /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again: nothing changed.
     /// </exception>
     int Remove(IPdfDocument document, PdfAnnotationFilter filter);
 
@@ -119,6 +127,9 @@ public interface IPdfAnnotator
     /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="PdfConformanceException">
     /// The drawing breaks the PDF/A or PDF/UA claim of the document, and <see cref="PdfAnnotatorOptions.Conformance"/> refuses it: nothing changed.
+    /// </exception>
+    /// <exception cref="PdfLimitExceededException">
+    /// Pages share arrays of annotations, for more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again: nothing changed.
     /// </exception>
     int DrawMissingAppearances(IPdfDocument document, PdfAnnotationFilter filter);
 }

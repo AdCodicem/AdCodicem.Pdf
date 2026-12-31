@@ -35,6 +35,6 @@ internal static class AnnotationStructure
         }
 
         using var marks = new MarksInFile(document);
-        new StructurePruning(document, [], objects, keys, marks.Weigh).Run();
+        new StructurePruning(document, [], objects, keys, size => marks.Weigh(size, "The lists the elements of the document's structure share, gone through again for each, are more than may be read.")).Run();
     }
 }

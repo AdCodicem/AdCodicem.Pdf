@@ -95,6 +95,45 @@ public sealed class AnnotationRemovalTests
         Annotator.Remove(document, filter => filter.By("A")).Should().Be(Count);
     }
 
+    [Fact]
+    public void A_page_of_half_a_million_annotations_loses_those_asked_for()
+    {
+        const int Count = 500_000;
+        var page = new StringBuilder("/Annots [", 32 * Count);
+
+        for (var i = 0; i < Count; i++)
+        {
+            _ = page.Append(i % 2 == 0 ? "<</Subtype/Text/T(A)>>" : "<</Subtype/Text>>");
+        }
+
+        using var document = Open(page.Append(']').ToString());
+
+        Annotator.Remove(document, filter => filter.By("A")).Should().Be(Count / 2);
+        document.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Get("Annots"))!.Count.Should().Be(Count / 2);
+    }
+
+    [Theory]
+    [InlineData(100_000, true)]
+    [InlineData(1_000_000, false)]
+    public void Pages_that_share_an_array_of_annotations_are_given_one_each_within_the_reader_s_guard(int limit, bool isRefused)
+    {
+        var file = ImposedDocument.Of(
+            [.. Enumerable.Repeat("/Annots 90000 0 R", 50)],
+            more: file => file.WithObject(90_000, $"[<< /Subtype /Text /T (A) >> {string.Concat(Enumerable.Repeat("<< /Subtype /Text >>", 99))}]"));
+        using var document = (PdfDocument)new PdfReader(new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } }).Open(file);
+        var remove = () => Annotator.Remove(document, filter => filter.By("A"));
+
+        if (isRefused)
+        {
+            remove.Should().Throw<PdfLimitExceededException>().Which.Message.Should().Contain("annotations");
+            document.Changes.Should().BeNull();
+        }
+        else
+        {
+            remove().Should().Be(50);
+        }
+    }
+
     [Theory]
     [InlineData("/Parent 40 0 R", 2)]
     [InlineData("", 2)]
@@ -185,7 +224,7 @@ public sealed class AnnotationRemovalTests
         Annotator.Remove(document, filter => filter.OnPages(0)).Should().Be(1);
 
         document.Annotations.OnPage((PdfPageIndex)0).Should().BeEmpty();
-        document.Annotations.OnPage((PdfPageIndex)1).Should().HaveCount(2);
+        document.Annotations.OnPage((PdfPageIndex)1).Should().ContainSingle();
     }
 
     [Fact]
@@ -330,7 +369,7 @@ public sealed class AnnotationRemovalTests
 
         FluentActions.Invoking(() => Annotator.Remove(document, annotations[0])).Should().Throw<ArgumentException>().WithParameterName("annotation").WithMessage("The annotation is the face of a form field*");
         FluentActions.Invoking(() => Annotator.Remove(document, filter => filter.OfSubtype(PdfAnnotationSubtype.Text, PdfAnnotationSubtype.Widget))).Should().Throw<ArgumentException>().WithParameterName("filter");
-        FluentActions.Invoking(() => Annotator.Remove(document, other.Annotations.Single())).Should().Throw<ArgumentException>().WithMessage("The annotation belongs to another document*");
+        FluentActions.Invoking(() => Annotator.Remove(document, other.Annotations.Single())).Should().Throw<ArgumentException>().WithMessage("The annotation is not one this document gave*");
         FluentActions.Invoking(() => Annotator.Remove(document, filter => filter.OnPages(1))).Should().Throw<ArgumentOutOfRangeException>();
         FluentActions.Invoking(() => Annotator.Remove(direct, direct.Annotations.First())).Should().Throw<InvalidOperationException>().WithMessage("Page 0 is no page object*");
         FluentActions.Invoking(() => Annotator.Remove(direct, PdfAnnotationFilter.Default)).Should().Throw<InvalidOperationException>().WithMessage("Page 0 is no page object*");

@@ -180,6 +180,21 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
     }
 
     /// <summary>
+    /// Lists the annotations of each document, what names one no page lists, and how many problems qpdf's <c>--check</c> finds. One run of the referee
+    /// reads them all.
+    /// </summary>
+    public async Task<IReadOnlyList<PikepdfAnnotationTies>> AnnotationTiesAsync(IReadOnlyList<string> paths)
+    {
+        using var answer = await RunAsync(["annotation-ties", .. paths.Select(container.Map)]).ConfigureAwait(false);
+        return [.. answer.RootElement.GetProperty("documents").EnumerateArray().Select(static document => new PikepdfAnnotationTies(
+            [.. document.GetProperty("annotations").EnumerateArray().Select(static annotation =>
+                (annotation.GetProperty("page").GetInt32(), annotation.GetProperty("subtype").GetString(), annotation.GetProperty("author").GetString()))],
+            Strings(document.GetProperty("dangling")),
+            document.GetProperty("unowned").GetInt32(),
+            document.GetProperty("problems").GetInt32() + document.GetProperty("warnings").GetArrayLength()))];
+    }
+
+    /// <summary>
     /// Gives how many signature dictionaries the objects of each document hold, whatever reaches them.
     /// </summary>
     public async Task<IReadOnlyList<int>> SignatureDictionariesAsync(params IReadOnlyList<string> paths)
