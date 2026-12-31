@@ -73,14 +73,14 @@ internal sealed class SwissQrBillRules
         }
     }
 
-    /// <summary>Checks that the account is paid in the currency (2.8).</summary>
+    /// <summary>Checks that the account is paid in the currency (2.10).</summary>
     /// <param name="account">The account.</param>
     /// <param name="currency">The currency, or null where it is not known.</param>
     public void CheckCurrency(Iban account, SwissQrCurrency? currency)
     {
         if (currency is SwissQrCurrency.Euros && IsSwiss(account) && SwissQrGuidelines.IsQrIban(account))
         {
-            Add(SwissQrBillField.Currency, "2.8", "The account is a QR-IBAN, which is paid in francs alone: a bill in euros has the account's other IBAN.");
+            Add(SwissQrBillField.Currency, "2.10", "The account is a QR-IBAN, which is paid in francs alone: a bill in euros has the account's other IBAN.");
         }
     }
 
