@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
@@ -20,26 +19,25 @@ public class LayerRemovalRefereeTests(RefereeContainer referee, RefereeOutput ou
     /// <summary>What a comparison allows: text that follows text taken out is placed by a number the font's widths give, which may fall a hair apart.</summary>
     private const int MostPixels = 40;
 
+    /// <summary>Compares a document with another. Each pair is a command of its own: a map takes a good part of the time one has.</summary>
     private const string Script = """
-        mkdir -p /tmp/layers
-        while IFS='|' read -r name before after; do
-          rm -f /tmp/layers/*
-          pdftoppm -r 40 -l 12 "$before" /tmp/layers/before 2> /dev/null
-          pdftoppm -r 40 -l 12 "$after" /tmp/layers/after 2> /dev/null
-          pages=0; most=0
-          for page in /tmp/layers/before-*.ppm; do
-            other="/tmp/layers/after-${page##*before-}"
-            apart=$(cmp -l "$page" "$other" 2> /dev/null | awk '{ a = $2 % 10 + int($2 / 10) % 10 * 8 + int($2 / 100) * 64; b = $3 % 10 + int($3 / 10) % 10 * 8 + int($3 / 100) * 64; d = a - b; if (d < -40 || d > 40) n++ } END { print n + 0 }')
-            test -s "$other" && test "$(wc -c < "$page")" = "$(wc -c < "$other")" || apart=999999
-            test "$apart" -gt "$most" && most=$apart
-            pages=$((pages + 1))
-          done
-          pdftotext "$before" /tmp/layers/before.txt 2> /dev/null; pdftotext "$after" /tmp/layers/after.txt 2> /dev/null
-          text=0; cmp -s /tmp/layers/before.txt /tmp/layers/after.txt && text=1
-          qpdf --check "$before" > /dev/null 2>&1; was=$?; qpdf --check "$after" > /dev/null 2>&1; is=$?
-          checked=0; test "$is" -gt "$was" && checked=1
-          echo "$name|$pages|$most|$text|$checked"
-        done < "$1"
+        work=$(mktemp -d)
+        pdftoppm -r 40 -l 12 "$1" "$work/before" 2> /dev/null
+        pdftoppm -r 40 -l 12 "$2" "$work/after" 2> /dev/null
+        pages=0; most=0
+        for page in "$work"/before-*.ppm; do
+          other="$work/after-${page##*before-}"
+          apart=$(cmp -l "$page" "$other" 2> /dev/null | awk '{ a = $2 % 10 + int($2 / 10) % 10 * 8 + int($2 / 100) * 64; b = $3 % 10 + int($3 / 10) % 10 * 8 + int($3 / 100) * 64; d = a - b; if (d < -40 || d > 40) n++ } END { print n + 0 }')
+          test -s "$other" && test "$(wc -c < "$page")" = "$(wc -c < "$other")" || apart=999999
+          test "$apart" -gt "$most" && most=$apart
+          pages=$((pages + 1))
+        done
+        pdftotext "$1" "$work/before.txt" 2> /dev/null; pdftotext "$2" "$work/after.txt" 2> /dev/null
+        text=0; cmp -s "$work/before.txt" "$work/after.txt" && text=1
+        qpdf --check "$1" > /dev/null 2>&1; was=$?; qpdf --check "$2" > /dev/null 2>&1; is=$?
+        checked=0; test "$is" -gt "$was" && checked=1
+        rm -rf "$work"
+        echo "$pages|$most|$text|$checked"
         """;
 
     [Fact]
@@ -47,8 +45,7 @@ public class LayerRemovalRefereeTests(RefereeContainer referee, RefereeOutput ou
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         var token = TestContext.Current.CancellationToken;
-        var list = new StringBuilder();
-        var compared = 0;
+        var compared = new List<(string Name, string Before, string After)>();
 
         foreach (var file in Corpus.PathsWhere(static document => document.Features.Contains("optional-content") && !document.Expect.Encrypted).Where(static file => File.Exists(Corpus.PathOf(file))))
         {
@@ -64,20 +61,20 @@ public class LayerRemovalRefereeTests(RefereeContainer referee, RefereeOutput ou
                     document => Hide(document, id));
             }
 
-            void Compare(string name, Action<PdfDocument> edit, Action<PdfDocument> hide)
-            {
-                list.Append(name).Append('|').Append(Written(file, $"{compared}-hidden", hide)).Append('|').Append(Written(file, $"{compared}-edited", edit)).Append('\n');
-                compared++;
-            }
+            void Compare(string name, Action<PdfDocument> edit, Action<PdfDocument> hide) =>
+                compared.Add((name, Written(file, $"{compared.Count}-hidden", hide), Written(file, $"{compared.Count}-edited", edit)));
         }
 
-        var listed = output.PathOf("layers-list.txt");
-        await File.WriteAllTextAsync(listed, list.ToString(), token);
-        var (exitCode, stdout, stderr) = await referee.RunAsync("sh", "-c", Script, "judge", referee.Map(listed));
-        exitCode.Should().Be(0, stderr);
+        compared.Should().NotBeEmpty();
+        var judged = new List<string[]>(compared.Count);
 
-        var judged = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(static line => line.Split('|')).ToList();
-        judged.Should().HaveCount(compared);
+        foreach (var (name, before, after) in compared)
+        {
+            var (exitCode, stdout, stderr) = await referee.RunAsync("sh", "-c", Script, "judge", before, after);
+            exitCode.Should().Be(0, $"{name} is compared: {stderr}");
+            judged.Add([name, .. stdout.Trim().Split('|')]);
+        }
+
         judged.Where(static line => int.Parse(line[1], CultureInfo.InvariantCulture) is 0 or > Pages).Select(static line => line[0]).Should().BeEmpty("poppler draws the pages compared");
         judged.Where(static line => int.Parse(line[2], CultureInfo.InvariantCulture) > MostPixels).Select(static line => $"{line[0]}: {line[2]}").Should().BeEmpty("a page shows what it showed");
         judged.Where(static line => line[3] != "1").Select(static line => line[0]).Should().BeEmpty("poppler reads the text it read");
