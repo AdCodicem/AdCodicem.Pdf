@@ -430,6 +430,16 @@ German, French, Italian and English, not Romansh, and does not print the billing
   are two annotated documents of Reader and of Acrobat without their appearances.
 - `documents/form/qpdf-uscis-ar11-xfa-form-decrypted.pdf` is the USCIS form in the clear, for its two layers, one printed and one viewed.
   Its usage rights were signed over the encrypted bytes: their byte range ends after the file does.
+- `documents/contract/pymupdf-contract-fr-annotated.pdf` holds every markup subtype but a movie's and a sound's, drawn by MuPDF, and
+  `documents/contract/pdfjs-contract-fr-annotated-in-editor.pdf` what pdf.js's own editor writes, driven in Chromium by `pdfjs_editor.mjs`.
+- `documents/contract/libreoffice-commented-contract-fr.pdf` is a document's comments exported by LibreOffice, from
+  `commented-contract-fr.fodt`: notes without appearance, 0.05 points wide, dated all zeros, a reply no key links to what it answers.
+- `documents/contract/pikepdf-contract-fr-review-thread.pdf` and `pikepdf-contract-fr-layers.pdf` are constructions, from the
+  specification: replies and review states, and the layers' expressions, policies, radio buttons, lock, configurations and order.
+  pdf.js 6.5 and poppler 24.02 show the layers as the lines drawn on them say; `mutool draw` opens the first alternate configuration instead.
+- `documents/report/pdfium-*.pdf` are five of PDFium's hand-written templates, `sources/pdfium/*.in`, their offsets computed by the script.
+
+What Foxit, Okular, Acrobat, macOS Preview and Edge write is under `vendor/pdfjs/` (`docs/corpus-sources.md`).
 
 ## Use-case categories
 

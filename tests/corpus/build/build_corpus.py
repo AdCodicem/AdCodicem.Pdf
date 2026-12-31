@@ -154,7 +154,7 @@ def build_with_chromium(source: Path, target: Path) -> None:
 
 
 def build_with_libreoffice(source: Path, target: Path, pdf_a: bool = False, relative_links: bool = False,
-                           remote_links: bool = False) -> None:
+                           remote_links: bool = False, notes: bool = False) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     options = {}
     if pdf_a:
@@ -167,6 +167,9 @@ def build_with_libreoffice(source: Path, target: Path, pdf_a: bool = False, rela
         # Links to other PDFs are written as GoToR actions, and each anchor of the document as a named destination.
         options["PDFViewSelection"] = {"type": "long", "value": 1}
         options["ExportBookmarksToPDFDestination"] = {"type": "boolean", "value": True}
+    if notes:
+        # Comments are written as annotations.
+        options["ExportNotes"] = {"type": "boolean", "value": True}
     convert_to = "pdf:writer_pdf_Export:" + json.dumps(options, separators=(",", ":")) if options else "pdf"
 
     with tempfile.TemporaryDirectory() as outdir:
@@ -176,7 +179,7 @@ def build_with_libreoffice(source: Path, target: Path, pdf_a: bool = False, rela
             "--headless",
             f"-env:UserInstallation={profile.as_uri()}",
             "--convert-to", convert_to,
-            "--infilter=HTML (StarWriter)",
+            *(["--infilter=HTML (StarWriter)"] if source.suffix == ".html" else []),
             "--outdir", outdir,
             str(source.resolve()),
         ])
@@ -2728,7 +2731,14 @@ PYPDF_ANNOTATED = "documents/contract/pypdf-contract-fr-annotated-without-appear
 READER_WITHOUT_APPEARANCES = "documents/report/qpdf-reader10-annotated-without-appearances.pdf"
 ATTACHMENT_WITHOUT_APPEARANCE = "documents/contract/qpdf-word-file-attachment-without-appearance.pdf"
 AR11_DECRYPTED = "documents/form/qpdf-uscis-ar11-xfa-form-decrypted.pdf"
-ANNOTATED_FILES = (PYPDF_ANNOTATED, READER_WITHOUT_APPEARANCES, ATTACHMENT_WITHOUT_APPEARANCE, AR11_DECRYPTED)
+LIBREOFFICE_COMMENTED = "documents/contract/libreoffice-commented-contract-fr.pdf"
+PDFJS_ANNOTATED = "documents/contract/pdfjs-contract-fr-annotated-in-editor.pdf"
+PYMUPDF_ANNOTATED = "documents/contract/pymupdf-contract-fr-annotated.pdf"
+REVIEW_THREAD = "documents/contract/pikepdf-contract-fr-review-thread.pdf"
+LAYERED = "documents/contract/pikepdf-contract-fr-layers.pdf"
+PDFIUM_PREFIX = "documents/report/pdfium-"
+ANNOTATED_FILES = (PYPDF_ANNOTATED, READER_WITHOUT_APPEARANCES, ATTACHMENT_WITHOUT_APPEARANCE, AR11_DECRYPTED,
+                   LIBREOFFICE_COMMENTED, PDFJS_ANNOTATED, PYMUPDF_ANNOTATED, REVIEW_THREAD, LAYERED)
 
 
 def derive_decrypted(source: Path, target: Path) -> None:
@@ -2802,15 +2812,39 @@ def derive_annotated_with_pypdf(source: Path, target: Path) -> None:
     writer.write(target)
 
 
+def derive_annotated_in_pdfjs(source: Path, target: Path) -> str:
+    """
+    Draws free text, ink, two highlights and an image stamp on the contract's first page with pdf.js's own editor, driven in
+    Chromium by `pdfjs_editor.mjs`, and returns pdf.js's version: the one the integration tests' referee pins.
+    """
+    pinned = ROOT.parent / "AdCodicem.Pdf.IntegrationTests" / "Referees" / "pdfjs"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as folder:
+        for name in ("package.json", "package-lock.json"):
+            shutil.copyfile(pinned / name, Path(folder) / name)
+        run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", folder])
+        run(["node", str(Path(__file__).with_name("pdfjs_editor.mjs")), folder, str(source), str(target)])
+        return json.loads((Path(folder) / "node_modules" / "pdfjs-dist" / "package.json").read_text(encoding="utf-8"))["version"]
+
+
 def build_annotated_documents(versions: dict[str, str]) -> list[dict]:
     """Writes the annotated documents of M11 and returns their manifest entries."""
     import importlib.metadata
+
+    import corpus_annotations as annotations
 
     contract = DOCUMENTS / "contract" / "chromium-contract-fr.pdf"
     derive_annotated_with_pypdf(contract, ROOT / PYPDF_ANNOTATED)
     derive_without_appearances(ROOT / READER_ANNOTATED, ROOT / READER_WITHOUT_APPEARANCES)
     derive_without_appearances(ROOT / WORD_ATTACHMENT, ROOT / ATTACHMENT_WITHOUT_APPEARANCE)
     derive_decrypted(ROOT / AR11, ROOT / AR11_DECRYPTED)
+    build_with_libreoffice(SOURCES / "commented-contract-fr.fodt", ROOT / LIBREOFFICE_COMMENTED, notes=True)
+    pdfjs = derive_annotated_in_pdfjs(contract, ROOT / PDFJS_ANNOTATED)
+    annotations.derive_annotated_with_pymupdf(contract, ROOT / PYMUPDF_ANNOTATED)
+    annotations.derive_review_thread(contract, ROOT / REVIEW_THREAD)
+    annotations.derive_layered(contract, ROOT / LAYERED)
+    ours = "MIT (derived from our own document)"
+    mupdf = importlib.metadata.version("PyMuPDF")
 
     def expect(name: str, **more) -> dict:
         return {"pages": page_count(ROOT / name), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [], **more}
@@ -2854,7 +2888,66 @@ def build_annotated_documents(versions: dict[str, str]) -> list[dict]:
                    expect=expect(AR11_DECRYPTED, textContains=["Alien's Change of Address Card", "Form AR-11 Edition 11/02/22"],
                                  findings=["object.key-missing", "object.value-type-wrong", "font.not-embedded",
                                            "signature.byte-range-malformed"])),
+        make_entry(ROOT / LIBREOFFICE_COMMENTED,
+                   title="A contract's comments exported by LibreOffice: a remark, its reply, a resolved one, as notes a twentieth of a point "
+                         "wide, dated all zeros, without appearance or reply link",
+                   useCase="contract", producer=f"{run(['soffice', '--version']).stdout.strip()}", origin="generated",
+                   license="MIT (our own source)",
+                   features=["annotations-without-appearance", "text-annotation-with-popup", "annotation-date-malformed",
+                             "popup-without-rect", "libreoffice-comments"],
+                   expect=expect(LIBREOFFICE_COMMENTED, textContains=["Contrat de prestation commenté", "sous trente jours"],
+                                 findings=["object.key-missing"])),
+        make_entry(ROOT / PDFJS_ANNOTATED,
+                   title="The contract annotated in pdf.js's editor: free text, ink, a highlight of the title, a free highlight, an image stamp",
+                   useCase="contract",
+                   producer=f"pdf.js {pdfjs} in {run([chromium_path(), '--version']).stdout.strip()}, over Chromium's contract",
+                   origin="derived", license=ours, derivedFrom=derivation(contract, derive_annotated_in_pdfjs),
+                   features=["freetext-annotation", "ink-annotation", "ink-highlight-intent", "highlight-annotation-quadpoints",
+                             "stamp-annotation", "image-stamp"],
+                   expect=expect(PDFJS_ANNOTATED, textContains=["Article 1", "Droit applicable"])),
+        make_entry(ROOT / PYMUPDF_ANNOTATED,
+                   title="The contract annotated through PyMuPDF: the four text markups, free text plain, turned and as a callout, a line and a "
+                         "polyline with endings, a cloudy polygon, shapes, ink, a caret, two stamps, a pinned file, a redaction not applied, "
+                         "a note and its reply",
+                   useCase="contract", producer=f"PyMuPDF {mupdf} over Chromium's contract", origin="derived", license=ours,
+                   derivedFrom=derivation(contract, annotations.derive_annotated_with_pymupdf),
+                   features=["highlight-annotation-quadpoints", "underline-annotation", "squiggly-annotation", "strikeout-annotation",
+                             "freetext-annotation", "freetext-callout-intent", "line-annotation", "line-arrow-endings",
+                             "polyline-annotation", "polygon-annotation", "cloudy-border", "square-annotation", "circle-annotation",
+                             "ink-annotation", "caret-annotation", "stamp-annotation", "image-stamp", "fileattachment-annotation",
+                             "redact-annotation", "text-annotation-with-popup", "reply-annotation"],
+                   expect=expect(PYMUPDF_ANNOTATED, textContains=["Article 7", "Droit applicable"], attachments=["annexe.txt"])),
+        make_entry(ROOT / REVIEW_THREAD,
+                   title="A review of the contract: a remark, a reply, a reply to it, three review states and a mark, and a replacement in a "
+                         "group, none with an appearance",
+                   useCase="contract", producer=f"{versions['qpdf']}, a construction from ISO 32000-2, over Chromium's contract",
+                   origin="derived", license=ours, derivedFrom=derivation(contract, annotations.derive_review_thread),
+                   features=["annotations-without-appearance", "highlight-annotation-quadpoints", "reply-annotation", "review-state",
+                             "marked-state", "replace-group", "caret-annotation", "strikeout-annotation"],
+                   expect=expect(REVIEW_THREAD, textContains=["Article 1", "Droit applicable"])),
+        make_entry(ROOT / LAYERED,
+                   title="The contract with seven layers: visibility expressions, the four membership policies, radio buttons, a locked group, "
+                         "two alternate configurations, a labeled order, one group viewed, one printed, and a watermark at a fixed place on paper",
+                   useCase="contract", producer=f"{versions['qpdf']}, a construction from ISO 32000-2, over Chromium's contract",
+                   origin="derived", license=ours, derivedFrom=derivation(contract, annotations.derive_layered),
+                   features=["optional-content", "layers-visibility-expressions", "layers-membership-policies", "layers-radio-button-groups",
+                             "layers-locked", "layers-alternate-configurations", "layers-nested-order", "layers-print-and-view-usage",
+                             "xobject-on-layer", "annotation-on-layer", "watermark-annotation-fixed-print", "link-annotations"],
+                   expect=expect(LAYERED, textContains=["Article 7", "Groupe Fond verrouillé, en marche"],
+                                 findings=["object.value-type-wrong"])),
+        *[build_pdfium_document(template, annotations) for template in annotations.PDFIUM_TEMPLATES],
     ]
+
+
+def build_pdfium_document(template: str, annotations) -> dict:
+    """One of PDFium's hand-written templates, made a document, and its entry."""
+    target = ROOT / f"{PDFIUM_PREFIX}{template.replace('_', '-')}.pdf"
+    annotations.build_from_pdfium_template(SOURCES / "pdfium" / f"{template}.in", target)
+    title, features, findings = annotations.PDFIUM_TEMPLATES[template]
+    return make_entry(target, title=title, useCase="report", producer="Written by hand by the PDFium authors, its offsets computed here",
+                      origin="generated", license="BSD-3-Clause (PDFium, Copyright 2014 The PDFium Authors)", features=features,
+                      expect={"pages": 1, "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
+                              "findings": findings, "hasExtractableText": False})
 
 
 def refresh_annotations() -> int:
@@ -2866,7 +2959,7 @@ def refresh_annotations() -> int:
     versions = dict(manifest.get("producers", {}))
     write_manifest(versions, replace_entries(
         manifest["documents"], build_annotated_documents(versions),
-        lambda entry: is_ours(entry) and entry["file"] in ANNOTATED_FILES))
+        lambda entry: is_ours(entry) and (entry["file"] in ANNOTATED_FILES or entry["file"].startswith(PDFIUM_PREFIX))))
     return 0
 
 

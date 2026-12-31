@@ -204,7 +204,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   tinyhtml5, Brotli and fontTools (MIT), zopfli (Apache-2.0) and Pyphen (GPL-2.0-or-later, LGPL-2.1-or-later or MPL-1.1), as
   `requirements-weasyprint.txt` beside it pins them, with Pango (LGPL-2.0-or-later) from the system. qrbill (MIT)
   and what it needs (MIT, BSD-3-Clause, and LGPL-2.0-or-later for python-stdnum) are pinned the same way in `requirements-qrbill.txt`,
-  and pypdf (BSD-3-Clause), which needs nothing, in `requirements-annotations.txt`.
+  and pypdf (BSD-3-Clause) and PyMuPDF (AGPL-3.0, the Python referees' too), which need nothing, in `requirements-annotations.txt`; pdf.js
+  (Apache-2.0) is the referees' `pdfjs-dist`, from their lock file, driven by the machine's Playwright (Apache-2.0).
 - **`adpdf`'s Native AOT executables**, in the tool's platform packages and attached to each release, compile in the
   .NET runtime and libraries (MIT), with the third-party software they include, whose notices each such package carries
   under `licenses/dotnet/`, beside `NOTICE`, and each release attaches beside the executables. They link the system's C

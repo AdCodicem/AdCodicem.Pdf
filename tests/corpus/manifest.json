@@ -4674,6 +4674,335 @@
       }
     },
     {
+      "file": "documents/contract/libreoffice-commented-contract-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "A contract's comments exported by LibreOffice: a remark, its reply, a resolved one, as notes a twentieth of a point wide, dated all zeros, without appearance or reply link",
+      "useCase": "contract",
+      "producer": "LibreOffice 24.2.7.2 420(Build:2)",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "annotations-without-appearance",
+        "text-annotation-with-popup",
+        "annotation-date-malformed",
+        "popup-without-rect",
+        "libreoffice-comments"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Contrat de prestation commenté",
+          "sous trente jours"
+        ],
+        "findings": [
+          "object.key-missing"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/pdfjs-contract-fr-annotated-in-editor.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The contract annotated in pdf.js's editor: free text, ink, a highlight of the title, a free highlight, an image stamp",
+      "useCase": "contract",
+      "producer": "pdf.js 6.5.438 in Google Chrome for Testing 159.0.8154.112, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "derive_annotated_in_pdfjs"
+      },
+      "features": [
+        "freetext-annotation",
+        "ink-annotation",
+        "ink-highlight-intent",
+        "highlight-annotation-quadpoints",
+        "stamp-annotation",
+        "image-stamp"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Article 1",
+          "Droit applicable"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 2
+      }
+    },
+    {
+      "file": "documents/contract/pymupdf-contract-fr-annotated.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The contract annotated through PyMuPDF: the four text markups, free text plain, turned and as a callout, a line and a polyline with endings, a cloudy polygon, shapes, ink, a caret, two stamps, a pinned file, a redaction not applied, a note and its reply",
+      "useCase": "contract",
+      "producer": "PyMuPDF 1.28.2 over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "derive_annotated_with_pymupdf"
+      },
+      "features": [
+        "highlight-annotation-quadpoints",
+        "underline-annotation",
+        "squiggly-annotation",
+        "strikeout-annotation",
+        "freetext-annotation",
+        "freetext-callout-intent",
+        "line-annotation",
+        "line-arrow-endings",
+        "polyline-annotation",
+        "polygon-annotation",
+        "cloudy-border",
+        "square-annotation",
+        "circle-annotation",
+        "ink-annotation",
+        "caret-annotation",
+        "stamp-annotation",
+        "image-stamp",
+        "fileattachment-annotation",
+        "redact-annotation",
+        "text-annotation-with-popup",
+        "reply-annotation"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Article 7",
+          "Droit applicable"
+        ],
+        "attachments": [
+          "annexe.txt"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/pikepdf-contract-fr-review-thread.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "A review of the contract: a remark, a reply, a reply to it, three review states and a mark, and a replacement in a group, none with an appearance",
+      "useCase": "contract",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1, a construction from ISO 32000-2, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "derive_review_thread"
+      },
+      "features": [
+        "annotations-without-appearance",
+        "highlight-annotation-quadpoints",
+        "reply-annotation",
+        "review-state",
+        "marked-state",
+        "replace-group",
+        "caret-annotation",
+        "strikeout-annotation"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Article 1",
+          "Droit applicable"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/contract/pikepdf-contract-fr-layers.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The contract with seven layers: visibility expressions, the four membership policies, radio buttons, a locked group, two alternate configurations, a labeled order, one group viewed, one printed, and a watermark at a fixed place on paper",
+      "useCase": "contract",
+      "producer": "qpdf 12.3.2 via pikepdf 10.13.0.post1, a construction from ISO 32000-2, over Chromium's contract",
+      "origin": "derived",
+      "license": "MIT (derived from our own document)",
+      "derivedFrom": {
+        "file": "documents/contract/chromium-contract-fr.pdf",
+        "transformation": "derive_layered"
+      },
+      "features": [
+        "optional-content",
+        "layers-visibility-expressions",
+        "layers-membership-policies",
+        "layers-radio-button-groups",
+        "layers-locked",
+        "layers-alternate-configurations",
+        "layers-nested-order",
+        "layers-print-and-view-usage",
+        "xobject-on-layer",
+        "annotation-on-layer",
+        "watermark-annotation-fixed-print",
+        "link-annotations"
+      ],
+      "expect": {
+        "pages": 2,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Article 7",
+          "Groupe Fond verrouillé, en marche"
+        ],
+        "findings": [
+          "object.value-type-wrong"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/report/pdfium-annotation-markup-multiline-no-ap.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The four text markups over three lines each, a quadrilateral a line, no appearance",
+      "useCase": "report",
+      "producer": "Written by hand by the PDFium authors, its offsets computed here",
+      "origin": "generated",
+      "license": "BSD-3-Clause (PDFium, Copyright 2014 The PDFium Authors)",
+      "features": [
+        "annotations-without-appearance",
+        "highlight-annotation-quadpoints",
+        "underline-annotation",
+        "squiggly-annotation",
+        "strikeout-annotation",
+        "quadpoints-of-several-lines"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "findings": [
+          "page-tree.resources-missing"
+        ],
+        "hasExtractableText": false,
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/report/pdfium-ink-annot.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Two inks without appearance, the second's stroke of seven numbers",
+      "useCase": "report",
+      "producer": "Written by hand by the PDFium authors, its offsets computed here",
+      "origin": "generated",
+      "license": "BSD-3-Clause (PDFium, Copyright 2014 The PDFium Authors)",
+      "features": [
+        "annotations-without-appearance",
+        "ink-annotation",
+        "annotation-odd-coordinates"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "findings": [
+          "page-tree.resources-missing"
+        ],
+        "hasExtractableText": false,
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/report/pdfium-line-annot.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Two lines without appearance, the second of three numbers, its border of two",
+      "useCase": "report",
+      "producer": "Written by hand by the PDFium authors, its offsets computed here",
+      "origin": "generated",
+      "license": "BSD-3-Clause (PDFium, Copyright 2014 The PDFium Authors)",
+      "features": [
+        "annotations-without-appearance",
+        "line-annotation",
+        "annotation-odd-coordinates"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "findings": [
+          "object.key-missing",
+          "page-tree.resources-missing"
+        ],
+        "hasExtractableText": false,
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/report/pdfium-polygon-annot.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "Two polygons without appearance, the second's vertices seven numbers",
+      "useCase": "report",
+      "producer": "Written by hand by the PDFium authors, its offsets computed here",
+      "origin": "generated",
+      "license": "BSD-3-Clause (PDFium, Copyright 2014 The PDFium Authors)",
+      "features": [
+        "annotations-without-appearance",
+        "polygon-annotation",
+        "annotation-odd-coordinates"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "findings": [
+          "page-tree.resources-missing"
+        ],
+        "hasExtractableText": false,
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "documents/report/pdfium-annotation-highlight-rollover-ap.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "A highlight with a rollover appearance and no normal one, under an open action that names no object",
+      "useCase": "report",
+      "producer": "Written by hand by the PDFium authors, its offsets computed here",
+      "origin": "generated",
+      "license": "BSD-3-Clause (PDFium, Copyright 2014 The PDFium Authors)",
+      "features": [
+        "highlight-annotation-quadpoints",
+        "appearance-rollover-only",
+        "open-action-dangling"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "findings": [
+          "object.reference-missing",
+          "object.endobj-missing",
+          "object.key-missing",
+          "page-tree.resources-missing"
+        ],
+        "hasExtractableText": false,
+        "refereeCheckSucceeds": false,
+        "revisions": 1
+      }
+    },
+    {
       "file": "vendor/verapdf/pdfa1b-annotations-pass.pdf",
       "title": "veraPDF test suite: 6.5.3 Annotation dictionaries, valid PDF/A-1b",
       "useCase": "archival",
@@ -16156,6 +16485,549 @@
             }
           ]
         }
+      }
+    },
+    {
+      "file": "vendor/pdfjs/foxit-word2013-line.pdf",
+      "title": "Foxit's line, without endings",
+      "useCase": "report",
+      "producer": "Microsoft Word 2013; annotated in Foxit's reader, as the stamp of the same series names itself, December 2015",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Tim van der Meij, who added it in commit e15a2ec5 with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-line.pdf",
+        "sha256": "cea9ed8cf5726fa643da0c083bc8db8df790ab5e7ee9a2b62224aab73d9fa742",
+        "bytes": 84943,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "line-annotation",
+        "annotation-rich-text-rc",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Line"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "vendor/pdfjs/foxit-word2013-polyline-polygon.pdf",
+      "title": "Foxit's polygon and polyline",
+      "useCase": "report",
+      "producer": "Microsoft Word 2013; annotated in Foxit's reader, as the stamp of the same series names itself, December 2015",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Tim van der Meij, who added it in commit ed8c0ebf with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-polyline-polygon.pdf",
+        "sha256": "66303646dd550366994f6715678863536617093335825dda3c123616555b69e2",
+        "bytes": 88691,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "polygon-annotation",
+        "polyline-annotation",
+        "annotation-rich-text-rc",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": false,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [
+          "xref.rebuilt"
+        ],
+        "hasExtractableText": true,
+        "textContains": [
+          "Polyline"
+        ],
+        "findings": [
+          "xref.entry-broken"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "vendor/pdfjs/foxit-word2013-square-circle.pdf",
+      "title": "Foxit's rectangle and oval",
+      "useCase": "report",
+      "producer": "Microsoft Word 2013; annotated in Foxit's reader, as the stamp of the same series names itself, December 2015",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Tim van der Meij, who added it in commit c04f9d60 with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-square-circle.pdf",
+        "sha256": "88ed9ed813c3585b3098b9f4eef5107426f7829044117cd87f77bdc38a8e3f72",
+        "bytes": 88740,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "square-annotation",
+        "circle-annotation",
+        "annotation-rich-text-rc",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": false,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [
+          "xref.rebuilt"
+        ],
+        "hasExtractableText": true,
+        "textContains": [
+          "Square"
+        ],
+        "findings": [
+          "xref.entry-broken"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "vendor/pdfjs/foxit-word2013-squiggly.pdf",
+      "title": "Foxit's squiggly underline",
+      "useCase": "report",
+      "producer": "Microsoft Word 2013; annotated in Foxit's reader, as the stamp of the same series names itself, December 2015",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Tim van der Meij, who added it in commit 34918a66 with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-squiggly.pdf",
+        "sha256": "95a2af9d01c2e532711a1483d58a258e469f3ff0e7dd1c2ae45c70bd8f9bb6e8",
+        "bytes": 93644,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "squiggly-annotation",
+        "annotation-rich-text-rc",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Lorem ipsum"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "vendor/pdfjs/foxit-word2013-strikeout.pdf",
+      "title": "Foxit's strike-out",
+      "useCase": "report",
+      "producer": "Microsoft Word 2013; annotated in Foxit's reader, as the stamp of the same series names itself, December 2015",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Tim van der Meij, who added it in commit c5f4b975 with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-strikeout.pdf",
+        "sha256": "ca7225dbdc6f8a26814cf0d67f5c509589e2cc09ace6bdb04a375a266db5b708",
+        "bytes": 91804,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "strikeout-annotation",
+        "annotation-rich-text-rc",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Lorem ipsum"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "vendor/pdfjs/foxit-word2013-underline.pdf",
+      "title": "Foxit's underline",
+      "useCase": "report",
+      "producer": "Microsoft Word 2013; annotated in Foxit's reader, as the stamp of the same series names itself, December 2015",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Tim van der Meij, who added it in commit cd28dd34 with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-underline.pdf",
+        "sha256": "ef04b7049d5cab49c702887c423f20cfecf76d36905772209cc6781425d8f671",
+        "bytes": 92151,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "underline-annotation",
+        "annotation-rich-text-rc",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Lorem ipsum"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "vendor/pdfjs/foxit-word2013-stamp.pdf",
+      "title": "Foxit's Approved stamp, nested form XObjects",
+      "useCase": "report",
+      "producer": "Microsoft Word 2013; annotated in Foxit's reader, as the stamp of the same series names itself, December 2015",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Tim van der Meij, who added it in commit 400e4aae with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-stamp.pdf",
+        "sha256": "76d566c092c23ccbec4bb488c40dc6daec8a381cb5386452b186728652436704",
+        "bytes": 88903,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "stamp-annotation",
+        "annotation-rich-text-rc",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Stamp"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "vendor/pdfjs/okular-libreoffice62-line-without-appearance.pdf",
+      "title": "A LibreOffice page with Okular's line annotation, no appearance",
+      "useCase": "report",
+      "producer": "LibreOffice 6.2 Writer; annotated in Okular, 2019, the appearances left out",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Tim van der Meij, who added it in commit 5828ff6c with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-line-without-appearance.pdf",
+        "sha256": "9408cc19a56ef122ea956799a2e5a63b2b3cc70bbd307ed76d2ba89fd9c54fc3",
+        "bytes": 14170,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "line-annotation",
+        "annotations-without-appearance"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "without appearance stream"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 2
+      }
+    },
+    {
+      "file": "vendor/pdfjs/okular-libreoffice62-square-circle-without-appearance.pdf",
+      "title": "A LibreOffice page with Okular's square and circle annotation, no appearance",
+      "useCase": "report",
+      "producer": "LibreOffice 6.2 Writer; annotated in Okular, 2019, the appearances left out",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Tim van der Meij, who added it in commit fa6cebf0 with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-square-circle-without-appearance.pdf",
+        "sha256": "d0a98bb14150b1bc2bc028876198098c99420ea10d30d43b4f9c5cb36bb023a7",
+        "bytes": 16007,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "square-annotation",
+        "circle-annotation",
+        "annotations-without-appearance"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "without appearance stream"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 2
+      }
+    },
+    {
+      "file": "vendor/pdfjs/acrobat23-free-text-six-editors.pdf",
+      "title": "The free text of six editors on one page: Acrobat, Firefox, macOS Preview, Edge, Foxit and Okular",
+      "useCase": "report",
+      "producer": "Adobe Acrobat Pro 23.1; then Firefox, Edge, Foxit and Okular; last saved by macOS 13.3.1 Quartz PDFContext in append mode, 2023",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Calixte Denizet, who added it in commit 1a047f84 with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/freetexts.pdf",
+        "sha256": "fe9585ddd465da48ca94866bcbd15a25672c58962fca30953f07df0974aaec75",
+        "bytes": 44273,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "freetext-annotation",
+        "freetext-typewriter-intent",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Hello World from Acrobat",
+          "Hello World from Okular"
+        ],
+        "findings": [
+          "object.key-missing",
+          "font.not-embedded"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 2
+      }
+    },
+    {
+      "file": "vendor/pdfjs/acrobat23-ink-three-editors.pdf",
+      "title": "The ink of three editors on one page: pdf.js, Acrobat and Edge, fifteen annotations, one modification date all minus ones",
+      "useCase": "report",
+      "producer": "Adobe Acrobat Pro 23.1; then pdf.js and Edge; last saved by macOS 15.0.1 Quartz PDFContext in append mode, 2024",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Calixte Denizet, who added it in commit 7e02c772 with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/inks.pdf",
+        "sha256": "9877d54f90bbbbffc2e439edd1dad8da558e08a40396d5fd90590ff9c4635cd3",
+        "bytes": 108628,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "ink-annotation",
+        "annotation-with-popup",
+        "annotation-date-malformed",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Pdf.js",
+          "Acrobat",
+          "Edge"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "vendor/pdfjs/acrobat24-highlight-note-popup.pdf",
+      "title": "Acrobat's comment on text: a highlight with a note in its popup",
+      "useCase": "report",
+      "producer": "Adobe Acrobat Pro (64-bit) 24.3.20112",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Calixte Denizet, who added it in commit 0382dd0e with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/highlight_popup.pdf",
+        "sha256": "c7bcbbc375995dbb04277596cb87233a614a97de8dcbb63d4ae7660df4cc3d8b",
+        "bytes": 12160,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "highlight-annotation-quadpoints",
+        "highlight-note-intent",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Hello PDF.js World"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 2,
+        "revisionsDisagreement": {
+          "revisions": 1,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
+      }
+    },
+    {
+      "file": "vendor/pdfjs/acrobat23-ink-hidden-and-printed.pdf",
+      "title": "Acrobat's ink with the Hidden and Print flags both set: shown nowhere",
+      "useCase": "report",
+      "producer": "Acrobat Pro 23.3.20215",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Calixte Denizet, who added it in commit 71960bea with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation_hidden_print.pdf",
+        "sha256": "d084450dfbb7d5c53593ed8f0a005553bd0ae797e34b3a1c8c00c7eec2fc5a9d",
+        "bytes": 6539,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "ink-annotation",
+        "annotation-flags-hidden-print",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": false,
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "vendor/pdfjs/acrobat24-image-stamp-locked.pdf",
+      "title": "Acrobat's custom image stamp, a red square, locked with its contents",
+      "useCase": "report",
+      "producer": "Adobe Acrobat Pro (64-bit) 24.5.20421",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; made by its contributor Calixte Denizet, who added it in commit f3454a73 with the test it is for)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/red_stamp.pdf",
+        "sha256": "41371762b5efdde3b81896e64445736abdec2f9e09d37c8979054e430293cfe4",
+        "bytes": 5860,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "stamp-annotation",
+        "image-stamp",
+        "jpx-image",
+        "annotation-flags-locked-contents",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": false,
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "vendor/pdfjs/pdftex-ocgx2-radio-button-layers.pdf",
+      "title": "Seven layers in two overlapping radio-button groups, each toggled by a link",
+      "useCase": "report",
+      "producer": "pdfTeX-1.40.26 (LaTeX with hyperref and ocgx2), 2024",
+      "origin": "contributed",
+      "license": "Apache-2.0 (pdf.js; added by its contributor Alexander Grahn in commit 441efe45 with the code it tests)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/issue18823.pdf",
+        "sha256": "bb1d3ed3d19f43acde7fec6431941ed48f0b17d3714e0116f98a75249c679e1b",
+        "bytes": 26596,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "pdfjs-test-suite",
+        "optional-content",
+        "layers-radio-button-groups",
+        "layers-as-usage-events",
+        "set-ocg-state-links",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "radio button group A"
+        ],
+        "refereeCheckSucceeds": true,
+        "pageLabels": [
+          "1"
+        ],
+        "revisions": 1
       }
     },
     {
@@ -33184,6 +34056,436 @@
             }
           ]
         }
+      }
+    },
+    {
+      "file": "remote/pdfjs/itext-pdftk-markup-replace-group-issue13447.pdf",
+      "title": "Seventeen annotations of a reviewer, a replacement in a group among them, half without appearances",
+      "useCase": "report",
+      "producer": "Not named; saved through pdftk 2.01 (iText), 2021",
+      "origin": "remote",
+      "license": "Not licensed: made by the reporter of pdf.js issue 13447 and kept in its test suite. Used, not redistributed (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/issue13447.pdf",
+        "sha256": "55d9b23521ca06b9626206f78b37f23c7a145e82e1339db42a18d6b6a6422512",
+        "bytes": 24084,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "bug-report-attachment",
+        "annotations-without-appearance",
+        "replace-group",
+        "line-annotation",
+        "line-arrow-endings",
+        "caret-annotation",
+        "ink-annotation",
+        "square-annotation",
+        "circle-annotation",
+        "polyline-annotation",
+        "strikeout-annotation",
+        "highlight-annotation-quadpoints",
+        "annotation-flags-locked"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Lorem Ipsum"
+        ],
+        "findings": [
+          "font.not-embedded"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "remote/pdfjs/acrobat23-stamps-standard-and-images.pdf",
+      "title": "Acrobat's standard and dynamic stamps, two image stamps and pdf.js's own",
+      "useCase": "report",
+      "producer": "Adobe Acrobat Pro (64-bit) 23.8.20555; pdf.js",
+      "origin": "remote",
+      "license": "Not licensed throughout: a pdf.js contributor's file whose image stamps draw a trademark and a mascot of unstated origin. Used, not redistributed (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/stamps.pdf",
+        "sha256": "8b07b29819b29f225419dda5b24afa743b604003adbe0f468846fb3d4e9630ed",
+        "bytes": 107372,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "stamp-annotation",
+        "standard-stamp",
+        "image-stamp",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": false,
+        "refereeCheckSucceeds": true,
+        "revisions": 2
+      }
+    },
+    {
+      "file": "remote/pdfjs/acrobat23-tagged-image-stamp.pdf",
+      "title": "An image stamp tagged by Acrobat: a Figure element with alternate text holds it by an object reference",
+      "useCase": "report",
+      "producer": "Adobe Acrobat Pro (64-bit) 23.3.20244",
+      "origin": "remote",
+      "license": "Not licensed throughout: a pdf.js contributor's file whose stamp draws a picture of unstated origin. Used, not redistributed (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/tagged_stamp.pdf",
+        "sha256": "0ce2c20e36b70558eea45511a2c307ce7e22ad0d51be1216b27f7085c0311198",
+        "bytes": 18885,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "stamp-annotation",
+        "image-stamp",
+        "tagged-markup-annotation",
+        "tagged",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": false,
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "remote/pdfjs/acrobat22-arabic-free-text-without-appearance.pdf",
+      "title": "Free text in Arabic without an appearance, over a page Acrobat made",
+      "useCase": "report",
+      "producer": "Adobe Acrobat Pro DC (64-bit) 22.2.20212; the annotation written for the test, 2022",
+      "origin": "remote",
+      "license": "The Arabic is Mozilla's manifesto, CC BY-SA 3.0: ShareAlike would reach every derivative the corpus makes, so it is not vendored (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/freetext_no_appearance.pdf",
+        "sha256": "870554855b0703cec4140a873edcfb3096bd604fe6cb6460d2a73475370aee7c",
+        "bytes": 6697,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "freetext-annotation",
+        "annotations-without-appearance",
+        "rtl-arabic",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "findings": [
+          "xref.offset-imprecise"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 3,
+        "revisionsDisagreement": {
+          "revisions": 2,
+          "reason": "pyHanko counts the first-page section of a linearized file as a revision of its own; the same save wrote it and the main section it names by /Prev, and the %%EOF after its trailer ends nothing (ISO 32000-1, Annex F): one revision"
+        }
+      }
+    },
+    {
+      "file": "remote/py-pdf-sample-files/fpdf2-annotations-without-appearance.pdf",
+      "title": "fpdf2's note, highlight and ink, no appearance",
+      "useCase": "report",
+      "producer": "fpdf2",
+      "origin": "remote",
+      "license": "CC BY-SA 4.0 (py-pdf/sample-files): ShareAlike would reach every derivative the corpus makes, so it is not vendored (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/py-pdf/sample-files/ef81aaf7595f8662f063375a9cd5cb6671ffb295/024-annotations/annotated_pdf.pdf",
+        "sha256": "c327f921abfba23a5c42d5c429ba99ded1cf5511521003aba6d2aff9c940d9cc",
+        "bytes": 1833,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "sharealike",
+        "fpdf2",
+        "annotations-without-appearance",
+        "text-annotation",
+        "highlight-annotation-quadpoints",
+        "ink-annotation"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Not highlighted"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "remote/py-pdf-sample-files/arcgispro-map-layers.pdf",
+      "title": "A map exported by ArcGIS Pro with its six layers: a nested order, one View event given three times, an empty lock and usage",
+      "useCase": "report",
+      "producer": "Esri ArcGISPro 3.6.0.59527",
+      "origin": "remote",
+      "license": "CC BY-SA 4.0 (py-pdf/sample-files), over OpenStreetMap and Esri data: ShareAlike would reach every derivative the corpus makes, so it is not vendored (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/py-pdf/sample-files/ef81aaf7595f8662f063375a9cd5cb6671ffb295/029-optional-content-groups/ocg_map_test.pdf",
+        "sha256": "0d2b6fbcc9e58bda84d4f910d63499451b1825841572ef35616e24ab27f20182",
+        "bytes": 313834,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "sharealike",
+        "optional-content",
+        "layers-as-usage-events",
+        "layers-nested-order",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "Garmin"
+        ],
+        "findings": [
+          "object.value-type-wrong"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "remote/pdfjs/foxit-word2013-caret-ink.pdf",
+      "title": "Foxit's insertion caret and a pencil's ink",
+      "useCase": "report",
+      "producer": "Microsoft Word 2013; annotated in Foxit's reader, as the stamp of the same series names itself, December 2015",
+      "origin": "remote",
+      "license": "Not licensed by who made it: Tim van der Meij, whom the file names, did not add it to pdf.js, Simon Leblanc did. Used, not redistributed (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-caret-ink.pdf",
+        "sha256": "afdc6fb72e8dcb8f0796a48388fc011e9db212e18d1d7b8cf95b327e88cf6ce9",
+        "bytes": 93680,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "caret-annotation",
+        "caret-insert-text-intent",
+        "ink-annotation",
+        "annotation-rich-text-rc",
+        "annotation-with-popup",
+        "xref-stream",
+        "object-streams"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": false,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [
+          "xref.rebuilt"
+        ],
+        "hasExtractableText": true,
+        "textContains": [
+          "Continue this"
+        ],
+        "findings": [
+          "xref.entry-broken"
+        ],
+        "refereeCheckSucceeds": false,
+        "revisions": 1
+      }
+    },
+    {
+      "file": "remote/pdfjs/okular-libreoffice62-highlight-without-appearance.pdf",
+      "title": "A LibreOffice page with Okular's highlight annotation, no appearance",
+      "useCase": "report",
+      "producer": "LibreOffice 6.2 Writer; annotated in Okular, 2019, the appearances left out",
+      "origin": "remote",
+      "license": "Not licensed by who made it: Tim van der Meij, whom the file names, did not add it to pdf.js, Calixte Denizet did. Used, not redistributed (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-highlight-without-appearance.pdf",
+        "sha256": "ea323f17899de03e7499d0e8531c49e873512a26b40058f357ca399312bf65d6",
+        "bytes": 16302,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "highlight-annotation-quadpoints",
+        "annotations-without-appearance"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "without appearance stream"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 4
+      }
+    },
+    {
+      "file": "remote/pdfjs/okular-libreoffice62-squiggly-without-appearance.pdf",
+      "title": "A LibreOffice page with Okular's squiggly annotation, no appearance",
+      "useCase": "report",
+      "producer": "LibreOffice 6.2 Writer; annotated in Okular, 2019, the appearances left out",
+      "origin": "remote",
+      "license": "Not licensed by who made it: Tim van der Meij, whom the file names, did not add it to pdf.js, Calixte Denizet did. Used, not redistributed (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-squiggly-without-appearance.pdf",
+        "sha256": "771698679397da9423bcb26e641c8cba173f00dc54f60656898143403e2bfbdd",
+        "bytes": 15589,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "squiggly-annotation",
+        "annotations-without-appearance"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "without appearance stream"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 2
+      }
+    },
+    {
+      "file": "remote/pdfjs/okular-libreoffice62-strikeout-without-appearance.pdf",
+      "title": "A LibreOffice page with Okular's strikeout annotation, no appearance",
+      "useCase": "report",
+      "producer": "LibreOffice 6.2 Writer; annotated in Okular, 2019, the appearances left out",
+      "origin": "remote",
+      "license": "Not licensed by who made it: Tim van der Meij, whom the file names, did not add it to pdf.js, Calixte Denizet did. Used, not redistributed (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-strikeout-without-appearance.pdf",
+        "sha256": "9a99e1469ad4e285381016df440fada4d94b9384d051760b145fd63b794943a8",
+        "bytes": 15753,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "strikeout-annotation",
+        "annotations-without-appearance"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "without appearance stream"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 3
+      }
+    },
+    {
+      "file": "remote/pdfjs/okular-libreoffice62-underline-without-appearance.pdf",
+      "title": "A LibreOffice page with Okular's underline annotation, no appearance",
+      "useCase": "report",
+      "producer": "LibreOffice 6.2 Writer; annotated in Okular, 2019, the appearances left out",
+      "origin": "remote",
+      "license": "Not licensed by who made it: Tim van der Meij, whom the file names, did not add it to pdf.js, Calixte Denizet did. Used, not redistributed (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/annotation-underline-without-appearance.pdf",
+        "sha256": "3a88f23b262ff72e613aecbdd75c2aa76bde7a5e84eef1acac04d355397876b6",
+        "bytes": 15304,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "underline-annotation",
+        "annotations-without-appearance"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "without appearance stream"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 3
+      }
+    },
+    {
+      "file": "remote/pdfjs/unknown-producer-visibility-expressions.pdf",
+      "title": "Three layers and five visibility expressions, each beside the condition it draws",
+      "useCase": "report",
+      "producer": "Not named by the file; written for pdf.js's support of visibility expressions, 2021",
+      "origin": "remote",
+      "license": "Not shown to be licensed: its contributor to pdf.js, Jani Pehkonen, is not named as who made it, and its /Creator is blanked out. Used, not redistributed (ADR 32)",
+      "source": {
+        "url": "https://raw.githubusercontent.com/mozilla/pdf.js/ba31bdb1438e9a2a6e502bca744ab32a88872dd4/test/pdfs/visibility_expressions.pdf",
+        "sha256": "5bfe308439d012f9ea734dec8e12a4af943d83a135a33887698362e5a537d2b9",
+        "bytes": 3921,
+        "retrieved": "2026-12-31"
+      },
+      "features": [
+        "third-party",
+        "remote",
+        "optional-content",
+        "layers-visibility-expressions"
+      ],
+      "expect": {
+        "pages": 1,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "hasExtractableText": true,
+        "textContains": [
+          "A and (not C)",
+          "not (B or C)"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1
       }
     }
   ]

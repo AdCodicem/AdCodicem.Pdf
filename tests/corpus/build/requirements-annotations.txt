@@ -1,4 +1,6 @@
-# pypdf, whose annotation classes write no appearance (M11), at an exact version; it depends on nothing:
-# `pip install --no-deps --only-binary=:all: -r`. Apart from requirements.txt, which the referees' verdicts install, since
-# they need none of it.
+# What annotates the documents of M11, each at an exact version, neither depending on anything:
+# `pip install --no-deps --only-binary=:all: -r`. pypdf's annotation classes write no appearance; PyMuPDF draws MuPDF's,
+# at the version the integration tests' referee pins. Apart from requirements.txt, which the referees' verdicts install,
+# since they need neither.
 pypdf==7.4.2
+PyMuPDF==1.28.2
