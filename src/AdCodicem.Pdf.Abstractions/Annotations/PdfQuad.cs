@@ -79,6 +79,15 @@ public readonly struct PdfQuad : IEquatable<PdfQuad>
             : new PdfQuad(third, fourth, first, second);
     }
 
+    /// <summary>
+    /// Gives the quad of a caller, who named its corners as the text reads, so that no reader takes it for mirrored: text that reads from right to left has its
+    /// left and its right exchanged, and stays under its upper row. Corners named around the quad are taken as a file's are.
+    /// </summary>
+    internal PdfQuad LeftToRight() =>
+        Cross(UpperLeft, LowerLeft, UpperRight, LowerRight) ? Of(UpperLeft, UpperRight, LowerLeft, LowerRight)
+        : Turn(UpperLeft, UpperRight, LowerRight, LowerLeft) > 0 ? new PdfQuad(UpperRight, UpperLeft, LowerRight, LowerLeft)
+        : this;
+
     /// <inheritdoc/>
     public bool Equals(PdfQuad other) =>
         UpperLeft == other.UpperLeft && UpperRight == other.UpperRight && LowerLeft == other.LowerLeft && LowerRight == other.LowerRight;

@@ -137,12 +137,35 @@ public sealed class AnnotatorTests
     }
 
     [Fact]
-    public void Corners_given_in_another_order_mark_the_same_text()
+    public void Corners_named_around_the_text_mark_it_too()
     {
-        // The upper row for the lower: the text would be mirrored, which none is.
-        var swapped = new PdfQuad(new PdfPoint(20, 100), new PdfPoint(24, 100), new PdfPoint(20, 114), new PdfPoint(24, 114));
+        var around = new PdfQuad(new PdfPoint(20, 114), new PdfPoint(30, 114), new PdfPoint(24, 100), new PdfPoint(20, 100));
+        using var document = Open("");
 
-        Drawn<PdfUnderlineAnnotation>(PdfUnderline.Over([swapped]), new PdfRectangle(19.5, 99.5, 24.5, 114.5)).Should().EndWith("|20 100 m|24 100 l|S");
+        Annotator.Add(document, (PdfPageIndex)0, PdfUnderline.Over([around])).Should().BeOfType<PdfUnderlineAnnotation>()
+            .Which.Quads.Should().Equal(new PdfQuad(new PdfPoint(20, 114), new PdfPoint(30, 114), new PdfPoint(20, 100), new PdfPoint(24, 100)));
+    }
+
+    [Theory]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    [InlineData(300)]
+    public void Text_read_from_right_to_left_that_is_turned_is_underlined_at_its_foot(double turn)
+    {
+        // Its letters go against their row: the first is at the right where the page is upright.
+        var (sin, cos) = Math.SinCos(turn * Math.PI / 180);
+        PdfPoint At(double x, double y) => new(100 + (x * cos) - (y * sin), 100 + (x * sin) + (y * cos));
+        var line = new PdfQuad(At(40, 14), At(0, 14), At(40, 0), At(0, 0));
+        using var document = Open("");
+
+        var added = Annotator.Add(document, (PdfPageIndex)0, PdfUnderline.Over([line])).Should().BeOfType<PdfUnderlineAnnotation>().Which;
+
+        var read = added.Quads.Should().ContainSingle().Which;
+        foreach (var (corner, expected) in ((PdfPoint, PdfPoint)[])[(read.LowerLeft, At(0, 0)), (read.LowerRight, At(40, 0)), (read.UpperLeft, At(0, 14)), (read.UpperRight, At(40, 14))])
+        {
+            double.Hypot(corner.X - expected.X, corner.Y - expected.Y).Should().BeLessThan(0.01);
+        }
     }
 
     [Fact]
