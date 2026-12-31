@@ -153,23 +153,6 @@ internal sealed class ParentTree
         return Write(_last, leaf, key);
     }
 
-    /// <summary>Takes the entry of <paramref name="key"/> out, where there is one.</summary>
-    /// <returns>What <see cref="Append"/> gives.</returns>
-    public PdfDictionary? Remove(long key)
-    {
-        if (Locate(key) is not var (node, at))
-        {
-            return null;
-        }
-
-        var entries = node.Pairs!.Clone();
-        entries.RemoveAt(at + 1);
-        entries.RemoveAt(at);
-        var leaf = node.Dictionary.Clone();
-        leaf.Set(NumberTree.Nums, entries);
-        return Write(node, leaf, null);
-    }
-
     private static PdfArray Range(long first, long last) => new([PdfInteger.Create(first), PdfInteger.Create(last)]);
 
     private PdfReference Leaf(long key, PdfObject value)

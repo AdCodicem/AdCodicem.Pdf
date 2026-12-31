@@ -101,6 +101,11 @@ internal static class PdfOperationCodes
     internal const string AnnotateTagAppended = "annotate.tag-appended";
     internal const string AnnotateTagOmitted = "annotate.tag-omitted";
     internal const string AnnotateTextCut = "annotate.text-cut";
+    internal const string AnnotateRepliesRemoved = "annotate.replies-removed";
+    internal const string AnnotateAttachmentRemoved = "annotate.attachment-removed";
+    internal const string AnnotateReferenceDropped = "annotate.reference-dropped";
+    internal const string AnnotateAppearanceNotDrawn = "annotate.appearance-not-drawn";
+    internal const string AnnotateAppearanceApproximated = "annotate.appearance-approximated";
     internal const string BatesWidened = "stamp.bates-widened";
     internal const string PageLabelsReplaced = "stamp.page-labels-replaced";
     internal const string ContentsJoined = "geometry.contents-joined";

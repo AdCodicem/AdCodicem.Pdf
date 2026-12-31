@@ -1,3 +1,5 @@
+using System.Globalization;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
@@ -71,6 +73,55 @@ internal static class DefaultAppearance
         written.AddRange(bytes[from..]);
         return new PdfString(written.ToArray());
     }
+
+    /// <summary>What a default appearance says of the text it is for: the last of each it says, as a viewer reads it.</summary>
+    /// <param name="Font">The name of its font; null for none.</param>
+    /// <param name="Size">The size of the font; null for none, or for what is no number.</param>
+    /// <param name="Color">The color it is filled with, its amounts brought within 0 and 1; null for none.</param>
+    internal sealed record Said(PdfName? Font, double? Size, PdfColor? Color);
+
+    /// <summary>Reads the font, the size and the color <paramref name="appearance"/> sets.</summary>
+    public static Said Read(PdfString appearance)
+    {
+        var bytes = appearance.Bytes.Span;
+        var said = new Said(null, null, null);
+        Span<Token> before = stackalloc Token[4];
+        before.Clear();
+        var at = 0;
+
+        while (Next(bytes, ref at) is { Kind: not TokenKind.End } token)
+        {
+            if (token.Kind == TokenKind.Regular)
+            {
+                said = bytes.Slice(token.Start, token.Length) switch
+                {
+                    [(byte)'T', (byte)'f'] when before[2].Kind == TokenKind.Name => said with
+                    {
+                        Font = NameOf(bytes.Slice(before[2].Start + 1, before[2].Length - 1)),
+                        Size = NumberOf(bytes, before[3]),
+                    },
+                    [(byte)'g'] when NumberOf(bytes, before[3]) is { } level => said with { Color = new PdfGrayColor(Amount(level)) },
+                    [(byte)'r', (byte)'g'] when NumberOf(bytes, before[1]) is { } red && NumberOf(bytes, before[2]) is { } green && NumberOf(bytes, before[3]) is { } blue =>
+                        said with { Color = new PdfRgbColor(Amount(red), Amount(green), Amount(blue)) },
+                    [(byte)'k'] when NumberOf(bytes, before[0]) is { } cyan && NumberOf(bytes, before[1]) is { } magenta && NumberOf(bytes, before[2]) is { } yellow
+                        && NumberOf(bytes, before[3]) is { } black => said with { Color = new PdfCmykColor(Amount(cyan), Amount(magenta), Amount(yellow), Amount(black)) },
+                    _ => said,
+                };
+            }
+
+            before[1..].CopyTo(before);
+            before[3] = token;
+        }
+
+        return said;
+    }
+
+    private static double Amount(double number) => Math.Clamp(number, 0, 1);
+
+    private static double? NumberOf(ReadOnlySpan<byte> bytes, Token token) =>
+        token.Kind == TokenKind.Regular
+        && double.TryParse(bytes.Slice(token.Start, token.Length), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
+        && double.IsFinite(number) ? number : null;
 
     /// <summary>Reads the token that starts at or after <paramref name="at"/>, and moves past it.</summary>
     private static Token Next(ReadOnlySpan<byte> bytes, ref int at)

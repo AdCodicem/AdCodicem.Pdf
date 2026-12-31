@@ -134,6 +134,7 @@ internal static class AnnotationReader
 
     private static double? Finite(double? value) => value is { } number && double.IsFinite(number) ? number : null;
 
+    /// <summary>Gives the rectangle four numbers write; null for anything else.</summary>
     internal static PdfRectangle? AreaOf(PdfArray? corners) =>
         corners is { Count: 4 } && PointsOf(corners) is { Count: 2 } points ? new PdfRectangle(points[0].X, points[0].Y, points[1].X, points[1].Y) : null;
 
