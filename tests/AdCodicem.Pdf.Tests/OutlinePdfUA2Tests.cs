@@ -28,7 +28,7 @@ public class OutlinePdfUA2Tests
         var json = document.Outline.ToJson();
         _ = PdfOutline.FromJson(Encoding.UTF8.GetBytes(json), out var report);
 
-        document.Outline.Items[0].Target.Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)1));
+        document.Outline.Items[0].Target.Should().Be(PdfLinkTarget.ToPage((PdfPageIndex)1));
         json.Should().Contain("\"partial\": true");
         report.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.OutlineActionShortened);
     }
@@ -48,7 +48,7 @@ public class OutlinePdfUA2Tests
     {
         using var document = Structured();
 
-        document.SetOutline(new PdfOutline([document.Outline.Items[0] with { Title = "Another" }, new PdfOutlineItem("Site", PdfOutlineTarget.ToUri("https://example.org/")), new PdfOutlineItem("Heading")]));
+        document.SetOutline(new PdfOutline([document.Outline.Items[0] with { Title = "Another" }, new PdfOutlineItem("Site", PdfLinkTarget.ToUri("https://example.org/")), new PdfOutlineItem("Heading")]));
         var (saved, report) = Saved(document, mode);
 
         using (saved)
@@ -71,7 +71,7 @@ public class OutlinePdfUA2Tests
 
         using (saved)
         {
-            saved.Outline.Items[0].Target.Should().Be(PdfOutlineTarget.ToPage((PdfPageIndex)1));
+            saved.Outline.Items[0].Target.Should().Be(PdfLinkTarget.ToPage((PdfPageIndex)1));
             Packet(saved).Should().NotContain("pdfuaid:part").And.NotContain("pdfuaid:rev").And.Contain("Two pages");
             var metadata = (PdfStream)saved.Catalog!.Get(PdfName.Metadata)!;
             (metadata.Dictionary.GetName(PdfName.Type), metadata.Dictionary.GetName(PdfName.Subtype)).Should().Be((PdfName.Metadata, PdfName.Get("XML")));
@@ -86,8 +86,8 @@ public class OutlinePdfUA2Tests
         using var document = Structured();
         var outline = document.Outline;
 
-        document.SetOutline(new PdfOutline([outline.Items[0] with { Target = PdfOutlineTarget.ToPage((PdfPageIndex)0) }]));
-        document.SetOutline(new PdfOutline([outline.Items[0] with { Target = PdfOutlineTarget.ToPage((PdfPageIndex)1), Title = "Again" }]));
+        document.SetOutline(new PdfOutline([outline.Items[0] with { Target = PdfLinkTarget.ToPage((PdfPageIndex)0) }]));
+        document.SetOutline(new PdfOutline([outline.Items[0] with { Target = PdfLinkTarget.ToPage((PdfPageIndex)1), Title = "Again" }]));
 
         document.PendingReport.Entries.Select(entry => entry.Code).Should().Equal(PdfOperationCode.ConformanceClaimRemoved, PdfOperationCode.OutlineActionShortened);
         Packet(document).Should().NotContain("pdfuaid:part");
@@ -109,7 +109,7 @@ public class OutlinePdfUA2Tests
         }
 
         document.Outline.ToJson().Should().NotContain("partial");
-        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToNamedDestination("held"))]));
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToNamedDestination("held"))]));
 
         document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.ConformanceClaimRemoved);
     }
@@ -124,9 +124,9 @@ public class OutlinePdfUA2Tests
     {
         using var document = Open(PdfUA2Document.Build(catalog: Names, objects: ["null", "null", "null", "<< /D [4 0 R /Fit] /SD null >>"]));
         var outline = new PdfOutline([
-            new PdfOutlineItem("First", PdfOutlineTarget.ToNamedDestination("structured")),
-            new PdfOutlineItem("A", PdfOutlineTarget.ToNamedDestination(name)),
-            new PdfOutlineItem("B", PdfOutlineTarget.ToNamedDestination(name))]);
+            new PdfOutlineItem("First", PdfLinkTarget.ToNamedDestination("structured")),
+            new PdfOutlineItem("A", PdfLinkTarget.ToNamedDestination(name)),
+            new PdfOutlineItem("B", PdfLinkTarget.ToNamedDestination(name))]);
 
         var (report, merged) = Assembled(outline, document);
         document.SetOutline(outline);
@@ -150,7 +150,7 @@ public class OutlinePdfUA2Tests
     {
         using var document = Open(PdfUA2Document.Build(
             catalog: "/Names << /Dests << /Names [(a) 20 0 R (b) 20 0 R (c) 21 0 R] >> >>", objects: [held, "20 0 R"]));
-        var outline = new PdfOutline([.. "cab".Select(name => new PdfOutlineItem("T", PdfOutlineTarget.ToNamedDestination(name.ToString())))]);
+        var outline = new PdfOutline([.. "cab".Select(name => new PdfOutlineItem("T", PdfLinkTarget.ToNamedDestination(name.ToString())))]);
 
         var (report, merged) = Assembled(outline, document);
         document.SetOutline(outline);
@@ -166,7 +166,7 @@ public class OutlinePdfUA2Tests
         // Language escapes, which the text leaves out: 100,000 bytes that read as one letter.
         var key = $"FEFF{string.Concat(Enumerable.Repeat("001B0065006E001B", 12_500))}0041";
         using var document = Open(PdfUA2Document.Build(catalog: $"/Names << /Dests << /Names [<{key}> << /D [4 0 R /Fit] /SD [14 0 R /Fit] >>] >> >>"));
-        var item = new PdfOutlineItem("T", PdfOutlineTarget.ToNamedDestination("A"));
+        var item = new PdfOutlineItem("T", PdfLinkTarget.ToNamedDestination("A"));
         var outline = new PdfOutline([.. Enumerable.Repeat(item, 2_000)]);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
@@ -190,7 +190,7 @@ public class OutlinePdfUA2Tests
             catalog: $"/Names << /Dests << /Names [{tree}] >> >>",
             objects: [.. Enumerable.Repeat($"<< /D [4 0 R /Fit] /SD [14 0 R /Fit] /Padding [{padding}] >>", values)]);
         using var document = new PdfReader(new PdfReaderOptions { ObjectCacheCapacity = 64 }).Open(file);
-        var outline = new PdfOutline([.. Enumerable.Range(0, names).Select(at => new PdfOutlineItem("T", PdfOutlineTarget.ToNamedDestination(at.ToString("D4", CultureInfo.InvariantCulture))))]);
+        var outline = new PdfOutline([.. Enumerable.Range(0, names).Select(at => new PdfOutlineItem("T", PdfLinkTarget.ToNamedDestination(at.ToString("D4", CultureInfo.InvariantCulture))))]);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         document.SetOutline(outline);
@@ -233,7 +233,7 @@ public class OutlinePdfUA2Tests
         Broken(PdfAssemblyOptions.Default, null, nested, nested).Should().Be(1);
         Broken(PdfAssemblyOptions.Default, nested).Should().BeNull("a document of one part names none");
         Broken(new PdfAssemblyOptions { OpenAction = new PdfOpenAction(new PdfDestination((PdfPageIndex)1)) }, null, null).Should().BeNull("the caller gave the opening");
-        Broken(new PdfAssemblyOptions { Outline = new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]) }, null, nested).Should().BeNull("the caller gave the outline");
+        Broken(new PdfAssemblyOptions { Outline = new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToPage((PdfPageIndex)1))]) }, null, nested).Should().BeNull("the caller gave the outline");
 
         int? Broken(PdfAssemblyOptions options, params PdfAssemblyPartOptions?[] parts)
         {
@@ -302,8 +302,8 @@ public class OutlinePdfUA2Tests
     {
         const string prefix = "The PDF/UA-2 claim was removed: an outline item leads to";
         const string suffix = "(ISO 14289-2, 8.8).";
-        var pages = new PdfOutline([Item(PdfOutlineTarget.ToPage((PdfPageIndex)1)), Item(PdfOutlineTarget.ToPage((PdfPageIndex)0))]);
-        var names = new PdfOutline([Item(PdfOutlineTarget.ToNamedDestination("aa")), Item(PdfOutlineTarget.ToNamedDestination("b"))]);
+        var pages = new PdfOutline([Item(PdfLinkTarget.ToPage((PdfPageIndex)1)), Item(PdfLinkTarget.ToPage((PdfPageIndex)0))]);
+        var names = new PdfOutline([Item(PdfLinkTarget.ToNamedDestination("aa")), Item(PdfLinkTarget.ToNamedDestination("b"))]);
 
         // The second key is "b" in UTF-16BE: an item names it by its text.
         const string catalog = "/Names << /Dests << /Names [(aa) [4 0 R /Fit] <FEFF0062> [4 0 R /Fit]] >> >>";
@@ -312,7 +312,7 @@ public class OutlinePdfUA2Tests
         Told(names).Should().AllBe($"{prefix} the named destination (aa), which names no structure element {suffix}");
         Told(new PdfOutline([names.Items[1]])).Should().AllSatisfy(message => message.Should().StartWith($"{prefix} the named destination "));
 
-        static PdfOutlineItem Item(PdfOutlineTarget target) => new("A", target);
+        static PdfOutlineItem Item(PdfLinkTarget target) => new("A", target);
 
         string[] Told(PdfOutline outline)
         {
@@ -329,7 +329,7 @@ public class OutlinePdfUA2Tests
     {
         using var document = Open(PdfUA2Document.Build(objects: ["9 0 R"], catalog: "/Metadata 20 0 R"));
 
-        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]));
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToPage((PdfPageIndex)1))]));
 
         Packet(document).Should().NotContain("pdfuaid:part");
         Encoding.UTF8.GetString(((PdfStream)document.GetObject(9)).Decode().Span).Should().NotContain("pdfuaid:part");
@@ -353,7 +353,7 @@ public class OutlinePdfUA2Tests
         entries.Set(PdfName.Get("Own"), PdfInteger.Create(7));
         document.SetObject(new PdfObjectId(9, 0), new PdfStream(entries, PdfStreamData.FromMemory(encoded.ToArray())));
 
-        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]));
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToPage((PdfPageIndex)1))]));
 
         Packet(document).Should().Contain("<pdfaid:part").And.Contain("Two pages").And.NotContain("pdfuaid:part");
         ((PdfStream)document.GetObject(9)).Dictionary.Select(entry => entry.Key.Value).Should().BeEquivalentTo("Type", "Subtype", "Own");
@@ -364,7 +364,7 @@ public class OutlinePdfUA2Tests
     {
         const int items = 2_000;
         using var document = Open(PdfUA2Document.Build(catalog: Names));
-        var outline = new PdfOutline([.. Enumerable.Repeat(new PdfOutlineItem("A", PdfOutlineTarget.ToNamedDestination("structured")), items)]);
+        var outline = new PdfOutline([.. Enumerable.Repeat(new PdfOutlineItem("A", PdfLinkTarget.ToNamedDestination("structured")), items)]);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
         document.SetOutline(outline);
@@ -447,7 +447,7 @@ public class OutlinePdfUA2Tests
     public void A_claim_of_another_part_of_PDF_UA_stays(int part)
     {
         using var document = Open(Replaced("<pdfuaid:part>2<", $"<pdfuaid:part>{part}<", part == 1 ? "1.7" : "2.0"));
-        var outline = new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]);
+        var outline = new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToPage((PdfPageIndex)1))]);
 
         var (report, merged) = Assembled(outline, document);
         document.SetOutline(outline);
@@ -468,7 +468,7 @@ public class OutlinePdfUA2Tests
     {
         using var claiming = Open(Replaced("</rdf:Description>", "</rdf:Descriptiom>"));
         using var silent = Open(Replaced("<pdfuaid:part>2</pdfuaid:part>", "<pdfuaid:pari>2</pdfuaid:part>"));
-        var outline = new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]);
+        var outline = new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToPage((PdfPageIndex)1))]);
 
         claiming.SetOutline(outline);
         silent.SetOutline(outline);
@@ -488,7 +488,7 @@ public class OutlinePdfUA2Tests
         catalog.Set(PdfName.Metadata, document.GetObject(9));
         document.SetObject(new PdfObjectId(1, 0), catalog);
 
-        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]));
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToPage((PdfPageIndex)1))]));
 
         document.Catalog!.GetRaw(PdfName.Metadata).Should().BeOfType<PdfStream>();
         Packet(document).Should().NotContain("pdfuaid:part").And.Contain("Two pages");
@@ -499,7 +499,7 @@ public class OutlinePdfUA2Tests
     {
         using var document = Open(Replaced("/Metadata 9 0 R", "/Metadatb 9 0 R"));
 
-        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]));
+        document.SetOutline(new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToPage((PdfPageIndex)1))]));
 
         document.PendingReport.Entries.Should().BeEmpty();
     }
@@ -509,7 +509,7 @@ public class OutlinePdfUA2Tests
     {
         var file = PdfUA2Document.Build();
         var limits = PdfReaderLimits.Default with { MaxStreamLength = 200 };
-        var outline = new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToPage((PdfPageIndex)1))]);
+        var outline = new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToPage((PdfPageIndex)1))]);
         using var told = new PdfReader(new PdfReaderOptions { Limits = limits }).Open(file);
 
         using var thrown = new PdfReader(new PdfReaderOptions { Limits = limits, ThrowOnLimit = true }).Open(file);

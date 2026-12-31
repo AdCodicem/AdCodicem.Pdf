@@ -218,8 +218,8 @@ public class SplitByOutlineTests
         var item = Write(splitter, splitter.Analyze(document))[1].Outline.Items.Should().ContainSingle().Subject;
 
         item.Should().Match<PdfOutlineItem>(read => read.IsBold && !read.IsOpen && read.Color == new PdfRgbColor(1, 0, 0));
-        item.Target.Should().Be(PdfOutlineTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.XYZ, Left = 1, Top = 2, Zoom = (PdfMagnification)3 }));
-        item.Children.Should().ContainSingle().Which.Target.Should().Be(PdfOutlineTarget.ToUri("https://example.org/"));
+        item.Target.Should().Be(PdfLinkTarget.ToPage(new PdfDestination((PdfPageIndex)0) { Fit = PdfDestinationFit.XYZ, Left = 1, Top = 2, Zoom = (PdfMagnification)3 }));
+        item.Children.Should().ContainSingle().Which.Target.Should().Be(PdfLinkTarget.ToUri("https://example.org/"));
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public class SplitByOutlineTests
         while (at < words.Length && words[at++] is not "}" and var word)
         {
             var named = word.Split('>');
-            var item = new PdfOutlineItem(named[0], named.Length > 1 ? PdfOutlineTarget.ToPage((PdfPageIndex)int.Parse(named[1], CultureInfo.InvariantCulture)) : null);
+            var item = new PdfOutlineItem(named[0], named.Length > 1 ? PdfLinkTarget.ToPage((PdfPageIndex)int.Parse(named[1], CultureInfo.InvariantCulture)) : null);
 
             if (at < words.Length && words[at] == "{")
             {

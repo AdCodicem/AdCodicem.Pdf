@@ -106,7 +106,7 @@ internal static class OutlineLayout
     /// <param name="target">The target.</param>
     /// <param name="page">Gives the page written at an index.</param>
     /// <param name="name">Gives what names a destination, by the text it reads as.</param>
-    public static (PdfName Key, PdfObject Value) Written(PdfOutlineTarget target, Func<PdfPageIndex, PdfObject> page, Func<string, PdfObject> name) => target switch
+    public static (PdfName Key, PdfObject Value) Written(PdfLinkTarget target, Func<PdfPageIndex, PdfObject> page, Func<string, PdfObject> name) => target switch
     {
         PdfPageTarget held => (Dest, OpenActionReader.Written(held.Destination, page(held.Destination.Page))),
         PdfNamedDestinationTarget held => (Dest, name(held.Name)),

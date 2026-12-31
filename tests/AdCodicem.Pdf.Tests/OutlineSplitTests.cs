@@ -49,8 +49,8 @@ public class OutlineSplitTests
     {
         var outline = new PdfOutline(
         [
-            new PdfOutlineItem("One", PdfOutlineTarget.ToPage((PdfPageIndex)0)) { Children = [Item("1.1", 1), Item("1.2", 3)] },
-            new PdfOutlineItem("Two", PdfOutlineTarget.ToPage((PdfPageIndex)4)) { Children = [new PdfOutlineItem("2.1", PdfOutlineTarget.ToPage((PdfPageIndex)5)) { Children = [Item("2.1.1", 6)] }] },
+            new PdfOutlineItem("One", PdfLinkTarget.ToPage((PdfPageIndex)0)) { Children = [Item("1.1", 1), Item("1.2", 3)] },
+            new PdfOutlineItem("Two", PdfLinkTarget.ToPage((PdfPageIndex)4)) { Children = [new PdfOutlineItem("2.1", PdfLinkTarget.ToPage((PdfPageIndex)5)) { Children = [Item("2.1.1", 6)] }] },
         ]);
 
         Shown(outline, 2, 8).Should().Equal("0-1", "1-3 1.1", "3-5 1.2", "5-8 2.1");
@@ -62,7 +62,7 @@ public class OutlineSplitTests
     [InlineData(4)]
     public void An_outline_that_marks_nothing_leaves_the_document_whole(int level)
     {
-        var outline = new PdfOutline([new PdfOutlineItem("A", PdfOutlineTarget.ToUri("https://example.org/")), new PdfOutlineItem("B", PdfOutlineTarget.ToRemote("f.pdf", new PdfDestination((PdfPageIndex)1)))]);
+        var outline = new PdfOutline([new PdfOutlineItem("A", PdfLinkTarget.ToUri("https://example.org/")), new PdfOutlineItem("B", PdfLinkTarget.ToRemote("f.pdf", new PdfDestination((PdfPageIndex)1)))]);
 
         Shown(outline, level, 3).Should().Equal("0-3");
         Shown(PdfOutline.Empty, level, 3).Should().Equal("0-3");
@@ -90,7 +90,7 @@ public class OutlineSplitTests
         Shown(new PdfOutline([item]), 1, 2).Should().Equal("0-2 (L)");
     }
 
-    private static PdfOutlineItem Item(string title, int page) => new(title, PdfOutlineTarget.ToPage((PdfPageIndex)page));
+    private static PdfOutlineItem Item(string title, int page) => new(title, PdfLinkTarget.ToPage((PdfPageIndex)page));
 
     /// <summary>Each part as its pages, the titles of the items that open it, then in parentheses of the others it has.</summary>
     private static IEnumerable<string> Shown(PdfOutline outline, int level, int pages, bool joined = false) => OutlineSplit.Find(outline, level, pages, joined).Parts

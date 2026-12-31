@@ -5,7 +5,7 @@ using System.Text.Unicode;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
-/// Where an outline item leads (ISO 32000-1, 12.3.3): one of <see cref="PdfPageTarget"/>,
+/// Where an outline item (ISO 32000-1, 12.3.3) or a link on a page (12.5.6.5) leads: one of <see cref="PdfPageTarget"/>,
 /// <see cref="PdfNamedDestinationTarget"/>, <see cref="PdfRemoteTarget"/>, <see cref="PdfEmbeddedTarget"/>,
 /// <see cref="PdfUriTarget"/> and <see cref="PdfOtherTarget"/>, each with what it alone gives.
 /// </summary>
@@ -13,19 +13,19 @@ namespace AdCodicem.Pdf.Documents;
 /// A caller makes every case but the last through the methods below. All are immutable, and two are equal where they are the
 /// same case and all they give is equal.
 /// </remarks>
-public closed record PdfOutlineTarget
+public closed record PdfLinkTarget
 {
-    private protected PdfOutlineTarget()
+    private protected PdfLinkTarget()
     {
     }
 
     /// <summary>Gives the target that opens the whole of the page at <paramref name="page"/>.</summary>
-    /// <param name="page">The page's index in the item's document.</param>
+    /// <param name="page">The page's index in the document that leads to it.</param>
     /// <returns>The target.</returns>
     public static PdfPageTarget ToPage(PdfPageIndex page) => new(new PdfDestination(page));
 
     /// <summary>Gives the target that opens a page as <paramref name="destination"/> shows it.</summary>
-    /// <param name="destination">The page of the item's document, and how it is shown.</param>
+    /// <param name="destination">The page of the document that leads to it, and how it is shown.</param>
     /// <returns>The target.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="destination"/> is null.</exception>
     public static PdfPageTarget ToPage(PdfDestination destination)
@@ -34,14 +34,14 @@ public closed record PdfOutlineTarget
         return new(destination);
     }
 
-    /// <summary>Gives the target that opens the destination the item's document names <paramref name="name"/>.</summary>
+    /// <summary>Gives the target that opens the destination the document that leads to it names <paramref name="name"/>.</summary>
     /// <param name="name">The destination's name.</param>
     /// <returns>The target.</returns>
     /// <exception cref="ArgumentException"><paramref name="name"/> is null or empty, or holds a lone surrogate.</exception>
     public static PdfNamedDestinationTarget ToNamedDestination(string name) => new(Text(name));
 
     /// <summary>Gives the target that opens another PDF file.</summary>
-    /// <param name="file">The file, relative to the item's document or absolute, its separators <c>/</c>.</param>
+    /// <param name="file">The file, relative to the document that leads to it or absolute, its separators <c>/</c>.</param>
     /// <param name="destination">
     /// Where the file opens: a page of it, or the name of a destination it gives; as it opens itself by default, and for one
     /// that holds null.
@@ -53,7 +53,7 @@ public closed record PdfOutlineTarget
     public static PdfRemoteTarget ToRemote(string file, PdfRemoteDestination destination = default) =>
         new(Text(file), Checked(destination));
 
-    /// <summary>Gives the target that opens a PDF embedded in the item's document.</summary>
+    /// <summary>Gives the target that opens a PDF embedded in the document that leads to it.</summary>
     /// <param name="attachment">The file's name among the document's embedded files.</param>
     /// <param name="destination">
     /// Where the file opens: a page of it, or the name of a destination it gives; as it opens itself by default, and for one
