@@ -175,6 +175,7 @@ public class OptionsConfigurationTests
             nameof(PdfGenerationOptions.Compress),
             nameof(PdfGenerationOptions.MissingCharacters),
             nameof(PdfGenerationOptions.Information),
+            nameof(PdfGenerationOptions.ViewerPreferences),
             nameof(PdfGenerationOptions.DocumentId));
         Refusal(services => services.AddPdfGenerator(Configuration(new() { ["DocumentId"] = "00" })))
             .Should().Contain("'DocumentId' is not an option of PdfGenerationOptions").And.Contain("Version, Language, Compress, MissingCharacters");

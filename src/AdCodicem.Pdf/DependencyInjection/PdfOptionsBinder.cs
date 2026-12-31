@@ -137,8 +137,8 @@ internal static class PdfOptionsBinder
     ];
 
     /// <summary>
-    /// The generator's options configuration sets. What the documents say of themselves and their identifier belong to the documents an
-    /// application makes, which code sets.
+    /// The generator's options configuration sets. What the documents say of themselves, what they ask of a viewer and their identifier
+    /// belong to the documents an application makes, which code sets.
     /// </summary>
     private static readonly OptionBinding<PdfGenerationOptions>[] GeneratorBindings =
     [

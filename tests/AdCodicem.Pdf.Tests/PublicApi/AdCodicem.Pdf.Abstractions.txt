@@ -1877,6 +1877,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Content.PdfLanguage? Language { get; init; }
         public AdCodicem.Pdf.Documents.PdfMissingCharacterPolicy MissingCharacters { get; init; }
         public AdCodicem.Pdf.Documents.PdfOutputVersion Version { get; init; }
+        public AdCodicem.Pdf.Documents.PdfViewerPreferences ViewerPreferences { get; init; }
         public static AdCodicem.Pdf.Documents.PdfGenerationOptions Default { get; }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder ToBuilder() { }
         public static AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder CreateBuilder() { }
@@ -1892,8 +1893,10 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder RefuseMissingCharacters() { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder SetDocumentId(AdCodicem.Pdf.Documents.PdfDocumentId documentId) { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder StoreUncompressed() { }
+        public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder ViewedWith(System.Action<AdCodicem.Pdf.Documents.PdfViewerPreferencesBuilder> configure) { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder WithoutInformation() { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder WithoutLanguage() { }
+        public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder WithoutViewerPreferences() { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder WritePdf17() { }
         public AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder WritePdf20() { }
     }

@@ -144,6 +144,15 @@ var generator = new PdfGenerator(options => options.InLanguage((PdfLanguage)"fr-
 var english = body.ToBuilder().InLanguage((PdfLanguage)"en").Build();
 ```
 
+## Say how the document is shown and printed
+
+`ViewedWith` sets the [viewer preferences](../reference/api/AdCodicem.Pdf.Documents.PdfViewerPreferences.md) of the documents, none by default. A page that
+has something to print at its size asks for no scaling:
+
+```csharp
+var generator = new PdfGenerator(options => options.ViewedWith(viewer => viewer.PrintUnscaled().ShowDocumentTitle()));
+```
+
 ## Send the document as it is written
 
 A page is written when the next one is added, and what is written goes to the stream some 64 KB at a time, the rest when the document is finished: the

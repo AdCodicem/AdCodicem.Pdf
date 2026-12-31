@@ -34,6 +34,7 @@ adpdf qrbill bill.json --language fr -o slip-a4.pdf --perforated
 adpdf qrbill bill.json --language fr -o slip.pdf --page slip
 ```
 
-`--perforated` leaves out the lines and the scissors, for perforated paper; `--page slip` makes a page of the slip's own size.
+`--perforated` leaves out the lines and the scissors, for perforated paper; `--page slip` makes a page of the slip's own size. Both ask a viewer to print them
+unscaled; an invoice a slip is added to keeps what it asks for, so print it at 100 %.
 
 [The adpdf command](../../reference/tool/index.md#qr-bill) lists what the JSON can hold. [Draw payment codes](../payment-codes.md#print-it-at-its-size) says how to print a slip so that a bank reads it.
