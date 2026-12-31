@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
@@ -1410,7 +1411,10 @@ public sealed class AttachmentTests
         var rect = annotation.GetArray(PdfName.Get("Rect"))!;
         Enumerable.Range(0, 4).Select(i => rect[i].ToString()).Should().Equal("10", "20", "30.5", "40");
         annotation.Get(PdfName.Get("Contents")).Should().BeOfType<PdfString>().Which.ToText().Should().Be("The figures");
-        annotation.ContainsKey(PdfName.Get("AP")).Should().BeFalse("the library draws no appearance before M11");
+        annotation.GetName(PdfName.Get("Name"))!.Value.Should().Be("PushPin");
+        annotation.GetInteger(PdfName.Get("F"), 0).Should().Be(4, "it is printed as it is shown");
+        annotation.ContainsKey(PdfName.Get("AF")).Should().BeFalse();
+        PdfPage.Box(annotation.GetDictionary(PdfName.Get("AP"))!.GetStream(PdfName.Get("N"))!.Dictionary.Get(PdfName.Get("BBox"))).Should().Be(new PdfRectangle(10, 20, 30.5, 40));
         ((PdfReference)annotation.GetRaw(PdfName.Get("FS"))!).Id.Should().Be(attachment.Id!.Value);
     }
 
@@ -1501,19 +1505,112 @@ public sealed class AttachmentTests
     [InlineData(0, 20, true)]
     [InlineData(20, 0, true)]
     [InlineData(0, 0, false)]
-    public void A_file_is_pinned_on_a_document_of_pdf_2_0_only_over_a_point(double width, double height, bool refused)
+    public void A_pin_over_an_area_has_an_appearance_whatever_the_version_and_one_on_a_point_has_none(double width, double height, bool drawn)
     {
-        using var document = Open("<< /Type /Catalog /Pages 2 0 R /Version /2.0 >>", Pages, Page);
-        var pin = () => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(10, 10, 10 + width, 10 + height), Spec("a.txt", "a"));
+        foreach (var version in new[] { "", "/Version /2.0" })
+        {
+            using var document = Open($"<< /Type /Catalog /Pages 2 0 R {version} >>", Pages, Page);
+            _ = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(10, 10, 10 + width, 10 + height), Spec("a.txt", "a"));
 
-        if (refused)
-        {
-            pin.Should().Throw<PdfConformanceException>().WithMessage("The document is PDF 2.0, which asks every annotation over an area*");
+            Pinned(document).GetDictionary(PdfName.Get("AP")).GetStream(PdfName.Get("N")).Should().Match<PdfStream?>(form => (form != null) == drawn);
         }
-        else
+    }
+
+    [Fact]
+    public void Each_icon_of_a_pin_is_a_drawing_of_its_own_as_large_as_the_area_holds_in_its_middle()
+    {
+        var drawings = new HashSet<string>();
+
+        foreach (var icon in PdfAttachmentIcon.KnownValues)
         {
-            pin().Level.Should().Be(PdfAttachmentLevel.Page);
+            var (name, drawing) = Drawn(icon);
+            name.Should().Be(icon.Value);
+            drawing.Should().StartWith("0.5 0 0 0.5 25 10 cm\n0.8 g\n");
+            _ = drawings.Add(drawing);
         }
+
+        drawings.Should().HaveCount(4);
+        Drawn(PdfAttachmentIcon.Create("Star")).Should().Be(("Star", Drawn(PdfAttachmentIcon.PushPin).Drawing));
+
+        static (string Name, string Drawing) Drawn(PdfAttachmentIcon icon)
+        {
+            using var document = Open(Catalog, Pages, Page);
+            _ = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(10, 10, 50, 20), Spec("a.txt", "a"), icon);
+            return (Pinned(document).GetName(PdfName.Get("Name"))!.Value, DrawingOf(document));
+        }
+    }
+
+    [Theory]
+    [InlineData(90, "0 0.5 -0.5 0 35 10 cm\n")]
+    [InlineData(180, "-0.5 0 0 -0.5 35 20 cm\n")]
+    [InlineData(270, "0 -0.5 0.5 0 25 20 cm\n")]
+    public void A_pin_is_upright_on_a_page_shown_turned(int rotation, string matrix)
+    {
+        using var document = Open(Catalog, Pages, $"<< /Type /Page /Parent 2 0 R /Rotate {rotation} >>");
+
+        _ = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(10, 10, 50, 20), Spec("a.txt", "a"));
+
+        DrawingOf(document).Should().StartWith(matrix);
+    }
+
+    [Fact]
+    public void A_pin_whose_icon_has_no_name_is_refused()
+    {
+        using var document = Open(Catalog, Pages, Page);
+
+#pragma warning disable VO0010 // The default no factory gives is what is refused.
+        FluentActions.Invoking(() => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(10, 10, 50, 20), Spec("a.txt", "a"), default(PdfAttachmentIcon)))
+#pragma warning restore VO0010
+            .Should().Throw<ArgumentException>().WithParameterName("icon");
+    }
+
+    [Fact]
+    public void A_pin_removed_takes_its_drawing_with_it()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        var pinned = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(10, 10, 50, 20), Spec("a.txt", "a"));
+        var form = ((PdfReference)Pinned(document).GetDictionary(PdfName.Get("AP"))!.GetRaw(PdfName.Get("N"))!).Id;
+
+        document.Attachments.Remove(pinned);
+
+        document.GetObject(form).Should().Be(PdfNull.Instance);
+    }
+
+    [Theory]
+    [InlineData("pdfaid:part=\"2\" pdfaid:conformance=\"B\"", false)]
+    [InlineData("pdfaid:part=\"3\" pdfaid:conformance=\"B\"", true)]
+    [InlineData("pdfaid:part=\"4\" pdfaid:conformance=\"F\"", false)]
+    public void A_document_that_claims_pdf_a_takes_a_pin_that_keeps_the_claim(string claim, bool associated)
+    {
+        using var document = Claiming(claim, fifth: "<< /N 3 /Length 1 >>\nstream\nx\nendstream", catalog: Intent);
+        var spec = Spec("a.pdf", "a") with { MimeType = "application/pdf", Relationship = PdfAssociatedFileRelationship.Supplement, IsPdfA = true };
+
+        var pinned = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(10, 10, 50, 20), spec);
+
+        pinned.Level.Should().Be(PdfAttachmentLevel.Page);
+        document.Attachments.Select(static attachment => attachment.Level).Should().Equal(
+            associated ? [PdfAttachmentLevel.Page, PdfAttachmentLevel.Annotation] : [PdfAttachmentLevel.Page]);
+        document.Attachments.Remove(pinned);
+        document.Attachments.Should().BeEmpty("the annotation leaves with all it holds");
+    }
+
+    [Theory]
+    [InlineData("pdfaid:part=\"1\" pdfaid:conformance=\"B\"", Intent, "*PDF/A-1*forbids embedded files*")]
+    [InlineData("pdfaid:part=\"2\" pdfaid:conformance=\"B\"", Intent, "*PDF/A-2*only where it is itself*")]
+    [InlineData("pdfaid:part=\"3\" pdfaid:conformance=\"B\"", Intent, "*PDF/A-3*media type*")]
+    [InlineData("pdfaid:part=\"4\"", Intent, "The document claims PDF/A-4*level F alone*Add(page, spec)*")]
+    [InlineData("pdfaid:part=\"4\" pdfaid:conformance=\"E\"", Intent, "The document claims PDF/A-4*level F alone*Add(page, spec)*")]
+    [InlineData("pdfaid:part=\"3\" pdfaid:conformance=\"B\"", "", "The document claims PDF/A-3*output intent*Add(page, spec)*")]
+    [InlineData("pdfuaid:part=\"1\"", "", "The document claims PDF/UA-1*logical structure*Add(page, spec)*")]
+    public void A_pin_that_breaks_a_claim_is_refused_before_anything_changes(string claim, string catalog, string message)
+    {
+        using var document = Claiming(claim, fifth: "<< /N 3 /Length 1 >>\nstream\nx\nendstream", catalog: catalog);
+        var version = document.ChangeVersion;
+
+        FluentActions.Invoking(() => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(10, 10, 50, 20), Spec("a.txt", "a")))
+            .Should().Throw<PdfConformanceException>().WithMessage(message);
+
+        document.ChangeVersion.Should().Be(version);
     }
 
     [Theory]
@@ -1531,8 +1628,11 @@ public sealed class AttachmentTests
             3 => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), spec),
             _ => document.Attachments.Add(new PdfObjectId(4, 0), spec),
         };
-        // A pinned file replaced keeps its annotation, which takes the new file.
-        var numbers = Added(document).Where(number => !(replaced && number == added.Annotation?.Number)).ToArray();
+        // A pinned file replaced keeps its annotation, which takes the new file, and its icon.
+        int?[] kept = replaced && level == 3
+            ? [added.Annotation?.Number, ((PdfReference)Pinned(document).GetDictionary(PdfName.Get("AP"))!.GetRaw(PdfName.Get("N"))!).Id.Number]
+            : [];
+        var numbers = Added(document).Where(number => !kept.Contains(number)).ToArray();
 
         if (replaced)
         {
@@ -2510,21 +2610,6 @@ public sealed class AttachmentTests
         document.Diagnostics.Count(diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitDecodedStream).Should().Be(1, "a decoding of the stream reports what it meets once");
     }
 
-    [Theory]
-    [InlineData("pdfaid:part=\"3\" pdfaid:conformance=\"B\"", "PDF/A-3")]
-    [InlineData("pdfuaid:part=\"1\"", "PDF/UA-1")]
-    public void A_file_is_not_pinned_on_a_document_that_claims_what_an_annotation_without_appearance_breaks(string claim, string named)
-    {
-        using var document = Claiming(claim);
-        var version = document.ChangeVersion;
-
-        FluentActions.Invoking(() => document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(0, 0, 20, 20), Spec("a.txt", "a")))
-            .Should().Throw<PdfConformanceException>().WithMessage($"The document claims {named}*Add(page, spec)*where the document admits associated files*");
-
-        document.ChangeVersion.Should().Be(version, "nothing changed");
-        _ = document.Attachments.Add((PdfPageIndex)0, Spec("a.txt", "a") with { MimeType = "text/plain" }).Level.Should().Be(PdfAttachmentLevel.Page);
-    }
-
     /// <summary>
     /// The claims a document makes, each with an <c>Add</c> at the document's level and what it gives: null where the file is
     /// attached, otherwise the start of the reason the refusal names.
@@ -2938,6 +3023,14 @@ public sealed class AttachmentTests
     /// packet that parses or not: objects 1 to 3 its catalog, page tree and <paramref name="page"/>, 4 the packet, then
     /// <paramref name="more"/> from 5 on; <paramref name="catalog"/> adds entries to the catalog.
     /// </summary>
+    private const string Intent = "/OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1 /DestOutputProfile 5 0 R >>]";
+
+    /// <summary>The last annotation of the first page.</summary>
+    private static PdfDictionary Pinned(PdfDocument document) => (PdfDictionary)document.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)![^1].Resolve();
+
+    private static string DrawingOf(PdfDocument document) =>
+        Encoding.Latin1.GetString(Pinned(document).GetDictionary(PdfName.Get("AP"))!.GetStream(PdfName.Get("N"))!.Decode().Span);
+
     private static PdfDocument Claiming(string claim, string page = Page, string? fifth = null, string? sixth = null, string catalog = "", bool parses = true, string[]? more = null)
     {
         var packet = $"""

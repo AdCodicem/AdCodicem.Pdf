@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -96,7 +97,7 @@ public static class PdfAttachmentCollectionExtensions
     }
 
     /// <summary>
-    /// Pins a file on a page as <see cref="IPdfAttachmentCollection.Add(PdfPageIndex, PdfRectangle, PdfAttachmentSpec)"/> does, the file described as
+    /// Pins a file on a page as <see cref="IPdfAttachmentCollection.Add(PdfPageIndex, PdfRectangle, PdfAttachmentSpec, PdfAttachmentIcon?)"/> does, the file described as
     /// <paramref name="configure"/> builds it.
     /// </summary>
     /// <param name="attachments">The document's attachments.</param>
@@ -107,20 +108,21 @@ public static class PdfAttachmentCollectionExtensions
     /// <param name="configure">
     /// Describes the file, from what <see cref="PdfAttachmentSpec(string, Func{Stream})"/> gives.
     /// </param>
+    /// <param name="icon">The icon the file is shown as; <see cref="PdfAttachmentIcon.PushPin"/> when null.</param>
     /// <returns>The attachment, as the document now lists it.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="attachments"/>, <paramref name="fileName"/>, <paramref name="content"/> or <paramref name="configure"/> is null.
     /// </exception>
-    /// <exception cref="ArgumentException"><see cref="PdfAttachmentSpec"/> refuses the name or the content.</exception>
+    /// <exception cref="ArgumentException"><see cref="PdfAttachmentSpec"/> refuses the name or the content, or <paramref name="icon"/> is its type's default.</exception>
     public static PdfAttachment Add(
-        this IPdfAttachmentCollection attachments, PdfPageIndex page, PdfRectangle area, string fileName, Func<Stream> content, Action<PdfAttachmentSpecBuilder> configure)
+        this IPdfAttachmentCollection attachments, PdfPageIndex page, PdfRectangle area, string fileName, Func<Stream> content, Action<PdfAttachmentSpecBuilder> configure, PdfAttachmentIcon? icon = null)
     {
         ArgumentNullException.ThrowIfNull(attachments);
-        return attachments.Add(page, area, PdfAttachmentSpecBuilder.Apply(new PdfAttachmentSpec(fileName, content), configure));
+        return attachments.Add(page, area, PdfAttachmentSpecBuilder.Apply(new PdfAttachmentSpec(fileName, content), configure), icon);
     }
 
     /// <summary>
-    /// Pins a file on a page as <see cref="IPdfAttachmentCollection.Add(PdfPageIndex, PdfRectangle, PdfAttachmentSpec)"/> does, the file described as
+    /// Pins a file on a page as <see cref="IPdfAttachmentCollection.Add(PdfPageIndex, PdfRectangle, PdfAttachmentSpec, PdfAttachmentIcon?)"/> does, the file described as
     /// <paramref name="configure"/> builds it.
     /// </summary>
     /// <param name="attachments">The document's attachments.</param>
@@ -131,16 +133,17 @@ public static class PdfAttachmentCollectionExtensions
     /// <param name="configure">
     /// Describes the file, from what <see cref="PdfAttachmentSpec(string, Stream)"/> gives.
     /// </param>
+    /// <param name="icon">The icon the file is shown as; <see cref="PdfAttachmentIcon.PushPin"/> when null.</param>
     /// <returns>The attachment, as the document now lists it.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="attachments"/>, <paramref name="fileName"/>, <paramref name="content"/> or <paramref name="configure"/> is null.
     /// </exception>
-    /// <exception cref="ArgumentException"><see cref="PdfAttachmentSpec"/> refuses the name or the content.</exception>
+    /// <exception cref="ArgumentException"><see cref="PdfAttachmentSpec"/> refuses the name or the content, or <paramref name="icon"/> is its type's default.</exception>
     public static PdfAttachment Add(
-        this IPdfAttachmentCollection attachments, PdfPageIndex page, PdfRectangle area, string fileName, Stream content, Action<PdfAttachmentSpecBuilder> configure)
+        this IPdfAttachmentCollection attachments, PdfPageIndex page, PdfRectangle area, string fileName, Stream content, Action<PdfAttachmentSpecBuilder> configure, PdfAttachmentIcon? icon = null)
     {
         ArgumentNullException.ThrowIfNull(attachments);
-        return attachments.Add(page, area, PdfAttachmentSpecBuilder.Apply(new PdfAttachmentSpec(fileName, content), configure));
+        return attachments.Add(page, area, PdfAttachmentSpecBuilder.Apply(new PdfAttachmentSpec(fileName, content), configure), icon);
     }
 
     /// <summary>

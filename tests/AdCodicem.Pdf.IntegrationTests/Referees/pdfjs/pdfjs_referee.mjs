@@ -18,6 +18,8 @@
 //                     the operands after it as written, or the named action it runs; null when pdf.js reads none
 //   places            each page's size as shown, and in points from its upper-left corner as shown, the corners of each link and
 //                     the point each link and each bookmark opens on its page, a coordinate its destination leaves out null
+//   replies           every note of every page: its page, its object, its text, what it answers and how, the
+//                     state it gives and the model the state belongs to, each null where pdf.js says nothing of it
 import { readFile } from "node:fs/promises";
 import { getDocument, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
 
@@ -31,6 +33,7 @@ const commands = {
   outline: outlineItems,
   openaction: openAction,
   places,
+  replies,
 };
 
 async function optionalContent(document) {
@@ -117,6 +120,29 @@ async function openAction(document) {
     operands: destination.slice(2),
     action: null,
   };
+}
+
+async function replies(document) {
+  const notes = [];
+  const number = (id) => (/^\d+R/.test(id ?? "") ? Number.parseInt(id, 10) : null);
+
+  for (let page = 0; page < document.numPages; page++) {
+    for (const annotation of await (await document.getPage(page + 1)).getAnnotations({ intent: "any" })) {
+      if (annotation.subtype === "Text") {
+        notes.push({
+          page,
+          object: number(annotation.id),
+          text: annotation.contentsObj?.str ?? "",
+          answers: number(annotation.inReplyTo),
+          relation: annotation.replyType ?? null,
+          state: annotation.state ?? null,
+          model: annotation.stateModel ?? null,
+        });
+      }
+    }
+  }
+
+  return { notes };
 }
 
 // What places a point of a page where its viewer shows it, unscaled.

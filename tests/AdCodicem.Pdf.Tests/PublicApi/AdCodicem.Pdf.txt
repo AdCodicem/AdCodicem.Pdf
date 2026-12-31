@@ -16,6 +16,8 @@ namespace AdCodicem.Pdf.Annotations
         public PdfAnnotator(AdCodicem.Pdf.Fonts.IPdfFontRegistry? fonts = null, AdCodicem.Pdf.Annotations.PdfAnnotatorOptions? options = null) { }
         public AdCodicem.Pdf.Annotations.PdfAnnotatorOptions Options { get; }
         public AdCodicem.Pdf.Annotations.PdfAnnotation Add(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Annotations.PdfAnnotationSpec annotation) { }
+        public AdCodicem.Pdf.Annotations.PdfAnnotation Reply(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Annotations.PdfAnnotation annotation, AdCodicem.Pdf.Annotations.PdfReply reply) { }
+        public AdCodicem.Pdf.Annotations.PdfAnnotation Review(AdCodicem.Pdf.Documents.IPdfDocument document, AdCodicem.Pdf.Annotations.PdfAnnotation annotation, AdCodicem.Pdf.Annotations.PdfReviewState state, AdCodicem.Pdf.Annotations.PdfReply? reply = null) { }
     }
 }
 namespace AdCodicem.Pdf.DependencyInjection
@@ -54,7 +56,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
         public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
         public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Objects.PdfObjectId annotation, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
-        public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfRectangle area, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec) { }
+        public AdCodicem.Pdf.Documents.PdfAttachment Add(AdCodicem.Pdf.Documents.PdfPageIndex page, AdCodicem.Pdf.Documents.PdfRectangle area, AdCodicem.Pdf.Documents.PdfAttachmentSpec spec, AdCodicem.Pdf.Annotations.PdfAttachmentIcon? icon = default) { }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Documents.PdfAttachment> AddRange(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Documents.PdfAttachmentSpec> specs) { }
         public AdCodicem.Pdf.Documents.PdfAttachment? Find(string key) { }
         public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Documents.PdfAttachment> GetEnumerator() { }

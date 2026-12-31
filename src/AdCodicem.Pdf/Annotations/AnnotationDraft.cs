@@ -15,6 +15,9 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
     /// <summary>Gets the flags of its own, beside those of where it is seen and of its lock.</summary>
     public PdfAnnotationFlags Flags { get; init; }
 
+    /// <summary>Gets whether its color is written, its <c>/C</c>: an answer, which nothing shows on the page, has none.</summary>
+    public bool IsColored { get; init; } = true;
+
     /// <summary>Gets the window its text is shown in; null for none.</summary>
     public AnnotationWindow? Window { get; init; }
 
@@ -29,5 +32,7 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
     public static AnnotationDraft Of(PdfAnnotationSpec annotation, ClaimJudge judge) => annotation switch
     {
         PdfHighlight highlight => TextMarkupDrafts.Of(highlight, judge),
+        PdfNote note => NoteDrafts.Of(note, judge),
+        PdfCaret caret => NoteDrafts.Of(caret, judge),
     };
 }

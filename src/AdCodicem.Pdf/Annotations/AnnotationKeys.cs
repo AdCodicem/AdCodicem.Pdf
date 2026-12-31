@@ -28,6 +28,8 @@ internal static class AnnotationKeys
     public static readonly PdfName Rect = PdfName.Get("Rect");
     public static readonly PdfName RT = PdfName.Get("RT");
     public static readonly PdfName State = PdfName.Get("State");
+    public static readonly PdfName StateModel = PdfName.Get("StateModel");
     public static readonly PdfName Subj = PdfName.Get("Subj");
+    public static readonly PdfName Sy = PdfName.Get("Sy");
     public static readonly PdfName T = PdfName.Get("T");
 }

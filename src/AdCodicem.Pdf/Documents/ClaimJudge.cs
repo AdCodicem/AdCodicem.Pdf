@@ -108,7 +108,9 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
     }
 
     /// <summary>Judges what an annotation says of itself: all but what its appearance draws, which is judged as it is drawn.</summary>
-    public void Judge(PdfAnnotationSpec annotation)
+    /// <param name="annotation">The annotation.</param>
+    /// <param name="isColored">Whether its color is written.</param>
+    public void Judge(PdfAnnotationSpec annotation, bool isColored = true)
     {
         if (!_isClaiming)
         {
@@ -125,6 +127,11 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
             BreakPdfA("the annotation is in a layer, and PDF/A-1 has none", "6.1.13", "", "", "put it in no layer");
         }
 
+        if (annotation is PdfCaret && _claims.PdfAPart == 1)
+        {
+            BreakPdfA("the annotation is a caret, a kind PDF 1.5 brought, and PDF/A-1 is PDF 1.4", "6.5.2", "", "", "put a note there");
+        }
+
         if (annotation is PdfMarkupAnnotationSpec markup)
         {
             if (markup.Opacity != PdfOpacity.Opaque)
@@ -132,10 +139,13 @@ internal sealed class ClaimJudge(DocumentClaims.Found claimed, PdfConformancePol
                 Transparency("the annotation's opacity");
             }
 
-            Color(markup.Color, "the annotation");
+            if (isColored)
+            {
+                Color(markup.Color, "the annotation");
+            }
 
             // Its /C is of the device's RGB there, whatever the number of its components.
-            if (_claims.PdfAPart == 1 && _intent != 3)
+            if (isColored && _claims.PdfAPart == 1 && _intent != 3)
             {
                 BreakPdfA($"the annotation has a color, which PDF/A-1 has only where the colors are RGB, and the document {Intent()}", "6.5.3", "", "", "put it on a document whose output intent is of RGB");
             }

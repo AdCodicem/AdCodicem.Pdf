@@ -14,6 +14,8 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
     marks PATH WORD... for each page, its size as it is shown, where each word is on it and whether it reads level from left to
                        right, and what is painted magenta: boxes in points, from the top left corner of the page as it is shown
     trace PATH...      for each document, the characters of each page but its spaces, in the order MuPDF draws them
+    replies PATH...    for each document, every note of every page as pdfjs_referee.mjs gives them
+    picture IN OUT...  draws the first page of each IN into the OUT after it, a pixel a point
     painted PATH PAGE...  for each of the pages, counted from 0, the share of the square of 40 points in the lower left corner of the
                        page as it is shown that is painted magenta
 """
@@ -186,6 +188,33 @@ def trace_of(path):
         ]
 
 
+def replies_of(path):
+    with pymupdf.open(path) as document:
+        def said(annotation, key):
+            kind, value = document.xref_get_key(annotation.xref, key)
+            return None if kind == "null" else value.lstrip("/")
+
+        return [
+            {
+                "page": page.number,
+                "object": annotation.xref,
+                "text": annotation.info["content"],
+                "answers": annotation.irt_xref or None,
+                "relation": said(annotation, "RT"),
+                "state": said(annotation, "State"),
+                "model": said(annotation, "StateModel"),
+            }
+            for page in document
+            for annotation in page.annots(types=(pymupdf.PDF_ANNOT_TEXT,))
+        ]
+
+
+def picture(paths):
+    for source, target in zip(paths[::2], paths[1::2], strict=True):
+        with pymupdf.open(source) as document:
+            document[0].get_pixmap(alpha=False).save(target)
+
+
 def painted(path, pages):
     with pymupdf.open(path) as document:
         return [painted_on(document[int(page)]) for page in pages]
@@ -211,6 +240,10 @@ def main(arguments):
         answer = [layout_of(path) for path in paths]
     elif command == "trace":
         answer = [trace_of(path) for path in paths]
+    elif command == "replies":
+        answer = [replies_of(path) for path in paths]
+    elif command == "picture":
+        answer = picture(paths)
     elif command == "flatten":
         answer = flatten(*paths)
     elif command == "compare":

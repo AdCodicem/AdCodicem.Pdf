@@ -15,6 +15,7 @@ namespace AdCodicem.Pdf.Annotations;
 /// </summary>
 internal static class AnnotationWriter
 {
+    private static readonly PdfName BBox = PdfName.Get("BBox");
     private static readonly PdfRectangle Placeholder = new(0, 0, 1, 1);
 
     /// <summary>Puts <paramref name="annotation"/> on a page.</summary>
@@ -32,22 +33,24 @@ internal static class AnnotationWriter
         return Put(document, held, pageId, page, annotation, AnnotationDraft.Of(annotation, judge), judge, null, fonts);
     }
 
-    /// <summary>Puts <paramref name="annotation"/>, which answers <paramref name="answered"/>, on the page that one is on, and in its layer.</summary>
+    /// <summary>Puts an answer to <paramref name="answered"/> on the page that one is on, and in its layer.</summary>
     /// <param name="document">The document.</param>
     /// <param name="answered">The annotation answered, as the document gave it.</param>
-    /// <param name="annotation">What the answer says.</param>
-    /// <param name="draft">What it is written with.</param>
+    /// <param name="reply">What the answer says.</param>
+    /// <param name="state">The state it gives; null for an answer in words.</param>
     /// <param name="policy">What is done with one that breaks a claim.</param>
-    /// <param name="fonts">The fonts its text is drawn with.</param>
+    /// <param name="fonts">The fonts, which an answer draws nothing with.</param>
     /// <returns>The answer, as the document now reads it.</returns>
     public static PdfAnnotation Answer(
-        PdfDocument document, PdfAnnotation answered, PdfAnnotationSpec annotation, Func<ClaimJudge, AnnotationDraft> draft, PdfConformancePolicy policy, Lazy<PdfFontRegistry> fonts)
+        PdfDocument document, PdfAnnotation answered, PdfReply reply, PdfReviewState? state, PdfConformancePolicy policy, Lazy<PdfFontRegistry> fonts)
     {
-        var place = document.Annotations.Locate(answered);
+        var place = document.Annotations.Locate(answered, "annotation");
         var (held, pageId, page) = Settled(document, place.Page.Index);
+        var draft = NoteDrafts.Answer(answered.Area, held.CropBox, state);
+        var note = PdfNote.At(0, 0) with { Name = reply.Name, Contents = reply.Contents, Author = reply.Author, Subject = reply.Subject, Date = reply.Date };
         var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
-        judge.Judge(annotation);
-        return Put(document, held, pageId, page, annotation, draft(judge), judge, place, fonts);
+        judge.Judge(note, isColored: false);
+        return Put(document, held, pageId, page, note, draft, judge, place, fonts);
     }
 
     /// <summary>Gives the page an annotation is put on, whose object the document has.</summary>
@@ -194,9 +197,19 @@ internal static class AnnotationWriter
     private static PdfReference? AppearanceOf(PdfDocument document, AnnotationAppearance appearance, Lazy<PdfFontRegistry> fonts) => appearance switch
     {
         AnnotationAppearance.None => null,
-        AnnotationAppearance.Drawn(var form) => document.AddObject(form),
+        AnnotationAppearance.Drawn drawn when drawn.Opacity == PdfOpacity.Opaque => document.AddObject(drawn.Form),
+        AnnotationAppearance.Drawn drawn => document.AddObject(Faded(document, drawn)),
         AnnotationAppearance.Saved saved => Reserved(document, new PendingAppearance(saved, fonts.Value)),
     };
+
+    /// <summary>Gives a form that draws the one drawn, a transparency group, at its opacity: a viewer does not apply <c>/CA</c> to an appearance it is given.</summary>
+    private static PdfStream Faded(PdfDocument document, AnnotationAppearance.Drawn drawn)
+    {
+        var group = document.AddObject(drawn.Form);
+        var form = new PdfFormWriter(PdfPage.Box(drawn.Form.Dictionary.Get(BBox))!.Value);
+        _ = form.Content.UseGraphicsState(new PdfGraphicsState { FillOpacity = drawn.Opacity }).DrawForm(new PdfFormReference(group));
+        return form.Finish();
+    }
 
     /// <summary>Gives an object the save draws <paramref name="appearance"/> in place of.</summary>
     private static PdfReference Reserved(PdfDocument document, PendingAppearance appearance)
@@ -223,7 +236,11 @@ internal static class AnnotationWriter
 
         if (annotation is PdfMarkupAnnotationSpec markup)
         {
-            entries.Set(AnnotationKeys.C, ComponentsOf(markup.Color));
+            if (draft.IsColored)
+            {
+                entries.Set(AnnotationKeys.C, ComponentsOf(markup.Color));
+            }
+
             Text(AnnotationKeys.T, markup.Author);
             Text(AnnotationKeys.Subj, markup.Subject);
 

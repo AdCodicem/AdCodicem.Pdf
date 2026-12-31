@@ -178,12 +178,21 @@ document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(500, 700, 520, 720),
     new PdfAttachmentSpec("figures.xlsx", () => File.OpenRead("figures.xlsx")) { Description = "The figures behind this table" });
 ```
 
-The library draws annotations' appearances from M11: until then, the annotation has none, and a viewer draws its own
-icon. PDF/A and PDF/UA admit no such annotation, nor PDF 2.0 over an area, so a document that claims either, or declares
-PDF 2.0 and is given an area, refuses the pin with `PdfConformanceException`; associate the file with the page instead
-where the document admits associated files, as PDF/A-3 does. On a tagged document that claims no PDF/UA, the annotation
-stays outside the logical structure. A pinned file is not an associated file: a relationship given is written in its file
-specification alone. `Replace` gives the annotation the new file's description, or its name, where it held the old one's.
+The library draws the pin, a push pin unless you name another icon, as large as the area holds it and upright however the page is turned:
+
+```csharp
+using AdCodicem.Pdf.Annotations;
+
+document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(500, 660, 520, 680),
+    new PdfAttachmentSpec("figures.csv", () => File.OpenRead("figures.csv")), PdfAttachmentIcon.Paperclip);
+```
+
+A document that claims PDF/A takes a pin under the rules of any file it holds, where it has an output intent, which gives the drawing's gray its meaning;
+without one, the pin is refused with `PdfConformanceException`. So is a pin on a document that claims PDF/UA, or PDF/A-4 at another level than F;
+associate the file with the page there. On a
+tagged document that claims no PDF/UA, the annotation stays outside the logical structure. On PDF/A-3 the annotation also names the file as associated with
+it, so the file is listed at both levels; anywhere else a relationship given is written in its file specification alone. `Replace` gives the
+annotation the new file's description, or its name, where it held the old one's.
 
 ## Replace or remove a file
 

@@ -189,22 +189,31 @@ public sealed class AnnotatorTests
     [Fact]
     public void An_annotation_raises_the_document_to_the_version_it_needs()
     {
-        static string Version(Action<PdfHighlightBuilder> configure)
+        static string Version(PdfAnnotationSpec annotation, bool isAnswered = false)
         {
             using var document = (PdfDocument)new PdfReader().Open(new TestPdfBuilder()
                 .WithObject(1, "<< /Type /Catalog /Pages 2 0 R >>")
                 .WithObject(2, "<< /Type /Pages /Count 1 /Kids [3 0 R] >>")
                 .WithObject(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>")
                 .BuildClassic(1, version: "1.3"));
-            _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line, configure));
+            var added = Annotator.Add(document, (PdfPageIndex)0, annotation);
+
+            if (isAnswered)
+            {
+                _ = Annotator.Review(document, added, PdfReviewState.Accepted);
+            }
+
             using var output = new MemoryStream();
             document.Save(output);
             return Encoding.ASCII.GetString(output.ToArray(), 0, 8);
         }
 
-        Version(_ => { }).Should().Be("%PDF-1.4");
-        Version(highlight => highlight.At(Noon)).Should().Be("%PDF-1.5");
-        Version(highlight => highlight.InLayer("Review")).Should().Be("%PDF-1.5");
+        Version(PdfHighlight.Over(Line)).Should().Be("%PDF-1.4");
+        Version(PdfHighlight.Over(Line, highlight => highlight.At(Noon))).Should().Be("%PDF-1.5");
+        Version(PdfHighlight.Over(Line, highlight => highlight.InLayer("Review"))).Should().Be("%PDF-1.5");
+        Version(PdfNote.At(50, 50)).Should().Be("%PDF-1.4");
+        Version(PdfCaret.At(50, 50)).Should().Be("%PDF-1.5");
+        Version(PdfNote.At(50, 50), isAnswered: true).Should().Be("%PDF-1.6");
     }
 
     [Fact]

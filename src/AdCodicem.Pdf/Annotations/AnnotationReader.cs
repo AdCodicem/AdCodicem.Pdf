@@ -23,7 +23,6 @@ internal static class AnnotationReader
     private static readonly PdfName OCGs = PdfName.Get("OCGs");
     private static readonly PdfName OverlayText = PdfName.Get("OverlayText");
     private static readonly PdfName QuadPoints = PdfName.Get("QuadPoints");
-    private static readonly PdfName Sy = PdfName.Get("Sy");
     private static readonly PdfName UF = PdfName.Get("UF");
     private static readonly PdfName VE = PdfName.Get("VE");
     private static readonly PdfName Vertices = PdfName.Get("Vertices");
@@ -61,7 +60,7 @@ internal static class AnnotationReader
             Icon = source.GetName(AnnotationKeys.Name) is { } icon && PdfNoteIcon.TryCreate(icon.Value, out var known) ? known : PdfNoteIcon.Note,
             IsOpen = source.GetBoolean(AnnotationKeys.Open, false),
         },
-        "Caret" => new PdfCaretAnnotation { IsParagraph = source.GetName(Sy)?.Value == "P" },
+        "Caret" => new PdfCaretAnnotation { IsParagraph = source.GetName(AnnotationKeys.Sy)?.Value == "P" },
         "FreeText" => new PdfFreeTextAnnotation
         {
             IsTypewritten = source.GetName(IT)?.Value == "FreeTextTypeWriter",

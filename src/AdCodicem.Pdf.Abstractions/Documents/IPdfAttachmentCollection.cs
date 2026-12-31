@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Annotations;
 namespace AdCodicem.Pdf.Documents;
 
 /// <summary>
@@ -119,30 +120,30 @@ public interface IPdfAttachmentCollection : IReadOnlyCollection<PdfAttachment>
     /// <summary>
     /// Pins a file on a page: a <c>FileAttachment</c> annotation made over <paramref name="area"/>, its file the one
     /// <paramref name="spec"/> gives, its <c>/Contents</c> the file's description, or its name, listed in the page's own
-    /// <c>/Annots</c>. The annotation has no appearance stream before M11: a viewer draws its own icon. Neither PDF/A nor
-    /// PDF/UA admits it, nor PDF 2.0 over an area: a document that claims either, or declares PDF 2.0 and is given an area,
-    /// refuses it. Nor has it a place in the logical structure: on a tagged document that claims no PDF/UA, it stays
-    /// outside.
+    /// <c>/Annots</c>. Its icon is drawn as large as the area holds it, in its middle, so that every viewer shows the same. PDF/UA admits none, for want of
+    /// a place in the logical structure: a document that claims it refuses the pin, and on a tagged one that does not, the annotation stays outside.
     /// </summary>
     /// <param name="page">The page.</param>
     /// <param name="area">Where the annotation lies on the page, in default user space units.</param>
     /// <param name="spec">
     /// The file; its <see cref="PdfAttachmentSpec.Key"/> is not read. A file pinned so is not an associated file: a
-    /// <see cref="PdfAttachmentSpec.Relationship"/> is written in its file specification alone.
+    /// <see cref="PdfAttachmentSpec.Relationship"/> is written in its file specification alone, but on a document that claims PDF/A-3, which asks for the
+    /// association: the annotation's <c>/AF</c> then names the file too, and the document lists it at both levels.
     /// </param>
+    /// <param name="icon">The icon the file is shown as; <see cref="PdfAttachmentIcon.PushPin"/> when null. One viewers do not name is written, and drawn as that one.</param>
     /// <returns>The attachment, as the document now lists it: at the page's level.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="spec"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is not a page of the document.</exception>
+    /// <exception cref="ArgumentException"><paramref name="icon"/> is its type's default, which names no icon.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="page"/> is not a page of the document, or <paramref name="area"/> is too large to draw an icon in.</exception>
     /// <exception cref="InvalidOperationException">
     /// The document is read-only, or the page is no page object of its own: repair the page tree first.
     /// </exception>
     /// <exception cref="Diagnostics.PdfConformanceException">
-    /// The document's metadata claims PDF/A or PDF/UA, or it declares PDF 2.0 and <paramref name="area"/> is more than a point:
-    /// <see cref="Add(PdfPageIndex, PdfAttachmentSpec)"/> associates the file with the page instead, where the document admits
-    /// associated files.
+    /// The document's metadata claims PDF/UA; or PDF/A-4 at another level than F, which has no such annotation; or PDF/A, and the file is one it does not
+    /// admit, as the remarks say, or the document has no output intent that says how to show the icon: nothing changed.
     /// </exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
-    PdfAttachment Add(PdfPageIndex page, PdfRectangle area, PdfAttachmentSpec spec);
+    PdfAttachment Add(PdfPageIndex page, PdfRectangle area, PdfAttachmentSpec spec, PdfAttachmentIcon? icon = null);
 
     /// <summary>Associates a file with an annotation: in the annotation's <c>/AF</c>.</summary>
     /// <param name="annotation">The annotation's object, which a page's <c>/Annots</c> lists.</param>

@@ -18,6 +18,8 @@ namespace AdCodicem.Pdf.Annotations;
 /// </example>
 public sealed class PdfAnnotator : IPdfAnnotator
 {
+    private static readonly PdfReply Silent = PdfReply.CreateBuilder().Build();
+
     private readonly Lazy<PdfFontRegistry> _fonts;
 
     /// <summary>Initializes an annotator.</summary>
@@ -64,5 +66,36 @@ public sealed class PdfAnnotator : IPdfAnnotator
         var annotated = PdfDocument.Of(document);
         ArgumentNullException.ThrowIfNull(annotation);
         return AnnotationWriter.Add(annotated, page, annotation, Options.Conformance, _fonts);
+    }
+
+    /// <inheritdoc/>
+    public PdfAnnotation Reply(IPdfDocument document, PdfAnnotation annotation, PdfReply reply)
+    {
+        var annotated = PdfDocument.Of(document);
+        ThrowIfUnanswered(annotation);
+        ArgumentNullException.ThrowIfNull(reply);
+        return string.IsNullOrWhiteSpace(reply.Contents)
+            ? throw new ArgumentException("The answer says nothing: give it a text, or give the annotation a review state.", nameof(reply))
+            : AnnotationWriter.Answer(annotated, annotation, reply, null, Options.Conformance, _fonts);
+    }
+
+    /// <inheritdoc/>
+    public PdfAnnotation Review(IPdfDocument document, PdfAnnotation annotation, PdfReviewState state, PdfReply? reply = null)
+    {
+        var annotated = PdfDocument.Of(document);
+        ThrowIfUnanswered(annotation);
+        return state.Model is null
+            ? throw new ArgumentException("The state is none the standard names, and no model is known for it: take one of PdfReviewState's named values.", nameof(state))
+            : AnnotationWriter.Answer(annotated, annotation, reply ?? Silent, state, Options.Conformance, _fonts);
+    }
+
+    private static void ThrowIfUnanswered(PdfAnnotation annotation)
+    {
+        ArgumentNullException.ThrowIfNull(annotation);
+
+        if (annotation is not PdfMarkupAnnotation)
+        {
+            throw new ArgumentException("The annotation is of a kind that is not answered: a link, a window, a form field, or one no one makes about a page.", nameof(annotation));
+        }
     }
 }

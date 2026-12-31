@@ -1357,6 +1357,57 @@ public sealed class StampConformanceTests
         FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, highlight)).Should().Throw<PdfConformanceException>().WithMessage(broken);
     }
 
+    [Fact]
+    public void A_caret_is_no_annotation_of_pdfa_1_and_a_note_is_one()
+    {
+        using var document = Open(Claiming(A1, 3));
+
+        FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfCaret.At(50, 50))).Should().Throw<PdfConformanceException>().WithMessage("*caret*6.5.2*");
+        FluentActions.Invoking(() => new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfNote.At(50, 50))).Should().NotThrow();
+
+        using var later = Open(Claiming(A2, 3));
+        FluentActions.Invoking(() => new PdfAnnotator().Add(later, (PdfPageIndex)0, PdfCaret.At(50, 50))).Should().NotThrow();
+    }
+
+    [Fact]
+    public void An_answer_that_breaks_a_claim_is_refused_or_takes_the_claim_out()
+    {
+        using var document = Open(Claiming(UA1, 0));
+        var answered = Noted(document);
+        var changes = document.ChangeVersion;
+
+        FluentActions.Invoking(() => new PdfAnnotator().Reply(document, answered, new PdfReply { Contents = "Agreed" })).Should().Throw<PdfConformanceException>();
+        FluentActions.Invoking(() => new PdfAnnotator().Review(document, answered, PdfReviewState.Accepted)).Should().Throw<PdfConformanceException>();
+        document.ChangeVersion.Should().Be(changes);
+
+        _ = new PdfAnnotator(annotator => annotator.RemoveBrokenClaims()).Reply(document, answered, new PdfReply { Contents = "Agreed" });
+
+        using var output = new MemoryStream();
+        document.Save(output).Report.Entries.Should().Contain(entry => entry.Code == PdfOperationCode.AnnotateConformanceClaimRemoved);
+    }
+
+    [Theory]
+    [InlineData(A1, 4)]
+    [InlineData(A2, 0)]
+    public void An_answer_keeps_the_claim_of_a_document_that_no_color_could_be_added_to(string claim, int components)
+    {
+        using var document = Open(Claiming(claim, components));
+
+        FluentActions.Invoking(() => new PdfAnnotator().Reply(document, Noted(document), new PdfReply { Contents = "Agreed" })).Should().NotThrow();
+    }
+
+    /// <summary>Gives the document a note, written in its page.</summary>
+    private static PdfAnnotation Noted(PdfDocument document)
+    {
+        var page = document.Pages[(PdfPageIndex)0];
+        var note = new PdfDictionary(1);
+        note.Set(PdfName.Subtype, PdfName.Get("Text"));
+        var held = page.Dictionary.Clone();
+        held.Set(PdfName.Annots, new PdfArray([note]));
+        document.SetObject(page.Id!.Value, held);
+        return document.Annotations.Single();
+    }
+
     /// <summary>A document of one page that claims <paramref name="claim"/>, whose output intent has as many components as said, none for 0.</summary>
     private static byte[] Claiming(string claim, int components, string language = "/Lang (en)", bool parses = true, string? intents = null, string comment = "", int others = 0, string array = "null", int pages = 1)
     {
