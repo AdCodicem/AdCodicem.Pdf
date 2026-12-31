@@ -49,7 +49,7 @@ annotator.Add(document, (PdfPageIndex)0, PdfNote.At(520, 580, note => note
 annotator.Add(document, (PdfPageIndex)0, PdfCaret.At(214, 431, caret => caret.Saying("of the lessee")));
 ```
 
-`NewParagraph` adds the mark of a paragraph beside it. A caret needs PDF 1.5, and a save raises the version of an older document.
+The caret stands under that point as the page is shown, on a turned page too. `NewParagraph` adds the mark of a paragraph beside it. A caret needs PDF 1.5, and a save raises the version of an older document.
 
 ## Answer an annotation
 
