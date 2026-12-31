@@ -522,6 +522,43 @@ public sealed class AnnotationTagTests
     }
 
     [Fact]
+    public void A_pin_whose_element_the_caller_took_out_of_the_parent_tree_is_removed_alone()
+    {
+        using var document = Open(static _ => { }, kids: "[]", entries: "");
+        var pinned = document.Attachments.Add((PdfPageIndex)0, Line, new PdfAttachmentSpec("a.txt", static () => new MemoryStream([1])));
+        var root = Root(document).Clone();
+        _ = root.Remove(PdfName.Get("ParentTree"));
+        document.SetObject(new PdfObjectId(50), root);
+
+        document.Attachments.Remove(pinned);
+
+        document.Attachments.Should().BeEmpty();
+        Kinds(Root(document).GetArray(PdfName.Get("K"))!).Should().Equal("Annot");
+    }
+
+    [Fact]
+    public void An_annotation_is_the_first_thing_in_an_element_whose_content_is_no_object()
+    {
+        using var document = Open(file => file.WithObject(51, "<< /Type /StructElem /S /P /P 50 0 R /K 999 0 R >>"), entries: "0 [51 0 R]");
+
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line));
+
+        Kinds(Get(document, 51).GetArray(PdfName.Get("K"))!).Should().Equal("Annot");
+    }
+
+    [Fact]
+    public void An_annotation_is_at_the_end_of_what_does_not_list_the_element_it_comes_after()
+    {
+        using var document = Open(
+            file => file.WithObject(51, "<< /Type /StructElem /S /Sect /P 50 0 R /K [53 0 R] >>").WithObject(52, "<< /Type /StructElem /S /Figure /P 51 0 R /K 0 >>").WithObject(53, "<< /Type /StructElem /S /P /P 51 0 R /K 1 >>"),
+            entries: "0 [52 0 R]");
+
+        _ = Annotator.Add(document, (PdfPageIndex)0, PdfHighlight.Over(Line));
+
+        Kinds(Get(document, 51).GetArray(PdfName.Get("K"))!).Should().Equal("P", "Annot");
+    }
+
+    [Fact]
     public void An_annotation_put_after_a_note_of_the_page_that_holds_text_is_in_it()
     {
         using var document = Open(
