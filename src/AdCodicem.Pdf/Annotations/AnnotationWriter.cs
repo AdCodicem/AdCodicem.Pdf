@@ -259,10 +259,16 @@ internal static class AnnotationWriter
 
             tag?.Put(index, added, isLink: annotation.Markup is null, opened);
             document.Require(draft.Need.Version, draft.Need.Cause);
+            document.Require(14, "the name of an annotation");
 
             if (annotation is { Markup: not null, Date: not null })
             {
                 document.Require(15, "an annotation's date of creation");
+            }
+
+            if (annotation.Markup?.Subject is not null)
+            {
+                document.Require(15, "the subject of an annotation");
             }
 
             document.Changes!.Note(PageChanges.Annotations);

@@ -912,8 +912,9 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// A save wrote a later version of PDF than the one asked — the caller's <see cref="Documents.PdfSaveOptions.Version"/>,
     /// or the version the document declares —, since the document needs it (ADR 40): the version it declares, a developer
     /// extension its catalog's <c>/Extensions</c> names (on its base version, or 2.0 under the <c>ISO_</c> prefix), a
-    /// cross-reference stream the save writes (1.5), or a UTF-8 text string a value of the caller's holds (2.0). The message
-    /// names the two versions and the cause of the later. Information, reported once a save.
+    /// cross-reference stream the save writes (1.5), what an edit put in it, as a layer (1.5) or an annotation (1.4 at
+    /// least), or a UTF-8 text string a value of the caller's holds (2.0). The message names the two versions and the cause
+    /// of the later. Information, reported once a save.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode WriteVersionRaised = Known(PdfDiagnosticCodes.WriteVersionRaised);

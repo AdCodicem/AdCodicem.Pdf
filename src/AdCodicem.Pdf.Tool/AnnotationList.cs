@@ -913,7 +913,9 @@ internal sealed class AnnotationList
     {
         _reader.Expect(value, JsonValueKind.Array, where);
         var points = new PdfPoint[value.GetArrayLength()];
-        _points += points.Length;
+
+        // A stroke without a point is kept too, and takes no less.
+        _points += int.Max(points.Length, 1);
         Bound(_points, MaxPoints, where, "points a list may have");
         var count = 0;
 

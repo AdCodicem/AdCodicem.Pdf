@@ -472,6 +472,18 @@ public class ToolAnnotationsTests
     }
 
     [Fact]
+    public void Strokes_without_a_point_are_bounded_as_points_are()
+    {
+        using var directory = new TempDirectory();
+        var (input, output) = Files(directory);
+
+        var run = Add(directory, input, output, $$"""{ "annotations": [{ "page": 1, "type": "Ink", "strokes": [{{string.Join(',', Enumerable.Repeat("[]", AnnotationList.MaxPoints + 1))}}] }] }""");
+
+        run.ExitCode.Should().Be(ToolExitCode.Usage);
+        run.Error.Should().Contain("annotations[0].strokes[1000000] is past the 1000000 points a list may have. Run with --no-limits");
+    }
+
+    [Fact]
     public void A_listing_a_limit_cut_is_not_added()
     {
         using var directory = new TempDirectory();

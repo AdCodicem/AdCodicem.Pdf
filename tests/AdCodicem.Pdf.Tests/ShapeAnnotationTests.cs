@@ -319,13 +319,13 @@ public sealed class ShapeAnnotationTests
 
         Version(PdfSquare.In(Area)).Should().Be("%PDF-1.5");
         Version(PdfCircle.In(Area)).Should().Be("%PDF-1.5");
-        Version(PdfSquare.In(Area, square => square.Outlined(60))).Should().Be("%PDF-1.3", "it says no distance to its rectangle");
+        Version(PdfSquare.In(Area, square => square.Outlined(60))).Should().Be("%PDF-1.4", "it says no distance to its rectangle, and has a name");
         Version(PdfCircle.In(Area, circle => circle.Outlined(60).Filled(Yellow))).Should().Be("%PDF-1.4");
-        Version(PdfInk.Along([points])).Should().Be("%PDF-1.3");
+        Version(PdfInk.Along([points])).Should().Be("%PDF-1.4");
         Version(PdfInk.Along([points], ink => ink.Faded(0.5))).Should().Be("%PDF-1.4");
         Version(PdfPolygon.Through(points, polygon => polygon.Filled(Yellow))).Should().Be("%PDF-1.5");
         Version(PdfPolyline.Through(points, line => line.StartingIn(PdfLineEnding.Slash))).Should().Be("%PDF-1.6");
-        Version(Line(_ => { })).Should().Be("%PDF-1.3");
+        Version(Line(_ => { })).Should().Be("%PDF-1.4");
         Version(Line(line => line.StartingIn(PdfLineEnding.OpenArrow))).Should().Be("%PDF-1.4");
         Version(Line(line => line.EndingIn(PdfLineEnding.Butt))).Should().Be("%PDF-1.5");
         Version(Line(line => line.WithLeaders(5))).Should().Be("%PDF-1.6");
