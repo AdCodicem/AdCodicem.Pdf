@@ -49,6 +49,16 @@ public sealed class PdfJsReferee(PdfJsRefereeContainer container)
         return states;
     }
 
+    /// <summary>
+    /// Reads what pdf.js draws of each page of each document on a screen, what it hides passed over: each text shown, and the name of each other operator that paints,
+    /// after a slash.
+    /// </summary>
+    public async Task<IReadOnlyList<IReadOnlyList<IReadOnlyList<string>>>> ShownAsync(params string[] paths) =>
+    [
+        .. (await AnswerAsync("shown", paths).ConfigureAwait(false)).Select(static answer => answer.GetProperty("pages").EnumerateArray()
+            .Select(static page => (IReadOnlyList<string>)[.. page.EnumerateArray().Select(static drawn => drawn.GetString()!)]).ToList()),
+    ];
+
     /// <summary>Reads each document's page labels as <c>getPageLabels()</c> returns them: one per page, or null.</summary>
     public async Task<IReadOnlyList<IReadOnlyList<string>?>> PageLabelsAsync(params string[] paths)
     {

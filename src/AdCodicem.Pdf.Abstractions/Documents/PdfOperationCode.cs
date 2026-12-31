@@ -964,6 +964,70 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfOperationCode XfaPlaceholderChanged = Known(PdfOperationCodes.XfaPlaceholderChanged);
 
+    /// <summary>
+    /// Contents waited on layers removed or flattened together with others: they wait on the others alone now. One entry for each call, whose
+    /// message counts the conditions.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerExpressionSimplified = Known(PdfOperationCodes.LayerExpressionSimplified);
+
+    /// <summary>
+    /// What a layer removed or flattened took out was in the logical structure: the structure tree no longer names it, and the elements it left empty were removed. One
+    /// entry for each call, whose message counts the content items and the elements.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerStructureContentRemoved = Known(PdfOperationCodes.LayerStructureContentRemoved);
+
+    /// <summary>
+    /// <see cref="Layers.IPdfLayerCollection.RemoveUnused"/> removed a layer nothing is in. One entry for each, which names its object.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerUnusedDropped = Known(PdfOperationCodes.LayerUnusedDropped);
+
+    /// <summary>
+    /// A page, or a form XObject it draws, was left as it was, though it holds something of a layer removed or flattened: it has an image written in its content
+    /// whose end had to be guessed, and what the layer holds may start or end there. The layers it waits on stay in the document, hidden or shown as they
+    /// were to be for good; what they hold elsewhere is taken out all the same. One entry for each content, which names the first page that draws it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerInlineImageGuessed = Known(PdfOperationCodes.LayerInlineImageGuessed);
+
+    /// <summary>
+    /// A page, or a form XObject it draws, was left as it was, though it may hold something of a layer removed or flattened: its content is damaged, or a limit cut it,
+    /// and what it holds is not known whole; or the form has no resources, and pages that draw it give it other layers under the same name. The layers it waits on stay in the document, as <see cref="LayerInlineImageGuessed"/> says. Where the entry
+    /// names no page, a limit cut the search for what waits on the layers, and all of them stay.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerContentUnreadable = Known(PdfOperationCodes.LayerContentUnreadable);
+
+    /// <summary>
+    /// Text that stays, on the line of text a layer took out, may have moved along the line: the font of the text taken out does not say how wide it is. One entry for
+    /// each content, which names the first page that draws it: look at it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerTextPlaceGuessed = Known(PdfOperationCodes.LayerTextPlaceGuessed);
+
+    /// <summary>
+    /// Something that stays was clipped to the shape of text a layer took out, and is not any more: more of it shows. One entry for each content, which names the first page that
+    /// draws it: look at it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerClipWidened = Known(PdfOperationCodes.LayerClipWidened);
+
+    /// <summary>
+    /// A form field was shown in a layer that is taken out: it stays in the form, with its value, and is hidden (<c>/F</c>), or given no size where the document
+    /// claims PDF/A, which allows no hidden annotation. One entry for each, which names its widget annotation where that is an object.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerFieldHidden = Known(PdfOperationCodes.LayerFieldHidden);
+
+    /// <summary>
+    /// A layer taken out holds a part of the marks the library drew on a page: they became part of the page's content, and can no longer be removed or replaced by
+    /// what they are known by. One entry for each content, which names the first page that draws it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerMarksJoined = Known(PdfOperationCodes.LayerMarksJoined);
+
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>
     /// <returns>Success, or an invalid-format failure.</returns>

@@ -114,4 +114,13 @@ internal static class PdfOperationCodes
     internal const string ChangedAfterSignature = "signature.changed-after";
     internal const string UsageRightsBroken = "usage-rights.broken";
     internal const string XfaPlaceholderChanged = "xfa.placeholder-changed";
+    internal const string LayerExpressionSimplified = "optional-content.expression-simplified";
+    internal const string LayerStructureContentRemoved = "optional-content.structure-content-removed";
+    internal const string LayerUnusedDropped = "optional-content.unused-group-dropped";
+    internal const string LayerInlineImageGuessed = "optional-content.inline-image-guessed";
+    internal const string LayerContentUnreadable = "optional-content.content-unreadable";
+    internal const string LayerTextPlaceGuessed = "optional-content.text-place-guessed";
+    internal const string LayerClipWidened = "optional-content.clip-widened";
+    internal const string LayerFieldHidden = "optional-content.field-hidden";
+    internal const string LayerMarksJoined = "optional-content.marks-joined";
 }

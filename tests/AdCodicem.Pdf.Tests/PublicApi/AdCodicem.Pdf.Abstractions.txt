@@ -3638,6 +3638,24 @@ namespace AdCodicem.Pdf.Documents
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode ImposedStructureDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerClipWidened;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerContentUnreadable;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerExpressionSimplified;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerFieldHidden;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerInlineImageGuessed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerMarksJoined;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerStructureContentRemoved;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerTextPlaceGuessed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LayerUnusedDropped;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LimitPortfolioDepth;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Documents.PdfOperationCode LimitPortfolioMembers;
@@ -6378,6 +6396,10 @@ namespace AdCodicem.Pdf.Layers
     {
         System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Layers.PdfLayerConfiguration> Configurations { get; }
         AdCodicem.Pdf.Layers.PdfLayerConfiguration Default { get; }
+        void Flatten(AdCodicem.Pdf.Layers.PdfLayerEvent @event);
+        void Flatten(AdCodicem.Pdf.Layers.PdfLayer layer, AdCodicem.Pdf.Layers.PdfLayerEvent @event);
+        void Remove(AdCodicem.Pdf.Layers.PdfLayer layer);
+        void RemoveUnused();
         AdCodicem.Pdf.Layers.PdfLayerVisibility VisibilityFor(AdCodicem.Pdf.Layers.PdfLayerEvent @event, AdCodicem.Pdf.Layers.PdfLayerConfiguration? configuration = null, AdCodicem.Pdf.Layers.PdfLayerContext? context = null);
     }
     public sealed class PdfLayer

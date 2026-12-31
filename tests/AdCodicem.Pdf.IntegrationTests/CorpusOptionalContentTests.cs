@@ -103,6 +103,43 @@ public class CorpusOptionalContentTests(PdfJsRefereeContainer container, Referee
         shownByTheirUsage.Should().BeEquivalentTo(ShownByTheirUsage);
     }
 
+    [Fact]
+    public async Task A_document_without_its_layers_draws_what_pdfjs_showed_of_it()
+    {
+        Assert.SkipWhen(container.Unavailable is not null, container.Unavailable ?? string.Empty);
+        var rules = output.PathOf("layers-rules.pdf");
+        await File.WriteAllBytesAsync(rules, EveryRule(), TestContext.Current.CancellationToken);
+        string[] files =
+        [
+            .. Corpus.PathsWhere(static document => document.Features.Contains("optional-content") && !document.Expect.Encrypted).Select(Corpus.PathOf).Where(File.Exists),
+            rules,
+        ];
+        var flattened = files.Select((file, at) =>
+        {
+            using var document = new PdfReader().Open(file, cancellationToken: TestContext.Current.CancellationToken);
+            document.Layers.Flatten(PdfLayerEvent.View);
+            var path = output.PathOf($"layers-flattened-{at}.pdf");
+            document.Save(path, new PdfSaveOptions { Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures });
+            return path;
+        }).ToArray();
+        var referee = new PdfJsReferee(container);
+
+        var (before, after) = (await referee.ShownAsync(files), await referee.ShownAsync(flattened));
+        var left = await referee.LayersAsync(flattened);
+
+        for (var i = 0; i < files.Length; i++)
+        {
+            left[i].Groups.Should().BeEmpty(files[i]);
+            after[i].Should().HaveSameCount(before[i], files[i]);
+            before[i].Sum(static page => page.Count).Should().BePositive(files[i]);
+
+            for (var page = 0; page < before[i].Count; page++)
+            {
+                after[i][page].Should().Equal(before[i][page], $"page {page + 1} of {files[i]} shows what it showed");
+            }
+        }
+    }
+
     /// <summary>A page with a content for each rule: the eight, one or several layers under each policy, then expressions.</summary>
     private static byte[] EveryRule()
     {

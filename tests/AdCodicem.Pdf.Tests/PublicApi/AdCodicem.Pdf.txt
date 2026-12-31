@@ -231,7 +231,11 @@ namespace AdCodicem.Pdf.Layers
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Layers.PdfLayerConfiguration> Configurations { get; }
         public int Count { get; }
         public AdCodicem.Pdf.Layers.PdfLayerConfiguration Default { get; }
+        public void Flatten(AdCodicem.Pdf.Layers.PdfLayerEvent @event) { }
+        public void Flatten(AdCodicem.Pdf.Layers.PdfLayer layer, AdCodicem.Pdf.Layers.PdfLayerEvent @event) { }
         public System.Collections.Generic.IEnumerator<AdCodicem.Pdf.Layers.PdfLayer> GetEnumerator() { }
+        public void Remove(AdCodicem.Pdf.Layers.PdfLayer layer) { }
+        public void RemoveUnused() { }
         public AdCodicem.Pdf.Layers.PdfLayerVisibility VisibilityFor(AdCodicem.Pdf.Layers.PdfLayerEvent @event, AdCodicem.Pdf.Layers.PdfLayerConfiguration? configuration = null, AdCodicem.Pdf.Layers.PdfLayerContext? context = null) { }
     }
 }
