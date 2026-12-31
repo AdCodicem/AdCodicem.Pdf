@@ -97,7 +97,7 @@ internal static class MissingAppearances
 
             if (approximated > 0)
             {
-                Report(page, PdfOperationCode.AnnotateAppearanceApproximated, $"{approximated} annotation(s) of the page ask for a border, a caption or a line the library does not draw, and were drawn as near to it as it does.");
+                Report(page, PdfOperationCode.AnnotateAppearanceApproximated, $"{approximated} annotation(s) of the page ask for a border, a caption, a line or a style of text the library does not draw, and were drawn as near to it as it does.");
             }
 
             if (cut > 0)

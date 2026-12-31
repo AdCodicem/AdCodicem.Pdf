@@ -233,8 +233,9 @@ public interface IPdfAnnotator
     /// Each is drawn as <see cref="Add"/> draws one of its kind, from what the file says of it, and is otherwise left as it was, but for its area. That of a note
     /// and of a mark over text becomes what the drawing covers. That of a line, a polygon, a polyline or ink grows to hold what is drawn past it, or becomes
     /// what the drawing covers where the two do not meet. A border or a line the library does not draw is drawn as near to it as it does
-    /// (<see cref="PdfOperationCode.AnnotateAppearanceApproximated"/>). A free text is drawn in the annotator's fonts, whatever the font the file names; one
-    /// that does not fit is cut (<see cref="PdfOperationCode.AnnotateTextCut"/>).
+    /// (<see cref="PdfOperationCode.AnnotateAppearanceApproximated"/>). A free text is drawn in the annotator's fonts, whatever the font the file names, in the
+    /// size and the family its default appearance says, or its default style where that says none, or a family those fonts lack, and in the weight, the slant and the
+    /// color the default style says; one that does not fit is cut (<see cref="PdfOperationCode.AnnotateTextCut"/>).
     /// </para>
     /// <para>
     /// A stamp, whose words the file does not hold, an annotation of a kind the library does not draw, and one the file says too little of are left without

@@ -182,6 +182,29 @@ public sealed class MissingAppearanceTests
             PdfFreeText.In(new PdfRectangle(20, 20, 180, 80), "Words", text => text
                 .StyledAs(style => style.InFamily(PdfFontFamily.Monospace).OfSize(9).Colored(new PdfCmykColor(0, 1, 0, 0))).Framed(new PdfLineFrame { Color = PdfColor.White, Fill = PdfColor.White, Padding = 0 }))
         },
+        {
+            "/Subtype /FreeText /Rect [20 20 180 80] /Contents (Words) /BS << /W 0 >> /DA (0 1 0 rg) /DS (font: italic bold 12pt Arial;text-align:left;color:#00ff00)",
+            PdfFreeText.In(new PdfRectangle(20, 20, 180, 80), "Words", text => text.StyledAs(style => style.InFamily(PdfFontFamily.SansSerif).OfSize(12).Bold().Italic().Colored(Green)))
+        },
+        {
+            "/Subtype /FreeText /Rect [20 20 180 80] /Contents (Words) /BS << /W 0 >> /DA (/FXF0 20 Tf) /DS (font: 'Arial' ,sans-serif 20.00pt;color:rgb\\(0,255,0\\))",
+            PdfFreeText.In(new PdfRectangle(20, 20, 180, 80), "Words", text => text.StyledAs(style => style.InFamily(PdfFontFamily.SansSerif).OfSize(20).Colored(Green)))
+        },
+        {
+            "/Subtype /FreeText /Rect [20 20 180 80] /Contents (Words) /BS << /W 0 >> /DS <FEFF0066006F006E0074002D00730069007A0065003A00310036007000780020>",
+            PdfFreeText.In(new PdfRectangle(20, 20, 180, 80), "Words", text => text.StyledAs(style => style.OfSize(12)))
+        },
+        {
+            // The first color is the border's, the second the words'.
+            "/Subtype /FreeText /Rect [20 20 180 80] /Contents (Words) /DA (0 1 0 rg) /DS (color:#ff0000)",
+            PdfFreeText.In(new PdfRectangle(20, 20, 180, 80), "Words", text => text
+                .StyledAs(style => style.OfSize(10).Colored(new PdfRgbColor(1, 0, 0))).Framed(new PdfLineFrame { Color = Green, Padding = 0 }))
+        },
+        {
+            // One color said twice stays in the ink the first says.
+            "/Subtype /FreeText /Rect [20 20 180 80] /Contents (Words) /DA (0 1 0 0 k) /DS (color:#ff00ff) /BS << /W 0 >>",
+            PdfFreeText.In(new PdfRectangle(20, 20, 180, 80), "Words", text => text.StyledAs(style => style.OfSize(10).Colored(new PdfCmykColor(0, 1, 0, 0))))
+        },
     };
 
     [Theory]
@@ -225,6 +248,22 @@ public sealed class MissingAppearanceTests
     [InlineData("/Subtype /FreeText /IT /FreeTextCallout /Contents (a) /CL [0 0 20 20] /RD [20 20 0 0]", false)]
     [InlineData("/Subtype /FreeText /IT /FreeTextCallout /Contents (a) /CL [-2000000000 0 50 50]", true)]
     [InlineData("/Subtype /FreeText /IT /FreeTextCallout /Contents (a) /CL [50 50 20 20]", true)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DS (font: Helv 14.0pt;font-stretch:Normal; text-align:left; color:#6BD929 )", false)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DS (font-family:'Liberation Sans','Unknown')", false)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DS (font-family:Unknown,Helvetica)", false)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DS (font-family:Courier)", true)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DS (font-family:Unknown)", true)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DS (text-decoration:underline)", true)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DS (text-align:center)", true)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DS (text-align:center) /Q 1", false)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DA (/Helv 12 Tf) /DS (font: 12pt Arial)", false)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DA (/Helv 12 Tf) /DS (font: 14pt Arial)", true)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DA (/Cour 12 Tf) /DS (font: Helv 12pt)", false)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DA (/Cour 12 Tf) /DS (font-family:'Liberation Sans')", false)]
+    [InlineData("/Subtype /Line /L [30 50 170 50] /Cap true /CP /Top /Contents (a)", false)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DA (/Helv 12 Tf) /DS (font: 12pt Times)", true)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DA (/Helv 12 Tf) /DS (font: 12pt Unknown)", true)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DS /Name", false)]
     [InlineData("/Subtype /FileAttachment /FS << /F (a) >> /CA 0.5", true)]
     [InlineData("/Subtype /FileAttachment /FS << /F (a) >>", false)]
     public void What_is_drawn_otherwise_than_the_file_asks_is_reported(string said, bool isApproximated)
@@ -235,6 +274,37 @@ public sealed class MissingAppearanceTests
 
         document.PendingReport.Entries.Select(static entry => entry.Code).Should().Equal(isApproximated ? [PdfOperationCode.AnnotateAppearanceApproximated] : []);
         document.Annotations.Single().Area.Should().Be(new PdfRectangle(20, 20, 180, 80), "it stays where it was");
+    }
+
+    /// <summary>The font is the one the default appearance names, where a viewer knows it, or the first of the default style's that is registered.</summary>
+    [Theory]
+    [InlineData("/DS (font: 12pt 'Unknown', 'Liberation Serif', monospace)", "LiberationSerif", false)]
+    [InlineData("/DS (font: bold 12pt Courier New)", "LiberationMono-Bold", false)]
+    [InlineData("/DS (font: italic 12pt Times)", "LiberationSerif-Italic", false)]
+    [InlineData("/DS (font: bold oblique 12pt Unknown)", "LiberationSans-BoldItalic", true)]
+    [InlineData("/DA (/TiRo 12 Tf) /DS (font-weight:bold)", "LiberationSerif-Bold", false)]
+    [InlineData("/DA (/TiRo 12 Tf) /DS (font-family:'Liberation Mono',Times)", "LiberationSerif", false)]
+    [InlineData("/DA (/TiRo 12 Tf) /DS (font-family:Courier)", "LiberationSerif", true)]
+    [InlineData("/DA (/FXF0 12 Tf) /DS (font-family:Courier)", "LiberationMono", false)]
+    [InlineData("/DA (/Cour 12 Tf)", "LiberationMono", false)]
+    [InlineData("/DA (/ArialMT 12 Tf) /DS (font-family:ArialMT)", "LiberationSans", false)]
+    [InlineData("/DA (/FXF0 12 Tf)", "LiberationSans", false)]
+    public void A_free_text_is_drawn_in_the_font_its_file_names(string said, string font, bool isApproximated)
+    {
+        using var document = Open($"/Annots [<< /Subtype /FreeText /Rect [20 20 180 80] /Contents (Words) {said} >>]");
+        var annotator = new PdfAnnotator(new PdfFontRegistry(static fonts => fonts.AddLiberationFonts()));
+
+        annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        document.PendingReport.Entries.Select(static entry => entry.Code).Should().Equal(isApproximated ? [PdfOperationCode.AnnotateAppearanceApproximated] : []);
+        var (written, _) = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite);
+
+        using (written)
+        {
+            var fonts = written.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Get("Annots"))![0].AsDictionary().GetDictionary(PdfName.Get("AP"))
+                .GetStream(PdfName.Get("N"))!.Dictionary.GetDictionary(PdfName.Get("Resources")).GetDictionary(PdfName.Get("Font"))!;
+            fonts.GetDictionary(fonts.Keys.Single()).GetName(PdfName.Get("BaseFont"))!.Value.Should().EndWith("+" + font);
+        }
     }
 
     [Theory]
