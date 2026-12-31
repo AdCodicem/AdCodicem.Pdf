@@ -31,6 +31,9 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
     /// <summary>The same with its offsets shifted, which poppler does not open.</summary>
     private const string Damaged = "documents/damaged/reader10-openoffice32-annotated-object-streams-shifted-offsets.pdf";
 
+    /// <summary>An underline and its popup in a file a text-mode transfer broke, every stream of it: not redistributed, so fetched (ADR 32).</summary>
+    private const string Broken = "remote/opf-format-corpus/quartz-word-samhsa-prevention-pathways-fact-sheet.pdf";
+
     /// <summary>How many of the annotations of <see cref="Reviewed"/> are drawn.</summary>
     private const int Marks = 2;
 
@@ -143,6 +146,29 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
             Differing(answers[at].Qpdf).Should().BeEmpty($"{name} is shown as qpdf flattens it");
             Differing([inPoppler[at]]).Should().BeEmpty($"poppler shows {name} as before");
         }
+    }
+
+    [Fact]
+    public async Task Flattening_a_broken_document_keeps_the_appearance_and_removes_the_annotations()
+    {
+        Assert.SkipUnless(File.Exists(Corpus.PathOf(Broken)), $"{Broken} is remote and was not fetched for this run");
+        var written = output.PathOf("flattened-broken.pdf");
+        PdfPageIndex marked;
+
+        using (var document = Open(Broken))
+        {
+            marked = document.Annotations.OfType<PdfUnderlineAnnotation>().Should().ContainSingle().Subject.Page;
+            new PdfAnnotator().Flatten(document).Should().Be(1, "the underline, whose popup goes with it");
+            document.Annotations.Should().NotBeEmpty().And.AllBeOfType<PdfLinkAnnotation>();
+            _ = Save(document, written);
+        }
+
+        var answer = (await AskAsync([(Corpus.PathOf(Broken), written, "all")])).Should().ContainSingle().Subject;
+        Differing(answer.Shown).Should().BeEmpty("the pages are shown as before");
+
+        // qpdf draws after the page's content, which stops decoding on its way: a viewer that stops there never comes to it.
+        Differing(answer.Qpdf).Should().NotContain(line => !line.StartsWith($"page {marked.Value}:", StringComparison.Ordinal), "the other pages are shown as qpdf flattens them");
+        answer.Left.Should().NotBeEmpty().And.OnlyContain(static subtype => subtype == "/Link");
     }
 
     [Fact]
