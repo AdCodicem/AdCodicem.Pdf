@@ -50,6 +50,9 @@ internal sealed class BlockFrame
     /// <summary>Whether the place before the block, or before those that start where it does, is taken note of.</summary>
     private bool _hasArrived;
 
+    /// <summary>What is asked of the place between two blocks that others, which are out of the flow, are between; null where none is.</summary>
+    private BreakValue? _askedAhead;
+
     private BlockFrame(Box box, PageRun? page, BlockFrame? parent, in BlockFlow around, int index, BreakToken? from, LayoutUnit at, MarginStrut above, bool isCut, LayoutUnit end)
     {
         (Box, Page, _parent, _around, _index, _from, _at, _above, _end) = (box, page, parent, around, index, from, at, above, end);
@@ -88,8 +91,13 @@ internal sealed class BlockFrame
     /// <summary>Gets whether the marker of the list item is to be put.</summary>
     internal bool HasMarkerLeft => _from?.HasMarkerLeft ?? true;
 
-    /// <summary>Gets whether it is put on a page whole, or cut: the root is the page's.</summary>
-    internal bool IsWhole => Page is not null && _parent is not null && BoxOpening.IsWhole(Box);
+    /// <summary>Gives whether it is put on a page whole, or cut: the root is the page's.</summary>
+    /// <param name="sizing">The sizes its style gives it. One cut to a height that a page has room for is whole too: what it hides would take pages that show nothing.</param>
+    /// <returns>Whether it is.</returns>
+    internal bool IsWhole(in BoxSizing sizing) =>
+        Page is not null
+        && _parent is not null
+        && (BoxOpening.IsWhole(Box) || (Box is BlockBox { IsClipped: true } && Box.Style.Box.OverflowY != Keyword.Visible && sizing.MostHeight <= _end - _repeated));
 
     /// <summary>Gets how many blocks ask that no page ends here: itself, and those around.</summary>
     internal int Avoided { get; }
@@ -151,8 +159,8 @@ internal sealed class BlockFrame
             return true;
         }
 
-        // Those of each page are let go where they leave no room (section 4.4).
-        if (Box.Style.Border.BoxDecorationBreak == Keyword.Clone && edges.Down + LayoutUnit.Pixel <= _end - _at)
+        // Those of each page are let go where no page has room for them and for something between (section 4.4).
+        if (Box.Style.Border.BoxDecorationBreak == Keyword.Clone && edges.Down + LayoutUnit.Pixel <= _end - _repeated)
         {
             (_clonedTop, _clonedBottom) = (_from is null ? LayoutUnit.Zero : edges.Top, edges.Bottom);
         }
@@ -326,22 +334,21 @@ internal sealed class BlockFrame
         var (orphans, widows) = (Box.Style.Text.Orphans, Box.Style.Text.Widows);
         var last = more > 0 ? flow.Count : flow.Count - 1;
         var best = (int)Math.Min(last, (long)flow.Count + more - widows);
-
-        // A line cut on the page before is no line here.
-        var lines = flow.Count > 0 && flow.Children[0].Fragment is CutFragment ? 2 : 1;
-
-        var isBest = best >= Math.Max(orphans, lines);
+        var isBest = best >= Math.Max(orphans, 1);
 
         if (isBest)
         {
-            Offer(flow.UpTo(best), new NextLine(flow.PlaceAfter(best)), Rank);
+            Offer(flow.UpTo(best), PlaceAfter(flow, best), Rank);
         }
 
-        if (last >= lines && !(isBest && last == best))
+        if (last >= 1 && !(isBest && last == best))
         {
-            Offer(flow.UpTo(last), new NextLine(flow.PlaceAfter(last)), Rank + 1);
+            Offer(flow.UpTo(last), PlaceAfter(flow, last), Rank + 1);
         }
     }
+
+    /// <summary>Gives where the line after one starts: the first may be what is left of one the page before cut.</summary>
+    private ContentPlace PlaceAfter(in BlockFlow flow, int count) => count == 1 && _from?.Place is RestOf rest ? rest.Then : new NextLine(flow.PlaceAfter(count));
 
     /// <summary>Takes note of what the last block put in it asks of the place under it.</summary>
     /// <param name="child">The block: one that is out of the flow asks nothing, and what the one before asks still holds.</param>
@@ -357,21 +364,13 @@ internal sealed class BlockFrame
     {
         var page = Page!;
 
-        // What is out of the flow is between no two blocks: what they ask is asked of the place before the next that is in it, and of none where there is one.
-        var asked = BreakValue.Auto;
+        // What is out of the flow is between no two blocks: a break they ask for is before the next that is in it. But no page ends before what is between two
+        // that ask that none does.
+        var isInFlow = BoxOpening.Applies(next);
+        var asked = (isInFlow ? null : _askedAhead) ?? AskedBefore(next, index);
+        _askedAhead = isInFlow ? null : asked;
 
-        if (Last is { } last && BoxOpening.Applies(next))
-        {
-            var opening = BoxOpening.Of(next, page.IsRightToLeft);
-            asked = BreakValues.Combine(last.Break, opening.Break);
-
-            if (asked < BreakValue.Page && (opening.Page ?? _page) != last.Page)
-            {
-                asked = BreakValue.Page;
-            }
-        }
-
-        if (asked >= BreakValue.Page)
+        if (isInFlow && asked >= BreakValue.Page)
         {
             page.StopAt(new BreakPoint(this, flow, new NextChild(index), page.Shift, BreakRank.Allowed), asked);
 
@@ -384,6 +383,30 @@ internal sealed class BlockFrame
         }
 
         return false;
+    }
+
+    /// <summary>Gives what is asked of the place between the last block in the flow and the next, which is that of a block or comes after it.</summary>
+    private BreakValue AskedBefore(Box next, int index)
+    {
+        if (Last is not { } last)
+        {
+            return BreakValue.Auto;
+        }
+
+        while (!BoxOpening.Applies(next))
+        {
+            if (!Children!.TryRead(++index, out var after))
+            {
+                return last.Break;
+            }
+
+            next = after;
+        }
+
+        var opening = BoxOpening.Of(next, Page!.IsRightToLeft);
+        var asked = BreakValues.Combine(last.Break, opening.Break);
+
+        return asked < BreakValue.Page && (opening.Page ?? _page) != last.Page ? BreakValue.Page : asked;
     }
 
     /// <summary>Ends the block, once it has all it holds.</summary>
@@ -432,11 +455,11 @@ internal sealed class BlockFrame
                 if (room > LayoutUnit.Zero || page.HasContent)
                 {
                     // Between what it holds and its end, where there is something between them, is a place like others: class C of section 4.1.
-                    var isGap = (height > taken || left > edge) && room > Edges.Top + flow.End;
+                    var isGap = (height > taken || left > edge) && room - _clonedBottom > Edges.Top + flow.End;
 
                     // A marker with no line to stand on is there as a line is: it has no room.
                     var isCut = _marker is not null && before.FirstLine is null && room < Edges.Top + _marker.Height;
-                    _clonedBottom = LayoutUnit.Zero;
+                    _clonedBottom = isGap && !isCut ? _clonedBottom : LayoutUnit.Zero;
                     page.Shift = shift;
                     Offer(before, new NoMore(height, Last), isCut ? BreakRank.Cut : isGap ? Rank : BreakRank.Edge);
                 }
@@ -664,6 +687,8 @@ internal sealed class BlockFrame
     private void OfferCut(BlockFlow flow, in BlockResult whole, LayoutUnit shown, LayoutUnit room, ContentPlace then, int firstPage)
     {
         flow.Add(whole with { Fragment = new CutFragment(whole.Fragment, shown, room), After = default });
-        Offer(flow, new RestOf(whole, shown + room, then, firstPage), BreakRank.Cut);
+
+        var isPutOffInVain = !Page!.HasContent && whole.Fragment.Height > _end - _clonedBottom - _clonedTop - _repeated;
+        Offer(flow, new RestOf(whole, shown + room, then, firstPage), isPutOffInVain ? BreakRank.CutAtTop : BreakRank.Cut);
     }
 }

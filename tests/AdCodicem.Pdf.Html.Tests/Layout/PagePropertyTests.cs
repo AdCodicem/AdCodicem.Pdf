@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Html.Boxes;
 using AdCodicem.Pdf.Html.Css;
@@ -18,6 +19,8 @@ public sealed class PagePropertyTests
     private static readonly string[] Rules = ["break-inside: avoid", "break-before: avoid", "break-after: avoid", "orphans: 3", "widows: 3", "orphans: 9; widows: 9", "box-decoration-break: clone", "display: flow-root", "widows: 1000000"];
     private static readonly string[] Turns = ["break-before: page", "break-after: page", "break-before: left", "break-after: right", "page: a", "page: b", "page: a; break-before: page", "position: absolute"];
     private static readonly string[] Pulls = ["margin-top: -20px", "margin-bottom: -150px", "margin: -7px 0", "margin-top: -1e9px", "margin-bottom: 1e9px", "height: 400px; margin-bottom: -390px"];
+
+    private static readonly int[] ImageHeights = [30, 100, 190, 200, 260];
 
     /// <summary>Each line is there once, in the order of the document, and so is each marker; what is cut is there from its top to its end.</summary>
     [Fact]
@@ -125,6 +128,9 @@ public sealed class PagePropertyTests
             {
                 case 0:
                     html.Append(string.Concat(Enumerable.Range(0, 1 + (step / 8 % 9)).Select(_ => $"l{line++}\n")));
+                    break;
+                case 3:
+                    html.Append("<img style='width: 9px; height: ").Append(ImageHeights[step / 8 % ImageHeights.Length]).Append("px'>").Append(string.Concat("l", line++.ToString(CultureInfo.InvariantCulture), "\n"));
                     break;
                 case 1 when open > 0:
                     html.Append("</div>");

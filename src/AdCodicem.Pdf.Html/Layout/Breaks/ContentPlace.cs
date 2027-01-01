@@ -31,4 +31,5 @@ internal sealed record NoMore(LayoutUnit Height, BoxEnding? Last) : ContentPlace
 /// <summary>Where a content put in lines has come to.</summary>
 /// <param name="Text">Where the next line starts in the text.</param>
 /// <param name="Lines">How many lines are before it.</param>
-internal readonly record struct InlinePlace(int Text, int Lines);
+/// <param name="Hyphens">How many of those just before it, one after the other, end with a hyphen.</param>
+internal readonly record struct InlinePlace(int Text, int Lines, int Hyphens);
