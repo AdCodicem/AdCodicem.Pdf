@@ -210,3 +210,29 @@ a 54.344 0 11.781 19
 -- <div id="all" style="width: 300px">sh<span id="a" style="border: 1px solid">­</span>y</div>
 all 0 0 300 20
 a 14.234 0 2 19
+-- <div style="width: 30px">aa <span id="a" style="vertical-align: bottom; line-height: 40px">bb cc <span id="b" style="vertical-align: top; padding: 2px; border: 1px solid">dd ee ff</span> gg</span></div>
+a 0 31 16 17
+a 0 71 14.203 17
+a 0 111 19 17
+a 0 151 14.203 17
+a 0 191 13.375 17
+a 0 231 16 17
+b 0 108 19 23
+b 0 148 14.203 23
+b 0 188 13.375 23
+-- <div style="width: 30px"><span id="a" style="vertical-align: middle; font-size: 24px">bb cc <span id="b" style="vertical-align: 20%; line-height: 30px">dd <span id="c" style="vertical-align: text-top; font-size: 10px">ee ff</span> gg</span></span></div>
+a 0 2 24 26
+a 0 32 21.313 26
+a 0 68 24 26
+a 0 104 17.859 26
+a 0 140 24 26
+b 0 62 24 26
+b 0 98 17.859 26
+b 0 134 24 26
+c 0 107 17.859 11
+-- <div style="width: 50px; text-align: right"><span id="a" style="padding: 3px; border: 1px solid; margin: 0 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone">bb cc dd <span id="b" style="padding: 1px; -webkit-box-decoration-break: clone; box-decoration-break: clone">dd ee ff</span></span></div>
+a 5.797 -3 42.203 25
+a 2 17 46 25
+a 9.422 37 38.578 25
+b 26 20 18 19
+b 13.422 40 30.578 19
