@@ -18,15 +18,10 @@ namespace AdCodicem.Pdf.Annotations;
 /// </remarks>
 internal static class AnnotationFlattener
 {
-    private static readonly PdfName A = PdfName.Get("A");
-    private static readonly PdfName AA = PdfName.Get("AA");
     private static readonly PdfName BBox = PdfName.Get("BBox");
     private static readonly PdfName Form = PdfName.Get("Form");
+    private static readonly PdfName StructParents = PdfName.Get("StructParents");
     private static readonly PdfName Matrix = PdfName.Get("Matrix");
-
-    /// <summary>The kinds that play something, of which a drawing shows a still picture.</summary>
-    private static readonly HashSet<PdfAnnotationSubtype> s_played =
-        [PdfAnnotationSubtype.Sound, PdfAnnotationSubtype.Movie, PdfAnnotationSubtype.Screen, PdfAnnotationSubtype.ThreeD, PdfAnnotationSubtype.RichMedia];
 
     /// <summary>Flattens the annotations <paramref name="options"/> asks for.</summary>
     /// <returns>How many are drawn.</returns>
@@ -109,7 +104,7 @@ internal static class AnnotationFlattener
     /// is a mark of its own, which stays where it is not drawn.
     /// </summary>
     private static bool GoesAlong(PdfAnnotation annotation, Choice choice) =>
-        annotation is not PdfMarkupAnnotation { Parent.Relation: PdfAnnotationRelation.Group } || Settles(annotation, choice);
+        !AnnotationReader.IsGrouped(choice.Restatement.SourceOf(annotation)) || Settles(annotation, choice);
 
     /// <summary>Reports the annotations the filter takes that stay, but for those that go with another.</summary>
     private static void ReportLeft(PdfDocument document, SortedDictionary<(int Page, int Position), bool> left, List<PageAnnotations> pages)
@@ -156,7 +151,8 @@ internal static class AnnotationFlattener
         var placed = new List<(PdfObjectId Page, (PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] Appearances)>(pages.Count);
         var pass = new AnnotationPass(document, weighed);
         var layers = new Dictionary<PdfObjectId, PdfReference>();
-        var tags = new FlattenedTags(document, gone, size => weighed.Weigh(size, "The lists the elements of the document's structure share, gone through again for each, are more than may be read."));
+        var descriptions = new DefaultDescription(document, (_, size) => weighed.Weigh(size, "The forms the document's stamps share, gone through again for each, are more than may be read."));
+        var tags = new FlattenedTags(document, gone, descriptions, size => weighed.Weigh(size, "The lists the elements of the document's structure share, gone through again for each, are more than may be read."));
 
         // Another page may list the same annotation, whose form is then not one page's; one written in a list was given its form in a list of its page's own.
         HashSet<PdfObjectId> met = [];
@@ -164,9 +160,12 @@ internal static class AnnotationFlattener
         alone.ExceptWith(pages.SelectMany(static page => page.Removed).Where(id => !met.Add(id)));
         var named = OrphanedAdditions.NamedOnce(document, document.Annotations.Made);
 
+        var losses = new List<(PageAnnotations Page, Lost Lost, int Dropped)>(pages.Count);
+
         foreach (var page in pages)
         {
-            var appearances = AppearancesOf(document, page, options.Mode, pass, layers, hidden, tags, alone, named);
+            var (appearances, lost, dropped) = AppearancesOf(document, page, options.Mode, pass, layers, hidden, tags, descriptions, alone, named);
+            losses.Add((page, lost, dropped));
             count += appearances.Length;
 
             if (appearances.Length > 0)
@@ -176,7 +175,10 @@ internal static class AnnotationFlattener
         }
 
         tags.Write();
-        AnnotationRemover.TakeOut(document, pages, listed, drawn: placed.Count > 0 ? tags.Elements : null);
+        ReportLost(document, losses, tags);
+        AnnotationRemover.TakeOut(document, pages, listed, drawn: placed.Count > 0
+            ? new DrawnInstead(tags.Elements, [.. placed.SelectMany(static page => page.Appearances).Select(static one => one.Appearance.Form.Target())])
+            : null);
         tags.WriteKeys();
 
         foreach (var (page, appearances) in placed)
@@ -192,14 +194,14 @@ internal static class AnnotationFlattener
         return count;
     }
 
-    /// <summary>Gives what the annotations taken out of a page are drawn as, in their order, and reports what of them no drawing shows.</summary>
-    private static (PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] AppearancesOf(PdfDocument document, PageAnnotations taken, PdfFlattenMode mode, AnnotationPass pass, Dictionary<PdfObjectId, PdfReference> layers, HiddenLayers? hidden, FlattenedTags tags, HashSet<PdfObjectId> alone, HashSet<PdfObjectId> named)
+    /// <summary>Gives what the annotations taken out of a page are drawn as, in their order, what of them no drawing shows, and how many are drawn nowhere.</summary>
+    private static ((PageEdit.PlacedAppearance Appearance, PdfObject Entry)[] Appearances, Lost Lost, int Dropped) AppearancesOf(PdfDocument document, PageAnnotations taken, PdfFlattenMode mode, AnnotationPass pass, Dictionary<PdfObjectId, PdfReference> layers, HiddenLayers? hidden, FlattenedTags tags, DefaultDescription descriptions, HashSet<PdfObjectId> alone, HashSet<PdfObjectId> named)
     {
         // As the drawing of those that had none left it. The list of pages is not asked: each edit has it made again.
         var array = document.GetObject(taken.Id).AsDictionary().GetArray(AnnotationKeys.Annots)!;
         var appearances = new List<(PageEdit.PlacedAppearance Appearance, PdfObject Entry)>(taken.Count);
         var met = new HashSet<PdfObjectId>();
-        var (silenced, stilled, dropped) = (0, 0, 0);
+        var (lost, dropped) = (default(Lost), 0);
 
         for (var i = 0; i < array.Count; i++)
         {
@@ -210,8 +212,7 @@ internal static class AnnotationFlattener
                 continue;
             }
 
-            silenced += Says(annotation) ? 1 : 0;
-            stilled += Plays(annotation, dictionary) ? 1 : 0;
+            lost = lost.With(descriptions, annotation, dictionary);
 
             if (hidden?.Hide(dictionary) == true)
             {
@@ -219,25 +220,32 @@ internal static class AnnotationFlattener
                 continue;
             }
 
-            if (IsSeen(annotation, mode) && Place(document, annotation, dictionary, taken.Rotation, hidden is null ? layers : null, annotation.Id is not { } id || alone.Contains(id) ? named : []) is { } appearance)
+            if (IsSeen(annotation, mode) && Place(document, annotation, dictionary, taken.Rotation, hidden is null ? layers : null, hidden, annotation.Id is not { } id || alone.Contains(id) ? named : []) is { } appearance)
             {
                 appearances.Add((appearance, array[i]));
                 tags.Note(taken.Id, annotation, array[i], dictionary);
             }
         }
 
-        foreach (var (code, message) in Losses(silenced, stilled))
-        {
-            Report(document, taken.Index.Value, taken.Id, code, message);
-        }
+        return ([.. appearances], lost, dropped);
+    }
 
-        if (dropped > 0)
+    /// <summary>Reports what of the annotations taken out neither a drawing shows nor the structure says.</summary>
+    private static void ReportLost(PdfDocument document, List<(PageAnnotations Page, Lost Lost, int Dropped)> losses, FlattenedTags tags)
+    {
+        foreach (var (page, lost, dropped) in losses)
         {
-            Report(document, taken.Index.Value, taken.Id, PdfOperationCode.FlattenHiddenLayerDropped, string.Create(
-                CultureInfo.InvariantCulture, $"{dropped} annotation(s) taken out of the page were in a layer that is not shown, and are drawn nowhere."));
-        }
+            foreach (var (code, message) in (lost with { Silenced = lost.Silenced - tags.SaidOn(page.Id) }).Entries())
+            {
+                Report(document, page.Index.Value, page.Id, code, message);
+            }
 
-        return [.. appearances];
+            if (dropped > 0)
+            {
+                Report(document, page.Index.Value, page.Id, PdfOperationCode.FlattenHiddenLayerDropped, string.Create(
+                    CultureInfo.InvariantCulture, $"{dropped} annotation(s) taken out of the page were in a layer that is not shown, and are drawn nowhere."));
+            }
+        }
     }
 
     /// <summary>What the layers of a document hide where it is flattened for good.</summary>
@@ -246,34 +254,41 @@ internal static class AnnotationFlattener
         private readonly LayerReader _reader = document.Layers.Reader;
         private readonly PdfLayerVisibility _shown = document.Layers.VisibilityFor(mode == PdfFlattenMode.AsPrinted ? PdfLayerEvent.Print : PdfLayerEvent.View);
 
-        /// <summary>Tells whether <paramref name="annotation"/> is in a layer that is not shown.</summary>
-        public bool Hide(PdfDictionary annotation) => annotation.GetRaw(AnnotationKeys.OC) is { } layer && _reader.ConditionOf(layer) is { } condition && !_shown.Shows(condition);
-    }
+        /// <summary>The forms written again in no layer, by the one each was.</summary>
+        private readonly Dictionary<PdfObjectId, PdfReference> _settled = [];
 
-    /// <summary>Tells whether <paramref name="annotation"/> plays something, or acts when it is used.</summary>
-    public static bool Plays(PdfAnnotation annotation, PdfDictionary dictionary) =>
-        dictionary.ContainsKey(A) || dictionary.ContainsKey(AA) || (annotation.Subtype is { } subtype && s_played.Contains(subtype));
+        /// <summary>Tells whether <paramref name="annotation"/>, or what it looks like, is in a layer that is not shown.</summary>
+        public bool Hide(PdfDictionary annotation) => IsHidden(annotation) || (FormOf(annotation)?.Resolve() is PdfStream form && IsHidden(form.Dictionary));
 
-    /// <summary>The words a report says of what a drawing does not show of the annotations of a page: how many had a text, and how many played something.</summary>
-    public static IEnumerable<(PdfOperationCode Code, string Message)> Losses(int silenced, int stilled)
-    {
-        if (silenced > 0)
+        /// <summary>Gives <paramref name="form"/>, which is shown, in no layer: one of its own, which an annotation that stays may look like too.</summary>
+        public PdfReference Settled(PdfReference form)
         {
-            yield return (PdfOperationCode.FlattenContentsLost, string.Create(CultureInfo.InvariantCulture, $"{silenced} annotation(s) taken out of the page held a text, or an answer, that their drawing does not show."));
+            if (form.Resolve() is not PdfStream stream || !stream.Dictionary.ContainsKey(AnnotationKeys.OC))
+            {
+                return form;
+            }
+
+            // The structure names the content of one it tags, which is drawn once in a valid file: a copy would be read by nobody. An annotation that stays and looks like it, which no
+            // valid file has, is then in its own layer alone.
+            if (stream.Dictionary.ContainsKey(StructParents))
+            {
+                document.SetObject(form.Target(), new PdfStream(stream.Dictionary.CloneWithout(AnnotationKeys.OC), stream.Data));
+                return form;
+            }
+
+            if (!_settled.TryGetValue(form.Target(), out var settled))
+            {
+                _settled.Add(form.Target(), settled = document.AddObject(new PdfStream(stream.Dictionary.CloneWithout(AnnotationKeys.OC), stream.Data)));
+            }
+
+            return settled;
         }
 
-        if (stilled > 0)
-        {
-            yield return (PdfOperationCode.FlattenActiveContentRemoved, string.Create(CultureInfo.InvariantCulture, $"{stilled} annotation(s) taken out of the page played something, or acted when used: what they looked like alone stays."));
-        }
+        private bool IsHidden(PdfDictionary held) => held.GetRaw(AnnotationKeys.OC) is { } layer && _reader.ConditionOf(layer) is { } condition && !_shown.Shows(condition);
     }
-
-    /// <summary>Tells whether <paramref name="annotation"/> says what it does not show: free text shows what it says, and a line its caption.</summary>
-    public static bool Says(PdfAnnotation annotation) => annotation is not (PdfFreeTextAnnotation or PdfLineAnnotation { IsCaptioned: true })
-        && (!string.IsNullOrEmpty(annotation.Contents) || annotation is PdfMarkupAnnotation { RichText: not null } or PdfMarkupAnnotation { State: not null });
 
     /// <summary>Gives where the appearance of <paramref name="annotation"/> goes on its page, in its layer unless <paramref name="layers"/> is null; null where nothing of it shows.</summary>
-    private static PageEdit.PlacedAppearance? Place(PdfDocument document, PdfAnnotation annotation, PdfDictionary dictionary, PdfPageRotation rotation, Dictionary<PdfObjectId, PdfReference>? layers, HashSet<PdfObjectId> own)
+    private static PageEdit.PlacedAppearance? Place(PdfDocument document, PdfAnnotation annotation, PdfDictionary dictionary, PdfPageRotation rotation, Dictionary<PdfObjectId, PdfReference>? layers, HiddenLayers? hidden, HashSet<PdfObjectId> own)
     {
         // One the save draws has its box alone until then.
         PendingAppearance? pending = null;
@@ -296,6 +311,11 @@ internal static class AnnotationFlattener
             var said = stream.Dictionary.Clone();
             said.Set(PdfName.Subtype, Form);
             document.SetObject(form.Target(), new PdfStream(said, stream.Data));
+        }
+
+        if (hidden is not null)
+        {
+            form = hidden.Settled(form);
         }
 
         // Named by the page from now on, and by nothing the change set holds.
