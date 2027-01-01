@@ -34,9 +34,9 @@ public class FuzzingStyleTests
         var text = File.ReadAllText(Path.Combine(Corpus.Root, "sources", source));
         var original = Encoding.UTF8.GetBytes(source.EndsWith(".css", StringComparison.Ordinal) ? text : FuzzingCssTests.StyleOf(text));
 
-        for (var seed = 0; seed < Campaign.Mutations; seed++)
+        foreach (var seed in Campaign.Seeds)
         {
-            var mutant = Encoding.UTF8.GetString(FuzzingCssTests.Mutate(original, Breaks, new Random(seed)));
+            var mutant = Encoding.UTF8.GetString(Mutation.Of(original, Breaks, new Random(seed)));
             var allocated = GC.GetAllocatedBytesForCurrentThread();
             var used = ThreadCpuTime.Used;
             var bench = new StyleBench(mutant);

@@ -25,9 +25,9 @@ public class FuzzingCssTests
 
         var document = new HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(Root, source)));
 
-        for (var seed = 0; seed < Campaign.Mutations; seed++)
+        foreach (var seed in Campaign.Seeds)
         {
-            var mutant = Mutate(original, Breaks, new Random(seed));
+            var mutant = Mutation.Of(original, Breaks, new Random(seed));
             var allocated = GC.GetAllocatedBytesForCurrentThread();
             var used = ThreadCpuTime.Used;
             var text = CssEncoding.Decode(mutant);
@@ -124,38 +124,5 @@ public class FuzzingCssTests
         start = html.IndexOf('>', start) + 1;
 
         return html[start..html.IndexOf("</style>", start, StringComparison.Ordinal)];
-    }
-
-    /// <summary>Changes a text in a few places.</summary>
-    internal static byte[] Mutate(byte[] original, byte[][] breaks, Random random)
-    {
-        var mutant = new List<byte>(original);
-
-        for (var changes = random.Next(1, 9); changes > 0 && mutant.Count > 0; changes--)
-        {
-            var at = random.Next(mutant.Count);
-            var length = Math.Min(random.Next(1, 64), mutant.Count - at);
-
-            switch (random.Next(5))
-            {
-                case 0:
-                    mutant[at] = (byte)random.Next(256);
-                    break;
-                case 1:
-                    mutant.RemoveRange(at, length);
-                    break;
-                case 2:
-                    mutant.InsertRange(at, breaks[random.Next(breaks.Length)]);
-                    break;
-                case 3:
-                    mutant.InsertRange(random.Next(mutant.Count), mutant.GetRange(at, length));
-                    break;
-                default:
-                    mutant.RemoveRange(at, mutant.Count - at);
-                    break;
-            }
-        }
-
-        return [.. mutant];
     }
 }

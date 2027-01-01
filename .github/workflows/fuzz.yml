@@ -7,15 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       iterations:
-        description: "Mutations per seed document"
+        description: "Mutations per seed document (default: 20000 for the core, 5000 for the HTML engine)"
         required: false
-        default: "20000"
+        default: ""
       cases:
         description: "Generated cases per property"
         required: false
         default: "50000"
       rotation:
-        description: "Which share of the seed documents beyond the core to fuzz: a number, or 'all' for every one (default: the run number)"
+        description: "Which share of the seed documents beyond the core to fuzz: a number, or 'all' for every one; for the HTML engine, which mutants (default: the run number)"
         required: false
         default: ""
 
@@ -66,11 +66,13 @@ jobs:
           dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release \
             -- --filter-method '*PropertyTests*'
 
-      # The suite of the HTML engine, in the same hour, and whatever the suite above found.
+      # The suite of the HTML engine, in the same hour, and whatever the suite above found. Fewer mutants than above, so
+      # that the hour holds both, but others each night: the run number chooses the seeds.
       - name: Fuzz the HTML engine and check its properties
         if: ${{ !cancelled() }}
         env:
-          ADCODICEM_FUZZ_ITERATIONS: ${{ github.event.inputs.iterations || '20000' }}
+          ADCODICEM_FUZZ_ITERATIONS: ${{ github.event.inputs.iterations || '5000' }}
+          ADCODICEM_FUZZ_ROTATION: ${{ github.event.inputs.rotation || github.run_number }}
           ADCODICEM_PROPERTY_TESTS: ${{ github.event.inputs.cases || '50000' }}
           ADCODICEM_PROPERTY_SEED: ${{ github.run_number }}
         run: |
