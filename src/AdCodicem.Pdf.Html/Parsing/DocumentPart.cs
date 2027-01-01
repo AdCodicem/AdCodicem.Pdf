@@ -8,7 +8,8 @@ namespace AdCodicem.Pdf.Html.Parsing;
 /// <param name="Lines">The lines of the text it was read from.</param>
 /// <param name="Depth">How deep its nodes are, the <c>html</c> element of a document being the first level, and a section in the body of one.</param>
 /// <param name="Lead">How many characters were put before its first, on its first line.</param>
-internal readonly record struct DocumentPart(INodeList Nodes, string Source, SourceLines Lines, int Depth = 1, int Lead = 0)
+/// <param name="Encoding">The name of the encoding it was read in, which a stylesheet it names and that says none is read in too.</param>
+internal readonly record struct DocumentPart(INodeList Nodes, string Source, SourceLines Lines, string Encoding, int Depth = 1, int Lead = 0)
 {
     /// <summary>
     /// Gives the place a node was read at: an element's own; for a text, or an element the parser added, such as the <c>tbody</c> of a table that has none, that of

@@ -26,6 +26,8 @@ public sealed record PdfRenderLimits
         MaxResourceCount = int.MaxValue,
         MaxResourceLength = int.MaxValue,
         MaxTotalResourceLength = int.MaxValue,
+        MaxTotalStylesheetLength = int.MaxValue,
+        MaxImportDepth = int.MaxValue,
     };
 
     /// <summary>
@@ -179,6 +181,42 @@ public sealed record PdfRenderLimits
             field = value;
         }
     } = 512 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how long the stylesheets of a document may be together, or those of the head of its sections, of each of them, or of the options: in characters for a
+    /// text, in bytes for what is loaded or what a <c>data:</c> address holds; 8 Mi (8,388,608) by default. One that goes past is left out whole, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitStylesheetTotalLength"/> reported.
+    /// </summary>
+    /// <remarks>
+    /// Each counts as often as it is named or imported, since its rules apply each time, and weighs many times its text. What a <c>style</c> element and a
+    /// <c>data:</c> address hold counts too, and so does, each time one is named, the address it is relative to.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxTotalStylesheetLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxTotalStylesheetLength));
+            field = value;
+        }
+    } = 8 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how many stylesheets may import one another, one below the other, under one the document names or has; 8 by default. Those deeper are left out, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitImportDepth"/> reported.
+    /// </summary>
+    /// <remarks>A stylesheet that imports itself, or one that imports it, is left out whatever the limit.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxImportDepth
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxImportDepth));
+            field = value;
+        }
+    } = 8;
 
     /// <summary>Gives a builder that starts from <see cref="Default"/>.</summary>
     /// <returns>The builder.</returns>

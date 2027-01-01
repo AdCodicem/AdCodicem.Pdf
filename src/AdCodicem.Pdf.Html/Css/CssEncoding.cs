@@ -23,25 +23,21 @@ internal static class CssEncoding
     /// <returns>Its text, without its byte order mark.</returns>
     internal static string Decode(ReadOnlySpan<byte> bytes, string protocolLabel = "", string documentLabel = "")
     {
-        if (bytes.StartsWith("\uFEFF"u8))
-        {
-            return Encoding.UTF8.GetString(bytes[3..]);
-        }
+        var encoding = EncodingOf(bytes, protocolLabel, documentLabel);
+        var mark = bytes.StartsWith("\uFEFF"u8) ? 3 : bytes is [0xFE, 0xFF, ..] or [0xFF, 0xFE, ..] ? 2 : 0;
 
-        if (bytes is [0xFE, 0xFF, ..])
-        {
-            return Encoding.BigEndianUnicode.GetString(bytes[2..]);
-        }
-
-        if (bytes is [0xFF, 0xFE, ..])
-        {
-            return Encoding.Unicode.GetString(bytes[2..]);
-        }
-
-        var encoding = Find(protocolLabel) ?? FindDeclared(bytes) ?? Find(documentLabel) ?? Encoding.UTF8;
-
-        return encoding.GetString(bytes);
+        return encoding.GetString(bytes[mark..]);
     }
+
+    /// <summary>Gives the encoding a stylesheet is decoded with, which is that of those it imports where nothing else says theirs (Cascade 5, section 2.2).</summary>
+    /// <param name="bytes">Its bytes.</param>
+    /// <param name="protocolLabel">The encoding the protocol names; none where it names none.</param>
+    /// <param name="documentLabel">The encoding of the document or the stylesheet that names this one; none where nothing does.</param>
+    internal static Encoding EncodingOf(ReadOnlySpan<byte> bytes, string protocolLabel = "", string documentLabel = "") =>
+        bytes.StartsWith("\uFEFF"u8) ? Encoding.UTF8
+            : bytes is [0xFE, 0xFF, ..] ? Encoding.BigEndianUnicode
+            : bytes is [0xFF, 0xFE, ..] ? Encoding.Unicode
+            : Find(protocolLabel) ?? FindDeclared(bytes) ?? Find(documentLabel) ?? Encoding.UTF8;
 
     /// <summary>
     /// Gives the encoding of a label of the Encoding Standard, its case and the white space around it aside.

@@ -1,0 +1,11 @@
+.invoice { color: black; }
+.invoice / header { color: navy; }
+.invoice / header / & h1 { color: teal; }
+.invoice / & .total, .due { color: maroon; }
+.invoice / > table { color: gray; }
+.invoice / > table / tr:nth-child(even) & { color: red; }
+.invoice / > table / td / &.amount { color: green; }
+.invoice / > table / td { color: olive; }
+.invoice / > table { color: silver; }
+.invoice / > table / th { color: purple; }
+.invoice { color: blue; }

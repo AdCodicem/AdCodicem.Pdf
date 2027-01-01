@@ -11,6 +11,8 @@ namespace AdCodicem.Pdf.Html.Resources;
 /// <remarks>Used by one render, a call at a time. What a document asks for is its author's choice: how many, how long and where they are bounded is here.</remarks>
 internal sealed class ResourceLoader
 {
+    private const string PastTotal = "takes the resources of the document past";
+
     private readonly LimitGuard _guard;
     private readonly RenderFindings _findings;
     private readonly IResourcePlace[] _places;
@@ -171,9 +173,9 @@ internal sealed class ResourceLoader
 
         var (code, name, limit, what) = limits.MaxResourceLength <= left
             ? (PdfDiagnosticCode.LimitResourceLength, nameof(PdfRenderLimits.MaxResourceLength), limits.MaxResourceLength, "is longer than")
-            : (PdfDiagnosticCode.LimitResourceTotalLength, nameof(PdfRenderLimits.MaxTotalResourceLength), limits.MaxTotalResourceLength, "takes the resources of the document past");
+            : (PdfDiagnosticCode.LimitResourceTotalLength, nameof(PdfRenderLimits.MaxTotalResourceLength), limits.MaxTotalResourceLength, PastTotal);
 
-        _guard.Report(code, name, limit, string.Create(CultureInfo.InvariantCulture, $"The resource {AddressQuote.Of(address.Text)} {what} {limit} bytes: it is left out."), location);
+        ReportLength(code, name, limit, what, address, location);
         return new TooLong(new HtmlResourceRefused($"It {what} {nameof(PdfRenderLimits)}.{name}."));
     }
 
@@ -200,6 +202,9 @@ internal sealed class ResourceLoader
 
     private void Report(PdfDiagnosticCode code, string what, ResourceAddress address, string reason, HtmlLocation location) =>
         _findings.Record(PdfDiagnosticSeverity.Warning, code, $"The resource {AddressQuote.Of(address.Text)} {what}: {reason}", location);
+
+    private void ReportLength(PdfDiagnosticCode code, string name, int limit, string what, ResourceAddress address, HtmlLocation location) =>
+        _guard.Report(code, name, limit, string.Create(CultureInfo.InvariantCulture, $"The resource {AddressQuote.Of(address.Text)} {what} {limit} bytes: it is left out."), location);
 
     private void ReportCount(HtmlLocation location)
     {

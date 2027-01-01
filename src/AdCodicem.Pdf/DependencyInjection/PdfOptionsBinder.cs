@@ -183,6 +183,8 @@ internal static class PdfOptionsBinder
         new(nameof(PdfRenderLimits.MaxResourceCount), static (limits, section) => limits with { MaxResourceCount = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxResourceLength), static (limits, section) => limits with { MaxResourceLength = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxTotalResourceLength), static (limits, section) => limits with { MaxTotalResourceLength = Int32(section) }),
+        new(nameof(PdfRenderLimits.MaxTotalStylesheetLength), static (limits, section) => limits with { MaxTotalStylesheetLength = Int32(section) }),
+        new(nameof(PdfRenderLimits.MaxImportDepth), static (limits, section) => limits with { MaxImportDepth = Int32(section) }),
     ];
 
     /// <summary>The renderer's options configuration sets. Where resources come from, the styles and the pages go with the documents an application makes: code sets them.</summary>

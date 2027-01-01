@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Html.Css;
 /// <remarks>The array is rented: dispose the list once what it was read for is built.</remarks>
 internal sealed class CssTokenList : IDisposable
 {
-    /// <summary>The least the array has; it doubles from there, and a token has a character or more.</summary>
+    /// <summary>The least the array has, where the text has as many characters; it doubles from there, and a token has a character or more.</summary>
     private const int InitialCapacity = 256;
 
     /// <summary>The most characters a name that CSS itself has: none is as long.</summary>
@@ -21,7 +21,7 @@ internal sealed class CssTokenList : IDisposable
     private CssTokenList(string text)
     {
         _text = text;
-        _tokens = ArrayPool<CssToken>.Shared.Rent(Math.Max(InitialCapacity, Math.Min(text.Length / 4, 16_384)));
+        _tokens = ArrayPool<CssToken>.Shared.Rent(Math.Max(Math.Clamp(text.Length, 1, InitialCapacity), Math.Min(text.Length / 4, 16_384)));
     }
 
     /// <summary>Gets the text the tokens are in.</summary>

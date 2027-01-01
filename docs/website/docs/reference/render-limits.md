@@ -19,8 +19,10 @@ and set where no ordinary document comes near.
 | `MaxResourceCount` | 1,024 | The resources a document asks for, each once, those refused or not found counted | Those after are not asked for | `limit.resource-count` |
 | `MaxResourceLength` | 33,554,432 | The bytes of a resource | It is left out whole | `limit.resource-length` |
 | `MaxTotalResourceLength` | 536,870,912 | The bytes of the resources of a document together, which are held until the render ends | The one that goes past is left out whole; a shorter one after it may fit | `limit.resource-total-length` |
+| `MaxTotalStylesheetLength` | 8,388,608 | The length of the stylesheets that apply together, characters of a text, bytes of a file: those of a document, of the head of its sections, of each of them, or of the options, each counted as often as it is named or imported, with the address it is relative to | The one that goes past is left out whole; a shorter one after it may fit | `limit.stylesheet-total-length` |
+| `MaxImportDepth` | 8 | How deep stylesheets import one another, one a document names importing at the first | Those deeper are left out | `limit.import-depth` |
 
-What a `data:` address holds counts in none of the three on resources: it is part of the document, or of the resource, that names it.
+What a `data:` address holds counts in none of the limits on resources: it is part of the document, or of the resource, that names it.
 
 A limit reached is a warning of the report, whose message names the property that lifts it. With `PdfRenderOptions.ThrowOnLimit`, it is a
 [`PdfLimitExceededException`](api/AdCodicem.Pdf.Diagnostics.PdfLimitExceededException.md) instead, which ends the render.

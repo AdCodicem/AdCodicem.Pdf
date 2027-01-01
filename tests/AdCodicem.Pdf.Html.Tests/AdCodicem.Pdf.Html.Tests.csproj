@@ -31,6 +31,7 @@
 
   <ItemGroup>
     <!-- Resources the build names itself, as an application's. -->
+    <EmbeddedResource Include="Fixtures/**" />
     <EmbeddedResource Include="Templates/**/*.css" />
   </ItemGroup>
 

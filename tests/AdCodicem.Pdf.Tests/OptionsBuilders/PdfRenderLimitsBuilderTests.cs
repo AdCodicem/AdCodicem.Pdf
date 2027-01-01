@@ -13,6 +13,8 @@ public sealed class PdfRenderLimitsBuilderTests() : OptionsBuilderTests<PdfRende
         new("CapResourceCount", builder => builder.CapResourceCount(9), limits => limits with { MaxResourceCount = 9 }),
         new("CapResourceLength", builder => builder.CapResourceLength(9), limits => limits with { MaxResourceLength = 9 }),
         new("CapTotalResourceLength", builder => builder.CapTotalResourceLength(9), limits => limits with { MaxTotalResourceLength = 9 }),
+        new("CapTotalStylesheetLength", builder => builder.CapTotalStylesheetLength(10), limits => limits with { MaxTotalStylesheetLength = 10 }),
+        new("CapImportDepth", builder => builder.CapImportDepth(9), limits => limits with { MaxImportDepth = 9 }),
     ])
 {
     protected override PdfRenderLimitsBuilder Create() => PdfRenderLimits.CreateBuilder();

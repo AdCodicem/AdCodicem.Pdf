@@ -162,7 +162,7 @@ public class HtmlContractTests
             && options.Resolution == (PdfResolution)300 && options.FindingCapacity == 1000 && !options.ThrowOnLimit && options.Stylesheets.Count == 0
             && options.Resources.Places.Count == 0 && options.Generation == PdfGenerationOptions.Default && options.Limits == PdfRenderLimits.Default);
         PdfRenderLimits.Default.Should().Match<PdfRenderLimits>(limits => limits.MaxDocumentLength == 33_554_432 && limits.MaxNodes == 1_000_000
-            && limits.MaxBoxDepth == 512 && limits.MaxPages == 100_000);
+            && limits.MaxBoxDepth == 512 && limits.MaxPages == 100_000 && limits.MaxTotalStylesheetLength == 8_388_608 && limits.MaxImportDepth == 8);
     }
 
     [Fact]

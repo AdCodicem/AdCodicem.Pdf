@@ -10,7 +10,7 @@ public closed record HtmlStylesheet
     public static HtmlStylesheetText FromText(string css) => new(css);
 
     /// <summary>Gives a stylesheet that is a file, which the application allows by naming it.</summary>
-    /// <param name="path">The file, read at each render.</param>
+    /// <param name="path">The file, read at each render, which fails where it cannot be.</param>
     /// <returns>The stylesheet.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
