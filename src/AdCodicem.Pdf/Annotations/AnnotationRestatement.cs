@@ -88,22 +88,28 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
     /// <exception cref="Diagnostics.PdfLimitExceededException">The annotations share what they are drawn from, for more than may be drawn.</exception>
     public Redrawn Of(PdfAnnotation annotation, PdfPage page, ClaimJudge judge, Lazy<PdfFontRegistry> fonts)
     {
-        return annotation switch
+        // What its own flag keeps upright is not turned with the page. MuPDF turns it about where its form's box is: that of all but a mark over text is then at the origin.
+        var isUpright = UprightAnnotation.Is(SourceOf(annotation));
+        var rotation = isUpright ? PdfPageRotation.None : page.Rotate;
+        var redrawn = Drawn();
+        return isUpright && redrawn.Draft.Appearance is AnnotationAppearance.Saved saved ? redrawn with { Draft = redrawn.Draft with { Appearance = saved.AtOrigin() } } : redrawn;
+
+        Redrawn Drawn() => annotation switch
         {
             PdfTextMarkupAnnotation markup => Marked(markup),
-            PdfShapeAnnotation shape => Shaped(shape, page, judge, fonts),
-            PdfFreeTextAnnotation text => Written(text, page, judge, fonts),
+            PdfShapeAnnotation shape => Shaped(shape, judge, fonts, rotation, isUpright),
+            PdfFreeTextAnnotation text => Written(text, page, judge, fonts, rotation),
             PdfNoteAnnotation { Area: { } area } note => Moved(Colored(PdfNote.At(area.Left, area.Top) with { Icon = note.Icon }, note)),
 
             // Where it was: a viewer brings the form's box to the whole of the annotation's rectangle.
             PdfCaretAnnotation { Area: { } area } caret => new Redrawn(
-                Drafted(Colored(PdfCaret.At(area.Left, area.Top) with { Height = (PdfLength)(page.Rotate.Value % 180 == 0 ? area.Height : area.Width), IsParagraph = caret.IsParagraph }, caret)), null, IsApproximated: false),
+                Drafted(Colored(PdfCaret.At(area.Left, area.Top) with { Height = (PdfLength)(rotation.Value % 180 == 0 ? area.Height : area.Width), IsParagraph = caret.IsParagraph }, caret)), null, IsApproximated: false),
             PdfFileAttachmentAnnotation { Area: { } area } pin => new Redrawn(
-                Looking(pin, area, new AnnotationAppearance.Drawn(PinAppearance.Of(pin.Icon, area, page.Rotate)!), PdfOpacity.Opaque), null, IsApproximated: pin.Opacity != PdfOpacity.Opaque),
+                Looking(pin, area, new AnnotationAppearance.Drawn(PinAppearance.Of(pin.Icon, isUpright ? new PdfRectangle(0, 0, area.Width, area.Height) : area, rotation)!), PdfOpacity.Opaque), null, IsApproximated: pin.Opacity != PdfOpacity.Opaque),
             _ => throw new InvalidOperationException("Only what is drawn is asked for."),
         };
 
-        AnnotationDraft Drafted(PdfAnnotationSpec spec) => AnnotationDraft.Of(spec, judge, document, page, fonts);
+        AnnotationDraft Drafted(PdfAnnotationSpec spec) => AnnotationDraft.Of(spec, judge, document, page, fonts, rotation);
 
         Redrawn Moved(PdfAnnotationSpec spec)
         {
@@ -132,7 +138,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
         }
     }
 
-    private Redrawn Shaped(PdfShapeAnnotation shape, PdfPage page, ClaimJudge judge, Lazy<PdfFontRegistry> fonts)
+    private Redrawn Shaped(PdfShapeAnnotation shape, ClaimJudge judge, Lazy<PdfFontRegistry> fonts, PdfPageRotation rotation, bool isUpright)
     {
         var source = ShapeOf(shape, SourceOf(shape))!;
         var figure = source.Figure;
@@ -151,7 +157,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
                 Weigh(strokes.Where(stroke => !_drawn.Add(new Part(stroke))).Sum(static stroke => 2L * stroke.Count), Shared);
                 break;
             case ShapeFigure.Line line when source.Caption is { } caption:
-                figure = ShapeDrafts.Captioned(line, caption, source.Pen.Color ?? PdfColor.Black, source.Pen, new AnnotationFonts(fonts), page.Rotate);
+                figure = ShapeDrafts.Captioned(line, caption, source.Pen.Color ?? PdfColor.Black, source.Pen, new AnnotationFonts(fonts), rotation, source.IsCaptionBeside);
                 break;
             case ShapeFigure.Line or ShapeFigure.Square or ShapeFigure.Circle:
                 break;
@@ -160,7 +166,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
         // A rectangle or an ellipse is what the annotation's rectangle holds; of the others, that says only where they are.
         var area = figure is ShapeFigure.Square or ShapeFigure.Circle ? source.Area!.Value : Holding(source.Area, ShapeDrawing.BoundsOf(figure, source.Pen.Width));
         return new Redrawn(
-            Looking(shape, area, ShapeDrafts.AppearanceOf(figure, source.Pen, area, shape.Opacity, judge), shape.Opacity), area == source.Area ? null : area, source.IsApproximated);
+            Looking(shape, area, ShapeDrafts.AppearanceOf(figure, source.Pen, area, shape.Opacity, judge, isAtOrigin: isUpright), shape.Opacity), area == source.Area ? null : area, source.IsApproximated);
     }
 
     /// <summary>
@@ -201,7 +207,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
         return ShapeSource.Read(source, _values);
     }
 
-    private Redrawn Written(PdfFreeTextAnnotation text, PdfPage page, ClaimJudge judge, Lazy<PdfFontRegistry> fonts)
+    private Redrawn Written(PdfFreeTextAnnotation text, PdfPage page, ClaimJudge judge, Lazy<PdfFontRegistry> fonts, PdfPageRotation rotation)
     {
         var source = SourceOf(text);
         var area = text.Area!.Value;
@@ -221,7 +227,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
             Kind = kind,
             Opacity = text.Opacity,
         };
-        var draft = AnnotationDraft.Of(spec, judge, document, page, fonts);
+        var draft = AnnotationDraft.Of(spec, judge, document, page, fonts, rotation);
         var isApproximated = isStyleApproximated || (frame is PdfLineFrame && AnnotationReader.WidthOf(source) is not (0 or FrameDrawing.Line))
             || source.GetDictionary(BS).GetName(PdfName.Get("S"))?.Value is not (null or "S")
             || source.GetDictionary(BE).GetName(PdfName.Get("S"))?.Value == "C"

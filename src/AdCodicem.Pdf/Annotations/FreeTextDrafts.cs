@@ -27,8 +27,8 @@ internal static class FreeTextDrafts
     /// <summary>How far out of its box the line of a callout goes before it bends, where its tip is farther than twice that.</summary>
     private const double Elbow = 12;
 
-    /// <summary>Drafts <paramref name="text"/> on <paramref name="page"/>.</summary>
-    public static AnnotationDraft Of(PdfFreeText text, PdfDocument document, PdfPage page, PdfFontRegistry fonts, ClaimJudge judge)
+    /// <summary>Drafts <paramref name="text"/> on <paramref name="page"/>, upright where it is shown turned by <paramref name="rotation"/>.</summary>
+    public static AnnotationDraft Of(PdfFreeText text, PdfDocument document, PdfPage page, PdfFontRegistry fonts, ClaimJudge judge, PdfPageRotation rotation)
     {
         judge.Text(text.Style, "the free text");
         judge.Frame(text.Frame, "the free text");
@@ -45,7 +45,7 @@ internal static class FreeTextDrafts
         // A letter with an outline, a bold that is imitated too, is two things one over the other, which pdf.js does not compose first.
         var isAlone = callout is null && text.Frame is PdfNoFrame && text.Style.Painting != PdfTextPainting.Outlined
             && !(text.Style.Font is PdfFamilyTextFont { SynthesizeStyles: true } font && FontMatcher.IsBold(font.Weight));
-        var laid = new Laid(text, page.Rotate);
+        var laid = new Laid(text, rotation);
 
         return new AnnotationDraft(
             PdfAnnotationSubtype.FreeText,

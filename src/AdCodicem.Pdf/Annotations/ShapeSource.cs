@@ -14,8 +14,9 @@ namespace AdCodicem.Pdf.Annotations;
 /// may be drawn past it (<see cref="ShapeDrawing.BoundsOf"/>), and are then to be given one that holds them.
 /// </param>
 /// <param name="Caption">What is written along a line; null for nothing.</param>
+/// <param name="IsCaptionBeside">Whether the file asks for the caption beside the line (<c>/CP /Top</c>), not in it.</param>
 /// <param name="IsApproximated">Whether the file asks for what is not drawn: a cloudy, beveled, inset or underlined border, or a caption moved.</param>
-internal sealed record ShapeSource(ShapeFigure Figure, ShapePen Pen, PdfRectangle? Area, string? Caption, bool IsApproximated)
+internal sealed record ShapeSource(ShapeFigure Figure, ShapePen Pen, PdfRectangle? Area, string? Caption, bool IsCaptionBeside, bool IsApproximated)
 {
     /// <summary>
     /// The farthest a coordinate, a width or a length read is drawn: past it no page reaches, whose sides are of a few thousand units, and what is
@@ -47,7 +48,7 @@ internal sealed record ShapeSource(ShapeFigure Figure, ShapePen Pen, PdfRectangl
         var fill = figure is ShapeFigure.Ink ? null : AnnotationReader.ColorOf(source.GetArray(ShapeKeys.IC));
         var caption = figure is ShapeFigure.Line && source.GetBoolean(ShapeKeys.Cap, false) && values.Text(source, AnnotationKeys.Contents) is { } text && !string.IsNullOrWhiteSpace(text) ? text : null;
 
-        return new ShapeSource(figure, new ShapePen(width, color, fill, DashesOf(source, values)), ContentNumber.IsWrittenEmpty(area) ? null : area, caption, IsApproximated:
+        return new ShapeSource(figure, new ShapePen(width, color, fill, DashesOf(source, values)), ContentNumber.IsWrittenEmpty(area) ? null : area, caption, source.GetName(ShapeKeys.CP) == ShapeKeys.Top, IsApproximated:
             source.GetDictionary(ShapeKeys.BE).GetName(ShapeKeys.S)?.Value == "C"
             || style is not ("S" or "D")
             || (caption is not null && source.GetArray(ShapeKeys.CO) is not null));

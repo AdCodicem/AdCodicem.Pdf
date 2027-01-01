@@ -34,11 +34,11 @@ internal sealed record LineCaption(string Text, PdfTextStyle Style, double Width
     /// <summary>Gives how a caption is written, in <paramref name="color"/>.</summary>
     public static PdfTextStyle StyleOf(PdfColor color) => PdfTextStyle.Default with { Size = Size, Color = color };
 
-    /// <summary>Gives the caption of a line that has <paramref name="room"/> between its endings: in it where it leaves some of the line on both sides.</summary>
-    public static LineCaption In(string text, PdfTextStyle style, double width, double room, PdfPageRotation rotation)
+    /// <summary>Gives the caption of a line that has <paramref name="room"/> between its endings: in it where it leaves some of the line on both sides, unless it is asked for beside it.</summary>
+    public static LineCaption In(string text, PdfTextStyle style, double width, double room, PdfPageRotation rotation, bool isBeside)
     {
         var caption = new LineCaption(text, style, width, IsInline: true, rotation);
-        return caption.Gap + (2 * Stub) <= room ? caption : caption with { IsInline = false };
+        return !isBeside && caption.Gap + (2 * Stub) <= room ? caption : caption with { IsInline = false };
     }
 
     /// <summary>Holds the text, in the middle of what <paramref name="line"/>, of width <paramref name="lineWidth"/>, shows.</summary>

@@ -52,7 +52,8 @@ internal static class ShapeDrafts
     /// <param name="box">The form's box, past which nothing shows: the annotation's <c>/Rect</c>.</param>
     /// <param name="opacity">How much it hides of what is behind it.</param>
     /// <param name="judge">What judges what is drawn by what the document claims.</param>
-    public static AnnotationAppearance AppearanceOf(ShapeFigure figure, ShapePen pen, PdfRectangle box, PdfOpacity opacity, ClaimJudge judge)
+    /// <param name="isAtOrigin">Whether the box of a form drawn already is at the origin, its drawing moved there, rather than where it is on the page.</param>
+    public static AnnotationAppearance AppearanceOf(ShapeFigure figure, ShapePen pen, PdfRectangle box, PdfOpacity opacity, ClaimJudge judge, bool isAtOrigin = false)
     {
         if (figure is ShapeFigure.Line { Caption: { } caption } line)
         {
@@ -70,11 +71,16 @@ internal static class ShapeDrafts
             };
         }
 
-        var form = new PdfFormWriter(box) { Judge = judge };
+        var form = new PdfFormWriter(isAtOrigin ? new PdfRectangle(0, 0, box.Width, box.Height) : box) { Judge = judge };
 
         if (opacity != PdfOpacity.Opaque)
         {
             _ = form.AsTransparencyGroup();
+        }
+
+        if (isAtOrigin)
+        {
+            _ = form.Content.Transform(1, 0, 0, 1, -box.Left, -box.Bottom);
         }
 
         ShapeDrawing.Draw(form.Content, figure, pen);
@@ -104,14 +110,14 @@ internal static class ShapeDrafts
     private static ShapeFigure.Line FigureOf(PdfLine line, ShapePen pen, AnnotationFonts fonts, PdfPageRotation rotation)
     {
         var figure = new ShapeFigure.Line(ContentNumber.Written(line.Start), ContentNumber.Written(line.End), line.StartEnding, line.EndEnding) { LeaderLength = line.LeaderLength };
-        return line is { IsCaptioned: true, Contents: { } text } && !string.IsNullOrWhiteSpace(text) ? Captioned(figure, text, line.Color, pen, fonts, rotation) : figure;
+        return line is { IsCaptioned: true, Contents: { } text } && !string.IsNullOrWhiteSpace(text) ? Captioned(figure, text, line.Color, pen, fonts, rotation, isBeside: false) : figure;
     }
 
-    /// <summary>Gives <paramref name="line"/> with <paramref name="text"/> along it, upright on a page shown turned by <paramref name="rotation"/>.</summary>
-    internal static ShapeFigure.Line Captioned(ShapeFigure.Line line, string text, PdfColor color, ShapePen pen, AnnotationFonts fonts, PdfPageRotation rotation)
+    /// <summary>Gives <paramref name="line"/> with <paramref name="text"/> along it, upright on a page shown turned by <paramref name="rotation"/>; beside it where asked, or where it has no room.</summary>
+    internal static ShapeFigure.Line Captioned(ShapeFigure.Line line, string text, PdfColor color, ShapePen pen, AnnotationFonts fonts, PdfPageRotation rotation, bool isBeside)
     {
         var style = LineCaption.StyleOf(color);
-        return line with { Caption = LineCaption.In(text, style, fonts.WidthOf(text, style), ShapeDrawing.RoomOf(line, pen.Width), rotation) };
+        return line with { Caption = LineCaption.In(text, style, fonts.WidthOf(text, style), ShapeDrawing.RoomOf(line, pen.Width), rotation, isBeside) };
     }
 
     /// <summary>Gives the version a shape needs, and what needs it: its kind, or the newest of its entries (ISO 32000-1, tables 164, 175 to 178).</summary>
