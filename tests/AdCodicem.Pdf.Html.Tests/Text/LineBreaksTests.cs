@@ -88,6 +88,13 @@ public class LineBreaksTests
         Breaks.Show(text, new LineBreakStyle(WordBreak.BreakAll)).Replace("a·b·c·", "abc", StringComparison.Ordinal).Should().Be(expected);
     }
 
+    /// <summary>A tone of skin stays with a hand, with what may be an emoji one day, and with the sign of a currency (UAX #14, LB23a and LB30b).</summary>
+    [Theory]
+    [InlineData("\U0001F44B\U0001F3FB")]
+    [InlineData("$\U0001F3FB")]
+    [InlineData("\U0001F8FF\U0001F3FB")]
+    public void A_tone_of_skin_stays_with_what_it_is_the_tone_of(string expected) => Breaks.Show(expected, new LineBreakStyle()).Should().Be(expected);
+
     [Theory]
     [InlineData(nameof(LineStrictness.Strict), false, "漢ー々あっ〜あ・い……漢％５％￥５！漢‐字–")]
     [InlineData(nameof(LineStrictness.Normal), false, "漢ー々·あっ〜·あ・·い……·漢％·５％·￥５！·漢‐·字–")]

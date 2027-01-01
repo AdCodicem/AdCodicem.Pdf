@@ -122,11 +122,6 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
     /// <returns>The part, shaped again where a ligature, a kerning or a joined letter was across an end of it (CSS Text 3, section 5.6).</returns>
     public TextRun Cut(ReadOnlySpan<char> text, TextRun run, int start, int end)
     {
-        if (start == run.Start && end == run.End)
-        {
-            return run;
-        }
-
         var shaped = run.Shaped;
         var part = shaped.IsSafeToBreakAt(start - run.Start) && shaped.IsSafeToBreakAt(end - run.Start)
             ? shaped.Slice(start - run.Start, end - start)

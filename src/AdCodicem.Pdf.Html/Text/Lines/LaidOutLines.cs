@@ -40,10 +40,6 @@ internal sealed class LaidOutLines(LineText text, ContainingBlock around, BlockL
         return atomic;
     }
 
-    /// <summary>Forgets a box that is on a line now.</summary>
-    /// <param name="item">It, by its place among the items.</param>
-    public void Forget(int item) => _atomics.Remove(item);
-
     /// <summary>Gives where the letters of the last line of a box stand, from its top; null where it has no line.</summary>
     private static LayoutUnit? LastBaselineOf(Fragment fragment)
     {

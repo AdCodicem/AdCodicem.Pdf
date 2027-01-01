@@ -24,7 +24,7 @@ internal static class LetterCase
     /// <summary>Gives whether a style asks for another case than that of the document.</summary>
     /// <param name="style">The style.</param>
     /// <returns>Whether it does.</returns>
-    public static bool IsAsked(ComputedStyle style) => style.Text.TextTransform is not KeywordValue { Keyword: Keyword.None };
+    public static bool IsAsked(ComputedStyle style) => FormOf(style) != Keyword.None;
 
     /// <summary>Writes a part of a text.</summary>
     /// <param name="text">The text of the paragraph.</param>
@@ -34,7 +34,7 @@ internal static class LetterCase
     public static void Write(string text, InlineText part, StringBuilder written, List<int> places)
     {
         var language = ShapingLanguage.Of(part.Source.Language);
-        var form = (part.Style.Text.TextTransform as KeywordValue)?.Keyword;
+        var form = FormOf(part.Style);
         Span<char> units = stackalloc char[Capitals.Longest];
         Span<int> unused = stackalloc int[Capitals.Longest];
 
@@ -44,7 +44,7 @@ internal static class LetterCase
             var length = rune.Utf16SequenceLength;
             var isFirst = form == Keyword.Capitalize && IsFirstOfWord(text, at);
 
-            if (form is null or Keyword.None || (form == Keyword.Capitalize && !isFirst && !IsSecondOfDutch(text, at, language)) || !Rune.TryGetRuneAt(text, at, out _))
+            if (form == Keyword.None || (form == Keyword.Capitalize && !isFirst && !IsSecondOfDutch(text, at, language)) || !Rune.TryGetRuneAt(text, at, out _))
             {
                 Keep(text.AsSpan(at, length));
             }
@@ -67,10 +67,9 @@ internal static class LetterCase
                 var letter = language == "el" && form == Keyword.Uppercase ? WithoutAccent(text, at) : text[at];
                 var count = Capitals.Write(new ReadOnlySpan<char>(in letter), language, units, unused);
 
-                // The first letter of a word is the only one in a capital: that of a sharp s is Ss.
-                for (var i = 1; isFirst && i < count; i++)
+                if (isFirst && count > 1)
                 {
-                    units[i] = char.IsLetter(units[0]) ? char.ToLowerInvariant(units[i]) : units[i];
+                    count = StartWord(text[at], units, count);
                 }
 
                 Keep(units[..count]);
@@ -113,6 +112,28 @@ internal static class LetterCase
         }
     }
 
+    /// <summary>Gives the case a style asks for: it is one of four keywords.</summary>
+    private static Keyword FormOf(ComputedStyle style) => ((KeywordValue)style.Text.TextTransform).Keyword;
+
+    /// <summary>Leaves one capital to a letter whose capitals are several: a sharp s is Ss, an alpha with its iota below keeps it there.</summary>
+    /// <returns>How many letters it is.</returns>
+    private static int StartWord(char letter, Span<char> units, int count)
+    {
+        if (char.ToUpperInvariant(letter) is var one && one != letter)
+        {
+            units[0] = one;
+
+            return 1;
+        }
+
+        for (var index = 1; char.IsUpper(units[0]) && index < count; index++)
+        {
+            units[index] = char.ToLowerInvariant(units[index]);
+        }
+
+        return count;
+    }
+
     private static bool IsTurkic(string language) => language is "tr" or "az";
 
     /// <summary>
@@ -131,13 +152,32 @@ internal static class LetterCase
         return !IsOfWord(before) && !(before is '\'' or 0x2019 or 0xB7 or '_' && IsOfWord(Before(text, ref at)));
     }
 
-    /// <summary>Gives whether a capital sigma is the last letter of a word, where its small letter is another (Unicode, Final_Sigma).</summary>
+    /// <summary>Gives whether a capital sigma is the last letter of a word, where its small letter is another (the Unicode Standard, section 3.13, Final_Sigma).</summary>
     private static bool EndsWord(string text, int at)
     {
-        var after = at + 1;
+        int before;
+        var after = at;
 
-        return IsOfWord(Before(text, ref at)) && !(after < text.Length && Rune.TryGetRuneAt(text, after, out var next) && IsOfWord(next.Value));
+        do
+        {
+            before = Before(text, ref at);
+        }
+        while (IsPassedOver(before));
+
+        do
+        {
+            after += after < text.Length && char.IsHighSurrogate(text[after]) ? 2 : 1;
+        }
+        while (after < text.Length && Rune.TryGetRuneAt(text, after, out var next) && IsPassedOver(next.Value));
+
+        return HasCase(before) && !(after < text.Length && Rune.TryGetRuneAt(text, after, out var letter) && HasCase(letter.Value));
     }
+
+    private static bool HasCase(int codePoint) => Rune.TryCreate(codePoint, out var rune) && Rune.GetUnicodeCategory(rune) is UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter;
+
+    /// <summary>Gives whether a character says nothing of where a word ends: a mark, or a sign that goes on between two letters.</summary>
+    private static bool IsPassedOver(int codePoint) => codePoint is '\'' or '.' or ':' or 0xB7 or 0x2019
+        || (Rune.TryCreate(codePoint, out var rune) && Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark or UnicodeCategory.Format or UnicodeCategory.ModifierLetter);
 
     /// <summary>Gives whether a letter is the j of a Dutch ij that starts a word: both are capitals.</summary>
     private static bool IsSecondOfDutch(string text, int at, string language) =>
