@@ -26,8 +26,10 @@
 
   <ItemGroup>
     <!-- ADR 64: the implementation adds to a document's diagnostics and guards a stream through members a caller never
-         needs. AdCodicem.Pdf depends on exactly this version, so the internals it reaches always match. -->
+         needs. AdCodicem.Pdf and AdCodicem.Pdf.Html depend on exactly this version, so the internals they reach always match. -->
     <InternalsVisibleTo Include="AdCodicem.Pdf" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Html" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Html.Tests" />
     <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
     <InternalsVisibleTo Include="AdCodicem.Pdf.IntegrationTests" />
     <InternalsVisibleTo Include="AdCodicem.Pdf.TestSupport" />

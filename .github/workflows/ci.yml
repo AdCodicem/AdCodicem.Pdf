@@ -77,6 +77,13 @@ jobs:
             --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml \
             --results-directory TestResults --show-slowest-tests 20
 
+      # A suite of its own (ADR 77), for the native libraries of the HTML engine; its coverage goes up with the one above.
+      - name: Unit tests of the HTML engine
+        run: |
+          tests/AdCodicem.Pdf.Html.Tests/bin/Release/net11.0/AdCodicem.Pdf.Html.Tests \
+            --coverage --coverage-output-format cobertura --coverage-output coverage-html.cobertura.xml \
+            --results-directory TestResults --show-slowest-tests 20
+
       # Code coverage on Windows writes its probes into each method as the runtime compiles it, where the run above
       # writes them into the file on disk: a reading of the library's code that took what the runtime compiled would
       # pass here and fail there (#336). The seeded-comparer tests run once more under that dynamic instrumentation,
@@ -105,7 +112,7 @@ jobs:
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           use_oidc: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
-          files: TestResults/coverage.cobertura.xml
+          files: TestResults/coverage.cobertura.xml,TestResults/coverage-html.cobertura.xml
           fail_ci_if_error: false
 
       # The figure on the run page, without a visit to Codecov. It counts every assembly the run instrumented, and this
