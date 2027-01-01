@@ -24,7 +24,7 @@ internal sealed class CssSyntaxTree : IDisposable
         _nodes = ArrayPool<CssNode>.Shared.Rent(Math.Clamp(text.Length, 1, InitialCapacity));
         Tokens = CssTokenList.Read(text);
         Source = source;
-        _lines = new SourceLines(() => text, SourceLines.CssEnds);
+        _lines = new SourceLines(() => Tokens.Text, SourceLines.CssEnds);
     }
 
     /// <summary>Gets the text's tokens.</summary>

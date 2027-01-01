@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Rendering;
@@ -35,6 +36,28 @@ public class StylesheetReleaseTests
         reader.Dispose();
 
         trees[1].Count.Should().Be(0);
+    }
+
+    /// <summary>The task that loaded it holds it for as long as what comes after the task runs, which is to the end of the render.</summary>
+    [Fact]
+    public void A_stylesheet_given_back_lets_go_of_its_text_though_it_is_held()
+    {
+        var (tree, text) = ReadAndGiveBack();
+
+        GC.Collect();
+
+        text.IsAlive.Should().BeFalse();
+        GC.KeepAlive(tree);
+
+        // On its own, for no variable of the test to hold the text.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static (CssSyntaxTree Tree, WeakReference Text) ReadAndGiveBack()
+        {
+            var css = string.Concat(Enumerable.Repeat("a{}", 10));
+            var tree = CssParser.ParseStylesheet(css, new CssSource("a.css"), SilentCssReport.Instance);
+            tree.Dispose();
+            return (tree, new WeakReference(css));
+        }
     }
 
     /// <summary>It counts for nothing in the guard on the length of stylesheets, and a document may have a million.</summary>
