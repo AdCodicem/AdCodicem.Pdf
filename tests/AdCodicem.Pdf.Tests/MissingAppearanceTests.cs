@@ -229,6 +229,67 @@ public sealed class MissingAppearanceTests
     public void A_caret_of_a_turned_page_is_drawn_as_the_one_we_write(int rotation, string area) =>
         IsDrawnAs($"/Rotate {rotation}", $"/Subtype /Caret /Rect [{area}] /Sy /P", PdfCaret.At(25, 30, caret => caret.OfHeight(10).NewParagraph()));
 
+    /// <summary>
+    /// A viewer does not turn it with the page: turned back as what goes with the page is, it would be on its side. Its box is at the origin, about which
+    /// MuPDF turns it.
+    /// </summary>
+    [Theory]
+    [InlineData("/Subtype /Line /L [30 50 170 50] /Rect [20 20 180 80] /Cap true /Contents (a)")]
+    [InlineData("/Subtype /Caret /Rect [20 20 37.5 30] /Sy /P")]
+    [InlineData("/Subtype /FreeText /Rect [20 20 180 80] /Contents (a)")]
+    [InlineData("/Subtype /FileAttachment /Rect [20 20 40 40] /FS << /Type /Filespec /F (a) >>")]
+    public void One_kept_upright_by_its_flag_is_drawn_as_on_a_page_that_is_not_turned(string said)
+    {
+        DrawnOn(90, 16).Should().Equal(DrawnOn(0, 16));
+        DrawnOn(90, 0).Should().NotEqual(DrawnOn(0, 0));
+
+        byte[] DrawnOn(int rotation, int flags)
+        {
+            using var document = Open($"/Rotate {rotation} /Annots [<< {said} /F {flags} >>]");
+            Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+            var (written, _) = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite);
+
+            using (written)
+            {
+                var box = Form(written, 0).Dictionary.GetArray(PdfName.Get("BBox"))!;
+                box.Take(2).Select(static side => side.AsNumber()).Should().AllSatisfy(side => (side == 0).Should().Be(flags == 16 || said.Contains("Caret", StringComparison.Ordinal)));
+                return Drawing(written, 0);
+            }
+        }
+    }
+
+    /// <summary>A shape is drawn the same whichever way the page is shown, but for its box: at the origin where its flag keeps it upright.</summary>
+    [Theory]
+    [InlineData(0, 20, 20)]
+    [InlineData(16, 0, 0)]
+    public void The_form_of_a_shape_kept_upright_is_at_the_origin(int flags, double left, double bottom)
+    {
+        using var document = Open($"/Annots [<< /Subtype /Square /Rect [20 20 180 80] /F {flags} >>]");
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        Form(document, 0).Dictionary.GetArray(PdfName.Get("BBox"))!.Select(static side => side.AsNumber()).Should().Equal(left, bottom, left + 160, bottom + 60);
+        System.Text.Encoding.Latin1.GetString(Drawing(document, 0)).Contains("1 0 0 1 -20 -20 cm", StringComparison.Ordinal).Should().Be(flags == 16);
+    }
+
+    /// <summary>The line is whole where its caption is asked for beside it, and gives way to it otherwise.</summary>
+    [Theory]
+    [InlineData("/CP /Top", true)]
+    [InlineData("/CP /Inline", false)]
+    [InlineData("", false)]
+    public void The_caption_of_a_line_is_on_the_side_its_file_asks_for(string position, bool isWhole)
+    {
+        using var document = Open($"/Annots [<< /Subtype /Line /L [30 50 170 50] /Rect [20 20 180 80] /Cap true /Contents (a) {position} >>]");
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+        var (written, _) = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite);
+
+        using (written)
+        {
+            var drawing = System.Text.Encoding.Latin1.GetString([.. Drawing(written, 0)]);
+            (drawing.Split(" l\n").Length - 1).Should().Be(isWhole ? 1 : 2, drawing);
+        }
+    }
+
     private static void IsDrawnAs(string page, string said, PdfAnnotationSpec alike)
     {
         using var document = Open($"{page} /Annots [<< {said} >>]");
@@ -475,8 +536,10 @@ public sealed class MissingAppearanceTests
         document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.AnnotateConformanceClaimRemoved);
     }
 
-    private static byte[] Drawing(PdfDocument document, int at) =>
-        document.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Get("Annots"))![at].AsDictionary().GetDictionary(PdfName.Get("AP")).GetStream(PdfName.Get("N"))!.Decode().ToArray();
+    private static byte[] Drawing(PdfDocument document, int at) => Form(document, at).Decode().ToArray();
+
+    private static PdfStream Form(PdfDocument document, int at) =>
+        document.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Get("Annots"))![at].AsDictionary().GetDictionary(PdfName.Get("AP")).GetStream(PdfName.Get("N"))!;
 
     private static PdfDocument Open(params string[] pages) => (PdfDocument)new PdfReader().Open(ImposedDocument.Of(pages));
 

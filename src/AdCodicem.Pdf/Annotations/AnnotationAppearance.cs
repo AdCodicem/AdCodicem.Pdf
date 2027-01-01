@@ -35,6 +35,22 @@ internal closed record AnnotationAppearance
         /// form within the appearance. Null for nothing.
         /// </summary>
         public Action<GeneratedCanvas>? Settings { get; init; }
+
+        /// <summary>Gives the same, its box at the origin rather than where it is on the page.</summary>
+        public Saved AtOrigin()
+        {
+            var (box, draw) = (Box, Draw);
+            return this with
+            {
+                Box = new PdfRectangle(0, 0, box.Width, box.Height),
+                Draw = canvas =>
+                {
+                    _ = canvas.Content.Save().Transform(1, 0, 0, 1, -box.Left, -box.Bottom);
+                    draw(canvas);
+                    _ = canvas.Content.Restore();
+                },
+            };
+        }
     }
 
     /// <summary>A mark of the stamper's, which the save draws with the code that draws it on a page.</summary>

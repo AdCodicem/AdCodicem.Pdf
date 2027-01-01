@@ -36,14 +36,15 @@ internal sealed record AnnotationDraft(PdfAnnotationSubtype Subtype, PdfRectangl
     /// <param name="document">The document, which a link leads to places of.</param>
     /// <param name="page">The page it goes on.</param>
     /// <param name="fonts">The fonts its texts are drawn with, read only where there is one.</param>
-    public static AnnotationDraft Of(PdfAnnotationSpec annotation, ClaimJudge judge, PdfDocument document, PdfPage page, Lazy<PdfFontRegistry> fonts) => annotation switch
+    /// <param name="rotation">How far it is shown turned, its page's rotation unless it is kept upright: what stands upright is drawn turned back by it.</param>
+    public static AnnotationDraft Of(PdfAnnotationSpec annotation, ClaimJudge judge, PdfDocument document, PdfPage page, Lazy<PdfFontRegistry> fonts, PdfPageRotation rotation) => annotation switch
     {
         PdfHighlight highlight => TextMarkupDrafts.Of(highlight, judge),
         PdfLink link => LinkDrafts.Of(link, judge, document),
-        PdfShape shape => ShapeDrafts.Of(shape, judge, new AnnotationFonts(fonts), page.Rotate),
-        PdfFreeText text => FreeTextDrafts.Of(text, document, page, fonts.Value, judge),
+        PdfShape shape => ShapeDrafts.Of(shape, judge, new AnnotationFonts(fonts), rotation),
+        PdfFreeText text => FreeTextDrafts.Of(text, document, page, fonts.Value, judge, rotation),
         PdfNote note => NoteDrafts.Of(note, judge),
-        PdfCaret caret => NoteDrafts.Of(caret, judge, page.Rotate),
+        PdfCaret caret => NoteDrafts.Of(caret, judge, rotation),
         PdfUnderline underline => TextMarkupDrafts.Of(underline, judge),
         PdfStrikeOut strikeOut => TextMarkupDrafts.Of(strikeOut, judge),
         PdfSquiggly squiggly => TextMarkupDrafts.Of(squiggly, judge),

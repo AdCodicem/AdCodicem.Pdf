@@ -32,7 +32,7 @@ internal static class AnnotationWriter
         var judge = document.Claims.JudgeOf(policy, ClaimSubject.Annotation);
         var says = AnnotationSaying.Of(annotation);
         judge.Judge(says, AnnotationTag.Places(document));
-        return Put(document, held, pageId, page, says, AnnotationDraft.Of(annotation, judge, document, held, fonts), judge, null, fonts);
+        return Put(document, held, pageId, page, says, AnnotationDraft.Of(annotation, judge, document, held, fonts, held.Rotate), judge, null, fonts);
     }
 
     /// <summary>Puts an answer to <paramref name="answered"/> on the page that one is on, and in its layer.</summary>
