@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Hyphenation;
 
 namespace AdCodicem.Pdf.Html;
 
@@ -88,6 +89,28 @@ public sealed class PdfRenderOptionsBuilder
     public PdfRenderOptionsBuilder AssumeResolution(PdfResolution resolution)
     {
         _options = _options with { Resolution = resolution };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfRenderOptions.Hyphenator"/>.</summary>
+    /// <param name="hyphenator">What cuts words, such as the <c>PdfHyphenator</c> of the package <c>AdCodicem.Pdf.Hyphenation</c>.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="hyphenator"/> is null.</exception>
+    public PdfRenderOptionsBuilder HyphenateWith(IPdfHyphenator hyphenator)
+    {
+        ArgumentNullException.ThrowIfNull(hyphenator);
+        _options = _options with { Hyphenator = hyphenator };
+        return this;
+    }
+
+    /// <summary>
+    /// Sets <see cref="PdfRenderOptions.Hyphenator"/> to one that knows no language: words are cut at their soft hyphens alone, whatever hyphenator the application
+    /// has elsewhere.
+    /// </summary>
+    /// <returns>This builder, to chain another call.</returns>
+    public PdfRenderOptionsBuilder HyphenateNothing()
+    {
+        _options = _options with { Hyphenator = NoHyphenator.Instance };
         return this;
     }
 
