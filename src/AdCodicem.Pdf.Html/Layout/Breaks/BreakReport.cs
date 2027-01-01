@@ -38,7 +38,7 @@ internal sealed class BreakReport(RenderFindings findings, Func<IElement, HtmlLo
                 findings.Record(
                     PdfDiagnosticSeverity.Warning,
                     PdfDiagnosticCode.LayoutMonolithicOverflow,
-                    "No page has room for this element, or for a line of it, which may not be cut: it is, where each page ends.",
+                    "This element, or a line of it, may not be cut, and is higher than the page it is put on: it is cut, where each page ends.",
                     locate(source.Element));
                 break;
 

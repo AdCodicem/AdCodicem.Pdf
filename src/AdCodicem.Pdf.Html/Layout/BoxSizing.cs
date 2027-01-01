@@ -40,7 +40,12 @@ internal readonly struct BoxSizing
     internal BoxEdges Edges => Border + Padding;
 
     /// <summary>Gets whether what goes out of the box is there to be seen or cut, rather than scrolled to: its least size is then that of what it holds (CSS Sizing 4, section 5.1).</summary>
-    private bool KeepsContent => _box.Style.Box.OverflowX is Keyword.Visible or Keyword.Clip;
+    private bool KeepsContent => KeepsContentOf(_box.Style);
+
+    private static bool KeepsContentOf(ComputedStyle style) => style.Box.OverflowX is Keyword.Visible or Keyword.Clip;
+
+    /// <summary>Gives whether a height that comes of the width alone leaves room for what is there (CSS Sizing 4, section 5.1).</summary>
+    private static bool Grows(ComputedStyle style) => KeepsContentOf(style) && style.Box.MinHeight is KeywordValue { Keyword: Keyword.Auto };
 
     /// <summary>Gives the width of the box.</summary>
     /// <param name="stretched">The width that takes all there is, the margins aside.</param>
@@ -99,7 +104,7 @@ internal readonly struct BoxSizing
     /// <param name="isKnownAround">Whether the height of what the box is in is known, which a share of it is then too.</param>
     /// <returns>Whether it does.</returns>
     internal static bool GivesHeight(ComputedStyle style, bool isKnownAround) =>
-        style.Box.Height is LengthValue || (isKnownAround && style.Box.Height is PercentageValue or MathValue) || TryGetRatio(style, out _);
+        style.Box.Height is LengthValue || (isKnownAround && style.Box.Height is PercentageValue or MathValue) || (TryGetRatio(style, out _) && !Grows(style));
 
     /// <summary>Gets the most the height may be; null where the style says none.</summary>
     internal LayoutUnit? MostHeight => HeightOf(_box.Style.Box.MaxHeight);
@@ -116,8 +121,7 @@ internal readonly struct BoxSizing
             return Held(content, done);
         }
 
-        // A height that comes of the width alone leaves room for what is there (CSS Sizing 4, section 5.1).
-        return HeightOf(_box.Style.Box.Height) is null && KeepsContent && _box.Style.Box.MinHeight is KeywordValue { Keyword: Keyword.Auto }
+        return HeightOf(_box.Style.Box.Height) is null && Grows(_box.Style)
             ? Held(LayoutUnit.Longer(height - done, content), done)
             : LayoutUnit.Longer(height - done, LayoutUnit.Zero);
     }
