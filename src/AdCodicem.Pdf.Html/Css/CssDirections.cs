@@ -1,6 +1,5 @@
 using System.Collections;
-using System.Globalization;
-using System.Text;
+using AdCodicem.Pdf.Unicode;
 using AngleSharp.Dom;
 
 namespace AdCodicem.Pdf.Html.Css;
@@ -118,7 +117,7 @@ internal sealed class CssDirections
             : DirectionKind.LeftToRight;
     }
 
-    /// <summary>Gives each element whose direction its text says that of the first letter of the text that is its own.</summary>
+    /// <summary>Gives each element whose direction its text says that of the first character of the text that is its own to have one.</summary>
     private void ReadTexts(DirectionKind[] kinds)
     {
         // The nearest element around each whose text its text is, where there is one that asks its text.
@@ -147,21 +146,17 @@ internal sealed class CssDirections
         }
     }
 
-    /// <summary>
-    /// Gives the direction of the first letter of a text that has one. A letter of the blocks of scripts written from right to left is of
-    /// that direction, and any other letter of the other (Unicode Bidirectional Algorithm, tables 4 and 5); digits and signs have none.
-    /// </summary>
+    /// <summary>Gives the direction of the first character of a text that has one, by its Bidi_Class: a letter most often, never a digit or a sign.</summary>
     private static DirectionKind DirectionOf(ReadOnlySpan<char> text)
     {
         foreach (var character in text.EnumerateRunes())
         {
-            if (Rune.GetUnicodeCategory(character) is UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter
-                or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.LetterNumber)
+            switch (UnicodeBidi.ClassOf(character.Value))
             {
-                return character.Value is (>= 0x0590 and <= 0x08FF) or (>= 0xFB1D and <= 0xFDFF) or (>= 0xFE70 and <= 0xFEFF)
-                    or (>= 0x10800 and <= 0x10FFF) or (>= 0x1E800 and <= 0x1EFFF)
-                    ? DirectionKind.RightToLeft
-                    : DirectionKind.LeftToRight;
+                case BidiClass.L:
+                    return DirectionKind.LeftToRight;
+                case BidiClass.R or BidiClass.AL:
+                    return DirectionKind.RightToLeft;
             }
         }
 

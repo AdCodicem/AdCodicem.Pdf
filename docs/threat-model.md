@@ -1327,6 +1327,15 @@ any text, and its bytes may be in any encoding.
 
 A message about a stylesheet quotes nothing of it.
 
+## The analysis of a text
+
+M12.2 opens it: where the lines of a text may end (UAX #14, UAX #29). The text is the document's; nothing draws with this analysis yet.
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| A text made for a rule to look back or ahead without end: marks, spaces, quotation marks or regional indicators in a row | The characters are read once, in a window of five that holds all a rule asks for, spaces and marks counted in with what they follow (`LineBreaks.Find`); nothing is allocated | `LineBreaksTests` | No |
+| A surrogate without its other half | Read as one character of the class Unicode gives it (`UnicodeText.CodePointAt`) | `LineBreaksTests` | No |
+
 ## The command line
 
 `adpdf` (`AdCodicem.Pdf.Tool`, M06) runs the public API over the files its arguments name: `info` reads the document
