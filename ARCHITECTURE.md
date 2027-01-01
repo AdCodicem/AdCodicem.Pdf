@@ -124,7 +124,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
 - **The repository's own automation** reaches nuget.org (publishing, and the API baseline package validation
   downloads), Codecov, the OpenSSF Scorecard API, the remote corpus's publishers and its copy, and, for the integration
   tests' referees and for the remote corpus's referee verdicts `remote-corpus.yml` records on demand, Docker Hub (the
-  `alpine`, `python` and `verapdf/cli` images), Alpine's and Debian's package mirrors, PyPI and npm. To link `adpdf`'s Linux executables,
+  `alpine`, `python` and `verapdf/cli` images), mcr.microsoft.com (Playwright's image), Alpine's and Debian's package mirrors, PyPI and npm. To link `adpdf`'s Linux executables,
   `pack-native.yml` pulls AlmaLinux 8's image from quay.io and installs its compiler from AlmaLinux's mirrors, and pulls
   the .NET SDK's Alpine image for Native AOT from mcr.microsoft.com, with packages from Alpine's mirrors. To build and
   check `adpdf`'s `.deb` and `.rpm`, `ci.yml`, `preview.yml` and `release.yml` pull nFPM's image from ghcr.io, Debian's
@@ -197,8 +197,10 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   exact versions `Referees/barcodes/requirements.txt` pins, and zbar (LGPL-2.1), libdmtx (BSD-2-Clause) with its
   `dmtxread` (LGPL-2 or later), poppler and MuPDF from Debian's packages, in the
   `python` image, pinned by digest; SwissQRBill (MIT), at the exact version `SwissQrBillRefereeContainer` names, from Maven
-  Central, under a JDK (GPL-2.0 with the Classpath Exception) in the `eclipse-temurin` image, pinned by digest. Renovate updates the
-  requirements file and the packages' pins and locks, and each image's tag and digest through a regex manager that `RenovateTests` holds
+  Central, under a JDK (GPL-2.0 with the Classpath Exception) in the `eclipse-temurin` image, pinned by digest; Chromium (BSD-3-Clause, with what it bundles) in
+  Playwright's image, pinned by digest, and Playwright (Apache-2.0), greenlet (MIT and PSF-2.0), pyee (MIT) and typing_extensions (PSF-2.0), which
+  drive it, at the exact versions `Referees/chromium/requirements.txt` pins, from PyPI. Renovate updates the
+  requirements files and the packages' pins and locks, and each image's tag and digest through a regex manager that `RenovateTests` holds
   to each place they are written.
 - **The corpus build** (`tests/corpus/build/build_corpus.py`), run by a maintainer or by `remote-corpus.yml`'s
   `referee-verdicts` job in `alpine:3.21`, is never linked, packed or distributed: its producers and referees —

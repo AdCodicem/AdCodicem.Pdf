@@ -21,6 +21,7 @@ public sealed record PdfRenderLimits
         MaxNodes = int.MaxValue,
         MaxBoxDepth = int.MaxValue,
         MaxPages = int.MaxValue,
+        MaxSelectorMatchingSteps = int.MaxValue,
     };
 
     /// <summary>
@@ -86,6 +87,26 @@ public sealed record PdfRenderLimits
             field = value;
         }
     } = 100_000;
+
+    /// <summary>
+    /// Gets how many steps matching the selectors of the stylesheets with the elements of a document may take; 50,000,000 by default. Past it, a selector
+    /// with a combinator or with others in it (<c>:has()</c>, <c>:is()</c>, <c>:not()</c>, <c>:nth-child(… of …)</c>) matches nothing, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitSelectorCost"/> is reported; once as many more were taken, no selector matches.
+    /// </summary>
+    /// <remarks>
+    /// A step is an element read beside the one a selector is for, or a selector of a list tried: <c>:has()</c> asks for the most. Trying a rule on an element
+    /// takes an eighth of one or more, and looking for a text in a long attribute more, by their lengths. At <see cref="int.MaxValue"/> it bounds nothing.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxSelectorMatchingSteps
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxSelectorMatchingSteps));
+            field = value;
+        }
+    } = 50_000_000;
 
     /// <summary>Gives a builder that starts from <see cref="Default"/>.</summary>
     /// <returns>The builder.</returns>

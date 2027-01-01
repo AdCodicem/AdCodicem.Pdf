@@ -1329,11 +1329,34 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode HtmlScriptIgnored = Known(PdfDiagnosticCodes.HtmlScriptIgnored);
 
     /// <summary>
-    /// A rule or a declaration of a stylesheet or a <c>style</c> attribute does not read as one, or a <c>style</c> attribute has a rule: it
-    /// was dropped to where CSS resumes, as a browser drops it, and what is around it applies. Information, at the line and the column it starts at.
+    /// A rule or a declaration of a stylesheet or a <c>style</c> attribute does not read as one, its selectors among it, or a <c>style</c>
+    /// attribute has a rule; or a selector in <c>:is()</c> or <c>:where()</c> does not, which then alone is dropped. It was dropped
+    /// to where CSS resumes, as a browser drops it, and what is around it applies. Information, at the line and the column it starts at.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode CssSyntaxError = Known(PdfDiagnosticCodes.CssSyntaxError);
+
+    /// <summary>
+    /// A selector of a stylesheet asks for what this engine does not support. One of these it reads all the same, and it alone matches nothing: a shadow tree (<c>:host</c>,
+    /// <c>::part()</c>, <c>::slotted()</c>), a custom state (<c>:state()</c>), what a control holds or is made of (<c>:valid</c>,
+    /// <c>:in-range</c>, <c>::file-selector-button</c>). Any other — a column of a table (<c>||</c>,
+    /// <c>:nth-col()</c>), a name it does not know, a <c>:not()</c> with what a
+    /// control holds anywhere in it, or selectors within each other deeper than it reads — takes with it the whole list it is
+    /// in, and so the rule, like one that does not read at all, but in <c>:is()</c> and <c>:where()</c>, where it alone is dropped. Warning.
+    /// </summary>
+    /// <remarks>
+    /// What is on screen alone, such as <c>:hover</c>, <c>:focus</c>, <c>::selection</c>, <c>::backdrop</c> or a <c>::-webkit-</c> pseudo-element, is
+    /// supported and matches nothing: it is not reported.
+    /// </remarks>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode CssSelectorUnsupported = Known(PdfDiagnosticCodes.CssSelectorUnsupported);
+
+    /// <summary>
+    /// Matching the selectors of a document took more steps than the guard allows, <see cref="Html.PdfRenderLimits.MaxSelectorMatchingSteps"/>,
+    /// which the message names and which says what does not match from there on: some rules do not apply to the elements left. Warning, once.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitSelectorCost = Known(PdfDiagnosticCodes.LimitSelectorCost);
 
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);

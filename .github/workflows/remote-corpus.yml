@@ -165,6 +165,7 @@ jobs:
           docker pull python:3.15-slim-trixie@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
           docker pull verapdf/cli:v1.30.4@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88
           docker pull eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13
+          docker pull mcr.microsoft.com/playwright/python:v1.63.0-noble@sha256:72bd171a9ffc2b4b59532aaa6210e21014d07093120dc25528870c0b840da1f0
 
       # The bound is the maintainer's choice of 2026-12-18, when both parts ran in one process beside each other, after 30
       # to 50 minutes over runs 246 to 259, as fast or slow as the runner is, on code that barely changed.

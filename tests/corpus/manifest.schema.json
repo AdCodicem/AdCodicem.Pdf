@@ -834,6 +834,8 @@
               "text.standard-font-not-embedded",
               "html.script-ignored",
               "css.syntax-error",
+              "css.selector-unsupported",
+              "limit.selector-cost",
               "text.style-synthesized"
             ]
           },

@@ -1674,6 +1674,8 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ContentOperandsDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode CssSelectorUnsupported;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode CssSyntaxError;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FilterChecksumMismatch;
@@ -1755,6 +1757,8 @@ namespace AdCodicem.Pdf.Diagnostics
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitRebuildReads;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitResourceSearch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitSelectorCost;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitSignatureClassification;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -6981,6 +6985,7 @@ namespace AdCodicem.Pdf.Html
         public int MaxDocumentLength { get; init; }
         public int MaxNodes { get; init; }
         public int MaxPages { get; init; }
+        public int MaxSelectorMatchingSteps { get; init; }
         public static AdCodicem.Pdf.Html.PdfRenderLimits Default { get; }
         public static AdCodicem.Pdf.Html.PdfRenderLimits Unbounded { get; }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder ToBuilder() { }
@@ -6993,6 +6998,7 @@ namespace AdCodicem.Pdf.Html
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapDocumentLength(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapNodes(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapPages(int limit) { }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapSelectorMatchingSteps(int limit) { }
     }
     public sealed record PdfRenderOptions : System.IEquatable<AdCodicem.Pdf.Html.PdfRenderOptions>
     {

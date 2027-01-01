@@ -1,0 +1,93 @@
+
+,
+p,
+,p
+p,,p
+> p
+p >
+p > > p
+p + + p
+p ! p
+#
+#1a
+.
+.1a
+. a
+p.
+p*
+.a*
+1
+"p"
+p 12
+[]
+[1]
+[a b]
+[a=]
+[a=1]
+[a=b c]
+[a=b i i]
+[a!=b]
+[a~]
+[a,b]
+[x|a]
+x|a
+x|*
+p:
+p: hover
+p::
+p:: before
+p:::before
+p:1
+::before p
+::before > p
+::before.a
+::before#a
+::before[a]
+:not()
+:not(p,)
+:not(::before)
+:not(:before)
+:not(:unknown)
+:has()
+:has(p,)
+:has(::before)
+:has(:has(p))
+:has(:is(:has(p)), :has(a))
+:has(> )
+:has(:unknown)
+:nth-child()
+:nth-child(p)
+:nth-child(2n of)
+:nth-child(2n of p,)
+:nth-child(2n off p)
+:nth-child(2n p)
+:nth-child(2 n)
+:nth-child(2n + - 1)
+:nth-child(2.5)
+:nth-of-type(2n of p)
+:lang()
+:lang(1)
+:lang(fr,)
+:lang(fr en)
+:lang(*-CH)
+:dir()
+:dir(1)
+:dir(ltr rtl)
+:is
+:not
+:hover()
+:root(p)
+p || p
+:state()
+:nth-col(1)
+:unknown
+::unknown
+::part()
+::before::before
+::before:first-child
+p, :unknown
+p, ::part(a) b
+p, :host( )
+p, ::selection b
+p, ::view-transition-group
+p, :playing

@@ -1,0 +1,21 @@
+.doc
+.DOC
+.é
+.É
+.note
+.Note .X
+.NOTE.note
+#body
+#a
+#A
+#A > b
+.t .x
+.chart .bar
+#s
+[class=note]
+[class~=note]
+[id=a]
+:not(.NOTE)
+:nth-child(2 of .NOTE)
+:has(> .X)
+P:is(.NOTE)

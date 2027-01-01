@@ -54,6 +54,16 @@ public sealed class PdfRenderLimitsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxSelectorMatchingSteps"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxSelectorMatchingSteps"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapSelectorMatchingSteps(int limit)
+    {
+        _options = _options with { MaxSelectorMatchingSteps = limit };
+        return this;
+    }
+
     /// <summary>Gives the limits as this builder holds them; a later call on the builder changes nothing in them.</summary>
     /// <returns>The immutable record.</returns>
     public PdfRenderLimits Build() => _options;

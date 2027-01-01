@@ -178,6 +178,7 @@ internal static class PdfOptionsBinder
         new(nameof(PdfRenderLimits.MaxNodes), static (limits, section) => limits with { MaxNodes = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxBoxDepth), static (limits, section) => limits with { MaxBoxDepth = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxPages), static (limits, section) => limits with { MaxPages = Int32(section) }),
+        new(nameof(PdfRenderLimits.MaxSelectorMatchingSteps), static (limits, section) => limits with { MaxSelectorMatchingSteps = Int32(section) }),
     ];
 
     /// <summary>The renderer's options configuration sets. Where resources come from, the styles and the pages go with the documents an application makes: code sets them.</summary>

@@ -1303,8 +1303,11 @@ any text, and its bytes may be in any encoding.
 | Tokens without number | A token is a character at least, and 24 bytes: memory follows the text, some ten bytes a character in a real stylesheet; the arrays are rented and given back with the tree (`CssTokenList`, `CssSyntaxTree`) | `CssParserTests`, `CssPropertyTests` | Yes |
 | A number past what a `double` holds, or an `An+B` past 32 bits | Held to the nearest one there is: no infinity enters the layout (`CssTokenizer.ParseNumber`, `CssNth`) | `CssTokenizerTests`, `CssPropertyTests`, `CssNthTests` | Yes |
 | Bytes in an encoding that hides what they say | The labels are those of the Encoding Standard, and the ones it withdrew for that are refused (`CssEncoding.Find`) | `CssEncodingTests` | No |
+| A selector made to be matched without end: `:has()` in a long document, combinators that go back, lists in lists, a place among the elements of a list; or rules without number, asked of each of a million elements | All that matching reads is counted over the document, in steps or parts of one: past `PdfRenderLimits.MaxSelectorMatchingSteps` what asks of another element matches nothing, and past twice that nothing does and no rule is tried (`CssSelectorMatcher.Spend`, `SpendOwn`). `:has()` and places are remembered for each element, and what they are remembered in is counted too (`CssSelectorMatcher.Remember`); a rule that asks for an id, a class, a type or an attribute is tried only on the elements that have it (`CssRuleIndex`), and an ancestor no selector can find is not looked for (`CssAncestors`) | `CssSelectorMatcherTests`, `CssSelectorPropertyTests` | Yes |
+| Selectors that nest without end | Read 32 deep; past it the selector is reported as not supported (`CssSelectorParser.MostNested`), which bounds what parsing and matching recurse | `CssSelectorParserTests` | Yes |
+| A document as deep as it is long, whose elements, languages and directions are to be read | Nothing recurses over the document: `NodeWalk` keeps its own stack, and the elements are read once into arrays (`ElementTree`) | `CssSelectorMatcherTests` | No |
 
-A message of `css.syntax-error` quotes nothing of the stylesheet.
+A message about a stylesheet quotes nothing of it.
 
 ## The command line
 

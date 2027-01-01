@@ -35,7 +35,7 @@
         "/^tests/AdCodicem\\.Pdf\\.IntegrationTests/BarcodeRefereeContainer\\.cs$/",
         "/^\\.github/workflows/(ci|remote-corpus)\\.yml$/"
       ],
-      "matchStrings": ["(?<depName>python):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+      "matchStrings": ["(?<depName>python):(?<currentValue>\\d[A-Za-z0-9._-]*)@(?<currentDigest>sha256:[0-9a-f]{64})"],
       "datasourceTemplate": "docker"
     },
     {
@@ -55,6 +55,16 @@
       "matchStrings": ["LibraryVersion = \"(?<currentValue>[0-9.]+)\""],
       "depNameTemplate": "net.codecrete.qrbill:qrbill-generator",
       "datasourceTemplate": "maven"
+    },
+    {
+      "customType": "regex",
+      "description": "The Chromium referee's image, by tag and digest, in the container the integration tests start and in the docker pull of each job running them, which RefereeImagesTests keeps equal.",
+      "managerFilePatterns": [
+        "/^tests/AdCodicem\\.Pdf\\.IntegrationTests/ChromiumRefereeContainer\\.cs$/",
+        "/^\\.github/workflows/(ci|remote-corpus)\\.yml$/"
+      ],
+      "matchStrings": ["(?<depName>mcr\\.microsoft\\.com/playwright/python):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})"],
+      "datasourceTemplate": "docker"
     },
     {
       "customType": "regex",
@@ -103,6 +113,22 @@
       "description": "The barcode referee's Python packages are installed without resolving dependencies, so they move as one set: test(deps).",
       "matchFileNames": ["tests/AdCodicem.Pdf.IntegrationTests/Referees/barcodes/requirements.txt"],
       "groupName": "barcode referee packages",
+      "semanticCommitType": "test"
+    },
+    {
+      "description": "Playwright drives the browsers of the image of its own version, so the Chromium referee's image and its Python packages, installed without resolving dependencies, move as one: test(deps), which releases nothing.",
+      "matchFileNames": [
+        "tests/AdCodicem.Pdf.IntegrationTests/Referees/chromium/requirements.txt",
+        "tests/AdCodicem.Pdf.IntegrationTests/ChromiumRefereeContainer.cs"
+      ],
+      "groupName": "Chromium referee",
+      "semanticCommitType": "test"
+    },
+    {
+      "description": "The Chromium referee's image in the docker pull of each job moves with the container's.",
+      "matchPackageNames": ["mcr.microsoft.com/playwright/python"],
+      "matchDatasources": ["docker"],
+      "groupName": "Chromium referee",
       "semanticCommitType": "test"
     },
     {
