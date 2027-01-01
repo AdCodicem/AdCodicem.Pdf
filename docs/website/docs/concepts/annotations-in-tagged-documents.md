@@ -41,6 +41,13 @@ PDF/A-1 is made of PDF 1.4, which has no `Annot` element. In a document that cla
 instead, and the claim holds. PDF/UA asks for an `Annot`: a document that claims both can take links, and no other
 annotation without losing the PDF/UA claim.
 
+## Annotations drawn into the page
+
+Once flattened, an annotation is no more, but its words may be. A free text or a stamp holds words that a screen reader should still say: its drawing takes the
+place of the annotation in the structure, and the element, an `Annot` until then, becomes a `Span`. Any other drawing — a highlight, the icon of a note, a line — says nothing by itself: it is
+marked as an artifact, which a screen reader passes over, and the element goes if it held nothing else. What a note said is then in neither the page nor the
+structure, and the report counts it (`flatten.contents-lost`).
+
 ## Certified documents
 
 A certification may let annotations be added and nothing else change. Placing one would change the structure, and break the

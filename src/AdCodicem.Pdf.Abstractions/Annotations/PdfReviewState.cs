@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Annotations;
 /// <summary>What someone says of an annotation in a reply that is only that, its <c>/State</c> (ISO 32000-2, 12.5.6.3, table 174).</summary>
 /// <remarks>
 /// The named values are those the standard lists. <see cref="Marked"/> and <see cref="Unmarked"/> are of the <c>Marked</c> model, the others of the
-/// <c>Review</c> model. A file may write another, which reads as itself.
+/// <c>Review</c> model. A file may write another, which reads as itself, up to 127 characters.
 /// </remarks>
 [ValueObject<string>(MaxLength = 127, ExplicitConversionFromValue = true, Description = "What someone says of an annotation, such as Accepted.")]
 public readonly partial struct PdfReviewState : IValueObjectValidator<string>

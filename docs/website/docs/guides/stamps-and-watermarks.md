@@ -297,7 +297,7 @@ var result = document.Save("contract-copy.pdf");
 foreach (var entry in result.Report.Entries.Where(entry =>
     entry.Part is null && (entry.Code == PdfOperationCode.MarkPlacedUnder || entry.Code == PdfOperationCode.ContentUnverified)))
 {
-    Console.WriteLine($"Look at page {entry.PageIndex}: {entry.Message}");
+    Console.WriteLine($"Look at page {(int)entry.PageIndex! + 1}: {entry.Message}");
 }
 ```
 

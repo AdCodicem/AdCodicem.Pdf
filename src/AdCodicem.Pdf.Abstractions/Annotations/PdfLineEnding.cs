@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>What a line is ended with, a name of its <c>/LE</c> (ISO 32000-2, 12.5.6.7, table 179), without its slash.</summary>
 /// <remarks>
-/// The named values are those the standard lists. A file may write another name, which reads as itself.
+/// The named values are those the standard lists. A file may write another name, which reads as itself. One longer than 127 bytes, the longest ISO 32000-1
+/// has a reader take, reads as <see cref="None"/>.
 /// </remarks>
 [ValueObject<string>(MaxLength = 127, ExplicitConversionFromValue = true, Description = "What a line is ended with, such as OpenArrow.")]
 public readonly partial struct PdfLineEnding : IValueObjectValidator<string>

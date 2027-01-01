@@ -134,6 +134,6 @@ later milestones.
   printed on the pages, overlays, several pages to a sheet, rotation flattened, pages fitted to a size. A case file's
   continuous numbering is printed then; until it is, the labels a viewer shows carry it.
 - Other milestones lift the rest: an encrypted part is refused until [M16](/project/milestones/M16) decrypts it, which
-  also fills and flattens forms; [M11](/project/milestones/M11) draws field and annotation appearances;
+  also draws the appearance of fields, fills them and flattens forms;
   [M23](/project/milestones/M23) joins the subsets of one font that several parts embed; and
   [M26](/project/milestones/M26) signs the volume an assembly wrote.
