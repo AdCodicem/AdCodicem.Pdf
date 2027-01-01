@@ -19,6 +19,9 @@ internal sealed class LineFinder(LineContext context)
     private const int MostHead = 64;
     private const int MostTails = 64;
 
+    /// <summary>How many places with no room for their hyphen are passed for the rest of a word to fit: letters that take no room would have each line read them all. No word has room for so many.</summary>
+    private const int MostTight = 16;
+
     private double _available;
     private int _start;
     private FindMode _mode;
@@ -44,6 +47,7 @@ internal sealed class LineFinder(LineContext context)
 
     /// <summary>The first place where there is room for the letters, and not for the hyphen that would be after them.</summary>
     private LineEnd? _tight;
+    private int _tights;
     private LineEnd? _found;
 
     /// <summary>A place the line may end at, until it is known what ends with it.</summary>
@@ -81,7 +85,7 @@ internal sealed class LineFinder(LineContext context)
         var items = text.Content.Items;
         (_available, _start, _mode) = (available, start, mode);
         (_across, _hung, _cloned, _shown, _head) = (indent, 0, 0, start, 0);
-        _tails = 0;
+        (_tails, _tights) = (0, 0);
         (_last, _emergency, _tight, _found, _pending) = (null, null, null, null, null);
         text.StartAt(start);
         var (item, isEmpty) = (text.ItemAt(start), true);
@@ -267,9 +271,10 @@ internal sealed class LineFinder(LineContext context)
         var fits = Fits(width, _available);
 
         // The hyphen may have no room where the rest of the word has.
-        if (kind == LineBreakKind.Hyphen && !fits && Fits(width - hyphen, _available))
+        if (kind == LineBreakKind.Hyphen && !fits && _tights < MostTight && Fits(width - hyphen, _available))
         {
             _tight ??= end;
+            _tights++;
 
             return false;
         }

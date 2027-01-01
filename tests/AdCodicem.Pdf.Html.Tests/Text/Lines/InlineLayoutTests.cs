@@ -169,6 +169,8 @@ public sealed class InlineLayoutTests
         { "letters of no size", $"<div style=\"width: 0; font-size: 0; overflow-wrap: anywhere\">{new string('a', 100_000)}</div>" },
         { "places to end a line at, and nothing else", $"<div style=\"width: 10px\">A{new string('\u200B', 200_000)}V</div>" },
         { "soft hyphens", $"<div style=\"width: 10px\">A{new string('\u00AD', 200_000)}V</div>" },
+        { "soft hyphens between letters that take no room", $"<div style=\"width: 1px\">{string.Concat(Enumerable.Repeat("\u2061\u00AD", 100_000))}W</div>" },
+        { "soft hyphens between letters drawn over each other", $"<div style=\"width: 3px; letter-spacing: -7.1015625px\">{string.Concat(Enumerable.Repeat("a\u00AD", 100_000))}{new string('W', 32)}</div>" },
         { "ends of lines", $"<div style=\"white-space: pre; width: 50px\">{new string('\n', 100_000)}</div>" },
         { "tabs", $"<div style=\"white-space: pre-wrap; width: 100px\">{new string('\t', 100_000)}</div>" },
         { "spaces that are kept", $"<div style=\"white-space: pre-wrap; width: 100px; text-align: right\">a{new string(' ', 200_000)}</div>" },
