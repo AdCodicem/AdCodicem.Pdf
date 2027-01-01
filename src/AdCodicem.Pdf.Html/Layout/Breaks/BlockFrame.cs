@@ -78,7 +78,10 @@ internal sealed class BlockFrame
     internal ChildReader? Children { get; }
 
     /// <summary>Gets the height there is for lines on a page that has nothing else of the block, nor of those around.</summary>
-    internal LayoutUnit RoomForLines => _end - _clonedBottom - _clonedAfter - _repeatedAfter;
+    internal LayoutUnit RoomForLines => Room - _clonedBottom - _clonedAfter;
+
+    /// <summary>Gets the height there is for the block on a page that has nothing else, nor is the one where those around start.</summary>
+    private LayoutUnit Room => _end - _repeatedAfter;
 
     /// <summary>Gets the border and the padding, those that are above what it holds here.</summary>
     internal BoxEdges Edges { get; private set; }
@@ -104,7 +107,7 @@ internal sealed class BlockFrame
     internal bool IsWhole(in BoxSizing sizing) =>
         Page is not null
         && _parent is not null
-        && (BoxOpening.IsWhole(Box) || (_from is null && Box is BlockBox { IsClipped: true } && Box.Style.Box.OverflowY != Keyword.Visible && sizing.MostHeight <= _end - _repeated));
+        && (BoxOpening.IsWhole(Box) || (_from is null && Box is BlockBox { IsClipped: true } && Box.Style.Box.OverflowY != Keyword.Visible && sizing.MostHeight <= Room));
 
     /// <summary>Gets how many blocks ask that no page ends here: itself, and those around.</summary>
     internal int Avoided { get; }
@@ -167,7 +170,7 @@ internal sealed class BlockFrame
         }
 
         // Those of each page are let go where no page has room for them and for something between (section 4.4).
-        if (Box.Style.Border.BoxDecorationBreak == Keyword.Clone && edges.Down + LayoutUnit.Pixel <= _end - _repeated)
+        if (Box.Style.Border.BoxDecorationBreak == Keyword.Clone && edges.Down + LayoutUnit.Pixel <= Room)
         {
             (_clonedTop, _clonedBottom, _clonedAfter) = (_from is null ? LayoutUnit.Zero : edges.Top, edges.Bottom, edges.Top);
         }
@@ -344,7 +347,7 @@ internal sealed class BlockFrame
         var (orphans, widows) = (Box.Style.Text.Orphans, Box.Style.Text.Widows);
         var last = more > 0 ? flow.Count : flow.Count - 1;
         var best = (int)Math.Min(last, (long)flow.Count + more - widows);
-        var isBest = best >= Math.Max(orphans, 1);
+        var isBest = best >= orphans;
 
         if (isBest)
         {
@@ -462,7 +465,7 @@ internal sealed class BlockFrame
                     Arrive(top);
                 }
 
-                if (room > LayoutUnit.Zero || page.HasContent)
+                if (room > LayoutUnit.Zero)
                 {
                     // Between what it holds and its end, where there is something between them, is a place like others: class C of section 4.1.
                     var isGap = (height > taken || left > edge) && room - _clonedBottom > Edges.Top + flow.End;
@@ -698,7 +701,7 @@ internal sealed class BlockFrame
     {
         flow.Add(whole with { Fragment = new CutFragment(whole.Fragment, shown, room), After = default });
 
-        var isPutOffInVain = !Page!.HasContent && whole.Fragment.Height > RoomForLines;
+        var isPutOffInVain = whole.Fragment.Height > RoomForLines;
         Offer(flow, new RestOf(whole, shown + room, then, firstPage), isPutOffInVain ? BreakRank.CutAtTop : BreakRank.Cut);
     }
 }

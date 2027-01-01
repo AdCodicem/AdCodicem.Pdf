@@ -69,7 +69,7 @@ internal sealed class FragmentPainter(PdfContentWriter content, double left, dou
                 var (first, last) = (y + child.Top + child.Fragment.Reach.Top, y + child.Top + child.Fragment.Reach.Bottom);
 
                 // It is on another of the pages that have a part of what it is in: a text drawn here too would be there to be read, if not to be seen.
-                if (first >= shown.Bottom || (last <= shown.Top && first < shown.Top))
+                if (first >= shown.Bottom || last <= shown.Top)
                 {
                     continue;
                 }
