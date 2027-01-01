@@ -3731,6 +3731,59 @@ namespace AdCodicem.Pdf.Documents
         public double VerticalOffset { get; init; }
         public static AdCodicem.Pdf.Documents.PdfMarkPlace Center { get; }
     }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Comparison=System.StringComparison.OrdinalIgnoreCase, Description="A media type, a type and a subtype separated by a slash, such as text/xml.", ExplicitConversionFromValue=true, MaxLength=255, Unicode=false)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfMediaType.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfMediaType.ValueJsonConverter))]
+    public readonly struct PdfMediaType : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfMediaType, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfMediaType>, System.IEquatable<AdCodicem.Pdf.Documents.PdfMediaType>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfMediaType>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfMediaType>
+    {
+        public string Value { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Documents.PdfMediaType other) { }
+        public bool Equals(AdCodicem.Pdf.Documents.PdfMediaType other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfMediaType Create(string value) { }
+        public static AdCodicem.Pdf.Documents.PdfMediaType CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static AdCodicem.Pdf.Documents.PdfMediaType Parse(string s) { }
+        public static AdCodicem.Pdf.Documents.PdfMediaType Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfMediaType Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Documents.PdfMediaType result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Documents.PdfMediaType result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Documents.PdfMediaType result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Documents.PdfMediaType result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfMediaType result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfMediaType result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfMediaType result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static AdCodicem.Pdf.Documents.PdfMediaType op_Explicit(string value) { }
+        public static bool operator !=(AdCodicem.Pdf.Documents.PdfMediaType left, AdCodicem.Pdf.Documents.PdfMediaType right) { }
+        public static bool operator <(AdCodicem.Pdf.Documents.PdfMediaType left, AdCodicem.Pdf.Documents.PdfMediaType right) { }
+        public static bool operator <=(AdCodicem.Pdf.Documents.PdfMediaType left, AdCodicem.Pdf.Documents.PdfMediaType right) { }
+        public static bool operator ==(AdCodicem.Pdf.Documents.PdfMediaType left, AdCodicem.Pdf.Documents.PdfMediaType right) { }
+        public static bool operator >(AdCodicem.Pdf.Documents.PdfMediaType left, AdCodicem.Pdf.Documents.PdfMediaType right) { }
+        public static bool operator >=(AdCodicem.Pdf.Documents.PdfMediaType left, AdCodicem.Pdf.Documents.PdfMediaType right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Documents.PdfMediaType>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Documents.PdfMediaType Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Documents.PdfMediaType ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfMediaType value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfMediaType value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
     public enum PdfMissingCharacterPolicy
     {
         Draw = 0,
@@ -5093,6 +5146,61 @@ namespace AdCodicem.Pdf.Documents
         public string File { get; }
     }
     public sealed record PdfRemovedBox : AdCodicem.Pdf.Documents.PdfBoxChange, System.IEquatable<AdCodicem.Pdf.Documents.PdfRemovedBox> { }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<double>(Description="A resolution in points per inch: above 0, and a million at most.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfResolution.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfResolution.ValueJsonConverter))]
+    public readonly struct PdfResolution : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectMaximum<double>, AdCodicem.ValueObjects.IValueObjectValidator<double>, AdCodicem.ValueObjects.IValueObject<double>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfResolution, double>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfResolution>, System.IEquatable<AdCodicem.Pdf.Documents.PdfResolution>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfResolution>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfResolution>
+    {
+        public double Value { get; }
+        public static double Maximum { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Documents.PdfResolution other) { }
+        public bool Equals(AdCodicem.Pdf.Documents.PdfResolution other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfResolution Create(double value) { }
+        public static AdCodicem.Pdf.Documents.PdfResolution CreateUnchecked(double value) { }
+        public static double Normalize(double value) { }
+        public static AdCodicem.Pdf.Documents.PdfResolution Parse(string s) { }
+        public static AdCodicem.Pdf.Documents.PdfResolution Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Documents.PdfResolution Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(double value, out AdCodicem.Pdf.Documents.PdfResolution result) { }
+        public static bool TryCreate(double value, out AdCodicem.Pdf.Documents.PdfResolution result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Documents.PdfResolution result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Documents.PdfResolution result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfResolution result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfResolution result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Documents.PdfResolution result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in double value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in double value) { }
+        public static AdCodicem.Pdf.Documents.PdfResolution op_Explicit(double value) { }
+        public static double op_Implicit(AdCodicem.Pdf.Documents.PdfResolution valueObject) { }
+        public static bool operator !=(AdCodicem.Pdf.Documents.PdfResolution left, AdCodicem.Pdf.Documents.PdfResolution right) { }
+        public static bool operator <(AdCodicem.Pdf.Documents.PdfResolution left, AdCodicem.Pdf.Documents.PdfResolution right) { }
+        public static bool operator <=(AdCodicem.Pdf.Documents.PdfResolution left, AdCodicem.Pdf.Documents.PdfResolution right) { }
+        public static bool operator ==(AdCodicem.Pdf.Documents.PdfResolution left, AdCodicem.Pdf.Documents.PdfResolution right) { }
+        public static bool operator >(AdCodicem.Pdf.Documents.PdfResolution left, AdCodicem.Pdf.Documents.PdfResolution right) { }
+        public static bool operator >=(AdCodicem.Pdf.Documents.PdfResolution left, AdCodicem.Pdf.Documents.PdfResolution right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Documents.PdfResolution>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Documents.PdfResolution Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Documents.PdfResolution ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfResolution value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Documents.PdfResolution value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
     public sealed class PdfRevisionDiff
     {
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Objects.PdfObjectId> Added { get; }
