@@ -6,6 +6,9 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="isRightToLeft">Whether the pages go from right to left.</param>
 internal sealed class PageRun(int number, bool isForced, bool isRightToLeft)
 {
+    /// <summary>How many blocks that are to stay whole, one in the other, are told apart: documents have two or three.</summary>
+    private const int MostAvoided = 4;
+
     /// <summary>Gets its number.</summary>
     internal int Number { get; } = number;
 
@@ -31,10 +34,14 @@ internal sealed class PageRun(int number, bool isForced, bool isRightToLeft)
     internal BreakValue Turn { get; private set; }
 
     /// <summary>Takes note of a place where the page may end: the last of those that go against the least is the best. To cut one block that is to stay whole is less than to cut two.</summary>
+    /// <remarks>
+    /// That is told up to <see cref="MostAvoided"/>, past which one more is no worse: each step back leaves what was laid out since to the next page, which would
+    /// lay it out again for each of the blocks one in the other.
+    /// </remarks>
     /// <param name="point">The place.</param>
     internal void Offer(in BreakPoint point)
     {
-        if (End is not { } best || (point.Rank, point.Frame.Avoided).CompareTo((best.Rank, best.Frame.Avoided)) <= 0)
+        if (End is not { } best || (point.Rank, Math.Min(point.Frame.Avoided, MostAvoided)).CompareTo((best.Rank, Math.Min(best.Frame.Avoided, MostAvoided))) <= 0)
         {
             End = point;
         }

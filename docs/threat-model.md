@@ -1327,7 +1327,8 @@ The boxes a document is laid out in are written, and no render asks for them yet
 - **Counter styles that extend each other, or fall back to each other, in a circle** end at `decimal`; rows of them are followed without recursion, and what was found is kept (`CounterStyles`). Ranges and weights are found by a binary search (`CounterRange`, `AdditiveSystem`).
 - **Each page has more of the document than the one before** (`Paginator`, `BlockFrame`), whatever a document asks for: what has no room on a page that has nothing yet is cut there, and a margin that takes a page comes to its end with it.
   So pages do not go on without end, and `PdfRenderLimits.MaxPages` holds how many a height asks for, those a break leaves blank counted. Where a page ends is looked for on that page alone: the best place met is kept, none is
-  gone back to, and the lines after it that `widows` has counted are those of one page at most, however many it asks for (`BlockLayout`).
+  gone back to, and the lines after it that `widows` has counted are those of one page at most, however many it asks for (`BlockLayout`). What a page lays out is laid out again on the next at most four times over, however
+  many blocks that are to stay whole are one in the other (`PageRun`); the marker of a list item is made once, and the first block in another looked for once. But each page makes again the blocks it is in, `PdfRenderLimits.MaxBoxDepth` at most.
 - **Lengths are 32 bits that stop at their ends** (`LayoutUnit`): none wraps round, whatever a stylesheet asks for.
 
 Open until M12.2 closes: a word is held whole while it is measured, and one of 32 million characters takes 5 GB; and a box that no page has room for is gone through on each page it takes, for what of it is there.

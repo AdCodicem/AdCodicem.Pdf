@@ -1,4 +1,5 @@
 using System.Collections;
+using AdCodicem.Pdf.Html.Layout;
 
 namespace AdCodicem.Pdf.Html.Boxes;
 
@@ -13,6 +14,22 @@ internal union BlockContent(BlockChildren, InlineContent);
 /// <param name="boxes">The blocks.</param>
 internal sealed class BlockChildren(IEnumerable<Box> boxes) : IEnumerable<Box>
 {
+    private bool _isFirstKnown;
+
+    /// <summary>Gets the first that is in the flow; null where there is none. It alone is kept: each page may ask for it, however many come before.</summary>
+    internal Box? FirstInFlow
+    {
+        get
+        {
+            if (!_isFirstKnown)
+            {
+                (field, _isFirstKnown) = (boxes.FirstOrDefault(BoxOpening.Applies), true);
+            }
+
+            return field;
+        }
+    }
+
     /// <inheritdoc/>
     public IEnumerator<Box> GetEnumerator() => boxes.GetEnumerator();
 
