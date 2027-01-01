@@ -3,7 +3,8 @@ https://github.com/SimonSapin/css-parsing-tests
 Commit 203ce36bffd617db7f118c551e32794561fb273d, of 2025-09-24
 License: CC0 1.0 (LICENSE, unmodified)
 
-Each file is used unmodified. The suite's color_*.json files are not here: they come with the color values.
+Each file is used unmodified. Of the suite's color_*.json files, those of the syntax the declared level has are here: the others
+(color(), device-cmyk(), hwb(), lab(), lch(), oklab(), oklch()) come with it.
 
 SHA-256:
     5f9019a92f4aa8917aadc8e035aa673c2c1bf08d5ca2e535a0564106599f44eb  LICENSE
@@ -17,3 +18,9 @@ SHA-256:
     7a0629ff8747c7837211c2f645a71f32ee69a5ee058ccc4e206d835cd128e55f  rule_list.json
     7292c367370a7ccd4ff47f5c067d692f1ad665340cc7ec4754ea8c3681763794  stylesheet.json
     81fc157e5785ae5f39d51d8346e4604aea5e3edd100e293d093ffb7a5a062bd9  stylesheet_bytes.json
+    0ed46e6f0b465aa50917dcefbafd09bcb89c9f1746f86fba360ee79141bf8e23  color_hexadecimal_3.json
+    8789531747bb83d2b339e79b920b07d3d9bc937b3142fae83f657a00f2b386d9  color_hexadecimal_4.json
+    f3967564ee5fe5903126e415240d4b2b5ba90e760e29c3760bbb076a9af4f78b  color_hsl_3.json
+    ae13f3b222e2e4c6872163a0a249edff642bb0876aa1a236fa7f1e2774c14a21  color_hsl_4.json
+    b3a92cdfc563e2bc5cfa5118bd0591672b054eb624a2a30ad27bf1e5e5f27e0d  color_keywords_3.json
+    177b74080543a7b71e46db2038c88069deec7b29f36c56627d71d475723e18e0  color_keywords_4.json

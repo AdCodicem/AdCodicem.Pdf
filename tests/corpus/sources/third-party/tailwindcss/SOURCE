@@ -1,0 +1,13 @@
+Tailwind CSS 4.3.5, by Tailwind Labs, Inc.
+https://registry.npmjs.org/tailwindcss/-/tailwindcss-4.3.5.tgz, retrieved 2027-01-01
+License: MIT (LICENSE, unmodified)
+
+invoice.css is what the framework writes for invoice.html, which is ours, as are the classes it chooses:
+
+    npm install tailwindcss@4.3.5 @tailwindcss/cli@4.3.5
+    npx @tailwindcss/cli -i invoice.in.css -o invoice.css
+
+SHA-256:
+    3e30a765102ecded1dc1bf50d95de93d94ae0807f86cda155bb2aff4945ebb8b  tailwindcss-4.3.5.tgz
+    60e0b68c0f35c078eef3a5d29419d0b03ff84ec1df9c3f9d6e39a519a5ae7985  LICENSE
+    76df4b39139c55934660b1c77de01762b5dffcb861658fd0bf7ee4048f8eef7d  invoice.css

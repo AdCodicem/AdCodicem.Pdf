@@ -1,0 +1,90 @@
+using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Html.Css;
+using AdCodicem.Pdf.Html.Style;
+using AdCodicem.Pdf.Html.Tests.Css;
+using AngleSharp.Html.Parser;
+
+namespace AdCodicem.Pdf.Html.Tests.Style;
+
+/// <summary>The declarations real documents are written with: those of the sources of the corpus, and of the frameworks templates start from.</summary>
+public class CorpusCssTests
+{
+    private static readonly string Sources = Path.Combine(Corpus.Root, "sources");
+
+    /// <summary>What each framework writes outside the level: the properties it does not have, and the values it does not take.</summary>
+    private static readonly Dictionary<string, string[]> Expected = new()
+    {
+        ["bootstrap/bootstrap.css"] =
+        [
+            "-moz-appearance", "-moz-column-gap", "-moz-transition", "-moz-user-select", "-o-object-fit", "-webkit-margin-end", "-webkit-mask-image",
+            "-webkit-mask-position", "-webkit-mask-size", "-webkit-text-decoration", "-webkit-text-decoration-color",
+            "-webkit-text-decoration-skip-ink", "background-position-x", "filter", "mask-image", "mask-position", "mask-size",
+            "position: -webkit-sticky", "width: -moz-max-content", "width: -webkit-max-content",
+        ],
+        ["normalize.css/normalize.css"] =
+        [
+        ],
+        ["tailwindcss/invoice.css"] =
+        [
+            "-moz-osx-font-smoothing", "-webkit-box-orient", "-webkit-font-smoothing", "-webkit-text-decoration",
+            "color: color-mix(in oklab, currentcolor 50%, transparent)", "display: -webkit-box", "rotate", "scale", "translate",
+        ],
+    };
+
+    public static TheoryData<string> ReferenceSources => [.. Directory.GetFiles(Sources, "*.html").Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
+
+    [Theory]
+    [MemberData(nameof(ReferenceSources))]
+    public void The_declared_level_has_every_declaration_of_the_reference_sources(string source)
+    {
+        using var document = new HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(Sources, source)));
+        var findings = new CssFindings();
+        var count = document.QuerySelectorAll("style").Sum(style => Read(style.TextContent, CssParser.ParseStylesheet, findings))
+            + document.QuerySelectorAll("[style]").Sum(element => Read(element.GetAttribute("style")!, CssParser.ParseDeclarations, findings));
+
+        count.Should().BePositive();
+        findings.All.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("bootstrap/bootstrap.css", 3_900)]
+    [InlineData("normalize.css/normalize.css", 60)]
+    [InlineData("tailwindcss/invoice.css", 250)]
+    public void What_a_framework_has_outside_the_declared_level_is_known(string stylesheet, int least)
+    {
+        var findings = new CssFindings();
+        var text = File.ReadAllText(Path.Combine(Sources, "third-party", stylesheet));
+        var count = Read(text, CssParser.ParseStylesheet, findings);
+        var lines = text.Split('\n');
+
+        count.Should().BeGreaterThan(least);
+        string.Join(" | ", findings.All.Select(one => Describe(one.Code, lines[one.Line - 1][(one.Column - 1)..])).Distinct().Order(StringComparer.Ordinal)).Should().Be(string.Join(" | ", Expected[stylesheet]));
+    }
+
+    private static string Describe(PdfDiagnosticCode code, string line) =>
+        line[..line.IndexOfAny(code == PdfDiagnosticCode.CssPropertyUnsupported ? [':'] : [';', '!'])].Trim();
+
+    /// <summary>Reads the declarations of every rule, and of the text itself.</summary>
+    /// <returns>How many were read, one for each property they set.</returns>
+    private static int Read(string text, Func<string, CssSource, ICssReport, CssSyntaxTree> parse, CssFindings findings)
+    {
+        using var tree = parse(text, new CssSource("source"), findings);
+        var reader = new DeclarationReader(findings);
+        List<StyleDeclaration> declarations = [];
+
+        for (var index = 0; index < tree.Count; index++)
+        {
+            if (tree[index].Kind == CssNodeKind.Declaration)
+            {
+                reader.Read(tree, new CssNodeRange(tree, index, index + 1), declarations);
+            }
+            else if (tree[index].Kind == CssNodeKind.AtRule && tree.Tokens.ValueOf(tree.NameOf(tree[index])) is "page" or "property" or "font-face")
+            {
+                // What is in these describes a page or a font, and is no property.
+                index = tree[index].End - 1;
+            }
+        }
+
+        return declarations.Count;
+    }
+}

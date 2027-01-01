@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Generates the CSS properties the HTML engine reads, from properties.json, into the assembly that reads them (M12.1). Run by
+       hand, never by the build; a unit test generates them in memory and compares them with the committed files, as the other
+       generated tables' do (ADR 44). -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AdCodicem.Pdf.CssProperties</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Html.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -71,6 +71,7 @@ internal static class PdfDiagnosticCodes
     internal const string LimitNodes = "limit.nodes";
     internal const string LimitBoxDepth = "limit.box-depth";
     internal const string LimitPages = "limit.pages";
+    internal const string LimitCustomPropertyExpansion = "limit.custom-property-expansion";
     internal const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
     internal const string WriteVersionRaised = "write.version-raised";
     internal const string WriteVersionUnknown = "write.version-unknown";
@@ -116,4 +117,8 @@ internal static class PdfDiagnosticCodes
     internal const string CssSyntaxError = "css.syntax-error";
     internal const string CssSelectorUnsupported = "css.selector-unsupported";
     internal const string LimitSelectorCost = "limit.selector-cost";
+    internal const string CssPropertyUnsupported = "css.property-unsupported";
+    internal const string CssValueUnsupported = "css.value-unsupported";
+    internal const string CssInvalidAtComputedValueTime = "css.invalid-at-computed-value-time";
+    internal const string CssCustomPropertyCycle = "css.custom-property-cycle";
 }

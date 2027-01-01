@@ -790,6 +790,7 @@
               "limit.nodes",
               "limit.box-depth",
               "limit.pages",
+              "limit.custom-property-expansion",
               "limit.content-check",
               "limit.signature-classification",
               "font-program.table-missing",
@@ -836,6 +837,10 @@
               "css.syntax-error",
               "css.selector-unsupported",
               "limit.selector-cost",
+              "css.property-unsupported",
+              "css.value-unsupported",
+              "css.invalid-at-computed-value-time",
+              "css.custom-property-cycle",
               "text.style-synthesized"
             ]
           },

@@ -1,0 +1,6 @@
+@property --l{syntax:"<length>";inherits:true;initial-value:4px}
+@property --m{syntax:"<length>";inherits:true;initial-value:6px}
+@property --n{syntax:"<length>";inherits:false;initial-value:5px}
+@property --k{syntax:"<length>";inherits:true;initial-value:5px}
+@property --i{syntax:"<integer>";inherits:true;initial-value:0}
+@property --c2{syntax:"<color>";inherits:true;initial-value:blue}

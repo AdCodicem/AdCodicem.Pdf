@@ -928,6 +928,14 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitPages = Known(PdfDiagnosticCodes.LimitPages);
 
     /// <summary>
+    /// A value has more CSS than <see cref="Html.PdfRenderLimits.MaxCustomPropertyExpansion"/> once its <c>var()</c> are replaced, or the
+    /// elements of a document have had as much as they may together: its property has its inherited or initial value, as when it is not valid. Warning, at each
+    /// such declaration, or without a place for a list in units of the font.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitCustomPropertyExpansion = Known(PdfDiagnosticCodes.LimitCustomPropertyExpansion);
+
+    /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
     /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
     /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote
@@ -1357,6 +1365,34 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitSelectorCost = Known(PdfDiagnosticCodes.LimitSelectorCost);
+
+    /// <summary>
+    /// A declaration sets a property the engine does not have, and has no effect. Warning, at the declaration.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode CssPropertyUnsupported = Known(PdfDiagnosticCodes.CssPropertyUnsupported);
+
+    /// <summary>
+    /// A declaration gives a property a value it does not take, in CSS or in the engine, and has no effect: what an earlier one says stays. Warning, at the
+    /// declaration.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode CssValueUnsupported = Known(PdfDiagnosticCodes.CssValueUnsupported);
+
+    /// <summary>
+    /// A declaration has a <c>var()</c>, and its property does not take the value once it is replaced, or the custom property has none; or it gives a custom property
+    /// that <c>@property</c> registers a value its syntax does not take. The property is inherited, or has its initial value, and not what an earlier declaration
+    /// says. Information, at the declaration.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode CssInvalidAtComputedValueTime = Known(PdfDiagnosticCodes.CssInvalidAtComputedValueTime);
+
+    /// <summary>
+    /// A custom property depends on itself: it names itself, or others that do, or is registered as a length in a unit of the font it gives the size of. It has no
+    /// value, or its inherited or initial one where it is registered with a type. Warning, at the declaration of each that is in the circle.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode CssCustomPropertyCycle = Known(PdfDiagnosticCodes.CssCustomPropertyCycle);
 
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);

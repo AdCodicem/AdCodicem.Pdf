@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/AdCodicem.Pdf.Html/AdCodicem.Pdf.Html.csproj" />
+    <ProjectReference Include="../../tools/AdCodicem.Pdf.CssProperties/AdCodicem.Pdf.CssProperties.csproj" />
     <ProjectReference Include="../AdCodicem.Pdf.TestSupport/AdCodicem.Pdf.TestSupport.csproj" />
   </ItemGroup>
 

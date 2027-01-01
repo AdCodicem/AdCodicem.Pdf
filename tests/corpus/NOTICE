@@ -267,5 +267,16 @@ sources/third-party/css-parsing-tests/
     The JSON files of css-parsing-tests (https://github.com/SimonSapin/css-parsing-tests, commit 203ce36), dedicated to
     the public domain by Simon Sapin under CC0 1.0 (LICENSE beside them), unmodified.
 
+sources/third-party/bootstrap/
+    bootstrap.css of Bootstrap 5.3.9, copyright (c) 2011-2026 The Bootstrap Authors, under the MIT license (LICENSE beside it),
+    unmodified.
+
+sources/third-party/normalize.css/
+    normalize.css 8.0.1, copyright (c) Nicolas Gallagher and Jonathan Neal, under the MIT license (LICENSE beside it), unmodified.
+
+sources/third-party/tailwindcss/
+    invoice.css, written by Tailwind CSS 4.3.5 for a page of ours, holds parts of it, copyright (c) Tailwind Labs, Inc., under the
+    MIT license (LICENSE beside it).
+
 Everything else under tests/corpus is generated from our own sources, or produced from them on
 Windows by build/build_word.ps1, and is covered by the repository's MIT licence.
