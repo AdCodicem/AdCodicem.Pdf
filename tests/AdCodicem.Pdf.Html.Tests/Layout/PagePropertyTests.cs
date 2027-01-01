@@ -1,0 +1,190 @@
+using System.Text;
+using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Css;
+using AdCodicem.Pdf.Html.Layout;
+using AdCodicem.Pdf.Html.Style;
+using FsCheck;
+using FsCheck.Fluent;
+
+namespace AdCodicem.Pdf.Html.Tests.Layout;
+
+/// <summary>What holds of any document on pages, whatever it asks.</summary>
+public sealed class PagePropertyTests
+{
+    private const int MostPages = 3000;
+
+    private static readonly string[] Sizes = ["height: 37px", "height: 130px", "height: 260px; overflow: hidden", "height: 15px; overflow: hidden", "height: 0", "min-height: 110px", "max-height: 30px", "height: 50%"];
+    private static readonly string[] Edges = ["margin: 13px 0", "margin-top: 140px", "margin-bottom: 120px", "padding: 7px 0", "padding-top: 140px", "border: 3px solid", "padding: 45px 0 60px", "margin: 30px 0 5px; padding-bottom: 1px"];
+    private static readonly string[] Rules = ["break-inside: avoid", "break-before: avoid", "break-after: avoid", "orphans: 3", "widows: 3", "orphans: 9; widows: 9", "box-decoration-break: clone", "display: flow-root", "widows: 1000000"];
+    private static readonly string[] Turns = ["break-before: page", "break-after: page", "break-before: left", "break-after: right", "page: a", "page: b", "page: a; break-before: page", "position: absolute"];
+    private static readonly string[] Pulls = ["margin-top: -20px", "margin-bottom: -150px", "margin: -7px 0", "margin-top: -1e9px", "margin-bottom: 1e9px", "height: 400px; margin-bottom: -390px"];
+
+    /// <summary>Each line is there once, in the order of the document, and so is each marker; what is cut is there from its top to its end.</summary>
+    [Fact]
+    public void Nothing_is_lost_nor_doubled_where_a_page_ends() => Check((html, steps) =>
+    {
+        var root = BoxOf(html);
+        var lines = new PlainLines();
+        List<string> expected = [];
+        Gather(new BlockLayout(lines, TestContext.Current.CancellationToken).LayOut(root, new ContainingBlock(LayoutUnit.Of(100), LayoutUnit.Of(100))).Fragment, expected, []);
+        List<string> found = [];
+        Dictionary<string, (LayoutUnit Shown, LayoutUnit Height)> cuts = [];
+        double[] heights = steps.Length % 2 == 0 ? [100] : [100, 33, 7, 250, 41];
+        var pages = new PageBench { HeightOf = page => heights[page.Number % heights.Length] }.Paginate(root).Take(MostPages + 1).ToList();
+
+        pages.Count.Should().BeLessThanOrEqualTo(MostPages);
+
+        foreach (var page in pages)
+        {
+            if (page.Root is { Fragment: var part })
+            {
+                Gather(part, found, cuts);
+            }
+        }
+
+        // A marker is where the line it stands on is, which may be in the middle of what is cut.
+        found.Where(IsLine).Should().Equal(expected.Where(IsLine));
+        found.Count.Should().Be(expected.Count);
+        cuts.Values.Should().AllSatisfy(cut => cut.Shown.Should().Be(cut.Height));
+        pages.Select(page => page.Traits.Number).Should().Equal(Enumerable.Range(1, pages.Count));
+    }, [Sizes, Edges, Rules, Turns, Pulls]);
+
+    /// <summary>Where no margin pulls, nothing of a page is past its end, but what has a given height may let out.</summary>
+    [Fact]
+    public void Nothing_goes_past_the_end_of_a_page() => Check((html, _) =>
+    {
+        foreach (var page in new PageBench().Paginate(BoxOf(html)).Take(MostPages))
+        {
+            if (page.Root is { } root)
+            {
+                Hold(root, 0);
+            }
+        }
+
+        static void Hold(PlacedFragment placed, double top)
+        {
+            top += placed.Top.Pixels;
+
+            // What has no height may be where its margins put it: it does not show. A marker may be higher than the line it stands on.
+            if (placed.Fragment.Height > LayoutUnit.Zero && !IsMarker(placed.Fragment))
+            {
+                (top + placed.Fragment.Height.Pixels).Should().BeLessThanOrEqualTo(100);
+            }
+
+            if (placed.Fragment is not CutFragment and not BoxFragment { Box: BlockBox { IsClipped: true } } && !IsMarker(placed.Fragment))
+            {
+                foreach (var child in placed.Fragment.Children)
+                {
+                    Hold(child, top);
+                }
+            }
+        }
+    }, [["height: 37px; overflow: hidden", "height: 260px; overflow: hidden", "min-height: 110px"], Edges, Rules, Turns]);
+
+    /// <summary>On a page that has room for all there is, blocks are where they are on one with no end.</summary>
+    [Fact]
+    public void A_page_with_room_for_all_is_as_one_with_no_end() => Check((html, _) =>
+    {
+        var root = BoxOf(html);
+        var page = new PageBench { HeightOf = _ => 1e7 }.Paginate(root).Should().ContainSingle().Subject;
+        var endless = new BlockLayout(new PlainLines(), TestContext.Current.CancellationToken).LayOut(root, new ContainingBlock(LayoutUnit.Of(100), LayoutUnit.Of(1e7)));
+
+        Draw(page.Root!.Value).Should().Be(Draw(endless));
+
+        static string Draw(PlacedFragment placed) =>
+            $"{placed.Left.Pixels} {placed.Top.Pixels} {placed.Fragment.Width.Pixels} {placed.Fragment.Height.Pixels} {placed.Fragment.FirstLine} ({string.Join("; ", placed.Fragment.Children.Select(Draw))})";
+    }, [Sizes, Edges, Rules, ["margin-top: -20px", "margin: -7px 0", "margin-bottom: -15px"]]);
+
+    /// <summary>A document built from bytes, so that one that fails is made smaller.</summary>
+    private static void Check(Action<string, byte[]> holds, string[][] styles) =>
+        Prop.ForAll<byte[]>(steps =>
+        {
+            var html = Document(steps, styles);
+
+            try
+            {
+                holds(html, steps);
+            }
+            catch (Exception exception)
+            {
+                throw new InvalidOperationException($"{html}\n{exception}", exception);
+            }
+        }).Check(Config.QuickThrowOnFailure.WithMaxTest(Runs).WithEndSize(60));
+
+    private static int Runs => int.TryParse(Environment.GetEnvironmentVariable("PAGE_RUNS"), out var runs) ? runs : 300;
+
+    private static string Document(byte[] steps, string[][] styles)
+    {
+        var html = new StringBuilder("<!doctype html><html><body style='margin: 0; line-height: 20px; font-size: 10px; orphans: 1; widows: 1; white-space: pre'>");
+        var open = 0;
+        var line = 0;
+
+        foreach (var step in steps)
+        {
+            switch (step % 8)
+            {
+                case 0:
+                    html.Append(string.Concat(Enumerable.Range(0, 1 + (step / 8 % 9)).Select(_ => $"l{line++}\n")));
+                    break;
+                case 1 when open > 0:
+                    html.Append("</div>");
+                    open--;
+                    break;
+                default:
+                    var (group, second) = (styles[step / 8 % styles.Length], styles[step % styles.Length]);
+                    var tag = step % 8 == 2 ? "<div data-marker='line-height: 30px' style='display: list-item; list-style-type: decimal; " : "<div style='";
+                    html.Append(tag).Append(group[step / 3 % group.Length]).Append("; ").Append(second[step / 5 % second.Length]).Append("'>");
+                    open++;
+                    break;
+            }
+        }
+
+        return html.ToString();
+    }
+
+    private static bool IsMarker(Fragment fragment) => fragment is BoxFragment { Box: BlockBox { Kind: BlockKind.Root, Source.Part: CssPseudoElement.Marker } };
+
+    private static bool IsLine(string name) => name != "marker";
+
+    private static Box BoxOf(string html) => new LayoutBench().Build(LayoutBench.Parse(html))!;
+
+    /// <summary>Names the lines by the text before them, and those of a block that is cut once for all its parts.</summary>
+    private static void Gather(Fragment fragment, List<string> lines, Dictionary<string, (LayoutUnit Shown, LayoutUnit Height)> cuts)
+    {
+        switch (fragment)
+        {
+            case CutFragment { Children: [var whole] } cut:
+                List<string> inside = [];
+                Gather(whole.Fragment, inside, cuts);
+                var name = string.Join(',', inside) + "/" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(whole.Fragment);
+                var shown = cuts.GetValueOrDefault(name);
+                shown.Shown.Should().Be(LayoutUnit.Zero - whole.Top);
+
+                if (whole.Top == LayoutUnit.Zero)
+                {
+                    lines.AddRange(inside);
+                }
+
+                cuts[name] = (shown.Shown + cut.Height, whole.Fragment.Height);
+                break;
+
+            case LineFragment line:
+                lines.Add($"{line.Next.Lines}@{line.Next.Text}");
+                break;
+
+            case BoxFragment box:
+                if (IsMarker(box))
+                {
+                    lines.Add("marker");
+                    break;
+                }
+
+                foreach (var child in box.Children)
+                {
+                    Gather(child.Fragment, lines, cuts);
+                }
+
+                break;
+        }
+    }
+}

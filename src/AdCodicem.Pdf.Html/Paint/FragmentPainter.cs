@@ -30,7 +30,7 @@ internal sealed class FragmentPainter(PdfContentWriter content, double left, dou
     /// <param name="root">The fragment.</param>
     internal void Paint(in PlacedFragment root)
     {
-        _steps.Push(new Step(root, LayoutUnit.Zero, LayoutUnit.Zero));
+        _steps.Push(new Step(root, LayoutUnit.Zero, LayoutUnit.Zero, (LayoutUnit.Zero - LayoutUnit.Max, LayoutUnit.Max)));
 
         while (_steps.TryPop(out var step))
         {
@@ -46,16 +46,35 @@ internal sealed class FragmentPainter(PdfContentWriter content, double left, dou
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            var (x, y) = (step.Left + placed.Left, step.Top + placed.Top);
+            var (x, y, shown) = (step.Left + placed.Left, step.Top + placed.Top, step.Shown);
 
             if (placed.Fragment is BoxFragment box)
             {
                 Paint(box, x, y);
             }
-
-            for (var index = placed.Fragment.Children.Count - 1; index >= 0; index--)
+            else if (placed.Fragment is CutFragment cut)
             {
-                _steps.Push(new Step(placed.Fragment.Children[index], x, y));
+                _steps.Push(default);
+                content.Save();
+                Trace(new Area(x, y, x + cut.Width, y + cut.Height).Unbounded(across: true, down: false));
+                content.Clip().EndPath();
+                shown = (y, y + cut.Height);
+            }
+
+            var children = placed.Fragment.Children;
+
+            for (var index = children.Count - 1; index >= 0; index--)
+            {
+                var child = children[index];
+                var (first, last) = (y + child.Top + child.Fragment.Reach.Top, y + child.Top + child.Fragment.Reach.Bottom);
+
+                // It is on another of the pages that have a part of what it is in: a text drawn here too would be there to be read, if not to be seen.
+                if (first >= shown.Bottom || (last <= shown.Top && first < shown.Top))
+                {
+                    continue;
+                }
+
+                _steps.Push(new Step(child, x, y, shown));
             }
         }
     }
@@ -190,8 +209,8 @@ internal sealed class FragmentPainter(PdfContentWriter content, double left, dou
 
     private double YOf(LayoutUnit y) => top - (y.Pixels * PointsPerPixel);
 
-    /// <summary>What is left to draw: a fragment and where what it is in is, or the end of what is clipped.</summary>
-    private readonly record struct Step(PlacedFragment? Placed, LayoutUnit Left, LayoutUnit Top);
+    /// <summary>What is left to draw: a fragment, where what it is in is, and from where to where the page has a part of that; or the end of what is clipped.</summary>
+    private readonly record struct Step(PlacedFragment? Placed, LayoutUnit Left, LayoutUnit Top, (LayoutUnit Top, LayoutUnit Bottom) Shown);
 
     /// <summary>A rectangle, its top the least.</summary>
     private readonly record struct Area(LayoutUnit Left, LayoutUnit Top, LayoutUnit Right, LayoutUnit Bottom)

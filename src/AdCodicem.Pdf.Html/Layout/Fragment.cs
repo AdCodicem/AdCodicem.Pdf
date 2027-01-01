@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Style;
 
 namespace AdCodicem.Pdf.Html.Layout;
 
@@ -7,7 +8,8 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="height">Its height.</param>
 /// <param name="children">What is in it, in the order of the document.</param>
 /// <param name="firstLine">Where its first line is, from its top; null where it has no line.</param>
-internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine)
+/// <param name="isClosed">Whether nothing in it shows above it or below.</param>
+internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine, bool isClosed)
 {
     /// <summary>Gets its width, its border included.</summary>
     internal LayoutUnit Width { get; } = width;
@@ -20,6 +22,22 @@ internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyLis
 
     /// <summary>Gets where its first line is, from its top; null where it has no line.</summary>
     internal FirstLine? FirstLine { get; } = firstLine;
+
+    /// <summary>Gets how far up and down it goes, from its top, with what goes out of it.</summary>
+    internal (LayoutUnit Top, LayoutUnit Bottom) Reach { get; } = ReachOf(height, isClosed ? [] : children);
+
+    private static (LayoutUnit Top, LayoutUnit Bottom) ReachOf(LayoutUnit height, IReadOnlyList<PlacedFragment> children)
+    {
+        var (top, bottom) = (LayoutUnit.Zero, height);
+
+        for (var index = 0; index < children.Count; index++)
+        {
+            var child = children[index];
+            (top, bottom) = (LayoutUnit.Shorter(top, child.Top + child.Fragment.Reach.Top), LayoutUnit.Longer(bottom, child.Top + child.Fragment.Reach.Bottom));
+        }
+
+        return (top, bottom);
+    }
 }
 
 /// <summary>Where the first line of a fragment is.</summary>
@@ -33,7 +51,7 @@ internal readonly record struct FirstLine(LayoutUnit Top, LayoutUnit Baseline)
     internal FirstLine Down(LayoutUnit down) => new(Top + down, Baseline + down);
 }
 
-/// <summary>A box laid out.</summary>
+/// <summary>A box laid out, or the part of it that is on one page: its border and its padding are then those that show there.</summary>
 /// <param name="box">The box.</param>
 /// <param name="width">Its width, its border included.</param>
 /// <param name="height">Its height, its border included.</param>
@@ -42,7 +60,7 @@ internal readonly record struct FirstLine(LayoutUnit Top, LayoutUnit Baseline)
 /// <param name="children">What is in it, the marker of a list item first where it is beside it.</param>
 /// <param name="firstLine">Where its first line is, from its top; null where it has no line.</param>
 internal sealed class BoxFragment(Box box, LayoutUnit width, LayoutUnit height, BoxEdges border, BoxEdges padding, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine)
-    : Fragment(width, height, children, firstLine)
+    : Fragment(width, height, children, firstLine, box is BlockBox { IsClipped: true } && box.Style.Box.OverflowY != Keyword.Visible)
 {
     /// <summary>Gets the box.</summary>
     internal Box Box { get; } = box;
@@ -59,8 +77,29 @@ internal sealed class BoxFragment(Box box, LayoutUnit width, LayoutUnit height, 
 /// <param name="height">Its height.</param>
 /// <param name="children">The boxes in it.</param>
 /// <param name="baseline">Where its letters stand, from its top: the marker of a list item stands there too.</param>
-internal sealed class LineFragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, LayoutUnit baseline)
-    : Fragment(width, height, children, new FirstLine(LayoutUnit.Zero, baseline));
+/// <param name="next">Where the next line starts.</param>
+internal sealed class LineFragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, LayoutUnit baseline, InlinePlace next)
+    : Fragment(width, height, children, new FirstLine(LayoutUnit.Zero, baseline), isClosed: false)
+{
+    /// <summary>Gets where the next line starts.</summary>
+    internal InlinePlace Next { get; } = next;
+}
+
+/// <summary>What one page shows of something that no page has room for: the rest is cut, above and below.</summary>
+/// <param name="whole">That thing.</param>
+/// <param name="from">How much of it is above.</param>
+/// <param name="height">How much of it shows.</param>
+internal sealed class CutFragment(Fragment whole, LayoutUnit from, LayoutUnit height)
+    : Fragment(whole.Width, height, [new PlacedFragment(LayoutUnit.Zero, LayoutUnit.Zero - from, whole)], LineIn(whole, from, height), isClosed: true)
+{
+    /// <summary>Gives the first line, on the one page that has where its letters stand: what of it shows there.</summary>
+    /// <param name="whole">The thing that is cut.</param>
+    /// <param name="from">How much of it is above.</param>
+    /// <param name="height">How much of it shows.</param>
+    /// <returns>The line; null where it is on another page, or there is none.</returns>
+    internal static FirstLine? LineIn(Fragment whole, LayoutUnit from, LayoutUnit height) =>
+        whole.FirstLine is { } line && line.Baseline >= from && line.Baseline < from + height ? new FirstLine(LayoutUnit.Longer(line.Top - from, LayoutUnit.Zero), line.Baseline - from) : null;
+}
 
 /// <summary>A fragment at its place.</summary>
 /// <param name="Left">Where its left edge is, from that of the border of what it is in.</param>

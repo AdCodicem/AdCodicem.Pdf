@@ -1325,11 +1325,14 @@ The boxes a document is laid out in are written, and no render asks for them yet
 - **A counter stops at the ends of 32 bits** (`Counter.Add`), and leaves with what it was made in (`CounterScopes`).
 - **The text of a number is 120 characters at most** where several symbols make it, or the padding: a style whose text grows with the number, or is padded to a width asked for, leaves those past it to its fallback (`CounterSystem.MostLength`, `CounterStyle`).
 - **Counter styles that extend each other, or fall back to each other, in a circle** end at `decimal`; rows of them are followed without recursion, and what was found is kept (`CounterStyles`). Ranges and weights are found by a binary search (`CounterRange`, `AdditiveSystem`).
+- **Each page has more of the document than the one before** (`Paginator`, `BlockFrame`), whatever a document asks for: what has no room on a page that has nothing yet is cut there, and a margin that takes a page comes to its end with it.
+  So pages do not go on without end, and `PdfRenderLimits.MaxPages` holds how many a height asks for, those a break leaves blank counted. Where a page ends is looked for on that page alone: the best place met is kept, none is
+  gone back to, and the lines after it that `widows` has counted are those of one page at most, however many it asks for (`BlockLayout`).
 - **Lengths are 32 bits that stop at their ends** (`LayoutUnit`): none wraps round, whatever a stylesheet asks for.
 
-Open until M12.2 closes: a word is held whole while it is measured, and one of 32 million characters takes 5 GB.
+Open until M12.2 closes: a word is held whole while it is measured, and one of 32 million characters takes 5 GB; and a box that no page has room for is gone through on each page it takes, for what of it is there.
 
-`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these, and for the resources `HtmlResourceAddressTests`, `AddressResolverTests`, `FolderPlaceTests`, `DataDecoderTests` and `ResourceLoadingTests`; for the boxes `BoxBuilderTests`, `GeneratedContentTests`, `CounterTests`, `CounterStylesTests`, `LayoutUnitTests`, `BlockLayoutTests` and `FragmentPainterTests`.
+`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these, and for the resources `HtmlResourceAddressTests`, `AddressResolverTests`, `FolderPlaceTests`, `DataDecoderTests` and `ResourceLoadingTests`; for the boxes `BoxBuilderTests`, `GeneratedContentTests`, `CounterTests`, `CounterStylesTests`, `LayoutUnitTests`, `BlockLayoutTests`, `PaginatorTests`, `PagePropertyTests` and `FragmentPainterTests`.
 
 ### Shaping
 

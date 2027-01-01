@@ -97,27 +97,29 @@ internal readonly struct BoxSizing
     /// <summary>Gives the height of the box, once it is known what is in it takes.</summary>
     /// <param name="given">What <see cref="HeightFor"/> gave.</param>
     /// <param name="content">The height of what it holds, the border and the padding in.</param>
-    /// <returns>The height.</returns>
-    internal LayoutUnit HeightWith(LayoutUnit? given, LayoutUnit content)
+    /// <param name="done">How much of the height the pages before have, which is not in <paramref name="content"/>.</param>
+    /// <returns>The height; where pages before have some of it, what is left.</returns>
+    internal LayoutUnit HeightWith(LayoutUnit? given, LayoutUnit content, LayoutUnit done)
     {
         if (given is not { } height)
         {
-            return Held(content);
+            return Held(content, done);
         }
 
         // A height that comes of the width alone leaves room for what is there (CSS Sizing 4, section 5.1).
         return HeightOf(_box.Style.Box.Height) is null && KeepsContent && _box.Style.Box.MinHeight is KeywordValue { Keyword: Keyword.Auto }
-            ? Held(LayoutUnit.Longer(height, content))
-            : height;
+            ? Held(LayoutUnit.Longer(height - done, content), done)
+            : LayoutUnit.Longer(height - done, LayoutUnit.Zero);
     }
 
-    /// <summary>Gives a height held between the least and the most.</summary>
-    private LayoutUnit Held(LayoutUnit height)
+    /// <summary>Gives a height held between the least and the most, without what of it is done.</summary>
+    /// <remarks>What is done is taken from the two, and never added to the height: the pages of a document come to more than a length can be.</remarks>
+    private LayoutUnit Held(LayoutUnit height, LayoutUnit done = default)
     {
-        height = HeightOf(_box.Style.Box.MaxHeight) is { } most ? LayoutUnit.Shorter(height, most) : height;
-        height = HeightOf(_box.Style.Box.MinHeight) is { } least ? LayoutUnit.Longer(height, least) : height;
+        height = HeightOf(_box.Style.Box.MaxHeight) is { } most ? LayoutUnit.Shorter(height, most - done) : height;
+        height = HeightOf(_box.Style.Box.MinHeight) is { } least ? LayoutUnit.Longer(height, least - done) : height;
 
-        return LayoutUnit.Longer(height, Edges.Down);
+        return LayoutUnit.Longer(height, LayoutUnit.Longer(Edges.Down - done, LayoutUnit.Zero));
     }
 
     /// <summary>Gives the widths of the content: where a height and a ratio make it, no other is asked of what it holds (CSS Sizing 4, section 5).</summary>
