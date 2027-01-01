@@ -24,7 +24,8 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
     private readonly HashSet<(PdfFontFace Face, PdfDiagnosticCode Code)> _told = [];
     private LineFonts? _lineFonts;
 
-    private LineFonts Fonts => _lineFonts ??= new LineFonts(fonts, _shaper);
+    /// <summary>Gets what the lines need of the fonts.</summary>
+    internal LineFonts Fonts => _lineFonts ??= new LineFonts(fonts, _shaper);
 
     /// <inheritdoc/>
     public IntrinsicSizes Measure(InlineContent content, LayoutUnit? height, BlockLayout boxes)
