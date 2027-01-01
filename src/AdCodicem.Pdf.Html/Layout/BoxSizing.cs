@@ -104,7 +104,17 @@ internal readonly struct BoxSizing
     /// <param name="isKnownAround">Whether the height of what the box is in is known, which a share of it is then too.</param>
     /// <returns>Whether it does.</returns>
     internal static bool GivesHeight(ComputedStyle style, bool isKnownAround) =>
-        style.Box.Height is LengthValue || (isKnownAround && style.Box.Height is PercentageValue or MathValue) || (TryGetRatio(style, out _) && !Grows(style));
+        IsOfItsOwn(style, isKnownAround) || (TryGetRatio(style, out _) && !Grows(style));
+
+    /// <summary>Gives whether a box of a style has a height that shares of it are of, even where what the box holds can make it higher.</summary>
+    /// <param name="style">The style.</param>
+    /// <param name="isKnownAround">Whether the height of what the box is in is known, which a share of it is then too.</param>
+    /// <returns>Whether it has.</returns>
+    internal static bool HasHeight(ComputedStyle style, bool isKnownAround) => IsOfItsOwn(style, isKnownAround) || TryGetRatio(style, out _);
+
+    /// <summary>Gives whether what <c>height</c> says is a height, rather than that there is none.</summary>
+    private static bool IsOfItsOwn(ComputedStyle style, bool isKnownAround) =>
+        style.Box.Height is LengthValue || (isKnownAround && style.Box.Height is PercentageValue or MathValue);
 
     /// <summary>Gets the most the height may be; null where the style says none.</summary>
     internal LayoutUnit? MostHeight => HeightOf(_box.Style.Box.MaxHeight);
