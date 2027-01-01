@@ -7105,6 +7105,7 @@ namespace AdCodicem.Pdf.Html
         public PdfRenderOptions() { }
         public int FindingCapacity { get; init; }
         public AdCodicem.Pdf.Documents.PdfGenerationOptions Generation { get; init; }
+        public AdCodicem.Pdf.Hyphenation.IPdfHyphenator? Hyphenator { get; init; }
         public AdCodicem.Pdf.Html.PdfRenderLimits Limits { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageMargins Margins { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageSize PageSize { get; init; }
@@ -7123,6 +7124,8 @@ namespace AdCodicem.Pdf.Html
         public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder AssumeResolution(AdCodicem.Pdf.Documents.PdfResolution resolution) { }
         public AdCodicem.Pdf.Html.PdfRenderOptions Build() { }
         public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder GenerateWith(System.Action<AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder HyphenateNothing() { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder HyphenateWith(AdCodicem.Pdf.Hyphenation.IPdfHyphenator hyphenator) { }
         public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder KeepFindings(int count) { }
         public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder KeepMargins(double margin) { }
         public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder KeepMargins(double top, double right, double bottom, double left) { }
@@ -7153,6 +7156,14 @@ namespace AdCodicem.Pdf.Html
         public int PageCount { get; }
         public AdCodicem.Pdf.Html.PdfRenderReport Report { get; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Html.HtmlResourceUse> Resources { get; }
+    }
+}
+namespace AdCodicem.Pdf.Hyphenation
+{
+    public interface IPdfHyphenator
+    {
+        int Hyphenate(System.ReadOnlySpan<char> word, AdCodicem.Pdf.Content.PdfLanguage language, System.Span<int> positions);
+        bool Supports(AdCodicem.Pdf.Content.PdfLanguage language);
     }
 }
 namespace AdCodicem.Pdf.IO
