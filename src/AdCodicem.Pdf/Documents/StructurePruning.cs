@@ -21,6 +21,10 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
 {
     private const int EntryCost = 16;
 
+    private static readonly PdfName Annot = PdfName.Get("Annot");
+    private static readonly PdfName Link = PdfName.Get("Link");
+    private static readonly PdfName S = PdfName.Get("S");
+    private static readonly PdfName Span = PdfName.Get("Span");
     private static readonly PdfName K = PdfName.Get("K");
     private static readonly PdfName Pg = PdfName.Get("Pg");
     private static readonly PdfName Stm = PdfName.Get("Stm");
@@ -195,9 +199,12 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
     /// <summary>Tells <paramref name="outer"/> what became of an element it holds, all of whose kids were gone through.</summary>
     private void Close(Frame frame, Frame outer)
     {
+        outer.HoldsObject |= frame.HoldsObject;
+        outer.LostObject |= frame.LostObject;
+
         switch (frame.Left)
         {
-            case null:
+            case null when !IsNoLonger(frame):
                 outer.Keep(frame.Raw);
                 break;
             case { Count: 0 }:
@@ -223,7 +230,16 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
                 break;
             case var left:
                 var written = frame.Element.Clone();
-                written.Set(K, new PdfArray(left));
+
+                if (left is not null)
+                {
+                    written.Set(K, new PdfArray(left));
+                }
+
+                if (IsNoLonger(frame))
+                {
+                    written.Set(S, Span);
+                }
 
                 if (frame.Id is { } id)
                 {
@@ -238,6 +254,10 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
                 break;
         }
     }
+
+    /// <summary>Tells whether an element was that of an annotation, and holds none any more, in itself or below: what is left of it is content that leads nowhere.</summary>
+    private static bool IsNoLonger(Frame frame) =>
+        frame is { LostObject: true, HoldsObject: false } && frame.Element.GetName(S) is { } type && (type == Link || type == Annot);
 
     /// <summary>Tells <paramref name="frame"/> whether it keeps <paramref name="item"/>, one of its kids; gives the element it is instead, where it is one to walk.</summary>
     private Frame? Judge(PdfObject item, Frame frame)
@@ -256,7 +276,11 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
                 Take(frame.Page is { } page && Holds(page, mark));
                 return null;
             case PdfDictionary dictionary when dictionary.GetName(PdfName.Type) is var type && (type == Mcr || type == Objr):
-                Take(type == Objr ? IsGone(dictionary.GetRaw(Obj)) : IsGone(dictionary.GetRaw(Stm)) || IsEmptied(dictionary, frame.Page));
+                var isObject = type == Objr;
+                var isGone = isObject ? IsGone(dictionary.GetRaw(Obj)) : IsGone(dictionary.GetRaw(Stm)) || IsEmptied(dictionary, frame.Page);
+                frame.LostObject |= isObject && isGone;
+                frame.HoldsObject |= isObject && !isGone;
+                Take(isGone);
                 return null;
             case PdfDictionary element:
                 if (id is { } entered)
@@ -500,6 +524,12 @@ internal sealed class StructurePruning(PdfDocument document, HashSet<(long Holde
         public PdfObject Raw => raw;
 
         public int? Page => page;
+
+        /// <summary>Gets or sets a value indicating whether an annotation, or an XObject, it or an element below it held is removed.</summary>
+        public bool LostObject { get; set; }
+
+        /// <summary>Gets or sets a value indicating whether it, or an element below it, holds one that stays.</summary>
+        public bool HoldsObject { get; set; }
 
         /// <summary>Gets the kids it is left with, once one was not kept.</summary>
         public List<PdfObject>? Left { get; private set; }

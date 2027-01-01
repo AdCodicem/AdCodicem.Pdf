@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Objects;
 namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>
-/// Takes out of the annotations that stay on a page what names one taken out of it: the popup that shows them, what they answer, and the
+/// Takes out of the annotations that stay on a page, and of the page's own actions, what names one taken out of it: the popup that shows them, what they answer, and the
 /// annotation an action of theirs plays, hides or moves in.
 /// </summary>
 /// <remarks>
@@ -36,6 +36,9 @@ internal sealed class AnnotationReferences(PdfDocument document, HashSet<PdfObje
         /// <summary>An annotation.</summary>
         Annotation,
 
+        /// <summary>A page, whose <c>/AA</c> alone is gone through.</summary>
+        Page,
+
         /// <summary>An <c>/AA</c>: an action for each event.</summary>
         Events,
 
@@ -48,6 +51,9 @@ internal sealed class AnnotationReferences(PdfDocument document, HashSet<PdfObje
 
     /// <summary>Gives <paramref name="annotation"/> without what it names of those taken out; null where it names none.</summary>
     public PdfDictionary? Without(PdfDictionary annotation) => (PdfDictionary?)Dropped(annotation, Role.Annotation);
+
+    /// <summary>Gives <paramref name="page"/> with actions of its own that name none of those taken out; null where they name none.</summary>
+    public PdfDictionary? WithoutInPage(PdfDictionary page) => (PdfDictionary?)Dropped(page, Role.Page);
 
     /// <summary>
     /// Takes what names an annotation taken out from the actions of their own that the annotations given so far lead to, and gives how many named one.
@@ -95,6 +101,9 @@ internal sealed class AnnotationReferences(PdfDocument document, HashSet<PdfObje
                     names |= Drop(annotation, AnnotationKeys.Popup, drops) | Drop(annotation, AnnotationKeys.IRT, drops);
                     Enter(annotation.GetRaw(A), Role.Action);
                     Enter(annotation.GetRaw(AA), Role.Events);
+                    break;
+                case (PdfDictionary page, Role.Page):
+                    Enter(page.GetRaw(AA), Role.Events);
                     break;
                 case (PdfDictionary events, Role.Events):
                     foreach (var (_, action) in events)

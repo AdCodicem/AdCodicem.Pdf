@@ -238,6 +238,20 @@ public sealed class MarkAnnotationTests
         ElementsOf(document).Should().Equal("P");
     }
 
+    /// <summary>The library gives a mark that is an annotation its text: no one wrote it, and nothing is lost with it (#1496).</summary>
+    [Fact]
+    public void The_text_a_mark_is_read_aloud_by_is_not_reported_lost_where_it_is_flattened()
+    {
+        using var document = Open(StampConformanceTests.Claiming(StampConformanceTests.UA1, 3, Structured));
+        AddStructure(document);
+        Stamper.Stamp(document, PdfStamp.CreateBuilder().Drawing(20, 20, canvas => canvas.Content.Rectangle(0, 0, 20, 20).Fill()).KnownAs("seal").OnlyWhenPrinted().Build());
+        using var saved = Reopened(document);
+
+        new PdfAnnotator(Fonts).Flatten(saved).Should().Be(1);
+
+        saved.PendingReport.Entries.Should().NotContain(static entry => entry.Code == PdfOperationCode.FlattenContentsLost);
+    }
+
     [Fact]
     public void A_mark_without_a_text_is_read_aloud_by_its_name()
     {
