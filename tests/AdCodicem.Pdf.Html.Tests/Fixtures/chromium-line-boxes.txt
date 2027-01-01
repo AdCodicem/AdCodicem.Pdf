@@ -1,0 +1,212 @@
+# Chromium 159.0.8154.112
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: baseline">small</span> <span id="b" style="font-size: 30px; vertical-align: baseline">x</span></div>
+all 0 0 300 37.5
+a 24.453 21 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: sub">small</span> <span id="b" style="font-size: 30px; vertical-align: sub">x</span></div>
+all 0 0 300 37.5
+a 24.453 21 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: super">small</span> <span id="b" style="font-size: 30px; vertical-align: super">x</span></div>
+all 0 0 300 40.328
+a 24.453 21 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: middle">small</span> <span id="b" style="font-size: 30px; vertical-align: middle">x</span></div>
+all 0 0 300 37.5
+a 24.453 13.125 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: text-top">small</span> <span id="b" style="font-size: 30px; vertical-align: text-top">x</span></div>
+all 0 0 300 38.5
+a 24.453 1 19.5 10
+b 47.953 3 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: text-bottom">small</span> <span id="b" style="font-size: 30px; vertical-align: text-bottom">x</span></div>
+all 0 0 300 39.5
+a 24.453 26.25 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: top">small</span> <span id="b" style="font-size: 30px; vertical-align: top">x</span></div>
+all 0 0 300 37.5
+a 24.453 0 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: bottom">small</span> <span id="b" style="font-size: 30px; vertical-align: bottom">x</span></div>
+all 0 0 300 37.5
+a 24.453 26.25 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: 5px">small</span> <span id="b" style="font-size: 30px; vertical-align: 5px">x</span></div>
+all 0 0 300 39
+a 24.453 21 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: -5px">small</span> <span id="b" style="font-size: 30px; vertical-align: -5px">x</span></div>
+all 0 0 300 37.5
+a 24.453 21 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: 50%">small</span> <span id="b" style="font-size: 30px; vertical-align: 50%">x</span></div>
+all 0 0 300 52.75
+a 24.453 34.125 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: -50%">small</span> <span id="b" style="font-size: 30px; vertical-align: -50%">x</span></div>
+all 0 0 300 42.25
+a 24.453 12.625 19.5 10
+b 47.953 6.75 15 33
+-- <div id="all" style="width: 300px">big <span id="a" style="font-size: 9px; vertical-align: calc(10% + 2px)">small</span> <span id="b" style="font-size: 30px; vertical-align: calc(10% + 2px)">x</span></div>
+all 0 0 300 39.75
+a 24.453 23.625 19.5 10
+b 47.953 2 15 33
+-- <div id="all" style="width: 300px">a <img id="a" style="display: inline-block; width: 20px; height: 40px; vertical-align: baseline"><img id="b" style="display: inline-block; width: 20px; height: 8px; vertical-align: baseline"> <img id="c" style="display: inline-block; width: 5px; height: 60px; "></div>
+all 0 0 300 65
+a 11.109 20 20 40
+b 31.109 52 20 8
+c 55.109 0 5 60
+-- <div id="all" style="width: 300px">a <img id="a" style="display: inline-block; width: 20px; height: 40px; vertical-align: sub"><img id="b" style="display: inline-block; width: 20px; height: 8px; vertical-align: sub"> <img id="c" style="display: inline-block; width: 5px; height: 60px; "></div>
+all 0 0 300 65
+a 11.109 24.188 20 40
+b 31.109 56.188 20 8
+c 55.109 0 5 60
+-- <div id="all" style="width: 300px">a <img id="a" style="display: inline-block; width: 20px; height: 40px; vertical-align: middle"><img id="b" style="display: inline-block; width: 20px; height: 8px; vertical-align: middle"> <img id="c" style="display: inline-block; width: 5px; height: 60px; "></div>
+all 0 0 300 76.328
+a 11.109 36.328 20 40
+b 31.109 52.328 20 8
+c 55.109 0 5 60
+-- <div id="all" style="width: 300px">a <img id="a" style="display: inline-block; width: 20px; height: 40px; vertical-align: text-top"><img id="b" style="display: inline-block; width: 20px; height: 8px; vertical-align: text-top"> <img id="c" style="display: inline-block; width: 5px; height: 60px; "></div>
+all 0 0 300 86
+a 11.109 46 20 40
+b 31.109 46 20 8
+c 55.109 0 5 60
+-- <div id="all" style="width: 300px">a <img id="a" style="display: inline-block; width: 20px; height: 40px; vertical-align: text-bottom"><img id="b" style="display: inline-block; width: 20px; height: 8px; vertical-align: text-bottom"> <img id="c" style="display: inline-block; width: 5px; height: 60px; "></div>
+all 0 0 300 65
+a 11.109 23 20 40
+b 31.109 55 20 8
+c 55.109 0 5 60
+-- <div id="all" style="width: 300px">a <img id="a" style="display: inline-block; width: 20px; height: 40px; vertical-align: top"><img id="b" style="display: inline-block; width: 20px; height: 8px; vertical-align: top"> <img id="c" style="display: inline-block; width: 5px; height: 60px; "></div>
+all 0 0 300 65
+a 11.109 0 20 40
+b 31.109 0 20 8
+c 55.109 0 5 60
+-- <div id="all" style="width: 300px">a <img id="a" style="display: inline-block; width: 20px; height: 40px; vertical-align: bottom"><img id="b" style="display: inline-block; width: 20px; height: 8px; vertical-align: bottom"> <img id="c" style="display: inline-block; width: 5px; height: 60px; "></div>
+all 0 0 300 65
+a 11.109 25 20 40
+b 31.109 57 20 8
+c 55.109 0 5 60
+-- <div id="all" style="width: 300px">a <img id="a" style="display: inline-block; width: 20px; height: 40px; vertical-align: 10px"><img id="b" style="display: inline-block; width: 20px; height: 8px; vertical-align: 10px"> <img id="c" style="display: inline-block; width: 5px; height: 60px; "></div>
+all 0 0 300 65
+a 11.109 10 20 40
+b 31.109 42 20 8
+c 55.109 0 5 60
+-- <div id="all" style="width: 300px">a <img id="a" style="display: inline-block; width: 20px; height: 40px; vertical-align: 50%"><img id="b" style="display: inline-block; width: 20px; height: 8px; vertical-align: 50%"> <img id="c" style="display: inline-block; width: 5px; height: 60px; "></div>
+all 0 0 300 65
+a 11.109 10 20 40
+b 31.109 42 20 8
+c 55.109 0 5 60
+-- <div id="all" style="width: 300px"><img id="a" style="display: inline-block; width: 20px; height: 60px; vertical-align: top"><img id="b" style="display: inline-block; width: 20px; height: 30px; "><img id="c" style="display: inline-block; width: 20px; height: 80px; vertical-align: bottom"> x</div>
+all 0 0 300 80
+a 0 0 20 60
+b 20 45 20 30
+c 40 0 20 80
+-- <div id="all" style="width: 300px">a <span id="a" style="vertical-align: top; font-size: 12px">b <span id="b" style="vertical-align: super">c<span id="c" style="vertical-align: 4px">d</span></span></span> <img id="d" style="display: inline-block; width: 5px; height: 50px; "></div>
+all 0 0 300 55
+a 11.109 9 20.328 14
+b 20.109 4 11.328 14
+c 25.438 0 6 14
+d 35.438 0 5 50
+-- <div id="all" style="width: 300px">a <span id="a" style="vertical-align: bottom; font-size: 12px">b <span id="b" style="vertical-align: super">c</span></span> <img id="d" style="display: inline-block; width: 5px; height: 50px; "></div>
+all 0 0 300 55
+a 11.109 40 14.328 14
+b 20.109 35 5.328 14
+d 29.438 0 5 50
+-- <div id="all" style="width: 300px">a <span id="a" style="vertical-align: middle; font-size: 20px"><span id="b" style="font-size: 30px">c</span>d</span></div>
+all 0 0 300 37.5
+a 11.109 11 23.328 22
+b 11.109 2 13.328 33
+-- <div id="all" style="width: 300px"><span id="a" style="line-height: 40px">a</span><span id="b" style="line-height: 1">b</span><span id="c" style="line-height: 300%; font-size: 10px">c</span></div>
+all 0 0 300 40
+a 0 11 7.109 17
+b 7.109 11 8 17
+c 15.109 16 4.453 11
+-- <div id="all" style="line-height: 10px; width: 300px">a</div>
+all 0 0 300 10
+-- <div id="all" style="line-height: normal; width: 300px; font-family: 'Liberation Sans'">a</div>
+all 0 0 300 18
+-- <div id="all" style="font-size: 10px; width: 300px"><span id="a" style="line-height: normal; font-size: 21px">a</span></div>
+all 0 0 300 25
+a 0 0 9.328 24
+-- <div id="all" style="width: 90px">one <span id="a" style="padding: 2px 4px; border: 3px solid; margin: 9px 5px">two three four</span> five</div>
+all 0 0 90 60
+a 32.109 -4 31 27
+a 0 16 69.641 27
+-- <div id="all" style="width: 300px">one <span id="a" style="padding: 2px 4px; border: 3px solid; margin: 9px 5px; box-decoration-break: clone">two</span> three</div>
+all 0 0 300 20
+a 32.109 -4 38 27
+-- <div id="all" style="width: 70px">one <span id="a" style="padding: 2px 4px; border: 3px solid">two <span id="b" style="border-left: 2px solid; padding-right: 7px">three four</span> five</span> six</div>
+all 0 0 70 80
+a 27.109 -4 31 27
+a 0 16 33.984 27
+a 0 36 69.531 27
+b 0 21 33.984 17
+b 0 41 33.656 17
+-- <div id="all" style="width: 300px">one <span id="a" style="padding: 0 10px"></span> two</div>
+all 0 0 300 20
+a 27.109 1 20 17
+-- <div id="all" style="width: 300px"><span id="a" style="padding: 0 10px"></span></div>
+all 0 0 300 20
+a 0 1 20 17
+-- <div id="all" style="width: 300px">one<span id="a" style=""></span><span id="b" style="border: 1px solid"></span>two</div>
+all 0 0 300 20
+a 23.109 1 0 17
+b 23.109 0 2 19
+-- <div id="all" style="width: 300px"><span id="a" style="margin-left: -10px">one</span><span id="b" style="margin-right: -10px">two</span><span id="c" style="">three</span></div>
+all 0 0 300 20
+a -10 1 23.109 17
+b 13.109 1 24 17
+c 27.109 1 31.984 17
+-- <div id="all" style="width: 200px">a <span id="a" style="padding: 0 5%">b</span> c</div>
+all 0 0 200 20
+a 11.109 1 28 17
+-- <div id="all" style="width: 300px">a<span id="a" style="display: inline-block; width: 40px; margin: 3px">b<br>c</span>d</div>
+all 0 0 300 46
+a 10.109 3 40 40
+-- <div id="all" style="width: 300px">a<span id="a" style="display: inline-block; width: 40px; margin: 3px; overflow: hidden">b<br>c</span>d</div>
+all 0 0 300 51
+a 10.109 3 40 40
+-- <div id="all" style="width: 300px">a<span id="a" style="display: inline-block; width: 40px; height: 10px"></span>d</div>
+all 0 0 300 20
+a 7.109 5 40 10
+-- <div id="all" style="width: 300px">a<span id="a" style="display: inline-block; padding: 4px">b <span id="b" style="display: inline-block; border: 1px solid">c d</span></span></div>
+all 0 0 300 30
+a 7.109 0 41.109 30
+b 23.109 4 21.109 22
+-- <div id="all" style="width: 300px">a<span id="a" style="display: inline-block; width: 40px"><div style="height: 30px"></div><div>x</div><div style="height: 7px"></div></span>b</div>
+all 0 0 300 57
+a 7.109 0 40 57
+-- <div id="all" style="width: 300px"><span id="a" style="display: inline-block; width: 50%">a</span><span id="b" style="display: inline-block; width: 50%">b</span></div>
+all 0 0 300 20
+a 0 0 150 20
+b 150 0 150 20
+-- <div id="all" style="width: 300px">a <span id="a" style="border: 1px solid; white-space: pre">b \n c</span> d</div>
+all 0 0 300 40
+a 11.109 0 13 19
+a 0 20 12.109 19
+-- <div id="all" style="width: 100px; text-align: center"><span id="a" style="border: 1px solid">one two three four five six seven eight</span></div>
+all 0 0 100 60
+a 5.953 0 88.078 19
+a 10.891 20 78.203 19
+a 13.281 40 73.422 19
+-- <div id="all" style="width: 200px; text-align: right; text-indent: 20px"><span id="a" style="border: 1px solid; padding: 3px">one</span> <span id="b" style="border: 1px solid">two</span></div>
+all 0 0 200 20
+a 138.891 -3 31.109 25
+b 174 0 26 19
+-- <div id="all" style="width: 300px"><span id="a" style="border: 1px solid; letter-spacing: 3px; word-spacing: 5px">one two</span> x</div>
+all 0 0 300 20
+a 0 0 79.109 19
+-- <div id="all" style="width: 300px"><span id="a" style="border: 1px solid; font-kerning: none">AVAV</span> <span id="b" style="border: 1px solid">AVAV</span></div>
+all 0 0 300 20
+a 0 0 48.219 19
+b 52.219 0 42.031 19
+-- <div id="all" style="width: 300px">AV<span id="a" style="border-left: 1px solid">AV</span>A<span id="b" style="">VA</span>V</div>
+all 0 0 300 20
+a 21.047 1 19.984 17
+b 50.531 1 18.984 17
+-- <div id="all" style="width: 300px">office of<span id="a" style="border: 1px solid">fi</span>ce</div>
+all 0 0 300 20
+a 54.344 0 11.781 19
+-- <div id="all" style="width: 300px">sh<span id="a" style="border: 1px solid">­</span>y</div>
+all 0 0 300 20
+a 14.234 0 2 19

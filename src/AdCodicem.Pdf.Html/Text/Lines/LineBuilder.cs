@@ -13,6 +13,9 @@ internal sealed class LineBuilder(LaidOutLines context)
 
     private readonly List<InlineBox> _open = [];
 
+    /// <summary>The lines drawn along all the text of the block.</summary>
+    private readonly DecorationLevel? _around = DecorationsOf(context.Text.Content.Decorated, context.Fonts);
+
     /// <summary>The box what comes next is in, and where it is.</summary>
     private int _current;
     private double _across;
@@ -37,7 +40,7 @@ internal sealed class LineBuilder(LaidOutLines context)
         Open(null, context.Style, default);
         var items = text.Content.Items;
         var item = text.ItemAt(start);
-        Reopen(item < items.Count ? text.Around[item] : null);
+        Reopen(text.Around[item]);
 
         for (; item < items.Count; item++)
         {
@@ -96,6 +99,25 @@ internal sealed class LineBuilder(LaidOutLines context)
 
     private static InlineEdges WithoutRight(in InlineEdges edges) => new(edges.Border with { Right = LayoutUnit.Zero }, edges.Padding with { Right = LayoutUnit.Zero }, edges.MarginLeft, LayoutUnit.Zero);
 
+    private static DecorationLevel? DecorationsOf(DecoratedStyle? style, LineFonts fonts)
+    {
+        List<DecorationLevel> levels = [];
+
+        for (; style is not null; style = style.Outer)
+        {
+            levels.Add(new DecorationLevel(TextDecoration.Of(style.Style, fonts.Of(style.Style)), null));
+        }
+
+        var outer = default(DecorationLevel?);
+
+        for (var index = levels.Count - 1; index >= 0; index--)
+        {
+            outer = levels[index] with { Outer = outer };
+        }
+
+        return outer;
+    }
+
     /// <summary>Gives what the item at a place is of.</summary>
     private BoxSource SourceAt(int item) => context.Text.Content.Items[item] switch
     {
@@ -125,9 +147,9 @@ internal sealed class LineBuilder(LaidOutLines context)
 
     private void Open(InlineBox? box, ComputedStyle style, in InlineEdges edges)
     {
-        var outer = _nodes.Count == 0 ? null : ((BoxNode)_nodes[_current]).Decorations;
+        var outer = box is null ? _around : ((BoxNode)_nodes[_current]).Decorations;
         var font = context.Fonts.Of(style);
-        var own = TextDecoration.Of(style, font);
+        var own = box is null ? [] : TextDecoration.Of(style, font);
         var node = new BoxNode(_current, box, style, font, edges, own.Count == 0 ? outer : new DecorationLevel(own, outer)) { Left = _across + edges.MarginLeft.Pixels };
         (node.Ascent, node.Descent) = HeightsOf(style, font);
         _current = _nodes.Count;
@@ -354,33 +376,40 @@ internal sealed class LineBuilder(LaidOutLines context)
     /// <summary>Gives the line height of something: what a share of it is of.</summary>
     private double HeightOf(LineNode node, ComputedStyle style) => LineFonts.LineHeightOf(style, node is BoxNode { Font: var font } ? font : context.Fonts.Of(style));
 
-    /// <summary>Puts what is at the top or the bottom of the line there, with all that is aligned with it: the line is first as high as the rest of it, then as the highest of those.</summary>
+    /// <summary>
+    /// Puts what is at the top or the bottom of the line there, with all that is aligned with it. Where the rest of the line is not as high, it grows away from the side the highest of those is at, as
+    /// browsers have it: CSS 2.2 leaves it open (section 10.8.1).
+    /// </summary>
     private void AlignWithLine(BoxNode line)
     {
-        foreach (var node in _nodes)
+        var (top, bottom) = (0d, 0d);
+
+        for (var index = 1; index < _nodes.Count; index++)
         {
-            if (IsWithLine(node) && node != line && StyleOf(node)!.Box.VerticalAlign is KeywordValue { Keyword: Keyword.Top })
+            if (IsWithLine(_nodes[index]))
             {
-                var (ascent, descent) = ReachOf(node, line);
-                line.Descent = Math.Max(line.Descent, ascent + descent - line.Ascent);
+                var (ascent, descent) = ReachOf(_nodes[index], line);
+                (top, bottom) = IsAtTop(_nodes[index]) ? (Math.Max(top, ascent + descent), bottom) : (top, Math.Max(bottom, ascent + descent));
             }
         }
 
-        foreach (var node in _nodes)
+        if (top >= bottom)
         {
-            if (IsWithLine(node) && node != line && StyleOf(node)!.Box.VerticalAlign is KeywordValue { Keyword: Keyword.Bottom })
-            {
-                var (ascent, descent) = ReachOf(node, line);
-                line.Ascent = Math.Max(line.Ascent, ascent + descent - line.Descent);
-            }
+            line.Descent = Math.Max(line.Descent, top - line.Ascent);
+        }
+        else
+        {
+            line.Ascent = Math.Max(line.Ascent, bottom - line.Descent);
         }
     }
+
+    private static bool IsAtTop(LineNode node) => StyleOf(node)!.Box.VerticalAlign is KeywordValue { Keyword: Keyword.Top };
 
     private static double ShiftWithLine(LineNode node, BoxNode line)
     {
         var (ascent, descent) = ReachOf(node, line);
 
-        return StyleOf(node)!.Box.VerticalAlign is KeywordValue { Keyword: Keyword.Top } ? ascent - line.Ascent : line.Descent - descent;
+        return IsAtTop(node) ? ascent - line.Ascent : line.Descent - descent;
     }
 
     /// <summary>Gives the fragment of something that is on the line, which the line itself is not.</summary>

@@ -302,7 +302,7 @@ internal sealed class LineText
                     break;
 
                 case InlineEnd:
-                    level = level?.Outer;
+                    level = level!.Outer;
                     break;
 
                 case InlineAtomic atomic:
@@ -367,12 +367,14 @@ internal sealed class LineText
             switch (items[index])
             {
                 case InlineStart start:
-                    isApart |= IsApart(start.Box.Style);
+                    var (border, box) = (start.Box.Style.Border, start.Box.Style.Box);
+                    isApart |= IsApart(box, border.BorderLeftWidth, box.PaddingLeft, box.MarginLeft);
                     break;
 
                 case InlineEnd end:
-                    isApart |= IsApart(end.Box.Style);
-                    around = Around[index]?.Outer?.Box.Style ?? Content.Style;
+                    (border, box) = (end.Box.Style.Border, end.Box.Style.Box);
+                    isApart |= IsApart(box, border.BorderRightWidth, box.PaddingRight, box.MarginRight);
+                    around = Around[index]!.Outer?.Box.Style ?? Content.Style;
                     break;
 
                 case InlineAtomic:
@@ -484,14 +486,10 @@ internal sealed class LineText
 
     private static LineMarks MarksOf(LineBreakKind kind) => (LineMarks)kind | (kind == LineBreakKind.None ? LineMarks.None : LineMarks.ClusterEnd);
 
-    /// <summary>Gives whether a box of a line sets its text apart from what is around it.</summary>
-    private static bool IsApart(ComputedStyle style)
+    /// <summary>Gives whether a side of an inline box parts the text in it from the text around it: letters are then not drawn together across it (CSS Text 3, section 7.3).</summary>
+    private static bool IsApart(BoxGroup box, double border, StyleValue padding, StyleValue margin)
     {
-        var (border, box) = (style.Border, style.Box);
-
-        return border.BorderLeftWidth != 0 || border.BorderRightWidth != 0
-            || !IsNone(box.PaddingLeft) || !IsNone(box.PaddingRight) || !IsNone(box.MarginLeft) || !IsNone(box.MarginRight)
-            || box.VerticalAlign is not KeywordValue { Keyword: Keyword.Baseline };
+        return border != 0 || !IsNone(padding) || !IsNone(margin) || box.VerticalAlign is not KeywordValue { Keyword: Keyword.Baseline };
 
         static bool IsNone(StyleValue value) => value is LengthValue { Pixels: 0 } or PercentageValue { Percent: 0 } or KeywordValue;
     }
@@ -518,18 +516,12 @@ internal sealed class LineText
 
     private void SeekPart(int place)
     {
-        (_part, _partUsed) = (0, 0);
-
-        for (var start = 0; _part < _parts.Count; _part++)
+        for (_part = 0; _part < _parts.Count && place >= _parts[_part].Length; _part++)
         {
-            if (start + _parts[_part].Length > place)
-            {
-                _partUsed = place - start;
-                return;
-            }
-
-            start += _parts[_part].Length;
+            place -= _parts[_part].Length;
         }
+
+        _partUsed = place;
     }
 
     /// <summary>Makes the glyphs from where there are none yet to a place.</summary>

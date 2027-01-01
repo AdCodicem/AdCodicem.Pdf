@@ -14,6 +14,11 @@ internal sealed class LineFinder(LineContext context)
     /// <summary>What a sum of widths may be over by, which is none to see: the last of what a length of the layout counts.</summary>
     private const double Slack = 1d / 64;
 
+    /// <summary>How many letters at the start of a line are shaped again at most, and how many times its last are: a font may say that none of its letters can be parted from the next, and a spacing may
+    /// bring all of them to the end of the line. Past that a line may be some hundredths of a letter too long.</summary>
+    private const int MostHead = 64;
+    private const int MostTails = 64;
+
     private double _available;
     private int _start;
     private FindMode _mode;
@@ -30,6 +35,9 @@ internal sealed class LineFinder(LineContext context)
 
     /// <summary>What the first letters of the line, shaped as those of one, take more than where they are in the text.</summary>
     private double _head;
+
+    /// <summary>How many times the last letters were shaped again.</summary>
+    private int _tails;
 
     private LineEnd? _last;
     private LineEnd? _emergency;
@@ -64,6 +72,7 @@ internal sealed class LineFinder(LineContext context)
         var items = text.Content.Items;
         (_available, _start, _mode) = (available, start, mode);
         (_across, _hung, _cloned, _shown, _head) = (indent, 0, 0, start, 0);
+        _tails = 0;
         (_last, _emergency, _found, _pending) = (null, null, null, null);
         text.StartAt(start);
         var (item, isEmpty) = (text.ItemAt(start), true);
@@ -184,7 +193,7 @@ internal sealed class LineFinder(LineContext context)
         var run = text.Runs[text.RunAt(_start)];
         var next = _start + 1;
 
-        while (next < run.End && !text.IsSafeAt(next))
+        while (next < run.End && next - _start < MostHead && !text.IsSafeAt(next))
         {
             next++;
         }
@@ -224,6 +233,7 @@ internal sealed class LineFinder(LineContext context)
 
         _pending = null;
         var (place, kind, item) = pending;
+
         // A space that is kept goes out of a line that is ended only as far as there is no room for it (CSS Text 3, section 4.1.2).
         if (kind == LineBreakKind.Forced && _mode != FindMode.Least && _hung > 0 && (context.Text.Marks[_shown] & LineMarks.Hangs) != 0)
         {
@@ -240,7 +250,8 @@ internal sealed class LineFinder(LineContext context)
         }
 
         // What the last letters take on their own changes by little: it is of no matter but where the line is about full.
-        if (_mode == FindMode.Least || double.IsPositiveInfinity(_available) || Math.Abs(width - _available) < context.Style.Font.FontSize)
+        // A line with all the room there is ends only where it has to.
+        if (_mode == FindMode.Least || (double.IsPositiveInfinity(_available) ? kind == LineBreakKind.Forced : Math.Abs(width - _available) < context.Style.Font.FontSize))
         {
             width += TailOf(_shown);
         }
@@ -270,13 +281,14 @@ internal sealed class LineFinder(LineContext context)
     {
         var text = context.Text;
 
-        if (end <= _start || text.IsSafeAt(end))
+        if (end <= _start || _tails == MostTails || text.IsSafeAt(end))
         {
             return 0;
         }
 
         var run = text.Runs[text.RunAt(end - 1)];
         var start = Math.Max(run.Start, _start);
+        _tails++;
 
         return context.Cut(run, start, end).Width - (text.AcrossTo(end) - text.AcrossTo(start)) - (start == _start ? _head : 0);
     }
