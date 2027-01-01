@@ -5,11 +5,12 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <summary>Puts a text and what is in it in lines.</summary>
 internal interface IInlineLayout
 {
-    /// <summary>Gives the widths of a content that depend on nothing around it.</summary>
+    /// <summary>Gives the widths of a content that depend on no width around it.</summary>
     /// <param name="content">The content.</param>
+    /// <param name="height">The height of the block it is in, which shares of a height are of; null where it is not known.</param>
     /// <param name="boxes">What measures the boxes in it.</param>
     /// <returns>The widths.</returns>
-    IntrinsicSizes Measure(InlineContent content, BlockLayout boxes);
+    IntrinsicSizes Measure(InlineContent content, LayoutUnit? height, BlockLayout boxes);
 
     /// <summary>Gives the lines of a content, the first at the top.</summary>
     /// <param name="content">The content.</param>

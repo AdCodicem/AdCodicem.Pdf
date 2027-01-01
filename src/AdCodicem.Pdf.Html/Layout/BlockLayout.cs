@@ -48,20 +48,33 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
         return (new PlacedFragment(margins.Left, margins.Top, fragment), fragment.Width + margins.Across, fragment.Height + margins.Down);
     }
 
-    /// <summary>Gives the widths a box takes in what is around it, its margins in, that depend on nothing there (CSS Sizing 3, section 5).</summary>
+    /// <summary>Gives the widths a box takes in what is around it, its margins in, that depend on no width there (CSS Sizing 3, section 5).</summary>
     /// <param name="box">The box.</param>
+    /// <param name="height">The height of the block it is in, which shares of a height are of; null where it is not known.</param>
     /// <returns>The widths.</returns>
-    internal IntrinsicSizes ContributionOf(Box box) => new BoxSizing(box, width: null, height: null).ContributionOf(this);
+    internal IntrinsicSizes ContributionOf(Box box, LayoutUnit? height) => new BoxSizing(box, width: null, height).ContributionOf(this);
 
     /// <summary>Gives the widths of what a box holds.</summary>
     /// <param name="box">The box.</param>
+    /// <param name="height">The height of what it holds, where the style gives it: what a width and a ratio come to is not known yet. Null where it is not known.</param>
     /// <returns>The widths.</returns>
-    internal IntrinsicSizes SizesOf(Box box) => box.Sizes ??= OwnStack.IsNeeded ? MeasureOnOwnStack(box) : Measure(box);
+    internal IntrinsicSizes SizesOf(Box box, LayoutUnit? height)
+    {
+        if (box.Sizes is { } known && known.Height == height)
+        {
+            return known.Sizes;
+        }
+
+        var sizes = OwnStack.IsNeeded ? MeasureOnOwnStack(box, height) : Measure(box, height);
+        box.Sizes = new MeasuredContent(height, sizes);
+
+        return sizes;
+    }
 
     // A lambda here alone, where what it captures is not made for each box.
-    private IntrinsicSizes MeasureOnOwnStack(Box box) => OwnStack.Call(() => Measure(box));
+    private IntrinsicSizes MeasureOnOwnStack(Box box, LayoutUnit? height) => OwnStack.Call(() => Measure(box, height));
 
-    private IntrinsicSizes Measure(Box box)
+    private IntrinsicSizes Measure(Box box, LayoutUnit? height)
     {
         if (box is not BlockBox block)
         {
@@ -74,7 +87,7 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
                 return default;
 
             case InlineContent content:
-                return lines.Measure(content, this);
+                return lines.Measure(content, height, this);
 
             case BlockChildren children:
                 var sizes = default(IntrinsicSizes);
@@ -82,7 +95,7 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
                 foreach (var child in children)
                 {
                     Check();
-                    var (least, most) = ContributionOf(child);
+                    var (least, most) = ContributionOf(child, height);
                     sizes = new IntrinsicSizes(LayoutUnit.Longer(sizes.Least, least), LayoutUnit.Longer(sizes.Most, most));
                 }
 

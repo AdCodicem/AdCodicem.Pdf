@@ -206,6 +206,7 @@ SHA-256:
     a1b70250e108d2489d93a20e9ad914eaa9f02fe3254d035f1d88c3883a4fe561  css/css-sizing/aspect-ratio/intrinsic-size-001.html
     0f8eb24bf7a3732023cf4edb44d23d6e819209793355b58396626e60c7ccecf5  css/css-sizing/aspect-ratio/intrinsic-size-002.html
     7bdce752585d88eeece7668623adb1cad095a4a664c2ed916860e0e398bd6fd8  css/css-sizing/aspect-ratio/intrinsic-size-004.html
+    6f61bc163be86f9f20d2abc90677d02f15637aa98b192988ca04af34b7446e94  css/css-sizing/aspect-ratio/intrinsic-size-006.html
     a34b0555c1733988502df77cfbeb026596117e3bd39c0e3583e31fd9cc68f157  css/css-sizing/aspect-ratio/intrinsic-size-007.html
     9305a11140ef7ab481a2b1edb4382f6cd3da43f149ba5c6678aee23904d13353  css/css-sizing/aspect-ratio/intrinsic-size-010.html
     4ff1e15eb629b78255d058eab63f07aae39936e1e0e86544178859c2733b4868  css/css-sizing/aspect-ratio/intrinsic-size-011.html
@@ -217,3 +218,4 @@ SHA-256:
     c93b8d57fc9d24e57899bb53fd27057d0efd8624593ac655387c436fe3b679d5  css/css-sizing/aspect-ratio/percentage-resolution-001.html
     b9f7a9680dc59c52e4a6dce6a758af6d699b65dd59bfce945a159bfe22bef1ea  css/css-sizing/aspect-ratio/percentage-resolution-004.html
     0b57780a5755c11a1521bfdaafc478ca99baffb0aa5c27e0c0986499ab87b7d1  css/css-sizing/aspect-ratio/percentage-resolution-005.html
+    e5a76db13fb72c9af3dc5860516d4475a141e6d45953fcba0fea12a1c1c45ed6  css/css-sizing/intrinsic-percent-non-replaced-007.html

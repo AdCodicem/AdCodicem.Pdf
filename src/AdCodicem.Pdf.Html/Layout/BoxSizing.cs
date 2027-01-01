@@ -58,7 +58,7 @@ internal readonly struct BoxSizing
         if (LengthOf(_box.Style.Box.Width, _width) is null && HeightOf(_box.Style.Box.Height) is { } height && TryGetRatio(out var ratio))
         {
             width ??= ratio.WidthFrom(Held(height), Edges);
-            least = KeepsContent && _box.Style.Box.MinWidth is KeywordValue { Keyword: Keyword.Auto } ? LayoutUnit.Shorter(boxes.SizesOf(_box).Least + edges, most) : least;
+            least = KeepsContent && _box.Style.Box.MinWidth is KeywordValue { Keyword: Keyword.Auto } ? LayoutUnit.Shorter(boxes.SizesOf(_box, HeightWithin).Least + edges, most) : least;
         }
 
         width ??= fits ? SizesOf(boxes).Fit(stretched - edges) + edges : Transferred(stretched);
@@ -66,7 +66,13 @@ internal readonly struct BoxSizing
         return LayoutUnit.Longer(edges, LayoutUnit.Longer(least ?? LayoutUnit.Zero, LayoutUnit.Shorter(width.Value, most)));
     }
 
-    /// <summary>Gives the widths the box takes in what is around it, from those of what it holds: its margins are in.</summary>
+    /// <summary>Gets the height of the content, where the style gives it. What a block of no element holds is as if the block were not there (CSS 2.2, section 9.2.1.1).</summary>
+    private LayoutUnit? HeightWithin =>
+        _box is BlockBox { Kind: BlockKind.Anonymous } ? _height
+        : HeightOf(_box.Style.Box.Height) is { } height ? Held(height) - Edges.Down
+        : null;
+
+    /// <summary>Gives the widths the box takes in what is around it, from those of what it holds: its margins are in, so that they are less than nothing where these are.</summary>
     /// <param name="boxes">Gives the widths of what it holds.</param>
     /// <returns>The widths.</returns>
     internal IntrinsicSizes ContributionOf(BlockLayout boxes)
@@ -74,8 +80,8 @@ internal readonly struct BoxSizing
         var margins = Margins.Across;
 
         return new IntrinsicSizes(
-            LayoutUnit.Longer(WidthIn(LayoutUnit.Zero, fits: true, boxes) + margins, LayoutUnit.Zero),
-            LayoutUnit.Longer(WidthIn(LayoutUnit.Max, fits: true, boxes) + margins, LayoutUnit.Zero));
+            WidthIn(LayoutUnit.Zero, fits: true, boxes) + margins,
+            WidthIn(LayoutUnit.Max, fits: true, boxes) + margins);
     }
 
     /// <summary>Gives the height of the box where what it holds has no part in it.</summary>
@@ -126,7 +132,7 @@ internal readonly struct BoxSizing
             return new IntrinsicSizes(width, width);
         }
 
-        var (least, most) = boxes.SizesOf(_box);
+        var (least, most) = boxes.SizesOf(_box, HeightWithin);
 
         return new IntrinsicSizes(Transferred(least + edges) - edges, Transferred(most + edges) - edges);
     }
