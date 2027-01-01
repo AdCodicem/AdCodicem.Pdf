@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Style;
 
 namespace AdCodicem.Pdf.Html.Tests.Style;
@@ -72,6 +73,41 @@ public class RegisteredFontMeasuresTests
         fonts.ReceivedWithAnyArgs(1).Measure(default!, default!);
     }
 
+    /// <summary>A weight is asked for without its fraction, and an angle of slope as one that slopes.</summary>
+    [Fact]
+    public void Fonts_that_are_asked_for_alike_are_measured_once()
+    {
+        var fonts = Substitute.For<IPdfFontRegistry>();
+        fonts.Resolve(default!, default!).ReturnsForAnyArgs(call => Fonts.Resolve(call.Arg<string>(), call.Arg<PdfFamilyTextFont>()));
+        fonts.Measure(default!, default!).ReturnsForAnyArgs(40);
+        var bench = new StyleBench(fonts: new RegisteredFontMeasures(fonts));
+
+        for (var index = 1; index < 20; index++)
+        {
+            bench.Resolve($"font-family: serif; font-weight: {500 + (index / 100d)}; font-style: oblique {index}deg; width: 1ch");
+        }
+
+        fonts.ReceivedWithAnyArgs(1).Measure(default!, default!);
+    }
+
+    /// <summary>A font takes 32 steps for each of its families, and some for itself: twice those allowed are enough for two families, and not for three.</summary>
+    [Theory]
+    [InlineData("a, b", true)]
+    [InlineData("a, b, c", false)]
+    public void A_font_is_measured_as_long_as_there_are_steps(string families, bool isMeasured)
+    {
+        var fonts = Substitute.For<IPdfFontRegistry>();
+        fonts.Resolve(default!, default!).ReturnsForAnyArgs(call => Fonts.Resolve(call.Arg<string>(), call.Arg<PdfFamilyTextFont>()));
+        fonts.Measure(default!, default!).ReturnsForAnyArgs(40);
+        var measures = new RegisteredFontMeasures(fonts);
+        var font = new StyleBench().Resolve($"font-family: {families}").Font;
+
+        var ratios = measures.RatiosOf(font, new CssSteps(72, SilentCssReport.Instance));
+
+        (ratios != FontRatios.Assumed).Should().Be(isMeasured);
+        measures.RatiosOf(font, new CssSteps(1_000, SilentCssReport.Instance)).Should().NotBe(FontRatios.Assumed, "what was assumed is not kept");
+    }
+
     [Fact]
     public void What_a_font_does_not_say_is_assumed()
     {
@@ -132,7 +168,7 @@ public class RegisteredFontMeasuresTests
     {
         internal int Count { get; set; }
 
-        public FontRatios RatiosOf(FontGroup font)
+        public FontRatios RatiosOf(FontGroup font, CssSteps steps)
         {
             Count++;
 

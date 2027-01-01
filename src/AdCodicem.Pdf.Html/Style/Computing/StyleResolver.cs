@@ -14,6 +14,16 @@ internal sealed class StyleResolver
     private const string Invalid = "A declaration has no effect: once its variables are known, its property does not take its value.";
     private const string TooLong = "A declaration has no effect: its variables make it longer than the limit.";
 
+    /// <summary>What a declaration costs, and a property that one sets, in the units of <see cref="CssSteps"/>; its value, as many times as it is made of others.</summary>
+    private const int Declared = CssSteps.Trial;
+
+    /// <summary>What a custom property costs, which is found by its name, and again where its element's are like no other's: each is then made, and looked for.</summary>
+    private const int Custom = 2 * Declared;
+    private const int MadeCustom = 2 * CssSteps.Step;
+
+    /// <summary>What a declaration costs that <c>revert</c> or <c>revert-layer</c> passes over.</summary>
+    private const int PassedOver = 2 * Declared;
+
     /// <summary>How many declarations the maps kept may have been made from, in all: some megabytes of references.</summary>
     internal const int MostMapped = 262_144;
 
@@ -25,7 +35,7 @@ internal sealed class StyleResolver
     private readonly Dictionary<(VariableValue Variable, object With), List<(PropertyId Property, DeclaredValue Value)>> _expanded = new(new SameReferences());
     private readonly Dictionary<CustomKey, CustomPropertyMap> _maps = [];
     private int _mapped;
-    private readonly Dictionary<string, (int Index, Rollback? Rollback)> _customIndexes = new(StringComparer.Ordinal);
+    private readonly Dictionary<CustomPropertyName, (int Index, Rollback? Rollback)> _customIndexes = [];
     private readonly List<(CustomDeclaration Declaration, WideKeyword? Wide)> _customs = [];
 
     /// <summary>What gives the element's font, and waits for it.</summary>
@@ -33,6 +43,12 @@ internal sealed class StyleResolver
 
     /// <summary>The index of the declaration each property has its value from; -1 where it has none.</summary>
     private readonly int[] _winners = new int[PropertyTable.LonghandCount];
+
+    /// <summary>Which properties have a declaration of their own, beside <c>all</c>.</summary>
+    private readonly bool[] _hasOwn = new bool[PropertyTable.LonghandCount];
+
+    /// <summary>What <c>all</c> gives the properties that have none, and the custom properties and the circles it was found with.</summary>
+    private (WideKeyword Keyword, CustomPropertyMap Properties, int Cyclic)? _all;
 
     private readonly StyleValue[] _values = new StyleValue[PropertyTable.LonghandCount];
     private bool _isRightToLeft;
@@ -48,7 +64,7 @@ internal sealed class StyleResolver
     {
         _reader = new PropertyReader(isQuirky);
         _environment = environment;
-        _lengths = new LengthContext(fonts, pageWidth, pageHeight);
+        _lengths = new LengthContext(fonts, environment.Steps, pageWidth, pageHeight);
         _scope = new CustomPropertyScope(environment);
         Initial = CreateInitial();
     }
@@ -73,6 +89,8 @@ internal sealed class StyleResolver
         _lengths.LineFont = from[StyleGroupId.Font];
 
         _cyclic.Clear();
+        _all = null;
+        _environment.Steps.TrySpendOwn((long)declarations.Length * Declared);
         var properties = ResolveCustom(declarations, from);
         FindWinners(declarations, from, properties);
 
@@ -119,12 +137,15 @@ internal sealed class StyleResolver
             return from.CustomProperties;
         }
 
+        _environment.Steps.TrySpendOwn((long)_customs.Count * Custom);
         var key = new CustomKey(from.CustomProperties, [.. _customs]);
 
         if (_maps.TryGetValue(key, out var map))
         {
             return map;
         }
+
+        _environment.Steps.TrySpendOwn((long)_customs.Count * MadeCustom);
 
         foreach (var (declaration, wide) in _customs)
         {
@@ -154,7 +175,7 @@ internal sealed class StyleResolver
     private void FindCustom(ReadOnlySpan<CascadedDeclaration> declarations)
     {
         _customs.Clear();
-        _customIndexes.Clear();
+        _customIndexes.Empty();
 
         for (var index = declarations.Length - 1; index >= 0; index--)
         {
@@ -199,12 +220,14 @@ internal sealed class StyleResolver
     {
         var winners = _winners.AsSpan();
         winners.Fill(-1);
+        _hasOwn.AsSpan().Clear();
 
         for (var index = declarations.Length - 1; index >= 0; index--)
         {
             if (declarations[index].Declaration is PropertyDeclaration { Property: PropertyId.Direction })
             {
                 winners[(int)PropertyId.Direction] = index;
+                _hasOwn[(int)PropertyId.Direction] = true;
                 break;
             }
         }
@@ -219,6 +242,7 @@ internal sealed class StyleResolver
             {
                 case PropertyDeclaration declaration:
                     var property = PropertyTable.ToPhysical(declaration.Property, _isRightToLeft);
+                    _hasOwn[(int)property] = true;
 
                     if (winners[(int)property] < 0 && (all < 0 || !PropertyTable.IsInAll(property)))
                     {
@@ -247,17 +271,67 @@ internal sealed class StyleResolver
     /// <returns>The value; the parent's own, which is computed already, where it is inherited.</returns>
     private StyleValue Specify(PropertyId property, ReadOnlySpan<CascadedDeclaration> declarations, ComputedStyle from, CustomPropertyMap properties, out bool isInherited)
     {
-        isInherited = false;
-        Rollback? rollback = null;
-        var keyword = WideKeyword.Unset;
+        var winner = _winners[(int)property];
+        WideKeyword keyword;
 
-        for (var index = _winners[(int)property]; index >= 0; index--)
+        if (winner >= 0 && !_hasOwn[(int)property])
+        {
+            keyword = ReadAll(winner, declarations, properties);
+        }
+        else if (GoBack(winner, property, declarations, properties, out keyword) is { } value)
+        {
+            isInherited = false;
+            return value;
+        }
+
+        isInherited = keyword == WideKeyword.Inherit || (keyword != WideKeyword.Initial && PropertyTable.GetLonghand(property).IsInherited);
+
+        return isInherited ? from[property] : InitialValues.Of(property);
+    }
+
+    /// <summary>Gives what <c>all</c> says of every property that has no declaration of its own, found once for them all: it may go back far.</summary>
+    private WideKeyword ReadAll(int winner, ReadOnlySpan<CascadedDeclaration> declarations, CustomPropertyMap properties)
+    {
+        if (_all is not { } all || all.Properties != properties || all.Cyclic != _cyclic.Count)
+        {
+            // Any of them may be asked about.
+            GoBack(winner, PropertyReader.AllStandsFor, declarations, properties, out var keyword, isAllAlone: true);
+            _all = all = (keyword, properties, _cyclic.Count);
+        }
+
+        return all.Keyword;
+    }
+
+    /// <summary>Finds the declaration a property has its value from, past those that go back in the cascade.</summary>
+    /// <param name="winner">The index of the strongest one; -1 where there is none.</param>
+    /// <param name="property">The property.</param>
+    /// <param name="declarations">The declarations, from the weakest to the strongest.</param>
+    /// <param name="properties">The custom properties.</param>
+    /// <param name="keyword">What it says where it is no value: <c>unset</c> too where there is nothing to go back to, or no step left to look for it.</param>
+    /// <param name="isAllAlone">Whether <c>all</c> alone is looked at.</param>
+    /// <returns>The value; null where it is a keyword.</returns>
+    private StyleValue? GoBack(
+        int winner, PropertyId property, ReadOnlySpan<CascadedDeclaration> declarations, CustomPropertyMap properties, out WideKeyword keyword, bool isAllAlone = false)
+    {
+        Rollback? rollback = null;
+        keyword = WideKeyword.Unset;
+
+        for (var index = winner; index >= 0; index--)
         {
             var (declaration, level) = declarations[index];
 
-            if (rollback is not null && !(rollback.Keeps(level) && Sets(declaration, property)))
+            if (rollback is not null)
             {
-                continue;
+                // A stylesheet chooses how many there are to pass over, for each property of each element.
+                if (!_environment.Steps.TrySpendOwn(PassedOver))
+                {
+                    return null;
+                }
+
+                if (!rollback.Keeps(level) || !(isAllAlone ? declaration is AllDeclaration : Sets(declaration, property)))
+                {
+                    continue;
+                }
             }
 
             var declared = declaration switch
@@ -276,16 +350,14 @@ internal sealed class StyleResolver
 
             if (!Rollback.Is(keyword, level))
             {
-                break;
+                return null;
             }
 
             (rollback ??= new Rollback()).GoBack(keyword, level);
             keyword = WideKeyword.Unset;
         }
 
-        isInherited = keyword == WideKeyword.Inherit || (keyword != WideKeyword.Initial && PropertyTable.GetLonghand(property).IsInherited);
-
-        return isInherited ? from[property] : InitialValues.Of(property);
+        return null;
     }
 
     private bool Sets(StyleDeclaration declaration, PropertyId property) => declaration switch
@@ -342,6 +414,7 @@ internal sealed class StyleResolver
         if (_environment.Expand(variable.Template, properties, TooLong, variable.Place) is { } text
             && (!variable.Template.IsReference || _environment.TrySpend(text.Weight, StyleEnvironment.TooManyValues, variable.Place)))
         {
+            _environment.Steps.TrySpendOwn((long)(StyleEnvironment.ReadTokens + text.Weight) * StyleEnvironment.ReadSteps * CssSteps.Step);
             using var tokens = CssTokenList.Read(text.Text);
 
             if (_reader.TryRead(variable.Property, new CssComponentValues(tokens, 0, tokens.Count), text.Base ?? variable.Place.Source.Name, values))
@@ -503,6 +576,11 @@ internal sealed class StyleResolver
     /// <param name="from">The parent's style; null for the initial one.</param>
     private StyleValue Compute(PropertyId property, StyleValue value, ComputedStyle? from)
     {
+        if (from is not null)
+        {
+            _environment.Steps.TrySpendOwn(value.IsComputed ? Declared : (long)value.Weight * Declared);
+        }
+
         // A long list in units of the font is another one for every size there is.
         if (!value.IsComputed && !_environment.TrySpend(value.Weight, StyleEnvironment.TooManyValues, place: null))
         {

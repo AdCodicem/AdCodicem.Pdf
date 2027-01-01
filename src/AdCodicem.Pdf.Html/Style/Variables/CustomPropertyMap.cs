@@ -10,19 +10,23 @@ internal sealed class CustomPropertyMap : ICustomProperties
     internal static readonly CustomPropertyMap Empty = new(null, []);
 
     private readonly CustomPropertyMap? _parent;
-    private readonly Dictionary<string, CustomPropertyValue?> _own;
+    private readonly Dictionary<CustomPropertyName, CustomPropertyValue?> _own;
 
-    private CustomPropertyMap(CustomPropertyMap? parent, Dictionary<string, CustomPropertyValue?> own)
+    private CustomPropertyMap(CustomPropertyMap? parent, Dictionary<CustomPropertyName, CustomPropertyValue?> own)
     {
         _parent = parent;
         _own = own;
+        Levels = parent is null ? 1 : parent.Levels + 1;
     }
+
+    /// <summary>Gets how many maps a property is looked for in, where none has it.</summary>
+    internal int Levels { get; }
 
     /// <summary>Gets how many properties it holds itself, and does not share.</summary>
     internal int Count => _own.Count;
 
     /// <inheritdoc/>
-    public CustomPropertyValue? Find(string name)
+    public CustomPropertyValue? Find(CustomPropertyName name)
     {
         for (var map = this; map is not null; map = map._parent)
         {
@@ -53,7 +57,7 @@ internal sealed class CustomPropertyMap : ICustomProperties
     /// <summary>Gives the map of an element that has properties of its own.</summary>
     /// <param name="own">Them, each with its value or with none, which are the map's from then on.</param>
     /// <returns>The map.</returns>
-    internal CustomPropertyMap With(Dictionary<string, CustomPropertyValue?> own)
+    internal CustomPropertyMap With(Dictionary<CustomPropertyName, CustomPropertyValue?> own)
     {
         if (own.Count == 0)
         {

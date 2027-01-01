@@ -1,5 +1,3 @@
-using AdCodicem.Pdf.Diagnostics;
-
 namespace AdCodicem.Pdf.Html.Css;
 
 /// <summary>
@@ -22,11 +20,8 @@ namespace AdCodicem.Pdf.Html.Css;
 /// </remarks>
 internal sealed class CssSelectorMatcher
 {
-    /// <summary>A step in the units counted: one is a character or an attribute read, which costs far less than an element.</summary>
-    private const int Step = 64;
-
-    /// <summary>What trying a selector costs, or each simple one of a compound, or a language: a few comparisons.</summary>
-    private const int Trial = 8;
+    private const int Step = CssSteps.Step;
+    private const int Trial = CssSteps.Trial;
 
     private const sbyte Unknown = 0;
     private const sbyte Yes = 1;
@@ -37,12 +32,11 @@ internal sealed class CssSelectorMatcher
 
     private readonly ElementTree _tree;
     private readonly CssSelectors _selectors;
-    private readonly ICssReport _report;
+    private readonly CssSteps _steps;
     private readonly sbyte[]?[] _seen;
     private readonly int[]?[] _places;
-    private readonly long _least;
-    private long _units;
     private bool _isInHas;
+    private int _asked = -1;
 
     /// <summary>Makes a matcher for a document and the selectors of its stylesheets, all parsed.</summary>
     /// <param name="tree">The document.</param>
@@ -50,12 +44,19 @@ internal sealed class CssSelectorMatcher
     /// <param name="maxSteps">How many steps matching may take in all (<see cref="PdfRenderLimits.MaxSelectorMatchingSteps"/>).</param>
     /// <param name="report">Receives that it was reached.</param>
     internal CssSelectorMatcher(ElementTree tree, CssSelectors selectors, int maxSteps, ICssReport report)
+        : this(tree, selectors, new CssSteps(maxSteps, report))
+    {
+    }
+
+    /// <summary>Makes a matcher for a document and the selectors of its stylesheets, all parsed.</summary>
+    /// <param name="tree">The document.</param>
+    /// <param name="selectors">The selectors.</param>
+    /// <param name="steps">The steps there are, which what is done with the matches may take too.</param>
+    internal CssSelectorMatcher(ElementTree tree, CssSelectors selectors, CssSteps steps)
     {
         _tree = tree;
         _selectors = selectors;
-        _units = maxSteps == int.MaxValue ? long.MaxValue : (long)maxSteps * Step;
-        _least = -_units;
-        _report = report;
+        _steps = steps;
         _seen = new sbyte[]?[selectors.MemoryCount];
         _places = new int[]?[2 * selectors.MemoryCount];
     }
@@ -64,7 +65,7 @@ internal sealed class CssSelectorMatcher
     internal ElementTree Tree => _tree;
 
     /// <summary>Gets whether nothing matches any more: the steps were all taken, and as many again.</summary>
-    internal bool IsSpent => _units < _least;
+    internal bool IsSpent => _steps.IsSpent;
 
     /// <summary>Gives whether a selector matches an element, or the element it is of a part of.</summary>
     /// <param name="selector">The index of the selector.</param>
@@ -72,44 +73,36 @@ internal sealed class CssSelectorMatcher
     /// <returns>Whether it does.</returns>
     internal bool Matches(int selector, int element)
     {
-        var hadSteps = _units >= 0;
-        var matches = SpendOwn(Trial) && Matches(_selectors[selector], element, anchor: -1);
+        _asked = selector;
+        var matches = _steps.TrySpendOwn(Trial) && Matches(_selectors[selector], element, anchor: -1);
 
-        if (hadSteps && _units < 0)
-        {
-            var (source, line, column) = _selectors[selector].Position;
-            _report.Report(
-                PdfDiagnosticSeverity.Warning,
-                PdfDiagnosticCode.LimitSelectorCost,
-                "Matching the selectors took more steps than PdfRenderLimits.MaxSelectorMatchingSteps allows; from this one on, those with a combinator or with others in them match nothing, and none does once as many more were taken.",
-                source,
-                line,
-                column);
-        }
+        TryReport();
 
         return matches;
     }
 
-    /// <summary>Counts what is asked of other elements, and gives whether there was as much left.</summary>
-    private bool Spend(long units)
+    /// <summary>Reports that the steps were all taken, where that is to be said, at the last selector asked about.</summary>
+    /// <returns>Whether nothing is left to say: false where no selector was asked about yet.</returns>
+    internal bool TryReport()
     {
-        if (_units < 0)
+        if (!_steps.IsToReport)
+        {
+            return true;
+        }
+
+        if (_asked < 0)
         {
             return false;
         }
 
-        _units -= units;
+        var (source, line, column) = _selectors[_asked].Position;
+        _steps.Report(source, line, column);
 
-        return _units >= 0;
+        return true;
     }
 
-    /// <summary>Counts what is asked of an element alone, which goes on past the last step, and gives whether it may.</summary>
-    private bool SpendOwn(long units)
-    {
-        _units -= units;
-
-        return !IsSpent;
-    }
+    /// <summary>Counts a match that is kept, to be put in order and looked up with the others of its element.</summary>
+    internal void CountMatch() => _steps.TrySpendOwn(Step);
 
     /// <summary>Gives whether a selector matches an element, seen from another where it is relative.</summary>
     /// <param name="selector">The selector.</param>
@@ -169,7 +162,7 @@ internal sealed class CssSelectorMatcher
 
                 if (!isOutside)
                 {
-                    if (!Spend(Step))
+                    if (!_steps.TrySpend(Step))
                     {
                         return false;
                     }
@@ -207,7 +200,7 @@ internal sealed class CssSelectorMatcher
         ref readonly var element = ref _tree[index];
         var simples = _selectors.SimplesOf(compound);
 
-        if (!SpendOwn((long)simples.Length * Trial))
+        if (!_steps.TrySpendOwn((long)simples.Length * Trial))
         {
             return false;
         }
@@ -237,7 +230,7 @@ internal sealed class CssSelectorMatcher
         CssSimpleKind.NthOfType => simple.Nth.Includes(_tree.TypePlaceOf(index, fromEnd: false)),
         CssSimpleKind.NthLastOfType => simple.Nth.Includes(_tree.TypePlaceOf(index, fromEnd: true)),
         CssSimpleKind.Is => MatchesAny(simple, index),
-        CssSimpleKind.Not => !MatchesAny(simple, index) && _units >= 0,
+        CssSimpleKind.Not => !MatchesAny(simple, index) && _steps.HasSome,
         CssSimpleKind.Has => Has(simple, index),
         CssSimpleKind.Language => MatchesLanguage(simple, element),
         CssSimpleKind.Direction => _tree.Directions.IsRightToLeft(index) == (simple.Value != 0),
@@ -260,7 +253,7 @@ internal sealed class CssSelectorMatcher
     {
         foreach (var selector in _selectors.ListOf(simple))
         {
-            if (!Spend(Step))
+            if (!_steps.TrySpend(Step))
             {
                 return false;
             }
@@ -281,7 +274,7 @@ internal sealed class CssSelectorMatcher
     private bool HasPlaceAmong(in CssSimpleSelector simple, int index)
     {
         // Those of a parent are only half counted where the steps ran out among them.
-        if (_units < 0)
+        if (!_steps.HasSome)
         {
             return false;
         }
@@ -291,7 +284,7 @@ internal sealed class CssSelectorMatcher
 
         if (kept is not { } places)
         {
-            if (!Spend((long)_tree.Count * Step))
+            if (!_steps.TrySpend((long)_tree.Count * Step))
             {
                 return false;
             }
@@ -311,7 +304,7 @@ internal sealed class CssSelectorMatcher
                 places[sibling] = MatchesAny(simple, sibling) ? ++place : -1;
             }
 
-            if (_units < 0)
+            if (!_steps.HasSome)
             {
                 return false;
             }
@@ -330,7 +323,7 @@ internal sealed class CssSelectorMatcher
         var name = element.IsHtml ? simple.LowercaseName : simple.Name;
         var names = _tree.AttributesOf(element);
 
-        if (!SpendOwn(names.Length))
+        if (!_steps.TrySpendOwn(names.Length))
         {
             return false;
         }
@@ -365,7 +358,7 @@ internal sealed class CssSelectorMatcher
             _ => Math.Min(value.Length, asked.Length),
         };
 
-        return SpendOwn(cost) && simple.Operator switch
+        return _steps.TrySpendOwn(cost) && simple.Operator switch
         {
             CssAttributeOperator.Equals => CssText.AreEqual(value, asked, ignoresCase),
             CssAttributeOperator.Includes => CssText.HasWord(value, asked, ignoresCase),
@@ -384,7 +377,7 @@ internal sealed class CssSelectorMatcher
         {
             var asked = _selectors.ValueOf(range);
 
-            if (!SpendOwn(language.Length + asked.Length + Trial))
+            if (!_steps.TrySpendOwn(language.Length + asked.Length + Trial))
             {
                 return false;
             }
@@ -411,7 +404,7 @@ internal sealed class CssSelectorMatcher
 
         foreach (var index in _selectors.ListOf(simple))
         {
-            if (!Spend(Step))
+            if (!_steps.TrySpend(Step))
             {
                 return false;
             }
@@ -431,7 +424,7 @@ internal sealed class CssSelectorMatcher
         if (_seen[selector.Memory] is not { } seen)
         {
             // A quarter of a place's memory costs a quarter of it.
-            if (!Spend((long)_tree.Count * Step / sizeof(int)))
+            if (!_steps.TrySpend((long)_tree.Count * Step / sizeof(int)))
             {
                 return false;
             }
@@ -466,7 +459,7 @@ internal sealed class CssSelectorMatcher
 
         while (candidate >= 0 && candidate < end)
         {
-            if (!Spend(Step))
+            if (!_steps.TrySpend(Step))
             {
                 return -1;
             }

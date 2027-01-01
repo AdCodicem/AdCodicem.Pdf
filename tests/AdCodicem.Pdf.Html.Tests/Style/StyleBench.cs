@@ -74,7 +74,7 @@ internal sealed class StyleBench
 /// <summary>Gives every font the measures assumed of one that is not there.</summary>
 internal sealed class AssumedFontMeasures : IFontMeasures
 {
-    public FontRatios RatiosOf(FontGroup font) => FontRatios.Assumed;
+    public FontRatios RatiosOf(FontGroup font, CssSteps steps) => FontRatios.Assumed;
 }
 
 /// <summary>Reads a style by the names of its properties.</summary>

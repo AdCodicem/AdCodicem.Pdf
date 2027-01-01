@@ -104,6 +104,7 @@ internal sealed class CssRuleIndex(CssSelectors selectors, bool isQuirky)
             if (matcher.Matches(selector, element))
             {
                 ref readonly var matched = ref selectors[selector];
+                matcher.CountMatch();
                 matches.Add(new CssMatch(rule, matched.Specificity, matched.PseudoElement));
             }
 

@@ -1,10 +1,13 @@
+using AdCodicem.Pdf.Html.Css;
+
 namespace AdCodicem.Pdf.Html.Style;
 
 /// <summary>What the units that depend on a font or on the page are worth for an element, while its style is computed.</summary>
 /// <param name="measures">Gives the measures of fonts.</param>
+/// <param name="steps">The steps that are left, which measuring a font takes.</param>
 /// <param name="pageWidth">The width of the first page's area, in CSS pixels.</param>
 /// <param name="pageHeight">Its height, in CSS pixels.</param>
-internal sealed class LengthContext(IFontMeasures measures, double pageWidth, double pageHeight)
+internal sealed class LengthContext(IFontMeasures measures, CssSteps steps, double pageWidth, double pageHeight)
 {
     private static readonly string[] Names = [.. Enum.GetNames<LengthUnit>().Select(name => name.ToLowerInvariant())];
 
@@ -55,9 +58,9 @@ internal sealed class LengthContext(IFontMeasures measures, double pageWidth, do
         }
     }
 
-    private FontRatios Ratios => _ratios ??= Font is null ? FontRatios.Assumed : measures.RatiosOf(new FontGroup(Font));
+    private FontRatios Ratios => _ratios ??= Font is null ? FontRatios.Assumed : measures.RatiosOf(new FontGroup(Font), steps);
 
-    private FontRatios RootRatios => Root is null ? Ratios : _rootRatios ??= measures.RatiosOf(Root.Font);
+    private FontRatios RootRatios => Root is null ? Ratios : _rootRatios ??= measures.RatiosOf(Root.Font, steps);
 
     /// <summary>Gives the name of a unit.</summary>
     /// <param name="unit">The unit.</param>
@@ -71,7 +74,7 @@ internal sealed class LengthContext(IFontMeasures measures, double pageWidth, do
     {
         LengthValue length => length.Pixels,
         NumberValue number => number.Number * font.FontSize,
-        _ => measures.RatiosOf(font).LineHeight * font.FontSize,
+        _ => measures.RatiosOf(font, steps).LineHeight * font.FontSize,
     };
 
     /// <summary>Gives what a unit is worth.</summary>

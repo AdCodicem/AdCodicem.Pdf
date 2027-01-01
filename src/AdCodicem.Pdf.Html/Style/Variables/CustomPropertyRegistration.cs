@@ -7,7 +7,7 @@ namespace AdCodicem.Pdf.Html.Style;
 /// <param name="Syntax">What it takes; null for anything.</param>
 /// <param name="IsInherited">Whether an element takes its parent's value.</param>
 /// <param name="Initial">Its initial value; null where it has none.</param>
-internal sealed record CustomPropertyRegistration(string Name, GrammarNode? Syntax, bool IsInherited, CustomPropertyValue? Initial)
+internal sealed record CustomPropertyRegistration(CustomPropertyName Name, GrammarNode? Syntax, bool IsInherited, CustomPropertyValue? Initial)
 {
     /// <summary>Reads a rule.</summary>
     /// <param name="tree">The stylesheet.</param>

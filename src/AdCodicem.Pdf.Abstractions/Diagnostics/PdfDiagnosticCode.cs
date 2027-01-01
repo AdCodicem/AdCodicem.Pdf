@@ -1427,7 +1427,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode CssSelectorUnsupported = Known(PdfDiagnosticCodes.CssSelectorUnsupported);
 
     /// <summary>
-    /// Matching the selectors of a document took more steps than the guard allows, <see cref="Html.PdfRenderLimits.MaxSelectorMatchingSteps"/>,
+    /// Matching the selectors of a document and styling its elements took more steps than the guard allows, <see cref="Html.PdfRenderLimits.MaxSelectorMatchingSteps"/>,
     /// which the message names and which says what does not match from there on: some rules do not apply to the elements left. Warning, once for a
     /// document, or for each section of one.
     /// </summary>

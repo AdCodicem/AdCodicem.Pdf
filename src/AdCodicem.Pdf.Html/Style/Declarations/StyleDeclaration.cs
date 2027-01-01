@@ -20,7 +20,7 @@ internal sealed record AllDeclaration(DeclaredValue Value, bool IsImportant) : S
 /// <param name="Value">Its value.</param>
 /// <param name="Place">Where it is.</param>
 /// <param name="IsImportant">Whether it is <c>!important</c>.</param>
-internal sealed record CustomDeclaration(string Name, CustomValue Value, CssPlace Place, bool IsImportant) : StyleDeclaration(IsImportant);
+internal sealed record CustomDeclaration(CustomPropertyName Name, CustomValue Value, CssPlace Place, bool IsImportant) : StyleDeclaration(IsImportant);
 
 /// <summary>What a declaration gives a custom property: a text, or a keyword every property takes.</summary>
 internal union CustomValue(TokenTemplate, WideValue);

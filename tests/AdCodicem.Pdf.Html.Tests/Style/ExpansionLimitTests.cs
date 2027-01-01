@@ -397,8 +397,8 @@ public class ExpansionLimitTests
         map.CountWith(own).Should().Be(expected);
         map.With(Properties("b", own)).Count.Should().Be(expected);
 
-        static Dictionary<string, CustomPropertyValue?> Properties(string name, int count) =>
-            Enumerable.Range(0, count).ToDictionary(index => $"--{name}{index}", _ => (CustomPropertyValue?)null);
+        static Dictionary<CustomPropertyName, CustomPropertyValue?> Properties(string name, int count) =>
+            Enumerable.Range(0, count).ToDictionary(index => (CustomPropertyName)$"--{name}{index}", _ => (CustomPropertyValue?)null);
     }
 
     [Fact]
