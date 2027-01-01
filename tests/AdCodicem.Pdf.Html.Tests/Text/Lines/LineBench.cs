@@ -70,6 +70,9 @@ internal sealed class LineBench : IDisposable
         return said.ToString();
     }
 
+    /// <summary>Says the same of a line that is on its own.</summary>
+    public static string SayLine(PlacedLine line) => Say(new PlacedFragment(line.Left, line.Top, line.Line));
+
     private static void Say(Fragment of, LayoutUnit left, LayoutUnit top, StringBuilder said)
     {
         foreach (var child in of.Children)

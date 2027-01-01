@@ -45,6 +45,9 @@ internal sealed class BoxNode(int parent, InlineBox? box, ComputedStyle style, L
     /// <summary>Gets the lines drawn with its text, and that of the boxes in it; null for none.</summary>
     public DecorationLevel? Decorations { get; } = decorations;
 
+    /// <summary>Gets what the line, and the innermost box that goes over the whole of it, are on every line; null for another box.</summary>
+    public OpenBox? Open { get; init; }
+
     /// <summary>Gets or sets how far up what is aligned with it goes, and it.</summary>
     public double Ascent { get; set; }
 

@@ -41,10 +41,19 @@ internal sealed class LineFinder(LineContext context)
 
     private LineEnd? _last;
     private LineEnd? _emergency;
+
+    /// <summary>The first place where there is room for the letters, and not for the hyphen that would be after them.</summary>
+    private LineEnd? _tight;
     private LineEnd? _found;
 
     /// <summary>A place the line may end at, until it is known what ends with it.</summary>
     private (int Place, LineBreakKind Kind, int Item)? _pending;
+
+    /// <summary>Gives whether something fits, but for what is too little to see.</summary>
+    /// <param name="width">How wide it is.</param>
+    /// <param name="available">How wide it may be.</param>
+    /// <returns>Whether it does.</returns>
+    public static bool Fits(double width, double available) => width - available <= Slack;
 
     /// <summary>Finds the end of a line.</summary>
     /// <param name="start">Where it starts.</param>
@@ -73,17 +82,14 @@ internal sealed class LineFinder(LineContext context)
         (_available, _start, _mode) = (available, start, mode);
         (_across, _hung, _cloned, _shown, _head) = (indent, 0, 0, start, 0);
         _tails = 0;
-        (_last, _emergency, _found, _pending) = (null, null, null, null);
+        (_last, _emergency, _tight, _found, _pending) = (null, null, null, null, null);
         text.StartAt(start);
         var (item, isEmpty) = (text.ItemAt(start), true);
 
-        for (var level = item < items.Count ? text.Around[item] : null; level is not null; level = level.Outer)
+        if (item < items.Count && text.Around[item] is { } around)
         {
-            if (LineContext.IsCloned(level.Box))
-            {
-                var edges = context.EdgesOf(level.Box);
-                (_across, _cloned) = (_across + edges.Before, _cloned + edges.After);
-            }
+            var open = context.OpenOf(around);
+            (_across, _cloned) = (indent + open.Before, open.After);
         }
 
         for (; item < items.Count; item++)
@@ -169,7 +175,7 @@ internal sealed class LineFinder(LineContext context)
             {
                 _hung += width;
             }
-            else if ((LineBreakKind)(marks & LineMarks.Break) != LineBreakKind.Hyphen && text.Text[place] != '\n')
+            else if ((LineBreakKind)(marks & LineMarks.Break) != LineBreakKind.Hyphen && !LineText.IsEnd(text.Text[place]))
             {
                 (_hung, _shown) = (0, place + 1);
             }
@@ -238,15 +244,16 @@ internal sealed class LineFinder(LineContext context)
         if (kind == LineBreakKind.Forced && _mode != FindMode.Least && _hung > 0 && (context.Text.Marks[_shown] & LineMarks.Hangs) != 0)
         {
             _hung = Math.Clamp(_across + _cloned - _available, 0, _hung);
-            _shown = context.Text.Text[place - 1] == '\n' ? place - 1 : place;
+            _shown = LineText.IsEnd(context.Text.Text[place - 1]) ? place - 1 : place;
         }
 
-        var width = _across - _hung + _cloned;
+        var (width, hyphen) = (_across - _hung + _cloned, 0d);
 
         if (kind == LineBreakKind.Hyphen)
         {
             var (style, language) = context.TextAt(item);
-            width += LineFonts.WidthOf(context.Fonts.HyphenOf(style, language));
+            hyphen = LineFonts.WidthOf(context.Fonts.HyphenOf(style, language));
+            width += hyphen;
         }
 
         // What the last letters take on their own changes by little: it is of no matter but where the line is about full.
@@ -257,11 +264,19 @@ internal sealed class LineFinder(LineContext context)
         }
 
         var end = new LineEnd(place, _shown, kind, width);
-        var fits = width - _available <= Slack;
+        var fits = Fits(width, _available);
+
+        // The hyphen may have no room where the rest of the word has.
+        if (kind == LineBreakKind.Hyphen && !fits && Fits(width - hyphen, _available))
+        {
+            _tight ??= end;
+
+            return false;
+        }
 
         if (kind == LineBreakKind.Forced || !fits)
         {
-            var earlier = fits ? null : _last ?? _emergency;
+            var earlier = fits ? null : _last ?? _emergency ?? _tight;
             _found = earlier ?? (_mode == FindMode.Clip && !fits ? end with { Shown = _start } : end with { IsLast = item == context.Text.Content.Items.Count });
         }
         else if (kind == LineBreakKind.Emergency)

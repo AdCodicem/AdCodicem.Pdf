@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using AdCodicem.Pdf.Html.Boxes;
@@ -15,7 +16,13 @@ namespace AdCodicem.Pdf.Html.Text.Lines;
 /// </remarks>
 internal sealed class LineText
 {
+    /// <summary>How many characters have their glyphs at most before the line that is made, which those after it may then go back to.</summary>
+    internal const int MostKept = 2 * TextShaper.MostShaped;
+
     private const char SoftHyphen = '\u00AD';
+
+    private static readonly SearchValues<char> Ends = SearchValues.Create("\n\v\f\u0085\u2028\u2029");
+    private static readonly SearchValues<char> Objects = SearchValues.Create("\t\n\v\f\u0085\u2028\u2029");
 
     /// <summary>What each part of the text is shaped as. A tab and the end of a line have no glyph: the lines give them their width.</summary>
     private readonly List<TextPart> _parts = [];
@@ -178,7 +185,7 @@ internal sealed class LineText
     /// <param name="place">Where the line starts.</param>
     public void StartAt(int place)
     {
-        if (place >= _from && place - _from <= 2 * TextShaper.MostShaped)
+        if (place >= _from && place - _from <= MostKept)
         {
             return;
         }
@@ -206,7 +213,8 @@ internal sealed class LineText
 
         if (gone < Runs.Count)
         {
-            var start = Runs[gone].Start;
+            // An end of a line and a tab are in no run: the line may start at one.
+            var start = Math.Min(Runs[gone].Start, place);
             Runs.RemoveRange(0, gone);
             _across.AsSpan(start - _from, _to - start + 1).CopyTo(_across);
             _from = start;
@@ -408,14 +416,14 @@ internal sealed class LineText
         for (var at = 1; at < Marks.Length; at++)
         {
             // A space that would be lost, or go out of the line, never starts one; nor does a soft hyphen, which shows nothing there.
-            if (((Marks[at] & (LineMarks.Lost | LineMarks.Hangs)) != 0 || Text[at] == SoftHyphen) && Text[at - 1] != '\n')
+            if (((Marks[at] & (LineMarks.Lost | LineMarks.Hangs)) != 0 || Text[at] == SoftHyphen) && !IsEnd(Text[at - 1]))
             {
                 Marks[at - 1] &= ~(LineMarks.Break | LineMarks.IsAnywhere);
             }
         }
 
         // The end of the text is that of a line, whatever is after it: no line has to end there, but the last.
-        if (last >= 0 && Text[last] != '\n')
+        if (last >= 0 && !IsEnd(Text[last]))
         {
             Marks[last] &= ~LineMarks.Break;
         }
@@ -430,11 +438,16 @@ internal sealed class LineText
         }
     }
 
+    /// <summary>Gives whether a character ends its line wherever it is, and is not drawn: those of the classes BK, LF and NL (CSS Text 3, section 5.1).</summary>
+    /// <param name="character">The character.</param>
+    /// <returns>Whether it does.</returns>
+    public static bool IsEnd(char character) => Ends.Contains(character);
+
     private void AddParts(InlineText text, int from, int to, TextPartKind kind)
     {
         while (from < to)
         {
-            var length = Text.AsSpan(from, to - from).IndexOfAny('\t', '\n');
+            var length = Text.AsSpan(from, to - from).IndexOfAny(Objects);
             length = length < 0 ? to - from : length;
 
             if (length > 0)
@@ -473,7 +486,7 @@ internal sealed class LineText
             {
                 marks |= space;
 
-                if (text.WhiteSpaceCollapse == Keyword.BreakSpaces && at + 1 < Text.Length && Text[at + 1] != '\n')
+                if (text.WhiteSpaceCollapse == Keyword.BreakSpaces && at + 1 < Text.Length && !IsEnd(Text[at + 1]))
                 {
                     marks = MarksOf(LineBreakKind.Opportunity);
                 }
@@ -503,7 +516,7 @@ internal sealed class LineText
         }
 
         var text = Text.AsSpan(start, TextShaper.MostShaped);
-        var cut = text.LastIndexOf('\n') + 1;
+        var cut = text.LastIndexOfAny(Ends) + 1;
         cut = cut > 0 ? cut : text.LastIndexOf(' ') + 1;
 
         for (var at = text.Length; cut == 0 && at > 0; at--)

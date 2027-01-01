@@ -33,6 +33,38 @@ public sealed class LineBreakingTests
     [InlineData("line-break: anywhere", "a unbreakable", "a un|brea|kabl|e")]
     public void A_word_too_long_for_its_line_is_cut_where_its_style_lets_it(string style, string text, string lines) => LineBench.Break($"<div style=\"width: 32px; {style}\">{text}</div>").Should().Be(lines);
 
+    /// <summary>A carriage return, which HTML has where it is written as a reference alone, is a space (CSS Text 3, section 4).</summary>
+    [Theory]
+    [InlineData("<div>a</div>&#13;\n<div>b</div>&#13;\n<div>c</div>", "a|b|c")]
+    [InlineData("<p>&#13;&#10;</p>", "")]
+    [InlineData("<div style=\"width: 47px\">foo bar&#13;&#10;bazar</div>", "foo bar|bazar")]
+    [InlineData("<div style=\"white-space: pre\">foo&#13;bar</div>", "foo bar")]
+    [InlineData("<div style=\"white-space-collapse: preserve-spaces\">foo&#13;bar</div>", "foo bar")]
+    public void A_carriage_return_is_a_space(string body, string lines) => LineBench.Break(body).Should().Be(lines);
+
+    /// <summary>Other ends of a line end it in any style, and take no room (CSS Text 3, section 5.1).</summary>
+    [Theory]
+    [InlineData("\u2028")]
+    [InlineData("\u2029")]
+    [InlineData("\v")]
+    [InlineData("\u0085")]
+    public void A_line_ends_at_each_sign_of_its_end(string end)
+    {
+        using var bench = new LineBench();
+        var lines = bench.LinesIn($"<div style=\"width: 100px; text-align: right; text-indent: 9px each-line\">foo{end}foo</div>");
+
+        lines.Should().HaveCount(2);
+        lines.Select(static line => (line.Left, LineBench.TextOf(line.Fragment).TrimEnd('\v', '\u0085', '\u2028', '\u2029'))).Distinct().Should().HaveCount(1);
+    }
+
+    /// <summary>A soft hyphen with no room for its hyphen is passed where the rest of the word has room; where nothing has, the line ends at the first. Each soft hyphen is written here as the hyphen it may be.</summary>
+    [Theory]
+    [InlineData("width: 26px", "foo&shy;l next", "foo-l|next")]
+    [InlineData("width: 24px", "foo&shy;bar", "foo-|bar")]
+    [InlineData("width: 24px", "foo&shy;l&shy;bar", "foo-|l-|bar")]
+    [InlineData("width: 22px", "a foo&shy;l next", "a|foo-|l|next")]
+    public void A_hyphen_needs_no_room_where_the_word_is_whole(string style, string text, string lines) => LineBench.Break($"<div style=\"{style}\">{text}</div>").Replace('\u2010', '-').Replace('\u00AD', '-').Should().Be(lines);
+
     /// <summary>The rules of a language and how strict they are. Chromium lets a small kana start a line but under the strict ones; CSS Text 3 does under the loose ones alone (section 5.3).</summary>
     [Theory]
     [InlineData("word-break: keep-all", "", "日本語日本語", "日本語日本語")]
@@ -225,6 +257,8 @@ public sealed class LineBreakingTests
     [InlineData("width: 60px; text-overflow: clip; overflow: hidden; white-space: nowrap", "one two three", "one two three")]
     [InlineData("width: 60px; text-overflow: ellipsis; white-space: nowrap", "one two three", "one two three")]
     [InlineData("width: 60px; text-overflow: '--'; overflow: hidden; white-space: nowrap", "one two three", "one tw--")]
+    [InlineData("font: 11px 'Liberation Mono'; width: 52.8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap", "INV-2026", "INV-2026")]
+    [InlineData("font: 13px 'Liberation Mono'; width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap", "0123456789", "0123456789")]
     [InlineData("width: 60px; text-overflow: clip ellipsis; overflow: hidden; white-space: nowrap", "one two three", "one tw…")]
     [InlineData("width: 60px; text-overflow: ''; overflow: hidden; white-space: nowrap", "one two three", "one two three")]
     [InlineData("width: 60px; text-overflow: '--------------------------------'; overflow: hidden; white-space: nowrap", "one two three", "o--------------------------------")]

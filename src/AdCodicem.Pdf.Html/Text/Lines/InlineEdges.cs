@@ -16,6 +16,14 @@ internal readonly record struct InlineEdges(BoxEdges Border, BoxEdges Padding, L
     /// <summary>Gets what it takes after.</summary>
     public double After => (Padding.Right + Border.Right + MarginRight).Pixels;
 
+    /// <summary>Gives them as where the box goes on from the line before.</summary>
+    /// <returns>Them.</returns>
+    public InlineEdges WithoutLeft() => new(Border with { Left = LayoutUnit.Zero }, Padding with { Left = LayoutUnit.Zero }, LayoutUnit.Zero, MarginRight);
+
+    /// <summary>Gives them as where the box goes on to the line after.</summary>
+    /// <returns>Them.</returns>
+    public InlineEdges WithoutRight() => new(Border with { Right = LayoutUnit.Zero }, Padding with { Right = LayoutUnit.Zero }, MarginLeft, LayoutUnit.Zero);
+
     /// <summary>Reads those of a style.</summary>
     /// <param name="style">The style.</param>
     /// <param name="width">What a share is of; null where it is not known.</param>
