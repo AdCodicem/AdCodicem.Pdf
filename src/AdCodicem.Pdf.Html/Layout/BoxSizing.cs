@@ -193,7 +193,11 @@ internal readonly struct BoxSizing
 
     private LayoutUnit EdgeOf(StyleValue value) => LengthOf(value, _width) ?? LayoutUnit.Zero;
 
-    private static LayoutUnit? LengthOf(StyleValue value, LayoutUnit? whole) => value switch
+    /// <summary>Gives a length, a share being of a whole.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="whole">What a share is of; null where it is not known.</param>
+    /// <returns>The length; null for a keyword, and for a share of what is not known.</returns>
+    internal static LayoutUnit? LengthOf(StyleValue value, LayoutUnit? whole) => value switch
     {
         LengthValue length => LayoutUnit.Of(length.Pixels),
         PercentageValue share when whole is { } of => LayoutUnit.Of(of.Pixels * share.Percent / 100),
