@@ -16,9 +16,6 @@ namespace AdCodicem.Pdf.Html.Boxes;
 /// <param name="cancellationToken">Checked as the document is walked.</param>
 internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, CancellationToken cancellationToken)
 {
-    /// <summary>The nodes walked between two checks of the token.</summary>
-    private const int NodesPerCheck = 4096;
-
     private readonly Stack<Level> _levels = [];
 
     /// <summary>What gathers lines, used again once the block it was for has ended.</summary>
@@ -27,7 +24,6 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     private readonly List<Box> _fixed = [];
 
     private Box? _root;
-    private int _walked;
 
     /// <summary>
     /// Gets the boxes that stay at one place of each page (<c>position: fixed</c>), in the order of the document. They are in no flow: a page before the element
@@ -46,10 +42,8 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         while (_levels.TryPeek(out var level))
         {
-            if (++_walked % NodesPerCheck == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
+            // At each, for a stylesheet can have the style of one take long.
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (level.Next == level.Nodes.Length)
             {
