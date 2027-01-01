@@ -272,6 +272,36 @@ public class CssSelectorParserTests
     }
 
     [Theory]
+    [InlineData("hover active focus focus-visible focus-within visited target target-within fullscreen modal autofill -webkit-autofill popover-open picture-in-picture user-valid user-invalid active-view-transition -webkit-full-screen")]
+    [InlineData("root scope empty first-child last-child first-of-type last-of-type only-child only-of-type")]
+    [InlineData("link any-link checked disabled enabled required optional read-write read-only placeholder-shown default indeterminate defined open")]
+    public void A_pseudo_class_misspelled_is_none(string names)
+    {
+        var table = names.Split(' ');
+
+        foreach (var name in table)
+        {
+            new SelectorBed("<p>").Parse(":" + name).Should().ContainSingle(name);
+            Misspelled.Of(name, table).Should().OnlyContain(other => new SelectorBed("<p>").Parse(":" + other) == null, name);
+        }
+    }
+
+    [Theory]
+    [InlineData("before after marker first-line first-letter placeholder footnote-call footnote-marker", "")]
+    [InlineData("selection backdrop target-text search-text spelling-error grammar-error cue view-transition checkmark picker-icon scroll-marker scroll-marker-group", "")]
+    [InlineData("highlight cue picker scroll-button", "(a)")]
+    public void A_pseudo_element_misspelled_is_none(string names, string argument)
+    {
+        var table = names.Split(' ');
+
+        foreach (var name in table)
+        {
+            new SelectorBed("<p>").Parse($"::{name}{argument}").Should().ContainSingle(name);
+            Misspelled.Of(name, table).Should().OnlyContain(other => new SelectorBed("<p>").Parse($"::{other}{argument}") == null, name);
+        }
+    }
+
+    [Theory]
     [InlineData("a,b , c", 3)]
     [InlineData(" a ", 1)]
     [InlineData("a/**/.b", 1)]
