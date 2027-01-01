@@ -210,13 +210,20 @@ internal static class FreeTextFormat
     /// <summary>Gives a color as CSS writes it, in 8 bits for each amount of a screen.</summary>
     internal static string ColorOf(PdfColor color)
     {
+        var (red, green, blue) = BytesOf(color);
+        return string.Create(CultureInfo.InvariantCulture, $"#{red:X2}{green:X2}{blue:X2}");
+    }
+
+    /// <summary>Gives the amounts of red, green and blue a screen shows a color with, in 255ths.</summary>
+    internal static (int Red, int Green, int Blue) BytesOf(PdfColor color)
+    {
         var (red, green, blue) = color switch
         {
             PdfGrayColor gray => (gray.Level, gray.Level, gray.Level),
             PdfRgbColor rgb => (rgb.Red, rgb.Green, rgb.Blue),
             PdfCmykColor ink => ((1 - ink.Cyan) * (1 - ink.Black), (1 - ink.Magenta) * (1 - ink.Black), (1 - ink.Yellow) * (1 - ink.Black)),
         };
-        return string.Create(CultureInfo.InvariantCulture, $"#{Byte(red):X2}{Byte(green):X2}{Byte(blue):X2}");
+        return (Byte(red), Byte(green), Byte(blue));
 
         static int Byte(double amount) => (int)Math.Round(amount * 255);
     }

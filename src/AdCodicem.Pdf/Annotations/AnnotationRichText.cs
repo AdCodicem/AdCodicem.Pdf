@@ -6,7 +6,7 @@ using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Annotations;
 
-/// <summary>Reads the text of an annotation's rich text, which is XHTML (ISO 32000-2, 12.7.4.4), and nothing of its looks.</summary>
+/// <summary>Reads the text of an annotation's rich text, which is XHTML (ISO 32000-2, 12.7.4.4), and what its styles ask for where that is asked.</summary>
 internal static class AnnotationRichText
 {
     private static readonly XmlReaderSettings Settings = new()
@@ -43,7 +43,8 @@ internal static class AnnotationRichText
     /// <param name="takes">Tells whether to read markup that takes so many bytes past what is read of any.</param>
     /// <param name="decoded">How many bytes decoding it produced, whatever is left of them; 0 where nothing encodes it.</param>
     /// <param name="isIllFormed">Whether what the file holds, no guard having cut it, is not well-formed XML.</param>
-    public static string? Read(PdfObject value, PdfDiagnostics guards, Func<long, bool> takes, out long decoded, out bool isIllFormed)
+    /// <param name="looks">Is added the style of each part of the text; null to read the text alone.</param>
+    public static string? Read(PdfObject value, PdfDiagnostics guards, Func<long, bool> takes, out long decoded, out bool isIllFormed, TextLooks? looks = null)
     {
         decoded = 0;
         isIllFormed = false;
@@ -66,11 +67,17 @@ internal static class AnnotationRichText
         {
             using var reader = XmlReader.Create(new StringReader(held.ToText()), Settings);
 
+            var styles = new Stack<DefaultStyle>();
             var paragraphs = 0;
             var isParted = false;
 
             while (reader.Read())
             {
+                if (looks is not null)
+                {
+                    Look(reader, styles, looks);
+                }
+
                 switch (reader.NodeType)
                 {
                     case XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.SignificantWhitespace:
@@ -107,6 +114,33 @@ internal static class AnnotationRichText
         }
 
         return read.ToString().TrimEnd('\n');
+    }
+
+    /// <summary>Follows the style of what <paramref name="reader"/> is at, that of each element left open on a stack, and adds that of a text that shows.</summary>
+    private static void Look(XmlReader reader, Stack<DefaultStyle> styles, TextLooks looks)
+    {
+        switch (reader.NodeType)
+        {
+            case XmlNodeType.Element when !reader.IsEmptyElement:
+                styles.TryPeek(out var around);
+                var own = reader.LocalName switch
+                {
+                    "b" or "strong" => DefaultStyle.Read("font-weight:bold", around),
+                    "i" or "em" => DefaultStyle.Read("font-style:italic", around),
+                    "u" or "ins" => DefaultStyle.Read("text-decoration:underline", around),
+                    "s" or "strike" or "del" => DefaultStyle.Read("text-decoration:line-through", around),
+                    "sub" or "sup" => DefaultStyle.Read("vertical-align:super", around),
+                    _ => around ?? DefaultStyle.Read([]),
+                };
+                styles.Push(reader.GetAttribute("style") is { } said ? DefaultStyle.Read(said, own) : own);
+                break;
+            case XmlNodeType.EndElement:
+                _ = styles.Pop();
+                break;
+            case XmlNodeType.Text or XmlNodeType.CDATA when styles.TryPeek(out var style) && !string.IsNullOrWhiteSpace(reader.Value):
+                looks.Add(style);
+                break;
+        }
     }
 
     /// <summary>

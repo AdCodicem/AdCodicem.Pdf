@@ -88,5 +88,5 @@ annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default);
 ```
 
 Each is drawn as the library draws one of its own of that kind, from the colors, lines, words and opacity the file gives it. A free text is set in the fonts of
-the annotator, which may break its lines elsewhere, in the size, the weight, the slant and the color the file says. What is drawn near to what the file asks for, a cloudy border as a plain one for example, is reported. So are those that
+the annotator, which may break its lines elsewhere, in the size, the weight, the slant and the color the file says. What is drawn near to what the file asks for, a cloudy border as a plain one or a rich text in one style for example, is reported. So are those that
 stay as they were: stamps, whose picture nothing in the file gives, and the kinds the library does not draw. An answer to a comment has nothing to draw.
