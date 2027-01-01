@@ -37,7 +37,7 @@ public sealed record PdfRenderOptions
         }
     } = [];
 
-    /// <summary>Gets the size of the pages; <see cref="PdfPageSize.A4"/> by default.</summary>
+    /// <summary>Gets the size of the pages; <see cref="PdfPageSize.A4"/> by default. The <c>size</c> that an <c>@page</c> rule of the document gives a page wins over it.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     public PdfPageSize PageSize
     {
@@ -45,7 +45,7 @@ public sealed record PdfRenderOptions
         init => field = value ?? throw new ArgumentNullException(nameof(PageSize));
     } = PdfPageSize.A4;
 
-    /// <summary>Gets what is kept blank on the sides of the pages; 2 cm on each by default. A renderer refuses margins that leave no room on a page of <see cref="PageSize"/>.</summary>
+    /// <summary>Gets what is kept blank on the sides of the pages; 2 cm on each by default. The margins that an <c>@page</c> rule of the document gives a page win over them. A renderer refuses margins that leave no room on a page of <see cref="PageSize"/>.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>
     public PdfPageMargins Margins
     {

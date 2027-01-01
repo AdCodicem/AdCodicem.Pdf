@@ -49,8 +49,8 @@ internal sealed class BlockFrame
     private LayoutUnit _clonedAfter;
     private readonly LayoutUnit _repeatedAfter;
 
-    /// <summary>Where the block was when it was told that the page may end before it; null where it was not.</summary>
-    private LayoutUnit? _arrivedAt;
+    /// <summary>Whether the place before the block, or before those that start where it does, is taken note of.</summary>
+    private bool _hasArrived;
 
     /// <summary>What is asked of the place between two blocks that others, which are out of the flow, are between; null where none is.</summary>
     private BreakValue? _askedAhead;
@@ -431,7 +431,7 @@ internal sealed class BlockFrame
     {
         var before = flow;
 
-        if (Page is not null && flow.FirstLine is null && Marker?.FirstLine is { Baseline: var rise })
+        if (Page is not null && Marker?.FirstLine is { Baseline: var rise })
         {
             // A marker with no line to stand on has one of its own, which those of the list items around stand on.
             Settle(flow, TopOf(flow.Before) + Edges.Top, rise, TopOf(flow.Before));
@@ -492,7 +492,7 @@ internal sealed class BlockFrame
                 return default;
             }
 
-            if (_from is null && height > LayoutUnit.Zero)
+            if (_from is null)
             {
                 Arrive(top);
             }
@@ -676,18 +676,18 @@ internal sealed class BlockFrame
             // The first block in another starts where that one does, which its margins move too: the page ends before them all.
             var first = this;
 
-            first._arrivedAt = top;
+            _hasArrived = true;
 
             while (first is { _parent: { _from: null, _parent: not null } around } && around.HasNothingIn(first._around) && (first._around.IsOpen || around.TopOf(first._around.Before) == top))
             {
-                if (around._arrivedAt == top)
+                if (around._hasArrived)
                 {
                     // It was told already: blocks deep in one another would each tell it for all of those around.
                     return;
                 }
 
                 first = around;
-                first._arrivedAt = top;
+                first._hasArrived = true;
             }
 
             first._parent?.Offer(first._around, new NextChild(first._index), BreakRank.Edge);
