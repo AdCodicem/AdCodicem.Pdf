@@ -91,6 +91,8 @@ public sealed class PaginatorTests
     [InlineData("<div id=a style='margin-top: 10px'><div id=e style='margin-top: 30px'></div><img id=g style='display: block; height: 80px'></div>", " | a 0 80, e 0 0, g 0 80")]
     [InlineData("<div id=a style='margin-top: 10px'><div id=b><div id=e style='margin-top: 30px'></div><img id=g style='display: block; height: 80px'></div></div>", " | a 0 80, b 0 80, e 0 0, g 0 80")]
     [InlineData("<div id=f style='break-inside: avoid; padding-bottom: 60px'><div id=c style='height: 20px'><div id=e style='margin-top: 30px'></div></div></div>", " | f 0 80, c 0 20, e 0 0")]
+    [InlineData("<div id=f style='break-inside: avoid; padding-bottom: 60px'><div id=c style='height: 20px'><div id=e style='margin-bottom: 30px'></div></div></div>", " | f 0 80, c 0 20, e 0 0")]
+    [InlineData("<div id=a style='margin-top: 30px; display: flow-root'><img id=g style='display: block; height: 80px'></div>", " | a 0 80, g 0 80")]
     public void A_page_ends_before_the_blocks_that_a_margin_in_them_moves(string body, string pages)
     {
         var bench = new PageBench();
@@ -110,6 +112,11 @@ public sealed class PaginatorTests
     public void A_marker_on_a_page_lower_than_it_is_not_on_the_next() =>
         new PageBench { HeightOf = _ => 7 }.SayAll("<div id=o data-marker='line-height: 80px' style='display: list-item; list-style-type: decimal'><div id=a data-marker='line-height: 30px' style='display: list-item; list-style-type: decimal'></div></div>")
             .Should().Be("o 0 7, a 25 0" + string.Concat(Enumerable.Repeat(" | o 0 7, a 0 7", 4)) + " | o 0 2, a 0 2");
+
+    /// <summary>What is after a line whose letters stand under its end is not moved by a marker that does not stand on it.</summary>
+    [Fact]
+    public void A_line_lower_than_its_letters_leaves_what_is_after_where_it_is() =>
+        PageBench.Say("<div style='box-decoration-break: clone; padding-bottom: 70px'><div id=l data-marker='line-height: 80px' style='display: list-item; list-style-type: decimal; font-size: 10px; line-height: 3px'>a</div></div><div id=z style='line-height: 10px'>x</div>").Should().Be("l 0 0 | l 0 30 | l 0 30 | l 0 20, z 90 10");
 
     /// <summary>A line may be lower than its letters, and what is left of it on a page have no baseline for the marker to stand on.</summary>
     [Theory]
