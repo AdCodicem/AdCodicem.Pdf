@@ -76,11 +76,11 @@ public class HtmlContractTests
     [Fact]
     public void A_request_says_what_is_asked_for_and_where()
     {
-        new HtmlResourceRequest("logo.svg", HtmlResourceKind.Image, Place).Should()
+        new HtmlResourceRequest((HtmlResourceAddress)"logo.svg", HtmlResourceKind.Image, Place).Should()
             .Match<HtmlResourceRequest>(request => request.Address == "logo.svg" && request.Kind == HtmlResourceKind.Image && request.Location == Place);
-        Refuses<ArgumentException>(() => _ = new HtmlResourceRequest(string.Empty, HtmlResourceKind.Image, Place), "address");
-        Refuses<ArgumentNullException>(() => _ = new HtmlResourceRequest("a", HtmlResourceKind.Image, null!), "location");
-        Refuses<ArgumentOutOfRangeException>(() => _ = new HtmlResourceRequest("a", (HtmlResourceKind)9, Place), "kind");
+        Refuses<ArgumentException>(() => _ = new HtmlResourceRequest(default(HtmlResourceAddress), HtmlResourceKind.Image, Place), "address");
+        Refuses<ArgumentNullException>(() => _ = new HtmlResourceRequest((HtmlResourceAddress)"a", HtmlResourceKind.Image, null!), "location");
+        Refuses<ArgumentOutOfRangeException>(() => _ = new HtmlResourceRequest((HtmlResourceAddress)"a", (HtmlResourceKind)9, Place), "kind");
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class HtmlContractTests
     [Fact]
     public void What_became_of_a_resource_is_said_of_its_request()
     {
-        var request = new HtmlResourceRequest("logo.svg", HtmlResourceKind.Image, Place);
+        var request = new HtmlResourceRequest((HtmlResourceAddress)"logo.svg", HtmlResourceKind.Image, Place);
         var use = new HtmlResourceUse(request, new HtmlResourceLoaded(12, (PdfMediaType)"image/svg+xml"));
 
         use.Request.Should().BeSameAs(request);
@@ -137,7 +137,7 @@ public class HtmlContractTests
     [Fact]
     public void What_became_of_a_resource_reads_as_a_sentence()
     {
-        var request = new HtmlResourceRequest("logo.svg", HtmlResourceKind.Image, Place);
+        var request = new HtmlResourceRequest((HtmlResourceAddress)"logo.svg", HtmlResourceKind.Image, Place);
 
         TextOf(new HtmlResourceLoaded(1200)).Should().Be("logo.svg, asked for at invoice.html:12:5: 1200 bytes read");
         TextOf(new HtmlResourceRefused("not ours")).Should().EndWith(": refused: not ours");
@@ -176,7 +176,7 @@ public class HtmlContractTests
     [Fact]
     public void A_list_given_is_copied()
     {
-        var use = new HtmlResourceUse(new HtmlResourceRequest("a", HtmlResourceKind.Font, Place), new HtmlResourceMissing());
+        var use = new HtmlResourceUse(new HtmlResourceRequest((HtmlResourceAddress)"a", HtmlResourceKind.Font, Place), new HtmlResourceMissing());
         HtmlResourcePlace[] places = [new HtmlFolderPlace("a")];
         HtmlStylesheet[] stylesheets = [HtmlStylesheet.FromText("a")];
         PdfRenderFinding[] findings = [new(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.LimitPages, "a")];
@@ -265,7 +265,7 @@ public class HtmlContractTests
     [Fact]
     public void A_result_holds_what_a_render_made()
     {
-        var use = new HtmlResourceUse(new HtmlResourceRequest("a", HtmlResourceKind.Font, Place), new HtmlResourceMissing());
+        var use = new HtmlResourceUse(new HtmlResourceRequest((HtmlResourceAddress)"a", HtmlResourceKind.Font, Place), new HtmlResourceMissing());
         var result = new PdfRenderResult(3, 2, [use], PdfRenderReport.Empty);
 
         result.Should().Match<PdfRenderResult>(made => made.PageCount == 3 && made.LayoutPasses == 2 && made.Report == PdfRenderReport.Empty);

@@ -10,6 +10,9 @@ public sealed class PdfRenderLimitsBuilderTests() : OptionsBuilderTests<PdfRende
         new("CapPages", builder => builder.CapPages(9), limits => limits with { MaxPages = 9 }),
         new("CapSelectorMatchingSteps", builder => builder.CapSelectorMatchingSteps(9), limits => limits with { MaxSelectorMatchingSteps = 9 }),
         new("CapCustomPropertyExpansion", builder => builder.CapCustomPropertyExpansion(9), limits => limits with { MaxCustomPropertyExpansion = 9 }),
+        new("CapResourceCount", builder => builder.CapResourceCount(9), limits => limits with { MaxResourceCount = 9 }),
+        new("CapResourceLength", builder => builder.CapResourceLength(9), limits => limits with { MaxResourceLength = 9 }),
+        new("CapTotalResourceLength", builder => builder.CapTotalResourceLength(9), limits => limits with { MaxTotalResourceLength = 9 }),
     ])
 {
     protected override PdfRenderLimitsBuilder Create() => PdfRenderLimits.CreateBuilder();

@@ -1766,7 +1766,13 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitRebuildReads;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitResourceCount;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitResourceLength;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitResourceSearch;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitResourceTotalLength;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitSelectorCost;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -1801,6 +1807,12 @@ namespace AdCodicem.Pdf.Diagnostics
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode OutlineItemsIgnored;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode PagesRepeatsCut;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ResourceFailed;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ResourceNotFound;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ResourceRefused;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode RevisionEndNotFound;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -6840,6 +6852,64 @@ namespace AdCodicem.Pdf.Html
         public HtmlResolverPlace(AdCodicem.Pdf.Html.IHtmlResourceResolver resolver) { }
         public AdCodicem.Pdf.Html.IHtmlResourceResolver Resolver { get; }
     }
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="The address of a resource: an absolute URL, or a path relative to a place, such a" +
+        "s images/logo.svg.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true, MaxLength=8192)]
+    [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Html.HtmlResourceAddress.ValueTypeConverter))]
+    [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Html.HtmlResourceAddress.ValueJsonConverter))]
+    public readonly struct HtmlResourceAddress : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectNormalizer<string>, AdCodicem.ValueObjects.IValueObjectValidator<string>, AdCodicem.ValueObjects.IValueObject<string>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Html.HtmlResourceAddress, string>, System.IComparable, System.IComparable<AdCodicem.Pdf.Html.HtmlResourceAddress>, System.IEquatable<AdCodicem.Pdf.Html.HtmlResourceAddress>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Html.HtmlResourceAddress>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Html.HtmlResourceAddress>
+    {
+        public bool IsAbsolute { get; }
+        public System.Collections.Generic.IReadOnlyList<string> Names { get; }
+        public string Value { get; }
+        public static AdCodicem.ValueObjects.Metadata.ValueObjectSchema Schema { get; }
+        public int CompareTo(AdCodicem.Pdf.Html.HtmlResourceAddress other) { }
+        public bool Equals(AdCodicem.Pdf.Html.HtmlResourceAddress other) { }
+        public override bool Equals(object? obj) { }
+        public override int GetHashCode() { }
+        public override string ToString() { }
+        public string ToString(string? format, System.IFormatProvider? formatProvider) { }
+        public bool TryFormat(System.Span<char> destination, out int charsWritten, System.ReadOnlySpan<char> format, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Html.HtmlResourceAddress Create(string value) { }
+        public static AdCodicem.Pdf.Html.HtmlResourceAddress CreateUnchecked(string value) { }
+        public static string Normalize(string value) { }
+        public static string NormalizeValue(string value) { }
+        public static AdCodicem.Pdf.Html.HtmlResourceAddress Parse(string s) { }
+        public static AdCodicem.Pdf.Html.HtmlResourceAddress Parse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider) { }
+        public static AdCodicem.Pdf.Html.HtmlResourceAddress Parse(string s, System.IFormatProvider? provider) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Html.HtmlResourceAddress result) { }
+        public static bool TryCreate(string value, out AdCodicem.Pdf.Html.HtmlResourceAddress result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, out AdCodicem.Pdf.Html.HtmlResourceAddress result) { }
+        public static bool TryParse(string? s, out AdCodicem.Pdf.Html.HtmlResourceAddress result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Html.HtmlResourceAddress result) { }
+        public static bool TryParse(string? s, System.IFormatProvider? provider, out AdCodicem.Pdf.Html.HtmlResourceAddress result) { }
+        public static bool TryParse(System.ReadOnlySpan<char> s, System.IFormatProvider? provider, out AdCodicem.Pdf.Html.HtmlResourceAddress result, out AdCodicem.ValueObjects.ValidationResult validation) { }
+        public static AdCodicem.ValueObjects.ValidationResult Validate(in string value) { }
+        public static AdCodicem.ValueObjects.ValidationResult ValidateValue(in string value) { }
+        public static AdCodicem.Pdf.Html.HtmlResourceAddress op_Explicit(string value) { }
+        public static string op_Implicit(AdCodicem.Pdf.Html.HtmlResourceAddress valueObject) { }
+        public static bool operator !=(AdCodicem.Pdf.Html.HtmlResourceAddress left, AdCodicem.Pdf.Html.HtmlResourceAddress right) { }
+        public static bool operator <(AdCodicem.Pdf.Html.HtmlResourceAddress left, AdCodicem.Pdf.Html.HtmlResourceAddress right) { }
+        public static bool operator <=(AdCodicem.Pdf.Html.HtmlResourceAddress left, AdCodicem.Pdf.Html.HtmlResourceAddress right) { }
+        public static bool operator ==(AdCodicem.Pdf.Html.HtmlResourceAddress left, AdCodicem.Pdf.Html.HtmlResourceAddress right) { }
+        public static bool operator >(AdCodicem.Pdf.Html.HtmlResourceAddress left, AdCodicem.Pdf.Html.HtmlResourceAddress right) { }
+        public static bool operator >=(AdCodicem.Pdf.Html.HtmlResourceAddress left, AdCodicem.Pdf.Html.HtmlResourceAddress right) { }
+        public sealed class ValueJsonConverter : System.Text.Json.Serialization.JsonConverter<AdCodicem.Pdf.Html.HtmlResourceAddress>
+        {
+            public ValueJsonConverter() { }
+            public override AdCodicem.Pdf.Html.HtmlResourceAddress Read(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override AdCodicem.Pdf.Html.HtmlResourceAddress ReadAsPropertyName(ref System.Text.Json.Utf8JsonReader reader, System.Type typeToConvert, System.Text.Json.JsonSerializerOptions options) { }
+            public override void Write(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Html.HtmlResourceAddress value, System.Text.Json.JsonSerializerOptions options) { }
+            public override void WriteAsPropertyName(System.Text.Json.Utf8JsonWriter writer, AdCodicem.Pdf.Html.HtmlResourceAddress value, System.Text.Json.JsonSerializerOptions options) { }
+        }
+        public sealed class ValueTypeConverter : System.ComponentModel.TypeConverter
+        {
+            public ValueTypeConverter() { }
+            public override bool CanConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Type sourceType) { }
+            public override bool CanConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Type? destinationType) { }
+            public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
+            public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
+        }
+    }
     [System.Runtime.CompilerServices.Union]
     public struct HtmlResourceAnswer : System.Runtime.CompilerServices.IUnion
     {
@@ -6909,8 +6979,8 @@ namespace AdCodicem.Pdf.Html
     }
     public sealed record HtmlResourceRequest : System.IEquatable<AdCodicem.Pdf.Html.HtmlResourceRequest>
     {
-        public HtmlResourceRequest(string address, AdCodicem.Pdf.Html.HtmlResourceKind kind, AdCodicem.Pdf.Html.HtmlLocation location) { }
-        public string Address { get; }
+        public HtmlResourceRequest(AdCodicem.Pdf.Html.HtmlResourceAddress address, AdCodicem.Pdf.Html.HtmlResourceKind kind, AdCodicem.Pdf.Html.HtmlLocation location) { }
+        public AdCodicem.Pdf.Html.HtmlResourceAddress Address { get; }
         public AdCodicem.Pdf.Html.HtmlResourceKind Kind { get; }
         public AdCodicem.Pdf.Html.HtmlLocation Location { get; }
     }
@@ -6996,7 +7066,10 @@ namespace AdCodicem.Pdf.Html
         public int MaxDocumentLength { get; init; }
         public int MaxNodes { get; init; }
         public int MaxPages { get; init; }
+        public int MaxResourceCount { get; init; }
+        public int MaxResourceLength { get; init; }
         public int MaxSelectorMatchingSteps { get; init; }
+        public int MaxTotalResourceLength { get; init; }
         public static AdCodicem.Pdf.Html.PdfRenderLimits Default { get; }
         public static AdCodicem.Pdf.Html.PdfRenderLimits Unbounded { get; }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder ToBuilder() { }
@@ -7010,7 +7083,10 @@ namespace AdCodicem.Pdf.Html
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapDocumentLength(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapNodes(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapPages(int limit) { }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapResourceCount(int limit) { }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapResourceLength(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapSelectorMatchingSteps(int limit) { }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapTotalResourceLength(int limit) { }
     }
     public sealed record PdfRenderOptions : System.IEquatable<AdCodicem.Pdf.Html.PdfRenderOptions>
     {

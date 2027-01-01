@@ -33,6 +33,10 @@ public sealed class PdfRenderResult
     public int LayoutPasses { get; }
 
     /// <summary>Gets the resources the document asked for, each once, in the order they were met, and what became of each.</summary>
+    /// <remarks>
+    /// One asked for as two kinds is there twice. What a <c>data:</c> address holds is asked of nobody, and is not there; nor is what comes past
+    /// <see cref="PdfRenderLimits.MaxResourceCount"/>, nor what is written as no <see cref="HtmlResourceAddress"/>, which <see cref="Report"/> alone says.
+    /// </remarks>
     public IReadOnlyList<HtmlResourceUse> Resources { get; }
 
     /// <summary>Gets what the PDF does not show as the document asks, and what is worth knowing of it.</summary>

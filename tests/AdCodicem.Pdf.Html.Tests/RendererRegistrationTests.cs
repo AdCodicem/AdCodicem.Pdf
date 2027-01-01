@@ -47,7 +47,10 @@ public class RendererRegistrationTests
             ["Renderer:Limits:MaxBoxDepth"] = "8",
             ["Renderer:Limits:MaxPages"] = "9",
             ["Renderer:Limits:MaxSelectorMatchingSteps"] = "10",
-            ["Renderer:Limits:MaxCustomPropertyExpansion"] = "11",
+            ["Renderer:Limits:MaxResourceCount"] = "11",
+            ["Renderer:Limits:MaxResourceLength"] = "12",
+            ["Renderer:Limits:MaxTotalResourceLength"] = "13",
+            ["Renderer:Limits:MaxCustomPropertyExpansion"] = "14",
         }).Build();
         using var alone = new ServiceCollection().AddPdfRenderer(configuration.GetSection("Renderer")).BuildServiceProvider();
         using var beside = new ServiceCollection().AddAdCodicemPdf(configuration).AddPdfRenderer().BuildServiceProvider();
@@ -58,7 +61,18 @@ public class RendererRegistrationTests
             options.Generation.Version.Should().Be(PdfOutputVersion.Pdf20);
             options.FindingCapacity.Should().Be(7);
             options.ThrowOnLimit.Should().BeTrue();
-            options.Limits.Should().Be(new PdfRenderLimits { MaxDocumentLength = 6, MaxNodes = 7, MaxBoxDepth = 8, MaxPages = 9, MaxSelectorMatchingSteps = 10, MaxCustomPropertyExpansion = 11 });
+            options.Limits.Should().Be(new PdfRenderLimits
+            {
+                MaxDocumentLength = 6,
+                MaxNodes = 7,
+                MaxBoxDepth = 8,
+                MaxPages = 9,
+                MaxSelectorMatchingSteps = 10,
+                MaxResourceCount = 11,
+                MaxResourceLength = 12,
+                MaxTotalResourceLength = 13,
+                MaxCustomPropertyExpansion = 14,
+            });
         }
     }
 

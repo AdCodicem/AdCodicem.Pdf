@@ -30,6 +30,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Resources the build names itself, as an application's. -->
+    <EmbeddedResource Include="Templates/**/*.css" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="AwesomeAssertions" />
     <Using Include="NSubstitute" />
     <Using Include="Xunit" />

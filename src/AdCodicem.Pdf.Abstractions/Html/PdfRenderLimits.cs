@@ -23,6 +23,9 @@ public sealed record PdfRenderLimits
         MaxPages = int.MaxValue,
         MaxSelectorMatchingSteps = int.MaxValue,
         MaxCustomPropertyExpansion = int.MaxValue,
+        MaxResourceCount = int.MaxValue,
+        MaxResourceLength = int.MaxValue,
+        MaxTotalResourceLength = int.MaxValue,
     };
 
     /// <summary>
@@ -129,6 +132,53 @@ public sealed record PdfRenderLimits
             field = value;
         }
     } = 65_536;
+
+    /// <summary>
+    /// Gets how many resources a document may ask for, those refused and those not found counted; 1,024 by default. Those after are not asked for, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitResourceCount"/> reported.
+    /// </summary>
+    /// <remarks>A resource asked for again is counted once. What a <c>data:</c> address holds is part of what names it, and counts in none of the limits on resources.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxResourceCount
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxResourceCount));
+            field = value;
+        }
+    } = 1024;
+
+    /// <summary>
+    /// Gets how many bytes a resource may have; 32 Mi (33,554,432) by default. A longer one is left out whole, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitResourceLength"/> reported.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxResourceLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxResourceLength));
+            field = value;
+        }
+    } = 32 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets how many bytes the resources of a document may have together; 512 Mi (536,870,912) by default. One that goes past is left out whole, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitResourceTotalLength"/> reported.
+    /// </summary>
+    /// <remarks>They are held until the render ends, so that an address gives the same bytes wherever it is named.</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxTotalResourceLength
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxTotalResourceLength));
+            field = value;
+        }
+    } = 512 * 1024 * 1024;
 
     /// <summary>Gives a builder that starts from <see cref="Default"/>.</summary>
     /// <returns>The builder.</returns>

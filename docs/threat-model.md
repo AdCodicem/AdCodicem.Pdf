@@ -1272,7 +1272,16 @@ stream guards, or from a file the caller names; either is hostile.
 M12 is opening it, a part at a time; what is not written yet is in *Surfaces still to come*. An HTML document is often a template filled with what others typed, so all of it is hostile.
 
 - **No script is run**, and none can be: the engine has nothing that would. AngleSharp is built with scripting off, so the content of a `noscript` is the document's (`DocumentReader`).
-- **Nothing a document names is opened or fetched**: no address is followed yet, a stylesheet's or an image's among them.
+- **Nothing a document names is opened unless the application allows the place it is in** (`PdfRenderOptions.Resources`, ADR 38), and one class asks: `ResourceLoader`. Nothing is fetched: no code of the engine opens a connection
+  (the network comes with M12.5). Only the stylesheets a document links to are asked for yet.
+- **An address that hides where it leads is refused before any place is asked**, the application's own resolver included (`HtmlResourceAddress`, which has the rule, and `AddressResolver`): a step up or a separator in `%xx`, a name of periods and spaces, a colon
+  (a drive, another stream of a file), a control character, the name of a device of Windows, more than 8,192 characters, another machine or a device (`//host/`, `file://host/`, `\\server\`, `\\?\`, `\\.\`). The rules are the same on every system. A step up written plainly stops at the root of the place.
+- **A folder gives the files under it alone** (`FolderPlace`): the full path is checked, then where its links lead, and that last path is what is opened. Against a link put there between the check and the opening, by someone who
+  writes in the folder, Linux is asked where the open file is; on Windows and macOS the links are followed a second time, which a link put there and taken away in between escapes. What is opened must be a regular file, but a pipe in
+  the folder is waited for: what is in the folder is the application's.
+- **An assembly gives the resources whose names start with the prefix alone** (`EmbeddedPlace`).
+- **Resources are bounded** by `PdfRenderLimits.MaxResourceCount`, those refused counted, `MaxResourceLength` and `MaxTotalResourceLength`: a stream is read one byte past what is left, whatever length it says (`BoundedRead`). A `data:`
+  address is decoded in the length it has, and bounded with what names it (`DataDecoder`).
 - **What is read is bounded** by `PdfRenderLimits.MaxDocumentLength`, for a document or each of its sections: a text is cut, and a stream read no further (`DocumentReader`, `CappedStream`).
 - **What is made of it is bounded** by `PdfRenderLimits.MaxNodes`, since the length is no bound: HTML has the elements left open copied in each block after them, with their attributes, so that 60 KB ask for two
   million elements. Elements and attributes are counted as the parser makes them, and stop it (`NodeBudget`); a section is read as a document, where none escapes the count.
@@ -1282,14 +1291,14 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
 - **Elements are nested no deeper** than `PdfRenderLimits.MaxBoxDepth`: the parser puts those deeper side by side (`DocumentReader`). The nodes are walked without recursion all the same (`ContentWalk`). What a shown element does to its text, whether
   it is bold or how large it is, is kept within what a page can hold (`TextLook`).
 - **Pages are bounded** by `PdfRenderLimits.MaxPages`, checked before a page is added (`PageFlow`): what comes after is left out and reported. A document in sections stops being read there.
-- **The findings kept are bounded** by `PdfRenderOptions.FindingCapacity`; those past it are counted by code, so that a document cannot hide a limit it reached behind what it is full of (`RenderFindings`). None quotes the document: at most the code points
-  its fonts lack are listed (`ScriptFinder`).
+- **The findings kept are bounded** by `PdfRenderOptions.FindingCapacity`; those past it are counted by code, so that a document cannot hide a limit it reached behind what it is full of (`RenderFindings`). None quotes the document, but for the address of a
+  resource, in printable ASCII and cut at 127 characters (`AddressQuote`), and at most the code points its fonts lack (`ScriptFinder`). Why a file could not be opened is not said, since the system's message has the server's path.
 - **Cancellation is seen** once for each page and every 4,096 nodes (`RenderOperation`).
 
 Open until M12.1 closes: comments are counted by nothing, and each leaves the text around it in two nodes, so that 32 MB of them take 2 GB (#1524). Open until M12.2 closes: a word is held whole while it is measured,
 and one of 32 million characters takes 5 GB.
 
-`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these.
+`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these, and for the resources `HtmlResourceAddressTests`, `AddressResolverTests`, `FolderPlaceTests`, `DataDecoderTests` and `ResourceLoadingTests`.
 
 ## Stylesheets
 

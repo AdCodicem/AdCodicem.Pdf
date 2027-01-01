@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Parsing;
+using AdCodicem.Pdf.Html.Resources;
 using AdCodicem.Pdf.IO;
 using AngleSharp.Dom;
 
@@ -21,13 +22,18 @@ internal sealed class RenderOperation
     private readonly CancellationToken _cancellationToken;
     private readonly RenderFindings _findings;
     private readonly LimitGuard _guard;
+    private readonly ResourceLoader _resources;
     private OperationMonitor _monitor;
+
+    /// <summary>Where the document's addresses start, which is said once: by the document, or by the head of one given in sections. Null until that is read.</summary>
+    private ResourceAddress? _start;
 
     public RenderOperation(PdfRenderOptions options, PdfFontRegistry fonts, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
     {
         (_options, _fonts, _progress, _cancellationToken) = (options, fonts, progress, cancellationToken);
         _findings = new RenderFindings(options.FindingCapacity);
         _guard = new LimitGuard(options, _findings);
+        _resources = new ResourceLoader(options.Resources, _guard, _findings);
         _monitor = new OperationMonitor(progress, cancellationToken);
     }
 
@@ -57,7 +63,22 @@ internal sealed class RenderOperation
 
         _monitor.End(pages.Count);
         _findings.Record(await document.FinishAsync(_progress, _cancellationToken).ConfigureAwait(false));
-        return new PdfRenderResult(pages.Count, layoutPasses: 1, [], _findings.ToReport());
+        return new PdfRenderResult(pages.Count, layoutPasses: 1, _resources.Uses, _findings.ToReport());
+    }
+
+    /// <summary>Loads the stylesheets a part of the document links to. Nothing reads them yet: they are asked for, and said to have come or not.</summary>
+    private async ValueTask LoadStylesheetsAsync(DocumentPart part)
+    {
+        var styles = StyleElements.Of(part.Nodes);
+        _start ??= styles.Base;
+
+        foreach (var link in styles.Links)
+        {
+            if (link.GetAttribute("href") is { } href)
+            {
+                await _resources.LoadAsync(href, _start, HtmlResourceKind.Stylesheet, part.LocationOf(link), _cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>Lays out the part of the document its reader is at, which no caller sees.</summary>
@@ -65,6 +86,7 @@ internal sealed class RenderOperation
     private async ValueTask<bool> LayOutNextAsync(IAsyncEnumerator<DocumentPart> parts, PageFlow pages)
     {
         var part = parts.Current;
+        await LoadStylesheetsAsync(part).ConfigureAwait(false);
 
         // Its own, since it holds nodes.
         var lines = new LineFlow(pages, _fonts, _options);

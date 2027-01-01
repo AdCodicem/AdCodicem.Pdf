@@ -936,6 +936,27 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitCustomPropertyExpansion = Known(PdfDiagnosticCodes.LimitCustomPropertyExpansion);
 
     /// <summary>
+    /// An HTML document asks for more resources than <see cref="Html.PdfRenderLimits.MaxResourceCount"/>, those refused counted: those after are not asked for.
+    /// Warning, once a render, where the first of them is named.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitResourceCount = Known(PdfDiagnosticCodes.LimitResourceCount);
+
+    /// <summary>
+    /// A resource of an HTML document is longer than <see cref="Html.PdfRenderLimits.MaxResourceLength"/>: it is left out whole. Warning, once for each, where it
+    /// is first named.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitResourceLength = Known(PdfDiagnosticCodes.LimitResourceLength);
+
+    /// <summary>
+    /// A resource of an HTML document takes them past <see cref="Html.PdfRenderLimits.MaxTotalResourceLength"/> together: it is left out whole, and a shorter one
+    /// after it may fit. Warning, once for each, where it is first named.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitResourceTotalLength = Known(PdfDiagnosticCodes.LimitResourceTotalLength);
+
+    /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
     /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
     /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote
@@ -1335,6 +1356,24 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode HtmlScriptIgnored = Known(PdfDiagnosticCodes.HtmlScriptIgnored);
+
+    /// <summary>
+    /// A resource an HTML document names is not one the renderer may load: no place of <see cref="Html.PdfRenderOptions.Resources"/> allows it, its address hides
+    /// where it leads, or the application's own resolver refuses it. The message gives the address, cut where it is long, and the rule. Warning, once for each
+    /// place that names it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode ResourceRefused = Known(PdfDiagnosticCodes.ResourceRefused);
+
+    /// <summary>A resource an HTML document names is in none of the places allowed. Warning, once for each place that names it.</summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode ResourceNotFound = Known(PdfDiagnosticCodes.ResourceNotFound);
+
+    /// <summary>
+    /// A resource an HTML document names could not be read where it is, or its <c>data:</c> address does not decode. Warning, once for each place that names it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode ResourceFailed = Known(PdfDiagnosticCodes.ResourceFailed);
 
     /// <summary>
     /// A rule or a declaration of a stylesheet or a <c>style</c> attribute does not read as one, its selectors among it, or a <c>style</c>

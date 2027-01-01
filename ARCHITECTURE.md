@@ -112,7 +112,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   else. Its outputs are the standard output — text, or JSON following a published schema —, the standard error, the
   exit code from one documented table, and, for `repair`, the file `-o` names, written beside it and moved into place.
 - **No network, no process, no file it was not given.** The core opens no connection and resolves no reference in a
-  document to a resource on the machine. The HTML engine, when it arrives, loads resources deny-by-default
+  document to a resource on the machine. The HTML engine opens no connection either, and loads resources deny-by-default:
+  from the folders, the assemblies and the resolvers the application allows
   ([ADR 38](docs/adr/0038-the-html-engine-loads-resources-deny-by-default.md)).
 - **nuget.org** receives the packages, by trusted publishing ([ADR 25](docs/adr/0025-trusted-publishing-rather-than-an-api-key.md));
   **GitHub Releases** carry the stable packages, `adpdf`'s Native AOT executables, its `.deb` and `.rpm` packages and
