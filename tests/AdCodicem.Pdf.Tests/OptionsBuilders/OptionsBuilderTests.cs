@@ -37,6 +37,9 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
     /// <summary>The values of a policy left to the record, by property and name, where the standard or the record refuses them.</summary>
     protected virtual IReadOnlyCollection<(string Property, object Value)> LeftToTheRecord => [];
 
+    /// <summary>The properties whose null no verb goes back to: it says that nothing was named, and another value says none is wanted.</summary>
+    protected virtual IReadOnlyCollection<string> NullsLeftToTheRecord => [];
+
     protected abstract TBuilder ToBuilder(TOptions options);
 
     protected abstract TOptions Build(TBuilder builder);
@@ -141,7 +144,7 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
     {
         var nullability = new NullabilityInfoContext();
 
-        foreach (var property in Properties.Where(property => nullability.Create(property).ReadState == NullabilityState.Nullable))
+        foreach (var property in Properties.Where(property => nullability.Create(property).ReadState == NullabilityState.Nullable && !NullsLeftToTheRecord.Contains(property.Name)))
         {
             Starts().Where(start => property.GetValue(start) is not null)
                 .SelectMany(start => _verbs.Where(verb => verb.IsTaken(start)).Select(verb => property.GetValue(Build(verb.Call(ToBuilder(start))))))
