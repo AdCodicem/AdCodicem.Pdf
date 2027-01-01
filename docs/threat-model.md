@@ -100,6 +100,7 @@ Where a byte from outside the caller's code enters today:
 | Messages | `PdfDiagnostic.Message` and `ToString`, `PdfValidationFinding.Message` and `ToString`; the `ToString` of the objects a document hands out — `PdfName`, `PdfDictionary`, `PdfStream`, `PdfString`, `PdfReal` | Text that quotes names and keywords from the file, escaped and cut; a string's text, escaped and cut; a real's shortest decimal |
 | HTML | `IPdfRenderer.RenderAsync`, from a text, a file, a stream or sections | A document, a template filled with what others typed among them ([*HTML*](#html)) |
 | The text of a code, and the text that asks for one | `SwissQrBill.FromPayload`, `CheckPayload`; `Gs1Data.Parse`, `Check`, `ParseLabel`; `BarcodeSpecification.Parse`, `Check` | What a scanner read in a code anyone may have drawn; GS1 data and a specification a user typed ([*Barcodes*](#barcodes)) |
+| Hyphenation patterns, and the words they cut | `PdfHyphenationPatterns`, `PdfHyphenatorOptionsBuilder.AddPatterns`; `IPdfHyphenator.Hyphenate` | A text in TeX's format, from wherever the application takes it; the words of a document ([*Hyphenation*](#hyphenation)) |
 | Font programs | `PdfFontProgram.Open`, internal: `adpdf fonts` alone opens those a document embeds ([M08]), and `PdfFontRegistry` the font files, the folders and the bytes its caller gives | The bytes of a font a document embeds or a caller gives: its directory, metrics, names and character maps ([*Font programs*](#font-programs)) |
 | A save's metadata | `PdfDocument.Save`, in PDF 2.0 output or when the change set touches `/Info` or the metadata stream | The catalog's XMP packet, decoded under the stream guards and parsed as XML with no document type, no resolver and no entity ([*Rewriting a document*](#rewriting-a-document)); values carried between it and `/Info`, escaped one way and encoded through `PdfString.FromText` the other |
 | The validator | `PdfValidator.Validate` | The same document, plus bytes the validator reads itself: the file's tail, each entry's header read as a load reads it, object stream headers, and each member whose bytes hold `stream`, parsed as a load parses it |
@@ -1241,6 +1242,22 @@ A payment tells a banking application where money goes, so that what is read bac
 - **The slip is laid out before it is drawn**, each text broken at most once for each character it has (`SwissQrSlip`): one that does not fit is refused, and leaves the page as it was.
 
 `SwissQrBillTests` and `SwissQrSlipTests` hold these, over damaged codes by a property, and `SepaTransferTests` those of what is written.
+
+## Hyphenation
+
+M12 opened it. The application may give the patterns of a language, and where they come from is its own business: a file a customer sent is read as one of ours is. The words are
+a document's. The patterns the package carries were read before they were committed, and are loaded from the assembly.
+
+- **A text of patterns is bounded before it is read**, at 4,194,304 characters, and each pattern or exception at 63 letters (`TeXPatternReader`). Both are constants:
+  the largest file the package carries has a fifteenth of the first, and TeX reads no more letters of a pattern. The worst text of that length takes half a gigabyte while it is read, and two seconds.
+- **It is read once, forward**, braces counted and never recursed into, and what is built is in proportion to its length (`HyphenationTrieBuilder`): a walk of the patterns with a queue, no deeper than a pattern
+  is long. Accents are put on their letter one at a time, never by normalizing the text, whose cost grows with the square of a run of them. The sequences of digits that differ are counted, 65,534 at most, before a number of 16 bits names them.
+- **No command of TeX is run**, and none is skipped where a pattern is expected: a macro, an input, a character written as a command is refused. What is malformed is a
+  `PdfHyphenationPatternsException` with its line, never another exception, and quotes one character of the text at most.
+- **A word costs its length**, times the depth of the longest pattern at worst, and allocates nothing, its buffers on the stack or rented (`HyphenationTrie`). No bound is put on the length of a word here:
+  its buffers are those of the text it is in.
+
+`HyphenationPatternsTests` holds these, over any text by a property; `PdfHyphenatorTests` holds the last.
 
 ## Font programs
 

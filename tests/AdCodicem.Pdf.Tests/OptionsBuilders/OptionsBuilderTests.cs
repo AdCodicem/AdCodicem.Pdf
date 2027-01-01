@@ -3,6 +3,7 @@ using System.Reflection;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Html;
+using AdCodicem.Pdf.Hyphenation;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -189,6 +190,8 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
         (KeyValuePair<PdfScript, IReadOnlyList<PdfFontFamily>> first, KeyValuePair<PdfScript, IReadOnlyList<PdfFontFamily>> second) =>
             first.Key == second.Key && Same(first.Value, second.Value),
         (HtmlResourceOptions first, HtmlResourceOptions second) => Same(first.Places, second.Places),
+        (PdfHyphenationPatterns first, PdfHyphenationPatterns second) =>
+            (first.Language, first.MinimumBefore, first.MinimumAfter, first.Trie.NodeCount) == (second.Language, second.MinimumBefore, second.MinimumAfter, second.Trie.NodeCount),
         (PdfFontData first, PdfFontData second) => Same(first.Bytes, second.Bytes) && first.Options == second.Options,
         _ => Equals(left, right),
     };

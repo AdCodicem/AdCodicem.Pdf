@@ -5,6 +5,7 @@
     <Project Path="src/AdCodicem.Pdf.Barcodes/AdCodicem.Pdf.Barcodes.csproj" />
     <Project Path="src/AdCodicem.Pdf.Fonts/AdCodicem.Pdf.Fonts.csproj" />
     <Project Path="src/AdCodicem.Pdf.Html/AdCodicem.Pdf.Html.csproj" />
+    <Project Path="src/AdCodicem.Pdf.Hyphenation/AdCodicem.Pdf.Hyphenation.csproj" />
     <Project Path="src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -17,6 +18,7 @@
   <Folder Name="/tools/">
     <Project Path="tools/AdCodicem.Pdf.Arlington/AdCodicem.Pdf.Arlington.csproj" />
     <Project Path="tools/AdCodicem.Pdf.Gs1Dictionary/AdCodicem.Pdf.Gs1Dictionary.csproj" />
+    <Project Path="tools/AdCodicem.Pdf.HyphenationPatterns/AdCodicem.Pdf.HyphenationPatterns.csproj" />
     <Project Path="tools/AdCodicem.Pdf.StandardFonts/AdCodicem.Pdf.StandardFonts.csproj" />
     <Project Path="tools/AdCodicem.Pdf.UnicodeTables/AdCodicem.Pdf.UnicodeTables.csproj" />
   </Folder>

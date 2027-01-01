@@ -18,6 +18,7 @@ prefix; the font set's package followed on 2026-09-27, unclaimed that day too.
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting | M12 |
+| `AdCodicem.Pdf.Hyphenation` | Hyphenation patterns of seven languages, and what reads them | M12 |
 | `AdCodicem.Pdf.AspNetCore` | Dependency injection and `IResult` integration | M12.6 |
 | `AdCodicem.Pdf.FacturX` | Factur-X and ZUGFeRD | M14 |
 | `AdCodicem.Pdf.CaseFile` | Legal case files | M18 |
@@ -54,6 +55,8 @@ the license's text and the work's notice, and to say what was changed. So:
 - `src/AdCodicem.Pdf/AdCodicem.Pdf.csproj` packs `NOTICE` at the package's root, and the model's `LICENSE` as
   `licenses/arlington-pdf-model/LICENSE`: NuGet cannot rename a file as it packs it, so the text keeps its name in a
   folder of its own; `AdCodicem.Pdf.Barcodes.csproj` packs `NOTICE` and `licenses/gs1-syntax-dictionary/LICENSE` in the same way;
+- `AdCodicem.Pdf.Hyphenation.csproj` packs `NOTICE`, and the copyright and the license of each pattern file as `licenses/hyph-utf8/NOTICES.txt`, which
+  `tools/AdCodicem.Pdf.HyphenationPatterns` writes from the files;
 - the generated file's header says the same, for whoever reads the source.
 
 The license expression stays `MIT`, the maintainer's choice on 2026-09-28: the package's code is MIT, and `NOTICE`
