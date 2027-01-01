@@ -1,0 +1,104 @@
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Html;
+
+/// <summary>How HTML documents are rendered. Immutable, and safe to share.</summary>
+/// <remarks>
+/// <para>What a document says of its own pages and styles wins over what is said here.</para>
+/// <para>In progress: <see cref="Resources"/>, <see cref="Stylesheets"/> and <see cref="Resolution"/> are not read yet, and nothing reports it.</para>
+/// </remarks>
+public sealed record PdfRenderOptions
+{
+    /// <summary>Gets the options a renderer takes when given none.</summary>
+    public static PdfRenderOptions Default { get; } = new();
+
+    /// <summary>Gets where the images, the stylesheets and the fonts of documents may come from; nowhere by default.</summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public HtmlResourceOptions Resources
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(Resources));
+    } = HtmlResourceOptions.Default;
+
+    /// <summary>Gets the stylesheets applied to every document, in order, before its own; none by default.</summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    /// <exception cref="ArgumentException">One of the stylesheets is null.</exception>
+    public IReadOnlyList<HtmlStylesheet> Stylesheets
+    {
+        get;
+        init
+        {
+            ArgumentNullException.ThrowIfNull(value, nameof(Stylesheets));
+            HtmlStylesheet[] stylesheets = [.. value];
+            field = Array.TrueForAll(stylesheets, stylesheet => stylesheet is not null)
+                ? Array.AsReadOnly(stylesheets)
+                : throw new ArgumentException("One of the stylesheets is null.", nameof(Stylesheets));
+        }
+    } = [];
+
+    /// <summary>Gets the size of the pages; <see cref="PdfPageSize.A4"/> by default.</summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public PdfPageSize PageSize
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(PageSize));
+    } = PdfPageSize.A4;
+
+    /// <summary>Gets what is kept blank on the sides of the pages; 2 cm on each by default. A renderer refuses margins that leave no room on a page of <see cref="PageSize"/>.</summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public PdfPageMargins Margins
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(Margins));
+    } = new(56.693);
+
+    /// <summary>Gets the resolution the media queries of documents are answered with; 300 dots per inch by default, a printer's.</summary>
+    /// <exception cref="ArgumentException">The value is the default one, which is no resolution.</exception>
+    public PdfResolution Resolution
+    {
+        get;
+        init => field = value.Value > 0 ? value : throw new ArgumentException("The value is the default one, which is no resolution.", nameof(Resolution));
+    } = (PdfResolution)300;
+
+    /// <summary>Gets how the PDF is written; <see cref="PdfGenerationOptions.Default"/> by default.</summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public PdfGenerationOptions Generation
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(Generation));
+    } = PdfGenerationOptions.Default;
+
+    /// <summary>Gets the most findings a report keeps; 1,000 by default. Those past it are counted (<see cref="PdfRenderReport.SuppressedCount"/>).</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int FindingCapacity
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(value, nameof(FindingCapacity));
+            field = value;
+        }
+    } = 1000;
+
+    /// <summary>Gets the engine's guards; <see cref="PdfRenderLimits.Default"/> by default.</summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public PdfRenderLimits Limits
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(Limits));
+    } = PdfRenderLimits.Default;
+
+    /// <summary>
+    /// Gets a value indicating whether reaching one of the <see cref="Limits"/> throws a <see cref="Diagnostics.PdfLimitExceededException"/> rather than
+    /// keeping what fits and reporting it; false by default.
+    /// </summary>
+    public bool ThrowOnLimit { get; init; }
+
+    /// <summary>Gives a builder that starts from <see cref="Default"/>.</summary>
+    /// <returns>The builder.</returns>
+    public static PdfRenderOptionsBuilder CreateBuilder() => new(Default);
+
+    /// <summary>Gives a builder that starts from these options, which stay as they are.</summary>
+    /// <returns>The builder.</returns>
+    public PdfRenderOptionsBuilder ToBuilder() => new(this);
+}

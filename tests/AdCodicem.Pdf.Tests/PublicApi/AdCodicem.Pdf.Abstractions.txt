@@ -1704,6 +1704,8 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode HeaderMissing;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode HtmlScriptIgnored;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LayerExpressionIgnored;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LayerRadioGroupConflict;
@@ -1735,6 +1737,8 @@ namespace AdCodicem.Pdf.Diagnostics
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitOutline;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitPageLabel;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitPages;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitPortfolio;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -4558,6 +4562,15 @@ namespace AdCodicem.Pdf.Documents
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
     }
+    public sealed record PdfPageMargins : System.IEquatable<AdCodicem.Pdf.Documents.PdfPageMargins>
+    {
+        public PdfPageMargins(double margin) { }
+        public PdfPageMargins(double top, double right, double bottom, double left) { }
+        public double Bottom { get; }
+        public double Left { get; }
+        public double Right { get; }
+        public double Top { get; }
+    }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<string>(Description="A page mode: the name of how a document opens, such as UseOutlines.", MaxLength=127, MinLength=1)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfPageMode.ValueTypeConverter))]
     [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfPageMode.ValueJsonConverter))]
@@ -4961,6 +4974,7 @@ namespace AdCodicem.Pdf.Documents
         Comparing = 6,
         Repairing = 7,
         Analyzing = 8,
+        LayingOut = 9,
     }
     public sealed record PdfRangeSplitStrategy : AdCodicem.Pdf.Documents.PdfSplitStrategy, System.IEquatable<AdCodicem.Pdf.Documents.PdfRangeSplitStrategy>
     {
@@ -6772,6 +6786,249 @@ namespace AdCodicem.Pdf.Fonts
             public override object? ConvertFrom(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value) { }
             public override object? ConvertTo(System.ComponentModel.ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object? value, System.Type destinationType) { }
         }
+    }
+}
+namespace AdCodicem.Pdf.Html
+{
+    public sealed record HtmlEmbeddedPlace : AdCodicem.Pdf.Html.HtmlResourcePlace, System.IEquatable<AdCodicem.Pdf.Html.HtmlEmbeddedPlace>
+    {
+        public HtmlEmbeddedPlace(System.Reflection.Assembly assembly, string prefix) { }
+        public System.Reflection.Assembly Assembly { get; }
+        public string Prefix { get; }
+    }
+    public sealed record HtmlFile : AdCodicem.Pdf.Html.HtmlSource, System.IEquatable<AdCodicem.Pdf.Html.HtmlFile>
+    {
+        public string Path { get; }
+    }
+    public sealed record HtmlFolderPlace : AdCodicem.Pdf.Html.HtmlResourcePlace, System.IEquatable<AdCodicem.Pdf.Html.HtmlFolderPlace>
+    {
+        public HtmlFolderPlace(string path) { }
+        public string Path { get; }
+    }
+    public sealed record HtmlLocation : System.IEquatable<AdCodicem.Pdf.Html.HtmlLocation>
+    {
+        public HtmlLocation(string source, int line, int column) { }
+        public int Column { get; }
+        public int Line { get; }
+        public string Source { get; }
+        public override string ToString() { }
+    }
+    public sealed record HtmlResolverPlace : AdCodicem.Pdf.Html.HtmlResourcePlace, System.IEquatable<AdCodicem.Pdf.Html.HtmlResolverPlace>
+    {
+        public HtmlResolverPlace(AdCodicem.Pdf.Html.IHtmlResourceResolver resolver) { }
+        public AdCodicem.Pdf.Html.IHtmlResourceResolver Resolver { get; }
+    }
+    [System.Runtime.CompilerServices.Union]
+    public struct HtmlResourceAnswer : System.Runtime.CompilerServices.IUnion
+    {
+        public object? Value { get; }
+    }
+    public sealed class HtmlResourceContent
+    {
+        public HtmlResourceContent(System.IO.Stream stream, AdCodicem.Pdf.Documents.PdfMediaType? mediaType = default) { }
+        public AdCodicem.Pdf.Documents.PdfMediaType? MediaType { get; }
+        public System.IO.Stream Stream { get; }
+        public static AdCodicem.Pdf.Html.HtmlResourceContent FromBytes(System.ReadOnlyMemory<byte> bytes, AdCodicem.Pdf.Documents.PdfMediaType? mediaType = default) { }
+    }
+    public sealed record HtmlResourceFailed : System.IEquatable<AdCodicem.Pdf.Html.HtmlResourceFailed>
+    {
+        public HtmlResourceFailed(string reason) { }
+        public string Reason { get; }
+    }
+    public enum HtmlResourceKind
+    {
+        Stylesheet = 0,
+        Image = 1,
+        Font = 2,
+        Attachment = 3,
+    }
+    public sealed record HtmlResourceLoaded : System.IEquatable<AdCodicem.Pdf.Html.HtmlResourceLoaded>
+    {
+        public HtmlResourceLoaded(long length, AdCodicem.Pdf.Documents.PdfMediaType? mediaType = default) { }
+        public long Length { get; }
+        public AdCodicem.Pdf.Documents.PdfMediaType? MediaType { get; }
+    }
+    public sealed record HtmlResourceMissing : System.IEquatable<AdCodicem.Pdf.Html.HtmlResourceMissing>
+    {
+        public HtmlResourceMissing() { }
+    }
+    public sealed record HtmlResourceOptions : System.IEquatable<AdCodicem.Pdf.Html.HtmlResourceOptions>
+    {
+        public HtmlResourceOptions() { }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Html.HtmlResourcePlace> Places { get; init; }
+        public static AdCodicem.Pdf.Html.HtmlResourceOptions Default { get; }
+        public AdCodicem.Pdf.Html.HtmlResourceOptionsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Html.HtmlResourceOptionsBuilder CreateBuilder() { }
+    }
+    public sealed class HtmlResourceOptionsBuilder
+    {
+        public AdCodicem.Pdf.Html.HtmlResourceOptionsBuilder AllowEmbedded(System.Reflection.Assembly assembly, string prefix) { }
+        public AdCodicem.Pdf.Html.HtmlResourceOptionsBuilder AllowFolder(string path) { }
+        public AdCodicem.Pdf.Html.HtmlResourceOptionsBuilder AskResolver(AdCodicem.Pdf.Html.IHtmlResourceResolver resolver) { }
+        public AdCodicem.Pdf.Html.HtmlResourceOptions Build() { }
+    }
+    [System.Runtime.CompilerServices.Union]
+    public struct HtmlResourceOutcome : System.Runtime.CompilerServices.IUnion
+    {
+        public object? Value { get; }
+    }
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Html.HtmlEmbeddedPlace),
+            typeof(AdCodicem.Pdf.Html.HtmlFolderPlace),
+            typeof(AdCodicem.Pdf.Html.HtmlResolverPlace)})]
+    public abstract record HtmlResourcePlace : System.IEquatable<AdCodicem.Pdf.Html.HtmlResourcePlace>
+    {
+        protected HtmlResourcePlace() { }
+    }
+    public sealed record HtmlResourceRefused : System.IEquatable<AdCodicem.Pdf.Html.HtmlResourceRefused>
+    {
+        public HtmlResourceRefused(string reason) { }
+        public string Reason { get; }
+    }
+    public sealed record HtmlResourceRequest : System.IEquatable<AdCodicem.Pdf.Html.HtmlResourceRequest>
+    {
+        public HtmlResourceRequest(string address, AdCodicem.Pdf.Html.HtmlResourceKind kind, AdCodicem.Pdf.Html.HtmlLocation location) { }
+        public string Address { get; }
+        public AdCodicem.Pdf.Html.HtmlResourceKind Kind { get; }
+        public AdCodicem.Pdf.Html.HtmlLocation Location { get; }
+    }
+    public sealed record HtmlResourceUse : System.IEquatable<AdCodicem.Pdf.Html.HtmlResourceUse>
+    {
+        public HtmlResourceUse(AdCodicem.Pdf.Html.HtmlResourceRequest request, AdCodicem.Pdf.Html.HtmlResourceOutcome outcome) { }
+        public AdCodicem.Pdf.Html.HtmlResourceOutcome Outcome { get; }
+        public AdCodicem.Pdf.Html.HtmlResourceRequest Request { get; }
+    }
+    public sealed record HtmlSections : AdCodicem.Pdf.Html.HtmlSource, System.IEquatable<AdCodicem.Pdf.Html.HtmlSections>
+    {
+        public string Head { get; }
+        public System.Collections.Generic.IAsyncEnumerable<string> Sections { get; }
+    }
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Html.HtmlFile),
+            typeof(AdCodicem.Pdf.Html.HtmlSections),
+            typeof(AdCodicem.Pdf.Html.HtmlStream),
+            typeof(AdCodicem.Pdf.Html.HtmlText)})]
+    public abstract record HtmlSource : System.IEquatable<AdCodicem.Pdf.Html.HtmlSource>
+    {
+        protected HtmlSource() { }
+        public static AdCodicem.Pdf.Html.HtmlFile FromFile(string path) { }
+        public static AdCodicem.Pdf.Html.HtmlSections FromSections(string head, System.Collections.Generic.IAsyncEnumerable<string> sections) { }
+        public static AdCodicem.Pdf.Html.HtmlSections FromSections(string head, System.Collections.Generic.IEnumerable<string> sections) { }
+        public static AdCodicem.Pdf.Html.HtmlStream FromStream(System.Func<System.IO.Stream> openStream, System.Text.Encoding? encoding = null) { }
+        public static AdCodicem.Pdf.Html.HtmlText FromText(string html) { }
+    }
+    public sealed record HtmlStream : AdCodicem.Pdf.Html.HtmlSource, System.IEquatable<AdCodicem.Pdf.Html.HtmlStream>
+    {
+        public System.Text.Encoding? Encoding { get; }
+        public System.Func<System.IO.Stream> Open { get; }
+    }
+    [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
+            typeof(AdCodicem.Pdf.Html.HtmlStylesheetFile),
+            typeof(AdCodicem.Pdf.Html.HtmlStylesheetText)})]
+    public abstract record HtmlStylesheet : System.IEquatable<AdCodicem.Pdf.Html.HtmlStylesheet>
+    {
+        protected HtmlStylesheet() { }
+        public static AdCodicem.Pdf.Html.HtmlStylesheetFile FromFile(string path) { }
+        public static AdCodicem.Pdf.Html.HtmlStylesheetText FromText(string css) { }
+    }
+    public sealed record HtmlStylesheetFile : AdCodicem.Pdf.Html.HtmlStylesheet, System.IEquatable<AdCodicem.Pdf.Html.HtmlStylesheetFile>
+    {
+        public string Path { get; }
+    }
+    public sealed record HtmlStylesheetText : AdCodicem.Pdf.Html.HtmlStylesheet, System.IEquatable<AdCodicem.Pdf.Html.HtmlStylesheetText>
+    {
+        public string Css { get; }
+    }
+    public sealed record HtmlText : AdCodicem.Pdf.Html.HtmlSource, System.IEquatable<AdCodicem.Pdf.Html.HtmlText>
+    {
+        public string Html { get; }
+    }
+    public interface IHtmlResourceResolver
+    {
+        System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Html.HtmlResourceAnswer> ResolveAsync(AdCodicem.Pdf.Html.HtmlResourceRequest request, System.Threading.CancellationToken cancellationToken);
+    }
+    public interface IPdfRenderer
+    {
+        AdCodicem.Pdf.Html.PdfRenderOptions Options { get; }
+        System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Html.PdfRenderResult> RenderAsync(AdCodicem.Pdf.Html.HtmlSource source, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+    }
+    public sealed record PdfRenderFinding : System.IEquatable<AdCodicem.Pdf.Html.PdfRenderFinding>
+    {
+        public PdfRenderFinding(AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity severity, AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode code, string message, AdCodicem.Pdf.Html.HtmlLocation? location = null, int count = 1) { }
+        public AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode Code { get; }
+        public int Count { get; }
+        public AdCodicem.Pdf.Html.HtmlLocation? Location { get; }
+        public string Message { get; }
+        public AdCodicem.Pdf.Diagnostics.PdfDiagnosticSeverity Severity { get; }
+        public override string ToString() { }
+    }
+    public sealed record PdfRenderLimits : System.IEquatable<AdCodicem.Pdf.Html.PdfRenderLimits>
+    {
+        public PdfRenderLimits() { }
+        public int MaxPages { get; init; }
+        public static AdCodicem.Pdf.Html.PdfRenderLimits Default { get; }
+        public static AdCodicem.Pdf.Html.PdfRenderLimits Unbounded { get; }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CreateBuilder() { }
+    }
+    public sealed class PdfRenderLimitsBuilder
+    {
+        public AdCodicem.Pdf.Html.PdfRenderLimits Build() { }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapPages(int limit) { }
+    }
+    public sealed record PdfRenderOptions : System.IEquatable<AdCodicem.Pdf.Html.PdfRenderOptions>
+    {
+        public PdfRenderOptions() { }
+        public int FindingCapacity { get; init; }
+        public AdCodicem.Pdf.Documents.PdfGenerationOptions Generation { get; init; }
+        public AdCodicem.Pdf.Html.PdfRenderLimits Limits { get; init; }
+        public AdCodicem.Pdf.Documents.PdfPageMargins Margins { get; init; }
+        public AdCodicem.Pdf.Documents.PdfPageSize PageSize { get; init; }
+        public AdCodicem.Pdf.Documents.PdfResolution Resolution { get; init; }
+        public AdCodicem.Pdf.Html.HtmlResourceOptions Resources { get; init; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Html.HtmlStylesheet> Stylesheets { get; init; }
+        public bool ThrowOnLimit { get; init; }
+        public static AdCodicem.Pdf.Html.PdfRenderOptions Default { get; }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Html.PdfRenderOptionsBuilder CreateBuilder() { }
+    }
+    public sealed class PdfRenderOptionsBuilder
+    {
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder AddStylesheet(string css) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder AddStylesheetFile(string path) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder AssumeResolution(AdCodicem.Pdf.Documents.PdfResolution resolution) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptions Build() { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder GenerateWith(System.Action<AdCodicem.Pdf.Documents.PdfGenerationOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder KeepFindings(int count) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder KeepMargins(double margin) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder KeepMargins(double top, double right, double bottom, double left) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder Limit(System.Action<AdCodicem.Pdf.Html.PdfRenderLimitsBuilder> configure) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder LoadResources(System.Action<AdCodicem.Pdf.Html.HtmlResourceOptionsBuilder> configure) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder OnPagesOf(AdCodicem.Pdf.Documents.PdfPageSize size) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder RefuseResources() { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder ReportLimits() { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder ThrowOnLimit() { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder WithoutLimits() { }
+    }
+    public sealed class PdfRenderReport
+    {
+        public static readonly AdCodicem.Pdf.Html.PdfRenderReport Empty;
+        public PdfRenderReport(System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Html.PdfRenderFinding> findings, int suppressedCount = 0) { }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Html.PdfRenderFinding> Findings { get; }
+        public bool IsEmpty { get; }
+        public int SuppressedCount { get; }
+        public bool Contains(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode code) { }
+        public long Count(AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode code) { }
+        public string ToJson() { }
+        public void WriteTo(System.Text.Json.Utf8JsonWriter writer) { }
+    }
+    public sealed class PdfRenderResult
+    {
+        public PdfRenderResult(int pageCount, int layoutPasses, System.Collections.Generic.IEnumerable<AdCodicem.Pdf.Html.HtmlResourceUse> resources, AdCodicem.Pdf.Html.PdfRenderReport report) { }
+        public int LayoutPasses { get; }
+        public int PageCount { get; }
+        public AdCodicem.Pdf.Html.PdfRenderReport Report { get; }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Html.HtmlResourceUse> Resources { get; }
     }
 }
 namespace AdCodicem.Pdf.IO
@@ -8855,6 +9112,12 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Documents.PdfPageLabelRange.ToString() : System.String
 // AdCodicem.Pdf.Documents.PdfPageLabelRange.op_Equality(AdCodicem.Pdf.Documents.PdfPageLabelRange left, AdCodicem.Pdf.Documents.PdfPageLabelRange right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfPageLabelRange.op_Inequality(AdCodicem.Pdf.Documents.PdfPageLabelRange left, AdCodicem.Pdf.Documents.PdfPageLabelRange right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageMargins.Equals(AdCodicem.Pdf.Documents.PdfPageMargins other) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageMargins.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageMargins.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Documents.PdfPageMargins.ToString() : System.String
+// AdCodicem.Pdf.Documents.PdfPageMargins.op_Equality(AdCodicem.Pdf.Documents.PdfPageMargins left, AdCodicem.Pdf.Documents.PdfPageMargins right) : System.Boolean
+// AdCodicem.Pdf.Documents.PdfPageMargins.op_Inequality(AdCodicem.Pdf.Documents.PdfPageMargins left, AdCodicem.Pdf.Documents.PdfPageMargins right) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfPageOrder.Equals(AdCodicem.Pdf.Documents.PdfPageOrder other) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfPageOrder.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Documents.PdfPageOrder.GetHashCode() : System.Int32
@@ -9350,6 +9613,159 @@ namespace AdCodicem.Pdf.Validation
 // AdCodicem.Pdf.Fonts.PdfFontSource.ToString() : System.String
 // AdCodicem.Pdf.Fonts.PdfFontSource.op_Equality(AdCodicem.Pdf.Fonts.PdfFontSource left, AdCodicem.Pdf.Fonts.PdfFontSource right) : System.Boolean
 // AdCodicem.Pdf.Fonts.PdfFontSource.op_Inequality(AdCodicem.Pdf.Fonts.PdfFontSource left, AdCodicem.Pdf.Fonts.PdfFontSource right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlEmbeddedPlace.Equals(AdCodicem.Pdf.Html.HtmlEmbeddedPlace other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlEmbeddedPlace.Equals(AdCodicem.Pdf.Html.HtmlResourcePlace other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlEmbeddedPlace.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlEmbeddedPlace.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlEmbeddedPlace.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlEmbeddedPlace.op_Equality(AdCodicem.Pdf.Html.HtmlEmbeddedPlace left, AdCodicem.Pdf.Html.HtmlEmbeddedPlace right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlEmbeddedPlace.op_Inequality(AdCodicem.Pdf.Html.HtmlEmbeddedPlace left, AdCodicem.Pdf.Html.HtmlEmbeddedPlace right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlFile.Equals(AdCodicem.Pdf.Html.HtmlFile other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlFile.Equals(AdCodicem.Pdf.Html.HtmlSource other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlFile.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlFile.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlFile.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlFile.op_Equality(AdCodicem.Pdf.Html.HtmlFile left, AdCodicem.Pdf.Html.HtmlFile right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlFile.op_Inequality(AdCodicem.Pdf.Html.HtmlFile left, AdCodicem.Pdf.Html.HtmlFile right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlFolderPlace.Equals(AdCodicem.Pdf.Html.HtmlFolderPlace other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlFolderPlace.Equals(AdCodicem.Pdf.Html.HtmlResourcePlace other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlFolderPlace.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlFolderPlace.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlFolderPlace.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlFolderPlace.op_Equality(AdCodicem.Pdf.Html.HtmlFolderPlace left, AdCodicem.Pdf.Html.HtmlFolderPlace right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlFolderPlace.op_Inequality(AdCodicem.Pdf.Html.HtmlFolderPlace left, AdCodicem.Pdf.Html.HtmlFolderPlace right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlLocation.Equals(AdCodicem.Pdf.Html.HtmlLocation other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlLocation.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlLocation.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlLocation.op_Equality(AdCodicem.Pdf.Html.HtmlLocation left, AdCodicem.Pdf.Html.HtmlLocation right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlLocation.op_Inequality(AdCodicem.Pdf.Html.HtmlLocation left, AdCodicem.Pdf.Html.HtmlLocation right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResolverPlace.Equals(AdCodicem.Pdf.Html.HtmlResolverPlace other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResolverPlace.Equals(AdCodicem.Pdf.Html.HtmlResourcePlace other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResolverPlace.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResolverPlace.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlResolverPlace.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlResolverPlace.op_Equality(AdCodicem.Pdf.Html.HtmlResolverPlace left, AdCodicem.Pdf.Html.HtmlResolverPlace right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResolverPlace.op_Inequality(AdCodicem.Pdf.Html.HtmlResolverPlace left, AdCodicem.Pdf.Html.HtmlResolverPlace right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceAnswer(AdCodicem.Pdf.Html.HtmlResourceContent value)
+// AdCodicem.Pdf.Html.HtmlResourceAnswer(AdCodicem.Pdf.Html.HtmlResourceFailed value)
+// AdCodicem.Pdf.Html.HtmlResourceAnswer(AdCodicem.Pdf.Html.HtmlResourceMissing value)
+// AdCodicem.Pdf.Html.HtmlResourceAnswer(AdCodicem.Pdf.Html.HtmlResourceRefused value)
+// AdCodicem.Pdf.Html.HtmlResourceFailed.Equals(AdCodicem.Pdf.Html.HtmlResourceFailed other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceFailed.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceFailed.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlResourceFailed.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlResourceFailed.op_Equality(AdCodicem.Pdf.Html.HtmlResourceFailed left, AdCodicem.Pdf.Html.HtmlResourceFailed right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceFailed.op_Inequality(AdCodicem.Pdf.Html.HtmlResourceFailed left, AdCodicem.Pdf.Html.HtmlResourceFailed right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceLoaded.Equals(AdCodicem.Pdf.Html.HtmlResourceLoaded other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceLoaded.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceLoaded.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlResourceLoaded.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlResourceLoaded.op_Equality(AdCodicem.Pdf.Html.HtmlResourceLoaded left, AdCodicem.Pdf.Html.HtmlResourceLoaded right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceLoaded.op_Inequality(AdCodicem.Pdf.Html.HtmlResourceLoaded left, AdCodicem.Pdf.Html.HtmlResourceLoaded right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceMissing.Equals(AdCodicem.Pdf.Html.HtmlResourceMissing other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceMissing.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceMissing.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlResourceMissing.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlResourceMissing.op_Equality(AdCodicem.Pdf.Html.HtmlResourceMissing left, AdCodicem.Pdf.Html.HtmlResourceMissing right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceMissing.op_Inequality(AdCodicem.Pdf.Html.HtmlResourceMissing left, AdCodicem.Pdf.Html.HtmlResourceMissing right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceOptions.Equals(AdCodicem.Pdf.Html.HtmlResourceOptions other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlResourceOptions.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlResourceOptions.op_Equality(AdCodicem.Pdf.Html.HtmlResourceOptions left, AdCodicem.Pdf.Html.HtmlResourceOptions right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceOptions.op_Inequality(AdCodicem.Pdf.Html.HtmlResourceOptions left, AdCodicem.Pdf.Html.HtmlResourceOptions right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceOutcome(AdCodicem.Pdf.Html.HtmlResourceFailed value)
+// AdCodicem.Pdf.Html.HtmlResourceOutcome(AdCodicem.Pdf.Html.HtmlResourceLoaded value)
+// AdCodicem.Pdf.Html.HtmlResourceOutcome(AdCodicem.Pdf.Html.HtmlResourceMissing value)
+// AdCodicem.Pdf.Html.HtmlResourceOutcome(AdCodicem.Pdf.Html.HtmlResourceRefused value)
+// AdCodicem.Pdf.Html.HtmlResourcePlace.Equals(AdCodicem.Pdf.Html.HtmlResourcePlace other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourcePlace.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourcePlace.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlResourcePlace.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlResourcePlace.op_Equality(AdCodicem.Pdf.Html.HtmlResourcePlace left, AdCodicem.Pdf.Html.HtmlResourcePlace right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourcePlace.op_Inequality(AdCodicem.Pdf.Html.HtmlResourcePlace left, AdCodicem.Pdf.Html.HtmlResourcePlace right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceRefused.Equals(AdCodicem.Pdf.Html.HtmlResourceRefused other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceRefused.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceRefused.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlResourceRefused.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlResourceRefused.op_Equality(AdCodicem.Pdf.Html.HtmlResourceRefused left, AdCodicem.Pdf.Html.HtmlResourceRefused right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceRefused.op_Inequality(AdCodicem.Pdf.Html.HtmlResourceRefused left, AdCodicem.Pdf.Html.HtmlResourceRefused right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceRequest.Equals(AdCodicem.Pdf.Html.HtmlResourceRequest other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceRequest.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceRequest.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlResourceRequest.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlResourceRequest.op_Equality(AdCodicem.Pdf.Html.HtmlResourceRequest left, AdCodicem.Pdf.Html.HtmlResourceRequest right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceRequest.op_Inequality(AdCodicem.Pdf.Html.HtmlResourceRequest left, AdCodicem.Pdf.Html.HtmlResourceRequest right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceUse.Equals(AdCodicem.Pdf.Html.HtmlResourceUse other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceUse.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceUse.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlResourceUse.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlResourceUse.op_Equality(AdCodicem.Pdf.Html.HtmlResourceUse left, AdCodicem.Pdf.Html.HtmlResourceUse right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlResourceUse.op_Inequality(AdCodicem.Pdf.Html.HtmlResourceUse left, AdCodicem.Pdf.Html.HtmlResourceUse right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlSections.Equals(AdCodicem.Pdf.Html.HtmlSections other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlSections.Equals(AdCodicem.Pdf.Html.HtmlSource other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlSections.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlSections.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlSections.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlSections.op_Equality(AdCodicem.Pdf.Html.HtmlSections left, AdCodicem.Pdf.Html.HtmlSections right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlSections.op_Inequality(AdCodicem.Pdf.Html.HtmlSections left, AdCodicem.Pdf.Html.HtmlSections right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlSource.Equals(AdCodicem.Pdf.Html.HtmlSource other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlSource.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlSource.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlSource.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlSource.op_Equality(AdCodicem.Pdf.Html.HtmlSource left, AdCodicem.Pdf.Html.HtmlSource right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlSource.op_Inequality(AdCodicem.Pdf.Html.HtmlSource left, AdCodicem.Pdf.Html.HtmlSource right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStream.Equals(AdCodicem.Pdf.Html.HtmlSource other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStream.Equals(AdCodicem.Pdf.Html.HtmlStream other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStream.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStream.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlStream.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlStream.op_Equality(AdCodicem.Pdf.Html.HtmlStream left, AdCodicem.Pdf.Html.HtmlStream right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStream.op_Inequality(AdCodicem.Pdf.Html.HtmlStream left, AdCodicem.Pdf.Html.HtmlStream right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheet.Equals(AdCodicem.Pdf.Html.HtmlStylesheet other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheet.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheet.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlStylesheet.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlStylesheet.op_Equality(AdCodicem.Pdf.Html.HtmlStylesheet left, AdCodicem.Pdf.Html.HtmlStylesheet right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheet.op_Inequality(AdCodicem.Pdf.Html.HtmlStylesheet left, AdCodicem.Pdf.Html.HtmlStylesheet right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheetFile.Equals(AdCodicem.Pdf.Html.HtmlStylesheet other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheetFile.Equals(AdCodicem.Pdf.Html.HtmlStylesheetFile other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheetFile.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheetFile.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlStylesheetFile.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlStylesheetFile.op_Equality(AdCodicem.Pdf.Html.HtmlStylesheetFile left, AdCodicem.Pdf.Html.HtmlStylesheetFile right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheetFile.op_Inequality(AdCodicem.Pdf.Html.HtmlStylesheetFile left, AdCodicem.Pdf.Html.HtmlStylesheetFile right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheetText.Equals(AdCodicem.Pdf.Html.HtmlStylesheet other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheetText.Equals(AdCodicem.Pdf.Html.HtmlStylesheetText other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheetText.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheetText.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlStylesheetText.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlStylesheetText.op_Equality(AdCodicem.Pdf.Html.HtmlStylesheetText left, AdCodicem.Pdf.Html.HtmlStylesheetText right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlStylesheetText.op_Inequality(AdCodicem.Pdf.Html.HtmlStylesheetText left, AdCodicem.Pdf.Html.HtmlStylesheetText right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlText.Equals(AdCodicem.Pdf.Html.HtmlSource other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlText.Equals(AdCodicem.Pdf.Html.HtmlText other) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlText.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlText.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.HtmlText.ToString() : System.String
+// AdCodicem.Pdf.Html.HtmlText.op_Equality(AdCodicem.Pdf.Html.HtmlText left, AdCodicem.Pdf.Html.HtmlText right) : System.Boolean
+// AdCodicem.Pdf.Html.HtmlText.op_Inequality(AdCodicem.Pdf.Html.HtmlText left, AdCodicem.Pdf.Html.HtmlText right) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderFinding.Equals(AdCodicem.Pdf.Html.PdfRenderFinding other) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderFinding.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderFinding.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.PdfRenderFinding.op_Equality(AdCodicem.Pdf.Html.PdfRenderFinding left, AdCodicem.Pdf.Html.PdfRenderFinding right) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderFinding.op_Inequality(AdCodicem.Pdf.Html.PdfRenderFinding left, AdCodicem.Pdf.Html.PdfRenderFinding right) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderLimits.Equals(AdCodicem.Pdf.Html.PdfRenderLimits other) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderLimits.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderLimits.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.PdfRenderLimits.ToString() : System.String
+// AdCodicem.Pdf.Html.PdfRenderLimits.op_Equality(AdCodicem.Pdf.Html.PdfRenderLimits left, AdCodicem.Pdf.Html.PdfRenderLimits right) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderLimits.op_Inequality(AdCodicem.Pdf.Html.PdfRenderLimits left, AdCodicem.Pdf.Html.PdfRenderLimits right) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderOptions.Equals(AdCodicem.Pdf.Html.PdfRenderOptions other) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Html.PdfRenderOptions.ToString() : System.String
+// AdCodicem.Pdf.Html.PdfRenderOptions.op_Equality(AdCodicem.Pdf.Html.PdfRenderOptions left, AdCodicem.Pdf.Html.PdfRenderOptions right) : System.Boolean
+// AdCodicem.Pdf.Html.PdfRenderOptions.op_Inequality(AdCodicem.Pdf.Html.PdfRenderOptions left, AdCodicem.Pdf.Html.PdfRenderOptions right) : System.Boolean
 // AdCodicem.Pdf.Layers.PdfLayerAudience.Deconstruct(out AdCodicem.Pdf.Layers.PdfLayerAudienceKind Kind, out System.Collections.Generic.IReadOnlyList<System.String> Names) : System.Void
 // AdCodicem.Pdf.Layers.PdfLayerAudience.Equals(System.Object obj) : System.Boolean
 // AdCodicem.Pdf.Layers.PdfLayerAudience.ToString() : System.String

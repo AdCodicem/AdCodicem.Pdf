@@ -2,7 +2,8 @@ namespace AdCodicem.Pdf.Diagnostics;
 
 /// <summary>
 /// Thrown when reading reaches one of the reader's guards and
-/// <see cref="Documents.PdfReaderOptions.ThrowOnLimit"/> asks for an exception rather than a warning.
+/// <see cref="Documents.PdfReaderOptions.ThrowOnLimit"/> asks for an exception rather than a warning; or when a render reaches one of its own
+/// (<see cref="Html.PdfRenderLimits"/>) and <see cref="Html.PdfRenderOptions.ThrowOnLimit"/> does.
 /// </summary>
 /// <remarks>
 /// The guard is the reader's, not a fault of the file: the document may be valid. Raising the property
@@ -15,7 +16,7 @@ public sealed class PdfLimitExceededException : PdfException
 {
     /// <summary>Initializes a new instance.</summary>
     /// <param name="code">The <c>limit.*</c> code of <see cref="PdfDiagnosticCode"/> the guard reports under.</param>
-    /// <param name="limitName">The <see cref="Documents.PdfReaderLimits"/> property that sets the guard.</param>
+    /// <param name="limitName">The property of <see cref="Documents.PdfReaderLimits"/> or of <see cref="Html.PdfRenderLimits"/> that sets the guard.</param>
     /// <param name="limit">The value of that property when the guard was reached.</param>
     /// <param name="message">What was reached, and where.</param>
     /// <param name="position">The byte offset the guard was reached at, or -1 when it relates to no position.</param>
@@ -32,7 +33,7 @@ public sealed class PdfLimitExceededException : PdfException
     public PdfDiagnosticCode Code { get; }
 
     /// <summary>
-    /// Gets the name of the <see cref="Documents.PdfReaderLimits"/> property that sets the guard, such as
+    /// Gets the name of the property of <see cref="Documents.PdfReaderLimits"/>, or of <see cref="Html.PdfRenderLimits"/>, that sets the guard, such as
     /// <c>MaxDecodedStreamLength</c>.
     /// </summary>
     public string LimitName { get; }

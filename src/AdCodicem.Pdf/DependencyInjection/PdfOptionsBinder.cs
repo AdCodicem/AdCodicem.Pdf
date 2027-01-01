@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Html;
 using AdCodicem.Pdf.Repair;
 using AdCodicem.Pdf.Validation;
 using Microsoft.Extensions.Configuration;
@@ -170,6 +171,22 @@ internal static class PdfOptionsBinder
         new(nameof(PdfFontRegistryOptions.Limits), static (options, section) => options with { Limits = Bind(section, options.Limits, LimitBindings) }),
     ];
 
+    /// <summary>A renderer's guards.</summary>
+    private static readonly OptionBinding<PdfRenderLimits>[] RenderLimitBindings =
+    [
+        new(nameof(PdfRenderLimits.MaxPages), static (limits, section) => limits with { MaxPages = Int32(section) }),
+    ];
+
+    /// <summary>The renderer's options configuration sets. Where resources come from, the styles and the pages go with the documents an application makes: code sets them.</summary>
+    private static readonly OptionBinding<PdfRenderOptions>[] RendererBindings =
+    [
+        new(nameof(PdfRenderOptions.Resolution), static (options, section) => options with { Resolution = Resolution(section) }),
+        new(nameof(PdfRenderOptions.Generation), static (options, section) => options with { Generation = Bind(section, options.Generation) }),
+        new(nameof(PdfRenderOptions.FindingCapacity), static (options, section) => options with { FindingCapacity = Int32(section) }),
+        new(nameof(PdfRenderOptions.Limits), static (options, section) => options with { Limits = Bind(section, options.Limits, RenderLimitBindings) }),
+        new(nameof(PdfRenderOptions.ThrowOnLimit), static (options, section) => options with { ThrowOnLimit = Boolean(section) }),
+    ];
+
     /// <summary>What a value of an <see cref="int"/> option is, a number past its range included.</summary>
     private static readonly string WholeNumber = string.Create(CultureInfo.InvariantCulture, $"a whole number from {int.MinValue} to {int.MaxValue}");
 
@@ -253,6 +270,13 @@ internal static class PdfOptionsBinder
     /// <exception cref="InvalidOperationException">A key is not an option, or a value is refused.</exception>
     public static PdfFontRegistryOptions Bind(IConfiguration configuration, PdfFontRegistryOptions options) => Bind(configuration, options, FontBindings);
 
+    /// <summary>Sets render options from a configuration section.</summary>
+    /// <param name="configuration">The section whose keys name the options.</param>
+    /// <param name="options">The options so far.</param>
+    /// <returns>The options with the section's values.</returns>
+    /// <exception cref="InvalidOperationException">A key or a value is refused.</exception>
+    public static PdfRenderOptions Bind(IConfiguration configuration, PdfRenderOptions options) => Bind(configuration, options, RendererBindings);
+
     private static TOptions Bind<TOptions>(IConfiguration configuration, TOptions options, OptionBinding<TOptions>[] bindings)
     {
         if (configuration is IConfigurationSection { Value.Length: > 0 } value)
@@ -330,6 +354,9 @@ internal static class PdfOptionsBinder
 
     private static PdfLanguage Language(IConfigurationSection section) =>
         PdfLanguage.TryCreate(Value(section), out var language) ? language : throw Refused(section, "a language's BCP 47 tag, such as en or fr-FR");
+
+    private static PdfResolution Resolution(IConfigurationSection section) =>
+        PdfResolution.TryCreate(Number(section), out var resolution) ? resolution : throw Refused(section, "a resolution in points per inch, above 0 and a million at most");
 
     private static ValidationProfile Profile(IConfigurationSection section)
     {

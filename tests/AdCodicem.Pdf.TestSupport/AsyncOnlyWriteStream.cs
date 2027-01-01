@@ -1,10 +1,10 @@
-namespace AdCodicem.Pdf.Tests;
+namespace AdCodicem.Pdf.TestSupport;
 
 /// <summary>
 /// A stream that refuses every synchronous write and flush, as an ASP.NET Core response body does by default, keeps what
 /// its asynchronous writes give, and records the largest of them.
 /// </summary>
-internal sealed class AsyncOnlyWriteStream : Stream
+public sealed class AsyncOnlyWriteStream : Stream
 {
     private readonly MemoryStream _written = new();
     private readonly bool _yields;
