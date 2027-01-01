@@ -33,7 +33,7 @@ internal sealed class BreakReport(RenderFindings findings, Func<IElement, HtmlLo
                 break;
 
             // Said once, where it starts, and not on each of the pages it takes.
-            case BreakRank.Cut when end.Place is not RestOf { FirstPage: var first } || first == number:
+            case BreakRank.Cut or BreakRank.CutAtTop when end.Place is not RestOf { FirstPage: var first } || first == number:
                 var source = end.Place is RestOf { Whole.Fragment: BoxFragment { Box: var box } } ? box.Source : end.Frame.Box.Source;
                 findings.Record(
                     PdfDiagnosticSeverity.Warning,
@@ -42,7 +42,7 @@ internal sealed class BreakReport(RenderFindings findings, Func<IElement, HtmlLo
                     locate(source.Element));
                 break;
 
-            case BreakRank.Cut:
+            case BreakRank.Cut or BreakRank.CutAtTop:
                 break;
         }
     }

@@ -69,12 +69,40 @@ public sealed class PaginatorTests
     [InlineData("<div id=a style='padding-top: 230px'>x</div>", "a 0 100 | a 0 100 | a 0 50")]
     [InlineData("<div id=a style='white-space: pre; padding: 10px; box-decoration-break: clone'>1\n2\n3\n4\n5\n6\n7</div><div id=b>x</div>", "a 0 100 | a 0 80, b 80 20")]
     [InlineData("<div id=a style='padding: 60px 0; box-decoration-break: clone'>x</div><div id=b>x</div>", "a 0 100 | a 0 40, b 40 20")]
+    [InlineData("<div id=z style='height: 53px'></div><div id=a style='white-space: pre; padding: 24px 0; box-decoration-break: clone'>1\n2\n3</div>", "z 0 53 | a 0 100 | a 0 68")]
     public void Padding_and_borders_are_cut_where_the_page_ends_or_go_around_each_part(string body, string pages) => PageBench.Say(body).Should().Be(pages);
+
+    [Theory]
+    [InlineData("height: 150px", "1 10 10 1 | 1 10 10 1")]
+    [InlineData("min-height: 150px", "1 10 10 1 | 1 10 10 1")]
+    [InlineData("height: 150px; box-decoration-break: slice", "1 10 0 0 | 0 0 10 1")]
+    public void Each_part_has_the_border_and_the_padding_that_are_its_own(string style, string edges)
+    {
+        var pages = new PageBench().PagesOf($"<div style='padding: 10px; border: 1px solid; box-decoration-break: clone; {style}'>x</div>");
+
+        string.Join(" | ", pages.Select(page => EdgesOf((BoxFragment)page.Root!.Value.Fragment.Children[0].Fragment.Children[0].Fragment))).Should().Be(edges);
+
+        static string EdgesOf(BoxFragment part) => $"{part.Border.Top.Pixels} {part.Padding.Top.Pixels} {part.Padding.Bottom.Pixels} {part.Border.Bottom.Pixels}";
+    }
+
+    /// <summary>It is between no two blocks: what they ask of the place between them holds.</summary>
+    [Theory]
+    [InlineData("<div id=z style='height: 40px'></div><div id=a style='break-after: avoid'>x</div><div style='position: absolute; height: 0'></div><div style='position: absolute; height: 0'></div><div id=b style='height: 50px; overflow: hidden'></div>", "z 0 40 | a 0 20, b 20 50")]
+    [InlineData("<div id=z style='height: 40px'></div><div id=a>x</div><div style='position: absolute; height: 0'></div><div id=b style='height: 50px; overflow: hidden'></div>", "z 0 40, a 40 20 | b 0 50")]
+    [InlineData("<div id=z style='height: 40px'></div><div><div id=a style='break-after: avoid'>x</div><div style='position: absolute; height: 0'></div></div><div id=b style='height: 50px; overflow: hidden'></div>", "z 0 40 | a 0 20, b 20 50")]
+    [InlineData("<div id=a style='page: a'>x</div><div style='position: absolute; height: 0'></div><div id=b style='page: b'>x</div>", "a 0 20 | b 0 20")]
+    public void What_is_out_of_the_flow_changes_nothing_of_where_pages_end(string body, string pages) => PageBench.Say(body).Should().Be(pages);
 
     /// <summary>One that is as high as what it holds is as any block (section 4.1).</summary>
     [Theory]
     [InlineData("<div id=z>x</div><div id=a style='height: 90px; overflow: hidden'></div>", "z 0 20 | a 0 90")]
     [InlineData("<div id=a style='overflow: hidden'><div id=b style='height: 60px'></div><div id=c style='height: 60px'></div></div>", "a 0 100, b 0 60, c 60 40 | a 0 20, c 0 20")]
+    [InlineData("<div id=a style='height: 100%; overflow: hidden'><div id=b style='height: 60px'></div><div id=c style='height: 60px'></div></div>", "a 0 100, b 0 60, c 60 40 | a 0 20, c 0 20")]
+    [InlineData("<div id=a style='height: calc(50% + 1px); overflow: auto'><div id=b style='height: 60px'></div><div id=c style='height: 60px'></div></div>", "a 0 100, b 0 60, c 60 40 | a 0 20, c 0 20")]
+    [InlineData("<div style='height: 99px'><div id=z style='height: 50px'></div><div id=a style='height: calc(50% + 11px); overflow: auto'></div></div>", "z 0 50 | a 0 60.5")]
+    [InlineData("<div id=z style='height: 50px'></div><div id=a style='width: 60px; aspect-ratio: 1; overflow: hidden'></div>", "z 0 50 | a 0 60")]
+    [InlineData("<div id=z>x</div><div id=a style='max-height: 25px; overflow: hidden; white-space: pre'>1\n2\n3\n4\n5\n6\n7\n8</div><div id=c>x</div>", "z 0 20, a 20 25, c 45 20")]
+    [InlineData("<div id=a style='max-height: 125px; overflow: hidden'><div id=b style='height: 60px'></div><div id=c style='height: 60px'></div></div>", "a 0 100, b 0 60, c 60 40 | a 0 20, c 0 20")]
     public void What_is_cut_to_its_height_goes_whole_on_a_page(string body, string pages) => PageBench.Say(body).Should().Be(pages);
 
     /// <summary><c>orphans</c> and <c>widows</c> are left aside first, then one <c>avoid</c> rather than two (section 4.4).</summary>
@@ -98,6 +126,9 @@ public sealed class PaginatorTests
     [InlineData("<div id=a style='height: 250px; overflow: hidden'></div><div id=b>x</div>", "a 0 250 | a -100 250 | a -200 250, b 50 20", "a")]
     [InlineData("<div id=z>x</div><img id=a style='display: block; height: 250px; width: 9px'><div id=b>x</div>", "z 0 20 | a 0 250 | a -100 250 | a -200 250, b 50 20", "a")]
     [InlineData("<div id=a style='line-height: 250px'>x</div><div id=b>x</div>", "a 0 100 | a 0 100 | a 0 50, b 50 20", "a")]
+    [InlineData("<div id=a><img style='height: 200px; width: 9px'><br>x</div>", "a 0 100 | a 0 100 | a 0 20", "a")]
+    [InlineData("<div id=a style='white-space: pre'><img style='height: 190px; width: 9px'>\n2\n3</div>", "a 0 100 | a 0 100 | a 0 40", "a")]
+    [InlineData("<div id=z style='margin: 8px'><img id=a style='display: block; height: 250px; width: 9px'></div>", "z 8 92, a 8 250 | z 0 100, a -92 250 | z 0 58, a -192 250", "a")]
     public void What_no_page_has_room_for_is_cut_and_said_once(string body, string pages, string element)
     {
         var bench = new PageBench();

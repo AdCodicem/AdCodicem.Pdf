@@ -95,7 +95,7 @@ internal sealed class PlainLines : IInlineLayout
             }
 
             LaidOut++;
-            from = new InlinePlace(from.Text + line.Count + 1, from.Lines + 1);
+            from = new InlinePlace(from.Text + line.Count + 1, from.Lines + 1, Hyphens: 0);
 
             var made = new LineFragment(around.Width, height, inside, baseline, from);
 

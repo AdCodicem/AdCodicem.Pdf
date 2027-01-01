@@ -94,6 +94,16 @@ internal readonly struct BoxSizing
         return height is { } found ? Held(found) : null;
     }
 
+    /// <summary>Gives whether a style makes the height of a box, whatever the box holds.</summary>
+    /// <param name="style">The style.</param>
+    /// <param name="isKnownAround">Whether the height of what the box is in is known, which a share of it is then too.</param>
+    /// <returns>Whether it does.</returns>
+    internal static bool GivesHeight(ComputedStyle style, bool isKnownAround) =>
+        style.Box.Height is LengthValue || (isKnownAround && style.Box.Height is PercentageValue or MathValue) || TryGetRatio(style, out _);
+
+    /// <summary>Gets the most the height may be; null where the style says none.</summary>
+    internal LayoutUnit? MostHeight => HeightOf(_box.Style.Box.MaxHeight);
+
     /// <summary>Gives the height of the box, once it is known what is in it takes.</summary>
     /// <param name="given">What <see cref="HeightFor"/> gave.</param>
     /// <param name="content">The height of what it holds, the border and the padding in.</param>
@@ -116,7 +126,7 @@ internal readonly struct BoxSizing
     /// <remarks>What is done is taken from the two, and never added to the height: the pages of a document come to more than a length can be.</remarks>
     private LayoutUnit Held(LayoutUnit height, LayoutUnit done = default)
     {
-        height = HeightOf(_box.Style.Box.MaxHeight) is { } most ? LayoutUnit.Shorter(height, most - done) : height;
+        height = MostHeight is { } most ? LayoutUnit.Shorter(height, most - done) : height;
         height = HeightOf(_box.Style.Box.MinHeight) is { } least ? LayoutUnit.Longer(height, least - done) : height;
 
         return LayoutUnit.Longer(height, LayoutUnit.Longer(Edges.Down - done, LayoutUnit.Zero));
@@ -147,7 +157,7 @@ internal readonly struct BoxSizing
             return width;
         }
 
-        width = HeightOf(_box.Style.Box.MaxHeight) is { } most ? LayoutUnit.Shorter(width, ratio.WidthFrom(most, Edges)) : width;
+        width = MostHeight is { } most ? LayoutUnit.Shorter(width, ratio.WidthFrom(most, Edges)) : width;
 
         return HeightOf(_box.Style.Box.MinHeight) is { } least ? LayoutUnit.Longer(width, ratio.WidthFrom(least, Edges)) : width;
     }
@@ -178,10 +188,12 @@ internal readonly struct BoxSizing
     };
 
     /// <summary>Gives the ratio of the box, where it has one that is not degenerate (CSS Sizing 4, section 4).</summary>
-    private bool TryGetRatio([NotNullWhen(true)] out Ratio? ratio)
+    private bool TryGetRatio([NotNullWhen(true)] out Ratio? ratio) => TryGetRatio(_box.Style, out ratio);
+
+    private static bool TryGetRatio(ComputedStyle style, [NotNullWhen(true)] out Ratio? ratio)
     {
-        var value = _box.Style.Box.AspectRatio;
-        var isOfContent = _box.Style.Box.BoxSizing == Keyword.ContentBox;
+        var value = style.Box.AspectRatio;
+        var isOfContent = style.Box.BoxSizing == Keyword.ContentBox;
 
         if (value is ListValue { Separator: ListSeparator.Space, Items: [KeywordValue, var numbers] })
         {
