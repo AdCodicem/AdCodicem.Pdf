@@ -81,6 +81,8 @@ public class BlockLayoutTests
 
     [Theory]
     [InlineData("<div id=a style='width: fit-content'><div id=b style='aspect-ratio: 1; min-width: 50%; height: 20px'><div style='width: 90px'></div></div></div>", "a 0 0 20 20, b 0 0 20 20, div 0 0 90 0")]
+    [InlineData("<div id=a style='width: fit-content; height: 60px'><div id=b style='max-height: 30%; aspect-ratio: 3'><div style='width: 100px'></div></div></div>", "a 0 0 54 60, b 0 0 54 18, div 0 0 100 0")]
+    [InlineData("<div id=a style='width: fit-content; height: 60px'>a<b id=b style='display: inline-block; height: 50%; aspect-ratio: 2'></b></div>", "a 0 0 76 60, b 16 0 60 30")]
     [InlineData("<div id=a style='height: 100px'><div id=b style='height: 50%'></div></div>", "a 0 0 800 100, b 0 0 800 50")]
     [InlineData("<div id=a style='height: 100px; padding: 10px; box-sizing: border-box'><div id=b style='height: 50%'></div></div>", "a 0 0 800 100, b 10 10 780 40")]
     [InlineData("<div id=a style='height: 200px; max-height: 100px'><div id=b style='height: 50%'></div></div>", "a 0 0 800 100, b 0 0 800 50")]
@@ -156,6 +158,31 @@ public class BlockLayoutTests
         lines.Measured.Should().Be(1);
     }
 
+    /// <summary>A height that comes of a width is known as a box is laid out, not before: what is a share of it is measured again, and no more than that.</summary>
+    [Fact]
+    public void A_content_is_measured_twice_where_the_height_around_it_is_known_late()
+    {
+        var lines = new PlainLines();
+        var html = LayoutBench.Parse(LayoutBench.Start + new StringBuilder().Insert(0, "<div style='width: fit-content; aspect-ratio: 1'><div style='width: fit-content; height: 100%'>", 50) + "a");
+
+        LayoutBench.LayOut(new LayoutBench().Build(html)!, lines);
+
+        lines.Measured.Should().Be(2);
+    }
+
+    /// <summary>A box in a line that is less than nothing wide takes from what is beside it.</summary>
+    [Fact]
+    public void A_box_with_margins_under_its_width_contributes_less_than_nothing() =>
+        LayoutBench.Say("<div id=a style='width: max-content'>ab<b id=b style='display: inline-block; margin-left: -10px'></b></div>").Should().Be("a 0 0 22 20, b 22 0 0 0");
+
+    /// <summary>Blocks that cut an inline box are beside the lines around them, as if that box were not there (CSS 2.2, section 9.2.1.1): what comes next goes up with the last of them.</summary>
+    [Theory]
+    [InlineData("<b>", "</b>")]
+    [InlineData("", "")]
+    public void Blocks_in_an_inline_box_are_laid_out_as_without_it(string start, string end) =>
+        LayoutBench.Say($"{start}<div id=a style='height: 2px'></div><div id=b style='height: 14px; margin-top: -20px'></div>{end}<div id=c style='height: 5px'></div>")
+            .Should().Be("a 0 0 800 2, b 0 -18 800 14, c 0 -4 800 5");
+
     [Theory]
     [InlineData("")]
     [InlineData("width: fit-content")]
@@ -189,7 +216,7 @@ public class BlockLayoutTests
         var box = new LayoutBench().Build(LayoutBench.Parse($"{LayoutBench.Start}<div style='{style}'>{new StringBuilder().Insert(0, "<p>", 5_000)}"))!;
 
         FluentActions.Invoking(() => new BlockLayout(new PlainLines(), new CancellationToken(canceled: true)).LayOut(box, LayoutBench.Page)).Should().Throw<OperationCanceledException>();
-        FluentActions.Invoking(() => new BlockLayout(new PlainLines(), new CancellationToken(canceled: true)).ContributionOf(box)).Should().Throw<OperationCanceledException>();
+        FluentActions.Invoking(() => new BlockLayout(new PlainLines(), new CancellationToken(canceled: true)).ContributionOf(box, height: null)).Should().Throw<OperationCanceledException>();
     }
 
     [Theory]
@@ -227,7 +254,7 @@ public class BlockLayoutTests
     {
         public int LaidOut { get; private set; }
 
-        public IntrinsicSizes Measure(InlineContent content, BlockLayout boxes) => default;
+        public IntrinsicSizes Measure(InlineContent content, LayoutUnit? height, BlockLayout boxes) => default;
 
         public IReadOnlyList<PlacedFragment> LayOut(InlineContent content, in ContainingBlock around, BlockLayout boxes)
         {
@@ -251,11 +278,11 @@ public class BlockLayoutTests
 
         public HashSet<int> Threads { get; } = [];
 
-        public IntrinsicSizes Measure(InlineContent content, BlockLayout boxes)
+        public IntrinsicSizes Measure(InlineContent content, LayoutUnit? height, BlockLayout boxes)
         {
             Threads.Add(Environment.CurrentManagedThreadId);
 
-            return _lines.Measure(content, boxes);
+            return _lines.Measure(content, height, boxes);
         }
 
         public IReadOnlyList<PlacedFragment> LayOut(InlineContent content, in ContainingBlock around, BlockLayout boxes)

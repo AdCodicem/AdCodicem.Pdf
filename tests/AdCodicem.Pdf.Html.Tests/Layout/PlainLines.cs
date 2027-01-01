@@ -13,10 +13,11 @@ internal sealed class PlainLines : IInlineLayout
     /// <summary>Gets how many contents were measured.</summary>
     public int Measured { get; private set; }
 
-    public IntrinsicSizes Measure(InlineContent content, BlockLayout boxes)
+    public IntrinsicSizes Measure(InlineContent content, LayoutUnit? height, BlockLayout boxes)
     {
         Measured++;
         var (least, most) = (LayoutUnit.Zero, LayoutUnit.Zero);
+        var wraps = content.Style.Text.TextWrapMode != Keyword.Nowrap;
 
         foreach (var line in LinesOf(content))
         {
@@ -24,13 +25,22 @@ internal sealed class PlainLines : IInlineLayout
 
             foreach (var (letter, size, box) in line)
             {
-                var sizes = box is null ? new IntrinsicSizes(size, size) : boxes.ContributionOf(box);
+                var sizes = box is null ? new IntrinsicSizes(size, size) : boxes.ContributionOf(box, height);
                 width += sizes.Most;
-                word = letter == ' ' ? LayoutUnit.Zero : box is null ? word + size : sizes.Least;
-                least = LayoutUnit.Longer(least, word);
-                word = box is null ? word : LayoutUnit.Zero;
+
+                // A space, and either side of a box, is where a line may end.
+                if (wraps && (letter == ' ' || box is not null))
+                {
+                    least = LayoutUnit.Longer(LayoutUnit.Longer(least, word), box is null ? LayoutUnit.Zero : sizes.Least);
+                    word = LayoutUnit.Zero;
+                }
+                else
+                {
+                    word += sizes.Least;
+                }
             }
 
+            least = LayoutUnit.Longer(least, word);
             most = LayoutUnit.Longer(most, width);
         }
 
