@@ -16,6 +16,10 @@
   <ItemGroup Label="Rendering">
     <!-- HTML5 parsing only: the CSS cascade and the layout engine are ours (see docs/architecture.md). -->
     <PackageVersion Include="AngleSharp" Version="1.11.4" />
+    <!-- Shaping alone (ADR 5, ADR 43). Its package brings the native library of Windows and macOS; that of Linux is a package of its own. The
+         version is a count of every shape the library makes: a new HarfBuzz may shape a text otherwise. -->
+    <PackageVersion Include="HarfBuzzSharp" Version="15.0.0.100" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
   </ItemGroup>
 
   <ItemGroup Label="Test">

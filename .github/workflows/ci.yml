@@ -298,7 +298,7 @@ jobs:
         *.AttachmentRefereeTests *.ClassificationRefereeTests *.CorpusAnnotationTests *.CorpusFlatteningTests *.CorpusFontTests *.CorpusLinkTests *.CorpusOverlayTests
         *.EmbeddedFontRefereeTests *.FontSubsetRefereeTests *.FreeTypeRefereeTests *.MuPdfRenderRefereeTests *.PageGeometryRefereeTests *.PngPageRefereeTests
         *.PillowRefereeTests *.PyHankoRefereeTests *.PyHankoStampRefereeTests *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.PyMuPdfUpdateRefereeTests *.PyphenRefereeTests
-        *.RevisionRefereeTests *.ShapedRunRefereeTests *.SignedPartRefereeTests *.TiffPageRefereeTests *.VisualRefereeTests *.VisualReferenceTests *.WebFontRefereeTests *.WriteGuardRefereeTests
+        *.RevisionRefereeTests *.ShapedRunRefereeTests *.ShapedTextRefereeTests *.SignedPartRefereeTests *.TiffPageRefereeTests *.VisualRefereeTests *.VisualReferenceTests *.WebFontRefereeTests *.WriteGuardRefereeTests
       # Every class of VeraPdfCollection, held in the same way.
       VERAPDF_CLASSES: >-
         *.AnnotationRemovalVeraPdfRefereeTests *.AnnotationVeraPdfRefereeTests *.ConformanceClaimRefereeTests *.ExhibitVeraPdfRefereeTests *.ImpositionVeraPdfRefereeTests *.OutlineVeraPdfRefereeTests *.OverlayVeraPdfRefereeTests

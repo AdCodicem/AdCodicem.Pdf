@@ -16,9 +16,6 @@ namespace AdCodicem.Pdf.Content;
 /// </remarks>
 internal sealed class FaceText : SimpleText
 {
-    /// <summary>How much an imitated oblique leans: the tangent of 14 degrees, as CSS has it.</summary>
-    private const double Lean = 0.2493;
-
     /// <summary>More glyphs than any writing has in one letter, whose spacings are taken back at once.</summary>
     private const double MostApart = 64;
 
@@ -345,8 +342,8 @@ internal sealed class FaceText : SimpleText
 
         if (Font.SynthesizeStyles && FontMatcher.SynthesizesOblique(font.Face, Font.Slope))
         {
-            face.IsLeaned = true;
-            content.SetTextMatrix(1, 0, Lean, 1, x, y);
+            face.Imitations |= GlyphImitations.Oblique;
+            content.SetTextMatrix(1, 0, TextSettings.Lean, 1, x, y);
         }
         else
         {
@@ -380,7 +377,7 @@ internal sealed class FaceText : SimpleText
         _drawn = font;
 
         var isBold = Thickens(font);
-        face.IsThickened |= isBold;
+        face.Imitations |= isBold ? GlyphImitations.Bold : GlyphImitations.None;
         SetBold(content, isBold);
     }
 
@@ -392,15 +389,7 @@ internal sealed class FaceText : SimpleText
         }
 
         _isBold = isBold;
-
-        if (Style.Painting == PdfTextPainting.Outlined)
-        {
-            content.SetLineWidth(Style.Size * TextSettings.OutlineRatio * (isBold ? 2 : 1));
-        }
-        else
-        {
-            content.SetTextRenderingMode(isBold ? PdfTextRenderingMode.FillAndStroke : PdfTextRenderingMode.Fill);
-        }
+        TextSettings.SetBold(content, Style, isBold);
     }
 
     private bool Thickens(RegisteredFont font) => IsBold && FontMatcher.SynthesizesBold(font.Face, Font.Weight);

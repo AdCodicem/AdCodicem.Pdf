@@ -235,7 +235,7 @@ internal static class Generator
 
         foreach (var row in numbers.Chunk(hexadecimal ? 15 : 24))
         {
-            text.Append("        ").AppendJoin(", ", row.Select(number => hexadecimal ? (number < 0 ? $"-0x{-number:X}" : $"0x{number:X}") : number.ToString(CultureInfo.InvariantCulture))).Append(",\n");
+            text.Append("        ").AppendJoin(", ", row.Select(number => type == "char" ? $"'\\u{number:X4}'" : hexadecimal ? (number < 0 ? $"-0x{-number:X}" : $"0x{number:X}") : number.ToString(CultureInfo.InvariantCulture))).Append(",\n");
         }
 
         text.Append(last ? "    ];\n" : "    ];\n\n");

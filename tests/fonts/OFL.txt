@@ -1,6 +1,9 @@
 Noto Sans (NotoSans-Regular.ttf, NotoSans-Latin.ttf, NotoSans-Collection.ttc)
 Copyright 2015 Google LLC. All Rights Reserved.
 
+Noto Sans Arabic (NotoSansArabic-Sample.ttf)
+Copyright 2015-2020 Google LLC. All Rights Reserved.
+
 Noto Sans CJK (NotoSansCJKjp-Sample.otf)
 © 2014-2021 Adobe (http://www.adobe.com/).
 

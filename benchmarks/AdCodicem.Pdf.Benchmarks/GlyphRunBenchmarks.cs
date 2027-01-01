@@ -53,7 +53,7 @@ public class GlyphRunBenchmarks : IFontProgramSource
     {
         _output.ResetWrittenCount();
         _content.Save();
-        _document.Glyphs.Draw(_content, _document, _document.FaceOf(_run.Face), _run, 72, 700, Style, shared: false);
+        _document.Glyphs.Draw(_content, _document, _document.FaceOf(_run.Face), _run, 72, 700, Style, GlyphImitations.None, shared: false);
         _content.Restore();
         return _output.WrittenCount;
     }

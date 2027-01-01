@@ -76,8 +76,9 @@ internal sealed class GlyphRunText
     /// <param name="x">Where it starts.</param>
     /// <param name="y">Its baseline.</param>
     /// <param name="style">How it looks.</param>
+    /// <param name="imitations">What of the style the face lacks.</param>
     /// <param name="shared">Whether something else may have set what the text does not say.</param>
-    public void Draw(PdfContentWriter content, DrawingHost document, EmbeddedFace face, PdfGlyphRun run, double x, double y, PdfTextStyle style, bool shared)
+    public void Draw(PdfContentWriter content, DrawingHost document, EmbeddedFace face, PdfGlyphRun run, double x, double y, PdfTextStyle style, GlyphImitations imitations, bool shared)
     {
         if (style.Language is { } language)
         {
@@ -87,8 +88,26 @@ internal sealed class GlyphRunText
         }
 
         var glyphs = run.Glyphs;
-        TextSettings.Set(content, document.ReferenceTo(face.Font), style, shared, strokes: false);
-        content.BeginText().MoveText(x, y);
+        var isBold = imitations.HasFlag(GlyphImitations.Bold) && style.Painting != PdfTextPainting.Invisible;
+        face.Imitations |= isBold ? imitations : imitations & ~GlyphImitations.Bold;
+        TextSettings.Set(content, document.ReferenceTo(face.Font), style, shared, strokes: isBold);
+
+        if (isBold)
+        {
+            TextSettings.SetBold(content, style, isBold);
+        }
+
+        content.BeginText();
+
+        if (imitations.HasFlag(GlyphImitations.Oblique))
+        {
+            content.SetTextMatrix(1, 0, TextSettings.Lean, 1, x, y);
+        }
+        else
+        {
+            content.MoveText(x, y);
+        }
+
         Begin(content, face, style, 1000d / run.Face.UnitsPerEm);
 
         for (var first = 0; first < glyphs.Length;)
@@ -242,7 +261,7 @@ internal sealed class GlyphRunText
     /// Gives the characters the glyphs from <paramref name="first"/> to <paramref name="next"/> draw: up to where the cluster after them in
     /// the text starts. Those before the first cluster of all are its own, so that the run loses none.
     /// </summary>
-    private static ReadOnlySpan<char> TextOf(PdfGlyphRun run, int first, int next)
+    internal static ReadOnlySpan<char> TextOf(PdfGlyphRun run, int first, int next)
     {
         var glyphs = run.Glyphs;
         var ascends = glyphs[0].Cluster <= glyphs[^1].Cluster;

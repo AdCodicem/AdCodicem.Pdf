@@ -160,8 +160,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   and its analyzers, `AdCodicem.ValueObjects`, build the abstractions and `AdCodicem.Pdf.Barcodes`, and ship in no package. The
   `Microsoft.Extensions` abstractions its registration for dependency injection uses are part of .NET 11's shared
   framework, not packages ([ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md)). A
-  satellite takes a dependency only where a decision record allows it — SkiaSharp and HarfBuzzSharp in `.Html` and
-  `.Rendering` ([ADR 5](docs/adr/0005-skiasharp-and-harfbuzzsharp-allowed-in-html-only.md),
+  satellite takes a dependency only where a decision record allows it — HarfBuzzSharp, which brings HarfBuzz, native code, in `.Html`, to shape text and
+  nothing else, with its native libraries for Linux, a package of their own; SkiaSharp in `.Html` and `.Rendering`, which neither has yet ([ADR 5](docs/adr/0005-skiasharp-and-harfbuzzsharp-allowed-in-html-only.md),
   [ADR 43](docs/adr/0043-skia-in-html-and-rendering-and-text-analysis-is-ours.md)), AngleSharp, managed and without a dependency of its own, in
   `.Html`, to parse HTML and nothing else ([ADR 2](docs/adr/0002-fully-managed-rendering.md)), cryptography in its satellites
   ([ADR 41](docs/adr/0041-cryptography-lives-in-satellites.md)) — and declares it as a floor, never a range
@@ -173,7 +173,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   them — are never packed: only the projects under `src/` are restored where packages are built. The restore is not
   locked yet ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)).
 - **Licenses.** The packages are MIT, but for the Liberation fonts, under the SIL Open Font License 1.1, whose text `NOTICE` gives:
-  the twelve faces of `AdCodicem.Pdf.Fonts`, which `AdCodicem.Pdf.Tool` and its executables carry too, and the one of `AdCodicem.Pdf` ([ADR 73](docs/adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)). MIT too are the two dependencies they ship, AngleSharp and `AdCodicem.ValueObjects.Abstractions`, with
+  the twelve faces of `AdCodicem.Pdf.Fonts`, which `AdCodicem.Pdf.Tool` and its executables carry too, and the one of `AdCodicem.Pdf` ([ADR 73](docs/adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)). MIT too are the dependencies they declare, AngleSharp, HarfBuzzSharp (the HarfBuzz in it under its own *Old MIT* license) and `AdCodicem.ValueObjects.Abstractions`, with
   the generator that builds them and the contract kit the tests hold them to, `AdCodicem.ValueObjects.Testing`. The dependencies that are never packed carry their own licenses, as their
   packages declare them: xUnit v3, AwesomeAssertions and PdfPig Apache-2.0; NSubstitute and FsCheck BSD-3-Clause;
   Testcontainers, BenchmarkDotNet,

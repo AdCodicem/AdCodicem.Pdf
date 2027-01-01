@@ -55,6 +55,7 @@ internal static class TextTables
         yield return (Path.Combine(html, "LineBreakData.g.cs"), LineBreakData(version, source));
         yield return (Path.Combine(html, "GraphemeData.g.cs"), GraphemeData(version, source));
         yield return (Path.Combine(html, "BidiPairData.g.cs"), BidiPairData(version, source));
+        yield return (Path.Combine(html, "CapitalData.g.cs"), CapitalData(version, source));
     }
 
     private static string BidiClassData(string version, string source)
@@ -211,6 +212,27 @@ internal static class TextTables
         Generator.Numbers(text, "int", "Brackets", [.. brackets], hexadecimal: true);
         text.Append("    /// <summary>The characters drawn as another where the text runs from right to left, in order: each, then the other.</summary>\n");
         Generator.Numbers(text, "int", "Mirrors", [.. mirrors], hexadecimal: true, last: true);
+        return text.Append("}\n").ToString();
+    }
+
+    private static string CapitalData(string version, string source)
+    {
+        // A mapping some language or some place in a word alone has says so in a fifth field.
+        var letters = Generator.Rows(Path.Combine(source, "SpecialCasing.txt"))
+            .Where(row => row[4].Length == 0)
+            .Select(row => (Letter: Generator.Range(row[0]).First, Capitals: row[3].Split(' ')))
+            .Where(row => row.Capitals.Length > 1)
+            .OrderBy(row => row.Letter)
+            .ToList();
+        var longest = letters.Max(row => row.Capitals.Length);
+
+        var text = Start(version, "AdCodicem.Pdf.Html.Text");
+        text.Append("/// <summary>The letters that have several capitals, whatever the language (SpecialCasing.txt), as spans over the compiled file.</summary>\ninternal static class CapitalData\n{\n");
+        text.Append(CultureInfo.InvariantCulture, $"    /// <summary>How many capitals a letter has at most.</summary>\n    public const int Longest = {longest};\n\n");
+        text.Append("    /// <summary>The letters, in order.</summary>\n");
+        Generator.Numbers(text, "char", "Letters", [.. letters.Select(row => row.Letter)], hexadecimal: true);
+        text.Append("    /// <summary>The capitals of each, <see cref=\"Longest\"/> a letter: zeros after the last.</summary>\n");
+        Generator.Numbers(text, "char", "Capitals", [.. letters.SelectMany(row => row.Capitals.Select(capital => Generator.Range(capital).First).Concat(Enumerable.Repeat(0, longest - row.Capitals.Length)))], hexadecimal: true, last: true);
         return text.Append("}\n").ToString();
     }
 

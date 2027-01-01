@@ -23,6 +23,7 @@ public sealed record PdfRenderLimits
         MaxPages = int.MaxValue,
         MaxSelectorMatchingSteps = int.MaxValue,
         MaxSelectorDepth = int.MaxValue,
+        MaxShapingStepsPerCharacter = int.MaxValue,
         MaxCustomPropertyExpansion = int.MaxValue,
         MaxResourceCount = int.MaxValue,
         MaxResourceLength = int.MaxValue,
@@ -141,6 +142,26 @@ public sealed record PdfRenderLimits
             field = value;
         }
     } = 32;
+
+    /// <summary>
+    /// Gets how many steps a font's tables of layout (<c>GSUB</c>, <c>GPOS</c>, <c>kern</c>), which choose and place its glyphs, may ask for a character of a text; 2,000 by default. A text in a font that asks for
+    /// more is drawn without them: without ligatures or kerning, and with letters that do not join in a script that joins them. <see cref="Diagnostics.PdfDiagnosticCode.LimitShapingCost"/> is reported.
+    /// </summary>
+    /// <remarks>
+    /// A step is a thousand glyphs compared with what a rule looks for, or what takes as long. It is counted from what the tables may ask for, which is far above what is done for most texts: the heaviest font known asks for some 500 a
+    /// character, and most for far fewer. Above the default, the limits on the tables themselves, such as how many lookups one has, grow in proportion; below, they stay. At
+    /// <see cref="int.MaxValue"/> nothing is counted, and a font made for it may hold a render for hours, past a cancellation.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxShapingStepsPerCharacter
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxShapingStepsPerCharacter));
+            field = value;
+        }
+    } = 2000;
 
     /// <summary>
     /// Gets how much CSS a value may have once its <c>var()</c> are replaced, in tokens, a long text counting as several; 65,536 by default. A longer one is not
