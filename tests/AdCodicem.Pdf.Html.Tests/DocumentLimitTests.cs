@@ -43,6 +43,45 @@ public class DocumentLimitTests
     }
 
     [Fact]
+    public async Task A_stream_held_to_a_limit_is_read_forward_by_asynchronous_reads_alone()
+    {
+        await using var stream = new CappedStream(new MemoryStream(new byte[2]), 2);
+        var buffer = new byte[1];
+
+        foreach (var use in new Action[]
+        {
+            () => _ = stream.Length,
+            () => _ = stream.Position,
+            () => stream.Position = 0,
+            () => _ = stream.Read(buffer, 0, 1),
+            () => stream.Seek(0, SeekOrigin.Begin),
+            () => stream.SetLength(1),
+            () => stream.Write(buffer, 0, 1),
+            stream.Flush,
+        })
+        {
+            use.Should().Throw<NotSupportedException>();
+        }
+
+        (stream.CanRead, stream.CanSeek, stream.CanWrite).Should().Be((true, false, false));
+    }
+
+    [Fact]
+    public async Task A_section_there_is_no_room_for_a_body_in_shows_nothing()
+    {
+        var limits = new PdfRenderOptions { Limits = PdfRenderLimits.Default with { MaxNodes = 1 } };
+        List<DocumentPart> parts = [];
+
+        await foreach (var part in new DocumentReader(new LimitGuard(limits, new RenderFindings(10))).ReadAsync(HtmlSource.FromSections(string.Empty, ["<p>a"]), TestContext.Current.CancellationToken))
+        {
+            parts.Add(part);
+        }
+
+        parts.Should().HaveCount(2);
+        parts[1].Nodes.SelectMany(node => node.ChildNodes).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_stream_found_to_go_on_past_the_limit_is_cut_however_often_it_is_read_again()
     {
         await using var stream = new CappedStream(new MemoryStream("01"u8.ToArray()), 1);

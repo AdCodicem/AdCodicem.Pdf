@@ -192,6 +192,8 @@ public class CssSelectorMatcherTests
     [InlineData("<p id=a dir=RTL>", "a")]
     [InlineData("<p id=a dir=auto>12 א b", "a")]
     [InlineData("<p id=a dir=auto>b א", "")]
+    [InlineData("<p id=a dir=auto><!-- b -->א", "a")]
+    [InlineData("<p id=a dir=auto><svg id=s><![CDATA[א]]></svg>", "a s")]
     [InlineData("<p id=a dir=auto><b id=b>ش</b>", "a b")]
     [InlineData("<p id=a dir=auto><bdi id=b>ش</bdi> a", "b")]
     [InlineData("<p id=a dir=auto><b id=b dir=ltr>a</b><script>a</script><style>a</style><textarea id=t>a</textarea>ش", "a script style t")]
@@ -232,6 +234,7 @@ public class CssSelectorMatcherTests
     [InlineData(":read-write", "<p id=a contenteditable=TRUE></p><p id=b contenteditable=plaintext-only></p>", "a b")]
     [InlineData(":disabled", "<fieldset disabled id=f><legend><fieldset id=g><input id=a></fieldset></legend></fieldset>", "f")]
     [InlineData(":disabled", "<select id=s disabled><optgroup id=g disabled><option id=a></optgroup><option id=b disabled><option id=c></select><textarea id=t disabled></textarea>", "s g a b c t")]
+    [InlineData(":disabled", "<optgroup disabled id=g><div><option id=a></div></optgroup>", "g a")]
     [InlineData(":enabled", "<select id=s><optgroup id=g><option id=a></optgroup></select><textarea id=t></textarea><fieldset id=f></fieldset><p>", "s g a t f")]
     [InlineData(":required", "<input id=a required><select id=b required></select><textarea id=c required></textarea><input id=d type=hidden required><p required>", "a b c")]
     [InlineData(":optional", "<input id=a><select id=b></select><textarea id=c></textarea><input id=e required>", "a b c")]
@@ -581,10 +584,17 @@ public class CssSelectorMatcherTests
     [InlineData("id class title href name value alt src accesskey action content coords data for headers label style summary usemap width size rows start span", false)]
     public void The_values_html_compares_in_any_case_are_those_of_the_attributes_it_names(string names, bool isAnyCase)
     {
-        foreach (var name in names.Split(' '))
+        var table = names.Split(' ');
+
+        foreach (var name in table)
         {
             new SelectorBed($"<p {name}=Xy>").Match($"p[{name}=xY]").Should().HaveCount(isAnyCase ? 1 : 0, name);
             new SelectorBed($"<svg><g {name}=Xy>").Match($"g[{name}=xY]").Should().BeEmpty(name);
+
+            foreach (var other in Misspelled.Of(name, table))
+            {
+                new SelectorBed($"<p {other}=Xy>").Match($"p[{other}=xY]").Should().BeEmpty(other);
+            }
         }
     }
 
@@ -593,9 +603,68 @@ public class CssSelectorMatcherTests
     [InlineData("text search url email password hidden submit reset button other", true)]
     public void The_direction_of_a_field_is_its_value_s_where_it_holds_text(string types, bool isFromValue)
     {
-        foreach (var type in types.Split(' '))
+        var table = types.Split(' ');
+
+        foreach (var type in table)
         {
             new SelectorBed($"<input dir=auto type={type} value=\u05D0>").Match("input:dir(rtl)").Should().HaveCount(isFromValue ? 1 : 0, type);
+
+            foreach (var other in Misspelled.Of(type, table))
+            {
+                new SelectorBed($"<input dir=auto type={other} value=\u05D0>").Match("input:dir(rtl)").Should().ContainSingle(other);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("text search tel url email password number", true, true, true)]
+    [InlineData("date month week time datetime-local", true, true, false)]
+    [InlineData("checkbox radio file", false, true, false)]
+    [InlineData("hidden range color submit image reset button", false, false, false)]
+    public void What_a_field_can_be_asked_is_its_type_s(string types, bool isWritable, bool isOptional, bool showsPlaceholder)
+    {
+        var table = types.Split(' ');
+
+        foreach (var type in table)
+        {
+            Of(type).Should().Be((isWritable, isOptional, showsPlaceholder), type);
+            Misspelled.Of(type, table).Select(Of).Should().AllBeEquivalentTo((true, true, true), "a type that is none is a text's");
+        }
+
+        static (bool IsWritable, bool IsOptional, bool ShowsPlaceholder) Of(string type)
+        {
+            var bed = new SelectorBed($"<input type={type} placeholder=x>");
+
+            return (bed.Match("input:read-write").Count == 1, bed.Match("input:optional").Count == 1, bed.Match("input:placeholder-shown").Count == 1);
+        }
+    }
+
+    [Theory]
+    [InlineData("annotation-xml color-profile font-face font-face-src font-face-uri font-face-format font-face-name missing-glyph")]
+    public void A_name_with_a_hyphen_is_a_custom_element_s_but_for_those_of_SVG_and_MathML(string names)
+    {
+        var table = names.Split(' ');
+
+        foreach (var name in table)
+        {
+            new SelectorBed($"<{name}>").Match(":not(:defined)").Should().BeEmpty(name);
+
+            foreach (var other in Misspelled.Of(name, table).Where(other => other.Contains('-') && char.IsAsciiLetter(other[0])))
+            {
+                new SelectorBed($"<{other}>").Match(":not(:defined)").Should().ContainSingle(other);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("a area details dialog form progress fieldset optgroup option button input select textarea")]
+    public void An_element_has_the_states_of_its_name_alone(string names)
+    {
+        var table = names.Split(' ');
+
+        foreach (var other in table.SelectMany(name => Misspelled.Of(name, table)).Where(other => char.IsAsciiLetter(other[0])))
+        {
+            new SelectorBed($"<{other} href open required>").Match($"{other}:is(:link, :open, :indeterminate, :enabled, :disabled, :required, :optional, :read-write)").Should().BeEmpty(other);
         }
     }
 
@@ -608,6 +677,8 @@ public class CssSelectorMatcherTests
     [InlineData("\u200F", true)]
     [InlineData("\u0661\u0627", true)]
     [InlineData("\u0661", false)]
+    [InlineData("\U00016800", false)]
+    [InlineData("\u13A0", false)]
     [InlineData("\u0905", false)]
     [InlineData("\uFB00", false)]
     [InlineData("\uFF21", false)]
