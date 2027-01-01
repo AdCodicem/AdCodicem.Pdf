@@ -83,8 +83,7 @@ internal ref struct LineBreakReader
             LineBreakClass.AL or LineBreakClass.HL or LineBreakClass.NU or LineBreakClass.SA when breaksAll => LineBreakClass.ID,
             LineBreakClass.SA => LineBreakClass.AL,
 
-            // break-all hyphenates nothing either: a soft hyphen is then a part of the letter before it.
-            LineBreakClass.BA when codePoint == SoftHyphen && (style.IgnoresSoftHyphens || breaksAll) => LineBreakClass.CM,
+            LineBreakClass.BA when codePoint == SoftHyphen && style.IgnoresSoftHyphens => LineBreakClass.CM,
 
             LineBreakClass.CJ => isLoose ? LineBreakClass.ID : LineBreakClass.NS,
             LineBreakClass.NS when codePoint is 0x3005 or 0x303B or 0x309D or 0x309E or 0x30FD or 0x30FE && isLoose => LineBreakClass.ID,

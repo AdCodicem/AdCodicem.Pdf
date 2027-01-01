@@ -1,0 +1,283 @@
+using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Layout;
+
+namespace AdCodicem.Pdf.Html.Text.Lines;
+
+/// <summary>Finds where each line of a text ends: the first that fits, as late as it can (CSS Text 3, section 5).</summary>
+/// <remarks>
+/// A line is read once, from its start to the first place it does not fit at, and no more than one word past its end: what it costs is what its length does. The widths are those of the text shaped
+/// whole; where a line ends across what is drawn together, its last letters are shaped again, when the two may not say the same.
+/// </remarks>
+/// <param name="context">The text, and what is in it.</param>
+internal sealed class LineFinder(LineContext context)
+{
+    /// <summary>What a sum of widths may be over by, which is none to see: the last of what a length of the layout counts.</summary>
+    private const double Slack = 1d / 64;
+
+    private double _available;
+    private int _start;
+    private FindMode _mode;
+
+    /// <summary>How far the line has gone, with the white space at its end that is not counted, and how much that is.</summary>
+    private double _across;
+    private double _hung;
+
+    /// <summary>What the boxes open there are to add at the end of the line.</summary>
+    private double _cloned;
+
+    /// <summary>Where what the line shows ends, so far.</summary>
+    private int _shown;
+
+    /// <summary>What the first letters of the line, shaped as those of one, take more than where they are in the text.</summary>
+    private double _head;
+
+    private LineEnd? _last;
+    private LineEnd? _emergency;
+    private LineEnd? _found;
+
+    /// <summary>A place the line may end at, until it is known what ends with it.</summary>
+    private (int Place, LineBreakKind Kind, int Item)? _pending;
+
+    /// <summary>Finds the end of a line.</summary>
+    /// <param name="start">Where it starts.</param>
+    /// <param name="available">How wide it may be.</param>
+    /// <param name="indent">What is before its text, which is in that width.</param>
+    /// <returns>Where it ends; null where no line is left.</returns>
+    public LineEnd? Find(int start, double available, double indent) => Find(start, available, indent, FindMode.Line);
+
+    /// <summary>Finds the end of the shortest line there can be.</summary>
+    /// <param name="start">Where it starts.</param>
+    /// <param name="indent">What is before its text.</param>
+    /// <returns>Where it ends; null where no line is left.</returns>
+    public LineEnd? FindLeast(int start, double indent) => Find(start, double.NegativeInfinity, indent, FindMode.Least);
+
+    /// <summary>Finds how much of a line there is room for where the rest is not shown: as many characters as fit, which may be none.</summary>
+    /// <param name="start">Where the line starts.</param>
+    /// <param name="available">How wide that may be.</param>
+    /// <param name="indent">What is before its text, which is in that width.</param>
+    /// <returns>Where what is shown ends.</returns>
+    public int Clip(int start, double available, double indent) => Find(start, available, indent, FindMode.Clip) is { } end ? end.Shown : start;
+
+    private LineEnd? Find(int start, double available, double indent, FindMode mode)
+    {
+        var text = context.Text;
+        var items = text.Content.Items;
+        (_available, _start, _mode) = (available, start, mode);
+        (_across, _hung, _cloned, _shown, _head) = (indent, 0, 0, start, 0);
+        (_last, _emergency, _found, _pending) = (null, null, null, null);
+        text.StartAt(start);
+        var (item, isEmpty) = (text.ItemAt(start), true);
+
+        for (var level = item < items.Count ? text.Around[item] : null; level is not null; level = level.Outer)
+        {
+            if (LineContext.IsCloned(level.Box))
+            {
+                var edges = context.EdgesOf(level.Box);
+                (_across, _cloned) = (_across + edges.Before, _cloned + edges.After);
+            }
+        }
+
+        for (; item < items.Count; item++)
+        {
+            if (items[item] is not InlineEnd && Settle())
+            {
+                return _found;
+            }
+
+            switch (items[item])
+            {
+                case InlineStart { Box: var box }:
+                    var edges = context.EdgesOf(box);
+                    _across += edges.Before;
+                    _cloned += LineContext.IsCloned(box) ? edges.After : 0;
+                    isEmpty &= edges == default;
+                    break;
+
+                case InlineEnd { Box: var box }:
+                    edges = context.EdgesOf(box);
+                    _across += edges.After;
+                    _cloned -= LineContext.IsCloned(box) ? edges.After : 0;
+                    isEmpty &= edges == default;
+                    break;
+
+                case InlineAtomic:
+                    isEmpty = false;
+                    var place = text.Starts[item];
+                    _across += context.WidthOf(item);
+                    (_hung, _shown) = (0, place + 1);
+                    Offer(place, item);
+                    break;
+
+                case InlineText:
+                    isEmpty = false;
+
+                    if (Read(item))
+                    {
+                        return _found;
+                    }
+
+                    break;
+            }
+        }
+
+        // A line with nothing on it is none (CSS 2.2, section 9.4.2).
+        if (isEmpty)
+        {
+            return null;
+        }
+
+        _pending = (text.Text.Length, LineBreakKind.Forced, item);
+        Settle();
+
+        return _found;
+    }
+
+    /// <summary>Goes over a text; gives whether the line ends in it.</summary>
+    private bool Read(int item)
+    {
+        var text = context.Text;
+        var (place, end) = (Math.Max(text.Starts[item], _start), text.EndOf(item));
+
+        for (; place < end; place++)
+        {
+            if (_pending is not null && Settle())
+            {
+                return true;
+            }
+
+            context.ShapeTo(place);
+
+            if (place == _start)
+            {
+                ReadHead();
+            }
+
+            var width = text.Text[place] == '\t' ? context.TabFrom(_across, context.TextAt(item).Style) : text.AcrossTo(place + 1) - text.AcrossTo(place);
+            var marks = text.Marks[place];
+            _across += width;
+
+            if ((marks & (LineMarks.Lost | LineMarks.Hangs)) != 0)
+            {
+                _hung += width;
+            }
+            else if ((LineBreakKind)(marks & LineMarks.Break) != LineBreakKind.Hyphen && text.Text[place] != '\n')
+            {
+                (_hung, _shown) = (0, place + 1);
+            }
+
+            Offer(place, item);
+        }
+
+        return false;
+    }
+
+    /// <summary>Shapes the first letters of a line again where the end of the one before parted what was drawn together.</summary>
+    private void ReadHead()
+    {
+        var text = context.Text;
+
+        if (text.IsSafeAt(_start))
+        {
+            return;
+        }
+
+        var run = text.Runs[text.RunAt(_start)];
+        var next = _start + 1;
+
+        while (next < run.End && !text.IsSafeAt(next))
+        {
+            next++;
+        }
+
+        _head = context.Cut(run, _start, next).Width - (text.AcrossTo(next) - text.AcrossTo(_start));
+        _across += _head;
+    }
+
+    /// <summary>Takes a place for one the line may end at, where it may.</summary>
+    private void Offer(int place, int item)
+    {
+        var marks = context.Text.Marks[place];
+        var kind = (LineBreakKind)(marks & LineMarks.Break);
+
+        if (kind == LineBreakKind.Emergency && _mode == FindMode.Least && (marks & LineMarks.IsAnywhere) == 0)
+        {
+            kind = LineBreakKind.None;
+        }
+        else if (_mode == FindMode.Clip)
+        {
+            kind = kind == LineBreakKind.Forced ? kind : (marks & LineMarks.ClusterEnd) != 0 ? LineBreakKind.Emergency : LineBreakKind.None;
+        }
+
+        if (kind != LineBreakKind.None)
+        {
+            _pending = (place + 1, kind, item);
+        }
+    }
+
+    /// <summary>Sees whether the line fits at the place offered, which is that of its end where it is the last it does not fit at; gives whether its end is known.</summary>
+    private bool Settle()
+    {
+        if (_pending is not { } pending)
+        {
+            return false;
+        }
+
+        _pending = null;
+        var (place, kind, item) = pending;
+        // A space that is kept goes out of a line that is ended only as far as there is no room for it (CSS Text 3, section 4.1.2).
+        if (kind == LineBreakKind.Forced && _mode != FindMode.Least && _hung > 0 && (context.Text.Marks[_shown] & LineMarks.Hangs) != 0)
+        {
+            _hung = Math.Clamp(_across + _cloned - _available, 0, _hung);
+            _shown = context.Text.Text[place - 1] == '\n' ? place - 1 : place;
+        }
+
+        var width = _across - _hung + _cloned;
+
+        if (kind == LineBreakKind.Hyphen)
+        {
+            var (style, language) = context.TextAt(item);
+            width += LineFonts.WidthOf(context.Fonts.HyphenOf(style, language));
+        }
+
+        // What the last letters take on their own changes by little: it is of no matter but where the line is about full.
+        if (_mode == FindMode.Least || double.IsPositiveInfinity(_available) || Math.Abs(width - _available) < context.Style.Font.FontSize)
+        {
+            width += TailOf(_shown);
+        }
+
+        var end = new LineEnd(place, _shown, kind, width);
+        var fits = width - _available <= Slack;
+
+        if (kind == LineBreakKind.Forced || !fits)
+        {
+            var earlier = fits ? null : _last ?? _emergency;
+            _found = earlier ?? (_mode == FindMode.Clip && !fits ? end with { Shown = _start } : end with { IsLast = item == context.Text.Content.Items.Count });
+        }
+        else if (kind == LineBreakKind.Emergency)
+        {
+            _emergency = end;
+        }
+        else
+        {
+            _last = end;
+        }
+
+        return _found is not null;
+    }
+
+    /// <summary>Gives what the last letters of a line, shaped as those of one, take more than where they are in the text.</summary>
+    private double TailOf(int end)
+    {
+        var text = context.Text;
+
+        if (end <= _start || text.IsSafeAt(end))
+        {
+            return 0;
+        }
+
+        var run = text.Runs[text.RunAt(end - 1)];
+        var start = Math.Max(run.Start, _start);
+
+        return context.Cut(run, start, end).Width - (text.AcrossTo(end) - text.AcrossTo(start)) - (start == _start ? _head : 0);
+    }
+}

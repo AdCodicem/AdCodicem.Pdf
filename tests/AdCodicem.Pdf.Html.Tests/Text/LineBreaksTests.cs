@@ -51,7 +51,7 @@ public class LineBreaksTests
     [InlineData(nameof(WordBreak.Normal), false, "ex\u00AD⁃am\u00AD⁃ple")]
     [InlineData(nameof(WordBreak.KeepAll), false, "ex\u00AD⁃am\u00AD⁃ple")]
     [InlineData(nameof(WordBreak.Normal), true, "ex\u00ADam\u00ADple")]
-    [InlineData(nameof(WordBreak.BreakAll), false, "e·x\u00AD·a·m\u00AD·p·l·e")]
+    [InlineData(nameof(WordBreak.BreakAll), false, "e·x\u00AD⁃a·m\u00AD⁃p·l·e")]
     public void A_word_is_cut_at_its_soft_hyphens_unless_the_style_says_no(string word, bool ignoresSoftHyphens, string expected) =>
         Breaks.Show("ex\u00ADam\u00ADple", new LineBreakStyle(Enum.Parse<WordBreak>(word), IgnoresSoftHyphens: ignoresSoftHyphens)).Should().Be(expected);
 

@@ -6,4 +6,5 @@ namespace AdCodicem.Pdf.Html.Text;
 /// <param name="Length">How many UTF-16 units it is, from where the one before it ends.</param>
 /// <param name="Style">The style of the element.</param>
 /// <param name="Language">The language it is in, as its <c>lang</c> says; empty for none.</param>
-internal readonly record struct TextPart(int Length, ComputedStyle Style, string Language);
+/// <param name="Kind">What it is to the text before it.</param>
+internal readonly record struct TextPart(int Length, ComputedStyle Style, string Language, TextPartKind Kind = TextPartKind.Joined);

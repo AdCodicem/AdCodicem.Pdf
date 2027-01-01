@@ -1,0 +1,600 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Style;
+
+namespace AdCodicem.Pdf.Html.Text.Lines;
+
+/// <summary>The text of a block as its lines are made of it: in the case it is drawn in, with what a line may do after each character, and the glyphs of the part the lines are at.</summary>
+/// <remarks>
+/// <para>
+/// What is known of each character is small, and kept for the whole text. Glyphs are not: they are made some four thousand characters at a time, and let go once the lines have gone past them, so that a
+/// text of a thousand pages holds those of a few. Where the text is cut for that depends on the text alone, whatever line asks.
+/// </para>
+/// <para>Places are in the text as it is drawn, which a letter with a capital of two makes longer (<see cref="PlaceOf"/>).</para>
+/// </remarks>
+internal sealed class LineText
+{
+    private const char SoftHyphen = '\u00AD';
+
+    /// <summary>What each part of the text is shaped as. A tab and the end of a line have no glyph: the lines give them their width.</summary>
+    private readonly List<TextPart> _parts = [];
+    private readonly byte[] _levels;
+
+    /// <summary>The place in the content of each character drawn; null where they are the same.</summary>
+    private readonly List<int>? _places;
+
+    /// <summary>Where the text is cut for its glyphs: each part goes from one to the next.</summary>
+    private readonly List<int> _cuts = [0];
+
+    /// <summary>Of each character that has its glyphs, how far its start is from that of the text, in CSS pixels; and that of the end.</summary>
+    private double[] _across = [0];
+
+    /// <summary>Where what has its glyphs starts and ends, and the part of <see cref="_parts"/> at the end, with how much of it is before.</summary>
+    private int _from;
+    private int _to;
+    private int _part;
+    private int _partUsed;
+
+    /// <summary>Reads a content.</summary>
+    /// <param name="content">The content.</param>
+    public LineText(InlineContent content)
+    {
+        Content = content;
+        var items = content.Items;
+        (Starts, Around) = (new int[items.Count], new InlineLevel?[items.Count]);
+        (Text, _places) = Rewrite();
+        _levels = new byte[Text.Length];
+        Marks = new LineMarks[Text.Length];
+        ReadItems(ReadBreaks());
+
+        for (var at = 0; at < Text.Length;)
+        {
+            at += BidiLevels.Resolve(Text.AsSpan(at), content.Style.IsRightToLeft ? BidiDirection.RightToLeft : BidiDirection.LeftToRight, _levels.AsSpan(at), out _);
+        }
+    }
+
+    /// <summary>Gets what it is of.</summary>
+    public InlineContent Content { get; }
+
+    /// <summary>Gets the text, in the case it is drawn in.</summary>
+    public string Text { get; }
+
+    /// <summary>Gets where each item starts.</summary>
+    public int[] Starts { get; }
+
+    /// <summary>Gets the innermost inline box open before each item; null for none.</summary>
+    public InlineLevel?[] Around { get; }
+
+    /// <summary>Gets what is known of each character.</summary>
+    public LineMarks[] Marks { get; }
+
+    /// <summary>Gets the glyphs of the part the lines are at, in the order the text is read.</summary>
+    public List<TextRun> Runs { get; } = [];
+
+    /// <summary>Gives where a place is in the text of the content.</summary>
+    /// <param name="place">The place in the text drawn: one a line may end at.</param>
+    /// <returns>The place.</returns>
+    public int PlaceOf(int place) => _places is null ? place : place == Text.Length ? Content.Text.Length : _places[place];
+
+    /// <summary>Gives where a place of the content is in the text drawn.</summary>
+    /// <param name="place">The place in the text of the content.</param>
+    /// <returns>The place.</returns>
+    public int Find(int place)
+    {
+        if (_places is null)
+        {
+            return place;
+        }
+
+        var (low, high) = (0, _places.Count);
+
+        while (low < high)
+        {
+            var middle = (low + high) >>> 1;
+            (low, high) = _places[middle] < place ? (middle + 1, high) : (low, middle);
+        }
+
+        return low;
+    }
+
+    /// <summary>Gives where an item ends.</summary>
+    /// <param name="item">The item, by its place among the others.</param>
+    /// <returns>The place.</returns>
+    public int EndOf(int item) => Starts[item] + Content.Items[item] switch
+    {
+        InlineText => (item + 1 < Starts.Length ? Starts[item + 1] : Text.Length) - Starts[item],
+        InlineAtomic => 1,
+        InlineStart or InlineEnd => 0,
+    };
+
+    /// <summary>Gives the first item of a line: what ends where the line before does is of that one.</summary>
+    /// <param name="place">Where the line starts.</param>
+    /// <returns>The item, by its place among the others; how many there are where there is none.</returns>
+    public int ItemAt(int place)
+    {
+        if (place == 0)
+        {
+            return 0;
+        }
+
+        var (low, high) = (0, Starts.Length);
+
+        while (low < high)
+        {
+            var middle = (low + high) >>> 1;
+            (low, high) = EndOf(middle) < place ? (middle + 1, high) : (low, middle);
+        }
+
+        // What ends here is a text or a box of the line before, then the inline boxes that end with it.
+        while (low < Starts.Length && (Content.Items[low] is InlineEnd || Starts[low] < place) && EndOf(low) == place)
+        {
+            low++;
+        }
+
+        return low;
+    }
+
+    /// <summary>Gives the end of what a reader sees as one character.</summary>
+    /// <param name="place">Its start.</param>
+    /// <returns>The place after it.</returns>
+    public int NextCharacter(int place)
+    {
+        while (place < Text.Length && (Marks[place] & LineMarks.ClusterEnd) == 0)
+        {
+            place++;
+        }
+
+        return Math.Min(place + 1, Text.Length);
+    }
+
+    /// <summary>Gives how far a character is from the start of the text, once it has its glyphs.</summary>
+    /// <param name="place">Its place.</param>
+    /// <returns>The distance, in CSS pixels. Within what is drawn by one glyph, it is a share of it.</returns>
+    public double AcrossTo(int place) => _across[place - _from];
+
+    /// <summary>Gives the run a character is in, once it has its glyphs.</summary>
+    /// <param name="place">Its place.</param>
+    /// <returns>The run, by its place in <see cref="Runs"/>: the first that ends past it.</returns>
+    public int RunAt(int place)
+    {
+        var (low, high) = (0, Runs.Count);
+
+        while (low < high)
+        {
+            var middle = (low + high) >>> 1;
+            (low, high) = Runs[middle].End <= place ? (middle + 1, high) : (low, middle);
+        }
+
+        return low;
+    }
+
+    /// <summary>Gives whether the text can be parted at a place without being shaped again.</summary>
+    /// <param name="place">The place, which has its glyphs on both sides.</param>
+    /// <returns>Whether it can.</returns>
+    public bool IsSafeAt(int place) => RunAt(place) is var run && (run == Runs.Count || Runs[run].Start >= place || Runs[run].Shaped.IsSafeToBreakAt(place - Runs[run].Start));
+
+    /// <summary>Lets go of the glyphs before a line, and comes back to them where the line is before.</summary>
+    /// <param name="place">Where the line starts.</param>
+    public void StartAt(int place)
+    {
+        if (place >= _from && place - _from <= 2 * TextShaper.MostShaped)
+        {
+            return;
+        }
+
+        var cut = place;
+
+        if (place < _from || place >= _to)
+        {
+            while (_cuts[^1] <= place && _cuts[^1] < Text.Length)
+            {
+                _cuts.Add(CutAfter(_cuts[^1]));
+            }
+
+            var index = _cuts.BinarySearch(place);
+            cut = _cuts[index < 0 ? ~index - 1 : index];
+            Runs.Clear();
+            (_from, _to) = (cut, cut);
+            _across[0] = 0;
+            SeekPart(cut);
+
+            return;
+        }
+
+        var gone = RunAt(place);
+
+        if (gone < Runs.Count)
+        {
+            var start = Runs[gone].Start;
+            Runs.RemoveRange(0, gone);
+            _across.AsSpan(start - _from, _to - start + 1).CopyTo(_across);
+            _from = start;
+        }
+    }
+
+    /// <summary>Has the glyphs made up to a character, and some after it.</summary>
+    /// <param name="place">Its place.</param>
+    /// <param name="shaper">What makes them.</param>
+    /// <param name="cancellationToken">What stops it.</param>
+    public void ShapeTo(int place, TextShaper shaper, CancellationToken cancellationToken)
+    {
+        while (_to <= place && _to < Text.Length)
+        {
+            var known = _cuts.BinarySearch(_to);
+
+            if (known == _cuts.Count - 1)
+            {
+                _cuts.Add(CutAfter(_to));
+            }
+
+            Shape(_cuts[known + 1], shaper, cancellationToken);
+        }
+    }
+
+    private static LineBreakStyle BreakStyleOf(ComputedStyle style, string language) => new(
+        style.Text.WordBreak switch
+        {
+            Keyword.BreakAll => WordBreak.BreakAll,
+            Keyword.KeepAll => WordBreak.KeepAll,
+            _ => WordBreak.Normal,
+        },
+        style.Text.LineBreak switch
+        {
+            Keyword.Loose => LineStrictness.Loose,
+            Keyword.Strict => LineStrictness.Strict,
+            Keyword.Anywhere => LineStrictness.Anywhere,
+            _ => LineStrictness.Normal,
+        },
+        style.Text.Hyphens == Keyword.None,
+        ShapingLanguage.Of(language) is ['z', 'h', ..] or "ja");
+
+    /// <summary>Gives what a line may do at a place, as the style of the innermost box around both sides of it has it.</summary>
+    private static LineMarks Ask(LineMarks marks, ComputedStyle style)
+    {
+        var text = style.Text;
+        var kind = (LineBreakKind)(marks & LineMarks.Break);
+        var others = marks & ~(LineMarks.Break | LineMarks.IsAnywhere);
+
+        if (kind is LineBreakKind.None or LineBreakKind.Forced)
+        {
+            return marks;
+        }
+
+        if (text.TextWrapMode == Keyword.Nowrap)
+        {
+            return others;
+        }
+
+        if (kind != LineBreakKind.Emergency)
+        {
+            return marks;
+        }
+
+        return text.OverflowWrap == Keyword.Anywhere || text.WordBreak == Keyword.BreakWord ? marks | LineMarks.IsAnywhere
+            : text.OverflowWrap == Keyword.BreakWord ? marks
+            : others;
+    }
+
+    /// <summary>Writes the text in the case its styles ask for, and where each item starts in it. Gives it, and the place of each character, or null where nothing changes.</summary>
+    private (string Text, List<int>? Places) Rewrite()
+    {
+        var items = Content.Items;
+        var isAsked = false;
+
+        foreach (var item in items)
+        {
+            isAsked |= item is InlineText text && LetterCase.IsAsked(text.Style);
+        }
+
+        var written = isAsked ? new StringBuilder(Content.Text.Length) : null;
+        List<int>? places = isAsked ? new(Content.Text.Length) : null;
+        var (level, at) = (Content.Around, 0);
+
+        for (var index = 0; index < items.Count; index++)
+        {
+            (Starts[index], Around[index]) = (at, level);
+
+            switch (items[index])
+            {
+                case InlineStart start:
+                    level = new InlineLevel(start.Box, level);
+                    break;
+
+                case InlineEnd:
+                    level = level?.Outer;
+                    break;
+
+                case InlineAtomic atomic:
+                    written?.Append(InlineContent.Object);
+                    places?.Add(atomic.Start);
+                    at++;
+                    break;
+
+                case InlineText text when written is not null:
+                    LetterCase.Write(Content.Text, text, written, places!);
+                    at = written.Length;
+                    break;
+
+                case InlineText text:
+                    at += text.Length;
+                    break;
+            }
+        }
+
+        return written is null || written.Equals(Content.Text) ? (Content.Text, null) : (written.ToString(), places);
+    }
+
+    /// <summary>Finds where the lines may end, by the rules of each text.</summary>
+    private LineBreakKind[] ReadBreaks()
+    {
+        var breaks = new LineBreakKind[Text.Length];
+        var runs = new List<LineBreakRun>(Content.Items.Count);
+
+        foreach (var (index, item) in Content.Items.Index())
+        {
+            switch (item)
+            {
+                case InlineText text:
+                    runs.Add(new LineBreakRun(EndOf(index), BreakStyleOf(text.Style, text.Source.Language)));
+                    break;
+
+                case InlineAtomic:
+                    runs.Add(new LineBreakRun(EndOf(index), default));
+                    break;
+
+                case InlineStart or InlineEnd:
+                    break;
+            }
+        }
+
+        LineBreaks.Find(Text, CollectionsMarshal.AsSpan(runs), breaks);
+
+        return breaks;
+    }
+
+    /// <summary>Reads what is over the text: what its glyphs are asked by, and what each style says of the ends of lines.</summary>
+    private void ReadItems(LineBreakKind[] breaks)
+    {
+        var items = Content.Items;
+        var isApart = false;
+
+        // The last character read, and the innermost box that is around it and around what comes next.
+        var (last, around) = (-1, Content.Style);
+
+        for (var index = 0; index < items.Count; index++)
+        {
+            switch (items[index])
+            {
+                case InlineStart start:
+                    isApart |= IsApart(start.Box.Style);
+                    break;
+
+                case InlineEnd end:
+                    isApart |= IsApart(end.Box.Style);
+                    around = Around[index]?.Outer?.Box.Style ?? Content.Style;
+                    break;
+
+                case InlineAtomic:
+                    Enter();
+                    var own = Around[index]?.Box.Style ?? Content.Style;
+                    _parts.Add(new TextPart(1, own, string.Empty, TextPartKind.Object));
+                    Marks[Starts[index]] = MarksOf(breaks[Starts[index]]);
+                    (last, around) = (Starts[index], own);
+                    break;
+
+                case InlineText text:
+                    Enter();
+                    var (from, to) = (Starts[index], EndOf(index));
+                    AddParts(text, from, to, isApart ? TextPartKind.Apart : TextPartKind.Joined);
+                    ReadText(text.Style, from, to, breaks);
+                    (last, around, isApart) = (to - 1, text.Style, false);
+                    break;
+            }
+        }
+
+        foreach (var wrap in Content.Wraps)
+        {
+            var space = Find(wrap) - 1;
+
+            if (breaks[space] == LineBreakKind.Opportunity)
+            {
+                Marks[space] = (Marks[space] & ~LineMarks.Break) | MarksOf(LineBreakKind.Opportunity);
+            }
+        }
+
+        for (var at = 1; at < Marks.Length; at++)
+        {
+            // A space that would be lost, or go out of the line, never starts one; nor does a soft hyphen, which shows nothing there.
+            if (((Marks[at] & (LineMarks.Lost | LineMarks.Hangs)) != 0 || Text[at] == SoftHyphen) && Text[at - 1] != '\n')
+            {
+                Marks[at - 1] &= ~(LineMarks.Break | LineMarks.IsAnywhere);
+            }
+        }
+
+        // The end of the text is that of a line, whatever is after it: no line has to end there, but the last.
+        if (last >= 0 && Text[last] != '\n')
+        {
+            Marks[last] &= ~LineMarks.Break;
+        }
+
+        void Enter()
+        {
+            // A space is where its own style says, which those around it have no say in (CSS Text 3, section 5.1).
+            if (last >= 0 && Text[last] is not (' ' or '\t'))
+            {
+                Marks[last] = Ask(Marks[last], around);
+            }
+        }
+    }
+
+    private void AddParts(InlineText text, int from, int to, TextPartKind kind)
+    {
+        while (from < to)
+        {
+            var length = Text.AsSpan(from, to - from).IndexOfAny('\t', '\n');
+            length = length < 0 ? to - from : length;
+
+            if (length > 0)
+            {
+                _parts.Add(new TextPart(length, text.Style, text.Source.Language, kind));
+            }
+            else
+            {
+                _parts.Add(new TextPart(length = 1, text.Style, string.Empty, TextPartKind.Object));
+            }
+
+            (from, kind) = (from + length, TextPartKind.Joined);
+        }
+    }
+
+    private void ReadText(ComputedStyle style, int from, int to, LineBreakKind[] breaks)
+    {
+        var text = style.Text;
+        var wraps = text.TextWrapMode != Keyword.Nowrap;
+        var isLost = text.WhiteSpaceCollapse is Keyword.Collapse or Keyword.PreserveBreaks;
+        var space = isLost ? LineMarks.Lost
+            : wraps && text.WhiteSpaceCollapse != Keyword.BreakSpaces ? LineMarks.Hangs
+            : LineMarks.None;
+
+        for (var at = from; at < to; at++)
+        {
+            var marks = MarksOf(breaks[at]);
+
+            if (_places is not null && at + 1 < Text.Length && _places[at] == _places[at + 1])
+            {
+                // Letters a single one is drawn by are as one.
+                marks = LineMarks.None;
+            }
+
+            if (Text[at] is ' ' or '\t')
+            {
+                marks |= space;
+
+                if (text.WhiteSpaceCollapse == Keyword.BreakSpaces && at + 1 < Text.Length && Text[at + 1] != '\n')
+                {
+                    marks = MarksOf(LineBreakKind.Opportunity);
+                }
+            }
+
+            // The last is asked with what comes after it, but for a space.
+            Marks[at] = at < to - 1 || Text[at] is ' ' or '\t' ? Ask(marks, style) : marks;
+        }
+    }
+
+    private static LineMarks MarksOf(LineBreakKind kind) => (LineMarks)kind | (kind == LineBreakKind.None ? LineMarks.None : LineMarks.ClusterEnd);
+
+    /// <summary>Gives whether a box of a line sets its text apart from what is around it.</summary>
+    private static bool IsApart(ComputedStyle style)
+    {
+        var (border, box) = (style.Border, style.Box);
+
+        return border.BorderLeftWidth != 0 || border.BorderRightWidth != 0
+            || !IsNone(box.PaddingLeft) || !IsNone(box.PaddingRight) || !IsNone(box.MarginLeft) || !IsNone(box.MarginRight)
+            || box.VerticalAlign is not KeywordValue { Keyword: Keyword.Baseline };
+
+        static bool IsNone(StyleValue value) => value is LengthValue { Pixels: 0 } or PercentageValue { Percent: 0 } or KeywordValue;
+    }
+
+    /// <summary>Gives where the text is cut next for its glyphs: after the end of a line that is forced, a space, or else anything a line may end after.</summary>
+    private int CutAfter(int start)
+    {
+        if (Text.Length - start <= TextShaper.MostShaped)
+        {
+            return Text.Length;
+        }
+
+        var text = Text.AsSpan(start, TextShaper.MostShaped);
+        var cut = text.LastIndexOf('\n') + 1;
+        cut = cut > 0 ? cut : text.LastIndexOf(' ') + 1;
+
+        for (var at = text.Length; cut == 0 && at > 0; at--)
+        {
+            cut = (Marks[start + at - 1] & LineMarks.ClusterEnd) != 0 ? at : 0;
+        }
+
+        return start + (cut > 0 ? cut : char.IsHighSurrogate(text[^1]) ? text.Length - 1 : text.Length);
+    }
+
+    private void SeekPart(int place)
+    {
+        (_part, _partUsed) = (0, 0);
+
+        for (var start = 0; _part < _parts.Count; _part++)
+        {
+            if (start + _parts[_part].Length > place)
+            {
+                _partUsed = place - start;
+                return;
+            }
+
+            start += _parts[_part].Length;
+        }
+    }
+
+    /// <summary>Makes the glyphs from where there are none yet to a place.</summary>
+    private void Shape(int to, TextShaper shaper, CancellationToken cancellationToken)
+    {
+        var parts = new List<TextPart>();
+
+        for (var at = _to; at < to;)
+        {
+            var part = _parts[_part];
+            var length = Math.Min(part.Length - _partUsed, to - at);
+            parts.Add(part with { Length = length });
+            at += length;
+            (_part, _partUsed) = _partUsed + length == part.Length ? (_part + 1, 0) : (_part, _partUsed + length);
+        }
+
+        var first = Runs.Count;
+        shaper.Shape(Text.AsMemory(), _to, _levels, CollectionsMarshal.AsSpan(parts), Runs, cancellationToken);
+
+        if (to - _from + 1 > _across.Length)
+        {
+            Array.Resize(ref _across, Math.Max(to - _from + 1, 2 * _across.Length));
+        }
+
+        var across = _across.AsSpan(_to - _from, to - _to + 1);
+        var start = across[0];
+        across.Clear();
+
+        foreach (var run in CollectionsMarshal.AsSpan(Runs)[first..])
+        {
+            Measure(run, across.Slice(run.Start - _to, run.Length));
+        }
+
+        for (var at = 0; at < across.Length; at++)
+        {
+            (across[at], start) = (start, start + across[at]);
+        }
+
+        _to = to;
+    }
+
+    /// <summary>Writes how wide each character of a run is: those drawn together have each a share.</summary>
+    private static void Measure(TextRun run, Span<double> widths)
+    {
+        var glyphs = run.Shaped.Run.Glyphs;
+        var scale = run.Size / run.Shaped.Run.Face.UnitsPerEm;
+        widths.Fill(double.NaN);
+
+        for (var glyph = 0; glyph < glyphs.Length; glyph++)
+        {
+            ref var width = ref widths[glyphs[glyph].Cluster];
+            width = (double.IsNaN(width) ? run.LetterSpacing : width) + (glyphs[glyph].Advance * scale);
+        }
+
+        for (var at = 0; at < widths.Length;)
+        {
+            var next = at + 1;
+
+            while (next < widths.Length && double.IsNaN(widths[next]))
+            {
+                next++;
+            }
+
+            widths[at..next].Fill(double.IsNaN(widths[at]) ? 0 : widths[at] / (next - at));
+            at = next;
+        }
+    }
+}
