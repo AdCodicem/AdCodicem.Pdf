@@ -241,6 +241,20 @@ public sealed class InlineLayoutTests
         }
     }
 
+    /// <summary>The boxes that go over the whole of a line are made each time they are read, in any way.</summary>
+    [Fact]
+    public void The_boxes_over_a_line_are_read_as_others_are()
+    {
+        using var bench = new LineBench();
+        var line = bench.LinesIn("<div style=\"width: 30px; overflow: hidden; text-overflow: ellipsis\"><i id=\"one\"><b id=\"two\">aaaaaa bbbbbb cc</b></i></div>")[1].Fragment;
+
+        line.Children.Should().HaveCount(2);
+        line.Children[0].Fragment.Should().BeOfType<InlineBoxFragment>().Which.Box.Source.Element.Id.Should().Be("one");
+        line.Children[0].Fragment.Children[0].Fragment.Should().BeOfType<InlineBoxFragment>().Which.Box.Source.Element.Id.Should().Be("two");
+        line.Children[1].Fragment.Should().BeOfType<TextFragment>().Which.Run.Shaped.Run.Text.Should().Be("\u2026");
+        line.Reach.Should().Be(Fragment.ReachOf(line.Height, line.Children));
+    }
+
     /// <summary>A text past what is kept of its glyphs goes on from a line that has none.</summary>
     [Theory]
     [InlineData("<br><br>b")]

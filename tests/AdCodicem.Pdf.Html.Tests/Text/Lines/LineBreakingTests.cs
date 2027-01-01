@@ -33,6 +33,11 @@ public sealed class LineBreakingTests
     [InlineData("line-break: anywhere", "a unbreakable", "a un|brea|kabl|e")]
     public void A_word_too_long_for_its_line_is_cut_where_its_style_lets_it(string style, string text, string lines) => LineBench.Break($"<div style=\"width: 32px; {style}\">{text}</div>").Should().Be(lines);
 
+    /// <summary>A space that a zero width space takes away takes with it the end of a line it allowed, and the other allows its own.</summary>
+    [Fact]
+    public void A_space_that_is_taken_away_allows_nothing() =>
+        LineBench.Break("<div style=\"width: 1px\"><span style=\"white-space: nowrap\">a </span>\n\u200Bbc</div>").Should().Be("a\u200B|bc");
+
     /// <summary>A carriage return, which HTML has where it is written as a reference alone, is a space (CSS Text 3, section 4).</summary>
     [Theory]
     [InlineData("<div>a</div>&#13;\n<div>b</div>&#13;\n<div>c</div>", "a|b|c")]
