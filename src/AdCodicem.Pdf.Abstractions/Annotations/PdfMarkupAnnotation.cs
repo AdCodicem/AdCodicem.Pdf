@@ -23,7 +23,9 @@ public closed record PdfMarkupAnnotation : PdfAnnotation
 
     /// <summary>
     /// Gets the text of the annotation's <c>/RC</c>, which is what it says with its looks, less the looks: a line for each paragraph. Null for none, or for
-    /// one that is not well-formed XML, or that declares a document type, which is never read.
+    /// one that is not well-formed XML, or that declares a document type, which is never read: the document's diagnostics say it
+    /// (<see cref="Diagnostics.PdfDiagnosticCode.AnnotationEntryIgnored"/>). Null too for one that takes more memory to read than
+    /// <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/> lets it, which the guard reports.
     /// </summary>
     public string? RichText { get; internal init; }
 
