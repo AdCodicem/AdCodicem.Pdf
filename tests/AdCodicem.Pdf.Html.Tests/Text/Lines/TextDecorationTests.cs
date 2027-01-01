@@ -36,6 +36,8 @@ public sealed class TextDecorationTests
     [InlineData("<u>a<sup style=\"font-size: 8px; vertical-align: 5px\">b</sup></u>", "Underline Solid rgb(0, 0, 0) 1 1.6|Underline Solid rgb(0, 0, 0) 6 1.6")]
     [InlineData("<u>a<s>b</s></u>", "Underline Solid rgb(0, 0, 0) 1 1.6|Underline Solid rgb(0, 0, 0) 1 1.6, LineThrough Solid rgb(0, 0, 0) -5.47 1.6")]
     [InlineData("<u>a<b style=\"text-decoration: underline #ff0000; vertical-align: -4px\">b</b></u>", "Underline Solid rgb(0, 0, 0) 1 1.6|Underline Solid rgb(0, 0, 0) -3 1.6, Underline Solid rgb(255, 0, 0) 1 1.6")]
+    [InlineData("<div style=\"width: 1px\"><u>a b<sup style=\"vertical-align: 5px\">c</sup> d</u></div>", "Underline Solid rgb(0, 0, 0) 1 1.6|Underline Solid rgb(0, 0, 0) 1 1.6|Underline Solid rgb(0, 0, 0) 6 1.6|Underline Solid rgb(0, 0, 0) 1 1.6")]
+    [InlineData("<div style=\"width: 1px\"><u>a <span style=\"vertical-align: 5px\">b c d</span> e</u></div>", "Underline Solid rgb(0, 0, 0) 1 1.6|Underline Solid rgb(0, 0, 0) 6 1.6|Underline Solid rgb(0, 0, 0) 6 1.6|Underline Solid rgb(0, 0, 0) 6 1.6|Underline Solid rgb(0, 0, 0) 1 1.6")]
     [InlineData("<span style=\"vertical-align: top\">a<u>b</u></span>", "|Underline Solid rgb(0, 0, 0) 1 1.6")]
     public void The_line_of_a_box_goes_on_over_what_is_in_it(string text, string lines) => Say("<style>u { text-decoration: underline } s { text-decoration: line-through }</style>" + text).Should().Be(lines);
 
