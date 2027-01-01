@@ -398,6 +398,17 @@ public sealed class ResourceLoadingTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task An_empty_address_asks_for_nothing()
+    {
+        var (loader, resolver) = LoaderThatAsks();
+
+        await LoadAsync(loader, string.Empty, ResourceAddress.Root, HtmlResourceKind.Stylesheet);
+
+        loader.Uses.Should().BeEmpty();
+        resolver.ReceivedCalls().Should().BeEmpty();
+    }
+
     private static void Answers(IHtmlResourceResolver resolver, HtmlResourceAnswer answer) =>
         resolver.ResolveAsync(Arg.Any<HtmlResourceRequest>(), Arg.Any<CancellationToken>()).Returns(answer);
 

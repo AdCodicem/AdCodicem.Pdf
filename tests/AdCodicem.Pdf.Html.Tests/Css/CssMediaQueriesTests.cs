@@ -201,6 +201,7 @@ public class CssMediaQueriesTests
     [Theory]
     [InlineData("width: 210")]
     [InlineData("width: 1foo")]
+    [InlineData("width: 1foot")]
     [InlineData("width: 1é")]
     [InlineData("width: a")]
     [InlineData("width: 1px 2px")]
@@ -212,7 +213,10 @@ public class CssMediaQueriesTests
     [InlineData("min-orientation: portrait")]
     [InlineData("min-grid: 0")]
     [InlineData("grid: 2")]
+    [InlineData("grid: 0.5")]
+    [InlineData("grid: none")]
     [InlineData("grid = 0")]
+    [InlineData("-webkit-device-pixel-ratio: 2dppx")]
     [InlineData("color: 1.5")]
     [InlineData("color: red")]
     [InlineData("resolution: 2")]
@@ -249,6 +253,42 @@ public class CssMediaQueriesTests
     {
         Page.Match($"({feature})").Should().BeFalse();
         Page.Match($"(not ({feature}))").Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("width", "")]
+    [InlineData("height", "")]
+    [InlineData("device-width", "")]
+    [InlineData("device-height", "")]
+    [InlineData("aspect-ratio", "")]
+    [InlineData("device-aspect-ratio", "")]
+    [InlineData("resolution", "")]
+    [InlineData("color", "")]
+    [InlineData("color-index", "")]
+    [InlineData("monochrome", "")]
+    [InlineData("-webkit-device-pixel-ratio", "")]
+    [InlineData("-webkit-transform-3d", "")]
+    [InlineData("grid", "")]
+    [InlineData("px", "width > 1")]
+    [InlineData("in", "width > 1")]
+    [InlineData("cm", "width > 1")]
+    [InlineData("mm", "width > 1")]
+    [InlineData("q", "width > 1")]
+    [InlineData("pt", "width > 1")]
+    [InlineData("pc", "width > 1")]
+    [InlineData("em", "width > 1")]
+    [InlineData("rem", "width > 1")]
+    [InlineData("ex", "width > 1")]
+    [InlineData("ch", "width > 1")]
+    [InlineData("dpi", "resolution > 1")]
+    [InlineData("dppx", "resolution > 1")]
+    [InlineData("dpcm", "resolution > 1")]
+    public void A_feature_or_a_unit_one_letter_off_is_not_known(string name, string before)
+    {
+        for (var index = 0; index < name.Length; index++)
+        {
+            A_feature_or_a_value_that_is_not_known_answers_neither_way($"{before}{name[..index]}z{name[(index + 1)..]}");
+        }
     }
 
     [Fact]

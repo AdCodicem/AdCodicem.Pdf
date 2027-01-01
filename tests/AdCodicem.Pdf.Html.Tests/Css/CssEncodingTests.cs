@@ -15,6 +15,14 @@ public class CssEncodingTests
     }
 
     [Fact]
+    public void Half_a_byte_order_mark_is_none()
+    {
+        CssEncoding.Decode([0xFE, 0x61], "windows-1252").Should().Be("þa");
+        CssEncoding.Decode([0xFF, 0x61], "windows-1252").Should().Be("ÿa");
+        CssEncoding.Decode([0xFE], "windows-1252").Should().Be("þ");
+    }
+
+    [Fact]
     public void The_protocol_goes_before_the_declaration_which_goes_before_the_document()
     {
         var declared = Encoding.Latin1.GetBytes("@charset \"iso-8859-5\";\u00B0");
