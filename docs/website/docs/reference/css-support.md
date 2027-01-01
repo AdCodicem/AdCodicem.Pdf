@@ -397,7 +397,7 @@ What the engine adds to CSS starts with `-adcp-`. There is none yet. Another eng
 | [`@property`](https://drafts.css-houdini.org/css-properties-values-api-1/#at-ruledef-property) | Supported | Yes |
 | [`@supports`](https://drafts.csswg.org/css-conditional-3/#at-ruledef-supports) | Supported | Yes |
 | [`@font-face`](https://drafts.csswg.org/css-fonts-5/#at-font-face-rule) | Partial: What is in it is not read yet | Not yet |
-| [`@counter-style`](https://drafts.csswg.org/css-counter-styles-3/#at-ruledef-counter-style) | Supported | Not yet |
+| [`@counter-style`](https://drafts.csswg.org/css-counter-styles-3/#at-ruledef-counter-style) | Partial: Without images as symbols, nor `speak-as`; of what is in it, only what leaves it defining nothing is reported, but for its syntax | Not yet |
 | [`@page`](https://drafts.csswg.org/css-page-3/#at-ruledef-page) | Supported | Not yet |
 | [`@top-left-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left-corner) | Supported | Not yet |
 | [`@top-left`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left) | Supported | Not yet |
@@ -581,7 +581,7 @@ A function or a unit has the effect of the property it is in, where that is appl
 | [`sqrt()`](https://drafts.csswg.org/css-values-4/#funcdef-sqrt) | Supported |
 | [`src()`](https://drafts.csswg.org/css-values-4/#funcdef-src) | Partial: Without modifiers, and not in `@import` |
 | [`string()`](https://drafts.csswg.org/css-content-3/#funcdef-string) | Supported |
-| [`symbols()`](https://drafts.csswg.org/css-counter-styles-3/#funcdef-symbols) | Supported |
+| [`symbols()`](https://drafts.csswg.org/css-counter-styles-3/#funcdef-symbols) | Partial: Without images |
 | [`tan()`](https://drafts.csswg.org/css-values-4/#funcdef-tan) | Supported |
 | [`target-counter()`](https://drafts.csswg.org/css-content-3/#funcdef-target-counter) | Supported |
 | [`target-counters()`](https://drafts.csswg.org/css-content-3/#funcdef-target-counters) | Supported |
