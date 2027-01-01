@@ -20,12 +20,15 @@ public class GeneratedTextTests
 
         pairs.Should().HaveCountGreaterThan(300);
         pairs.Select(pair => $"{pair.Name}: {TextOf(pair.Html)}").Should().Equal(pairs.Select(pair => $"{pair.Name}: {TextOf(pair.Reference)}"));
+
+        static string TextOf(string html) => GeneratedTextTests.TextOf(new LayoutBench().Build(LayoutBench.Parse(html))!);
     }
 
-    private static string TextOf(string html)
+    /// <summary>Gives the text of boxes, without its white space.</summary>
+    internal static string TextOf(Box root)
     {
         var text = new StringBuilder();
-        Gather(new LayoutBench().Build(LayoutBench.Parse(html))!);
+        Gather(root);
 
         return string.Concat(text.ToString().Where(letter => !char.IsWhiteSpace(letter) && letter != '\u200B'));
 

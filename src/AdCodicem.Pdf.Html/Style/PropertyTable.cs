@@ -37,6 +37,10 @@ internal static partial class PropertyTable
     /// <returns>Whether it does.</returns>
     internal static bool IsInAll(PropertyId id) => id is not (PropertyId.Direction or PropertyId.UnicodeBidi);
 
+    /// <summary>Gets the properties that do not apply to the marker of a list item: those no text inherits, but for the few said to (CSS Lists 3, section 3.1.1).</summary>
+    /// <remarks>Those of counters are not among these few: browsers, and the tests they share, have a marker change them.</remarks>
+    internal static ReadOnlySpan<PropertyId> NotOfMarkers => Groups.NotOfMarkers;
+
     /// <summary>Gives the properties of a group, in the order of their places in it.</summary>
     /// <param name="group">The group.</param>
     /// <returns>Its properties.</returns>
@@ -62,6 +66,12 @@ internal static partial class PropertyTable
     {
         internal static readonly PropertyId[][] Members =
             [.. Enum.GetValues<StyleGroupId>().Select(group => Definitions.OfType<LonghandProperty>().Where(property => property.Group == group).Select(property => property.Id).ToArray())];
+
+        internal static readonly PropertyId[] NotOfMarkers =
+        [
+            .. Definitions.OfType<LonghandProperty>().Where(property => !property.IsInherited && property.Id is not (
+                PropertyId.Content or PropertyId.UnicodeBidi or PropertyId.CounterReset or PropertyId.CounterIncrement or PropertyId.CounterSet)).Select(property => property.Id),
+        ];
     }
 
     /// <summary>The names, apart from the table for it to be made first.</summary>

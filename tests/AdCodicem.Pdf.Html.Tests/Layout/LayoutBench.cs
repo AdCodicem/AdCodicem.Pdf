@@ -128,7 +128,7 @@ internal sealed class LayoutBench : IBoxStyles
         }
 
         all.Layers.Rank();
-        _counters = new CounterStyles(CounterStyles.Read(all, Findings));
+        _counters = new CounterStyles(CounterStyles.Read(all, known: 0, Findings, TestContext.Current.CancellationToken));
     }
 
     public ComputedStyle StyleOf(IElement element, ComputedStyle? parent) => _styles.Resolve($"{UsualOf(element)}; {_sheets.GetValueOrDefault((element, CssPseudoElement.None))}; {element.GetAttribute("style")}", parent);

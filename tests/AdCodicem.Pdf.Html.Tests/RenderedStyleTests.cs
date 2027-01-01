@@ -96,10 +96,10 @@ public class RenderedStyleTests
     [Fact]
     public async Task What_the_head_has_that_is_not_supported_is_told_once_whatever_the_sections_have()
     {
-        const string Css = "p { nonsense: 1 } a:nonsense { top: 0 } @property --a { } b { c:nonsense { top: 0 } }";
+        const string Css = "p { nonsense: 1 } a:nonsense { top: 0 } @property --a { } @counter-style a { } b { c:nonsense { top: 0 } }";
         var source = HtmlSource.FromSections(
             $"{Doctype}<style>{Css}</style><body style='nonsense: 2'>",
-            ["<p>a", "<style>i { nonsense: 3 } i:nonsense { top: 0 } @property --b { }</style><p>b", "<p style='nonsense: 2'>c"]);
+            ["<p>a", "<style>i { nonsense: 3 } i:nonsense { top: 0 } @property --b { } @counter-style b { }</style><p>b", "<p style='nonsense: 2'>c"]);
 
         var findings = (await Rendered.Of(source)).Result.Report.Findings;
 
@@ -109,10 +109,12 @@ public class RenderedStyleTests
             ("head", PdfDiagnosticCode.CssPropertyUnsupported),
             ("head", PdfDiagnosticCode.CssSelectorUnsupported),
             ("head", PdfDiagnosticCode.CssAtRuleUnsupported),
+            ("head", PdfDiagnosticCode.CssAtRuleUnsupported),
             ("head", PdfDiagnosticCode.CssSelectorUnsupported),
             ("head", PdfDiagnosticCode.CssPropertyUnsupported),
             ("section 2", PdfDiagnosticCode.CssPropertyUnsupported),
             ("section 2", PdfDiagnosticCode.CssSelectorUnsupported),
+            ("section 2", PdfDiagnosticCode.CssAtRuleUnsupported),
             ("section 2", PdfDiagnosticCode.CssAtRuleUnsupported),
         });
     }
