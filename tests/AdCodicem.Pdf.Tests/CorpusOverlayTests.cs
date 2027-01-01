@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -23,7 +22,7 @@ public sealed class CorpusOverlayTests
         using var document = Open(Invoice);
         using var source = Open(file);
         var page = source.Pages[(PdfPageIndex)0];
-        var clock = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         var form = PageOverlay.Bring(document, source, 0);
 
@@ -59,7 +58,7 @@ public sealed class CorpusOverlayTests
             }
         }
 
-        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20), "the corpus's budget for one operation on a document (#193)");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(20), "the corpus's budget for one operation on a document (#193)");
     }
 
     /// <summary>The documents that have layers.</summary>

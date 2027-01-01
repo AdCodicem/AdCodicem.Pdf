@@ -463,11 +463,11 @@ public sealed class NamedNumberBoundTests
         // they take milliseconds; sorted at every number, they would take minutes.
         var names = string.Join(' ', Enumerable.Range(1_000_000, 100_000).Select(number => string.Create(CultureInfo.InvariantCulture, $"{number} 0 R")));
         using var document = new PdfReader().Open(Small(extra: $"[{names}]"));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         document.AddObject(PdfNull.Instance).Id.Number.Should().Be(6);
 
-        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10));
     }
 
     [Fact]

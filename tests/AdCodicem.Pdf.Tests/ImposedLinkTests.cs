@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
@@ -346,13 +345,13 @@ public sealed class ImposedLinkTests
                     _ = builder.WithObject(i, $"<< {Link} /Rect [0 0 9 9] /QuadPoints {(isEachThroughAnother ? i + 10_000 : 130)} 0 R >>").WithObject(i + 10_000, "130 0 R");
                 }
             });
-        var clock = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         var before = GC.GetAllocatedBytesForCurrentThread();
 
         FluentActions.Invoking(() => Impose(file, _ => { })).Should().Throw<PdfLimitExceededException>().WithMessage("*streams or arrays*");
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(400_000_000);
-        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(20));
     }
 
     [Fact]

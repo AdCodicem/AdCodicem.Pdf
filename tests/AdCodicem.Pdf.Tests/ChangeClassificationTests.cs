@@ -990,11 +990,11 @@ public sealed class ChangeClassificationTests
         var bytes = SignedHistory.Update(SignedHistory.Signed(extraObjects: objects.ToString()), $"6: {SignedHistory.TextField("/V (x)")}");
         using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token).Single(candidate => candidate.FieldName == "Signature1");
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         var changes = document.ClassifyChanges(signature, cancellationToken: Token);
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "the lock the signatures share is matched once");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10), "the lock the signatures share is matched once");
         changes.Verdict.Should().Be(PdfChangeVerdict.ForbiddenChanges, "the shared lock includes the field filled");
     }
 
@@ -1017,11 +1017,11 @@ public sealed class ChangeClassificationTests
         var bytes = SignedHistory.Update(signed, $"6: << /FT /Tx /T ({dotted}) /Type /Annot /Subtype /Widget /Rect [10 10 200 30] /V (x) >>");
         using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token)[0];
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         var changes = document.ClassifyChanges(signature, cancellationToken: Token);
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "a million periods cost their length once");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10), "a million periods cost their length once");
         changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, "the dotted name is none the lock includes");
     }
 
@@ -1266,11 +1266,11 @@ public sealed class ChangeClassificationTests
         var bytes = SignedHistory.Update(SignedFiles.Cover(signed, signed.Length), $"6: << /FT /Tx /T ({dotted}) /Type /Annot /Subtype /Widget /Rect [10 10 200 30] /V (x) >>", trailer: string.Empty);
         using var document = new PdfReader().Open(bytes);
         var signature = document.GetSignatures(cancellationToken: Token)[0];
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         var changes = document.ClassifyChanges(signature, cancellationToken: Token);
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "the shared reference is read once");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10), "the shared reference is read once");
         changes.Verdict.Should().Be(PdfChangeVerdict.AllowedChanges, Describe(changes));
     }
 

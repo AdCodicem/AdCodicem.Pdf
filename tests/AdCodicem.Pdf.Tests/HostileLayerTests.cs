@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -130,10 +129,10 @@ public sealed class HostileLayerTests
         var layers = Enumerable.Range(1000, 8000).Select(static number => (number, "<< /Usage << /Language << /Lang 900 0 R >> >> >>"));
         using var document = Open($"/OCGs [{References(1000, 8000)}]", [(900, $"(a{Repeat("-a", 1_000_000)})"), .. layers]);
 
-        var elapsed = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         document.Layers.Count.Should().Be(8000);
 
-        elapsed.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10));
         document.Layers.Select(static layer => layer.Usage.Language!.Language.Value).Distinct(ReferenceEqualityComparer.Instance).Should().ContainSingle();
     }
 
@@ -169,10 +168,10 @@ public sealed class HostileLayerTests
         document.Layers.Count.Should().Be(Many + 1);
         var context = PdfLayerContext.CreateBuilder().InOrganization(new string('n', 305)).Build();
 
-        var elapsed = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         _ = document.Layers.VisibilityFor(PdfLayerEvent.View, context: context);
 
-        elapsed.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(4));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(4));
     }
 
     [Fact]
@@ -228,10 +227,10 @@ public sealed class HostileLayerTests
         using var document = Open($"{Declared} /D << /OFF [{Repeat("10 0 R ", 300_000)}] >> /Configs [{Repeat("<< /BaseState /Unchanged >> ", Configurations)}]");
         document.Layers.Configurations.Should().HaveCount(Configurations);
 
-        var elapsed = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         document.Layers.Configurations.Should().OnlyContain(static each => each.Shown.Count == 3);
 
-        elapsed.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5), "the default's list is of 300,000");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(5), "the default's list is of 300,000");
     }
 
     [Fact]

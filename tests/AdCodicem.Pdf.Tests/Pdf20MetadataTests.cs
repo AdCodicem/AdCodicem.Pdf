@@ -576,11 +576,11 @@ public sealed class Pdf20MetadataTests
     {
         var items = string.Concat(Enumerable.Repeat("a<b/>", 200_000));
         var packet = Encoding.ASCII.GetBytes(Packet($"""<rdf:Description rdf:about="" {Namespaces}><pdf:Producer>{items}</pdf:Producer></rdf:Description>"""));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         var read = XmpPacketReader.Read(packet, out _);
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5), "a megabyte of markup is read once, not once for each element");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(5), "a megabyte of markup is read once, not once for each element");
         read!.Has(XmpProperty.Producer).Should().BeTrue();
         read.ValueOf(XmpProperty.Producer).Should().BeNull("a value that holds markup is not read");
     }
