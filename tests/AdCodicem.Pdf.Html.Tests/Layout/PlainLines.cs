@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Html.Tests.Layout;
 
 /// <summary>
 /// Lines until there are some: they end where the text says and nowhere else, and are as high as <c>line-height</c> says, or as the highest box in them,
-/// each at its top. Letters are as wide as the font is large.
+/// each at its top. Letters are as wide as the font is large, and stand where those of Liberation Serif do.
 /// </summary>
 internal sealed class PlainLines : IInlineLayout
 {
@@ -63,6 +63,8 @@ internal sealed class PlainLines : IInlineLayout
                 _ => content.Style.Font.FontSize * 1.25,
             });
 
+            var baseline = LayoutUnit.Of((height.Pixels / 2) + (content.Style.Font.FontSize * 0.3375));
+
             foreach (var (_, size, box) in line)
             {
                 var width = size;
@@ -77,7 +79,7 @@ internal sealed class PlainLines : IInlineLayout
                 left += width;
             }
 
-            lines.Add(new PlacedFragment(LayoutUnit.Zero, top, new LineFragment(around.Width, height, inside)));
+            lines.Add(new PlacedFragment(LayoutUnit.Zero, top, new LineFragment(around.Width, height, inside, baseline)));
             top += height;
         }
 

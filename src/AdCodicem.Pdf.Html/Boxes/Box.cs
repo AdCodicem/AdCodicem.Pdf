@@ -24,11 +24,17 @@ internal closed class Box(ComputedStyle style, BoxSource source)
 /// <summary>The widths of a content, and the height they were found for.</summary>
 /// <remarks>
 /// One height is enough. A box is measured while the widths around it are looked for, then as it is laid out, where the height around it may be known at last,
-/// from a width and a ratio: twice at most, and what is in it with it.
+/// from a width and a ratio. Where each of the boxes around gives another height once its width is known, as with a padding that is a share of it, it would be
+/// measured once for each of them: <see cref="MostTimes"/> is where the widths found last are kept instead.
 /// </remarks>
 /// <param name="Height">The height of the content, where the style gives it; null where it is not known.</param>
 /// <param name="Sizes">The widths.</param>
-internal readonly record struct MeasuredContent(LayoutUnit? Height, IntrinsicSizes Sizes);
+/// <param name="Times">How many times they were looked for.</param>
+internal readonly record struct MeasuredContent(LayoutUnit? Height, IntrinsicSizes Sizes, int Times)
+{
+    /// <summary>How many times the widths of a content are looked for. Only as many boxes one in the other, each with such a height, ask for more.</summary>
+    internal const int MostTimes = 8;
+}
 
 /// <summary>A box that holds blocks, or lines.</summary>
 /// <param name="style">Its style.</param>
@@ -36,7 +42,8 @@ internal readonly record struct MeasuredContent(LayoutUnit? Height, IntrinsicSiz
 /// <param name="kind">What it is to what is around it.</param>
 /// <param name="content">What it holds.</param>
 /// <param name="isClipped">Whether what goes out of it is cut, on the sides its style says.</param>
-internal sealed class BlockBox(ComputedStyle style, BoxSource source, BlockKind kind, BlockContent content, bool isClipped = false) : Box(style, source)
+/// <param name="marker">The marker beside it; null where it has none, or has it in its lines.</param>
+internal sealed class BlockBox(ComputedStyle style, BoxSource source, BlockKind kind, BlockContent content, bool isClipped = false, BlockBox? marker = null) : Box(style, source)
 {
     /// <summary>Gets what it is to what is around it.</summary>
     internal BlockKind Kind { get; } = kind;
@@ -46,9 +53,22 @@ internal sealed class BlockBox(ComputedStyle style, BoxSource source, BlockKind 
 
     /// <summary>Gets what it holds.</summary>
     internal BlockContent Content { get; } = content;
+
+    /// <summary>Gets the marker of a list item that is beside it, and no part of what it holds; null where it has none, or has it in its lines.</summary>
+    internal BlockBox? Marker { get; } = marker;
 }
 
 /// <summary>A box whose content is not the document's text: an image. It is empty for now.</summary>
 /// <param name="style">Its style.</param>
 /// <param name="source">What it is of.</param>
 internal sealed class ReplacedBox(ComputedStyle style, BoxSource source) : Box(style, source);
+
+/// <summary>The place, in a line, of a counter of the pages, whose value is known once there are pages. It takes none for now.</summary>
+/// <param name="style">Its style.</param>
+/// <param name="source">What it is of.</param>
+/// <param name="counter">What is asked for: <c>counter()</c> or <c>counters()</c>, of <c>page</c> or of <c>pages</c>.</param>
+internal sealed class PageCounterBox(ComputedStyle style, BoxSource source, FunctionValue counter) : Box(style, source)
+{
+    /// <summary>Gets what is asked for.</summary>
+    internal FunctionValue Counter { get; } = counter;
+}

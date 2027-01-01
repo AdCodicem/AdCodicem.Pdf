@@ -25,6 +25,9 @@ internal sealed class InlineContentBuilder
     /// <summary>Whether a space that collapses would be lost: one comes before it, or it starts a line.</summary>
     private bool _isSpaced = true;
 
+    /// <summary>How much of the text is not to be taken away, whatever comes after it.</summary>
+    private int _kept;
+
     /// <summary>Whether the last character is a space a line feed came to, which a zero width space after it takes away (CSS Text 3, section 4.1.3).</summary>
     private bool _isFeed;
 
@@ -44,6 +47,15 @@ internal sealed class InlineContentBuilder
     {
         Add(new InlineEnd(_open!.Box));
         _open = _open.Outer;
+    }
+
+    /// <summary>Has the last space there is, which does not collapse, stand for the white space that comes next, where that does.</summary>
+    internal void JoinNextSpace()
+    {
+        if (EndsWith(' '))
+        {
+            (_isSpaced, _kept) = (true, _text.Length);
+        }
     }
 
     /// <summary>Adds a box that is in the line as a character is.</summary>
@@ -106,7 +118,7 @@ internal sealed class InlineContentBuilder
     {
         var content = new InlineContent(style, _text.ToString(), _items, _around);
         _text.Clear();
-        (_items, _isSpaced, _isFeed) = ([], true, false);
+        (_items, _isSpaced, _isFeed, _kept) = ([], true, false, 0);
 
         return content;
     }
@@ -141,7 +153,7 @@ internal sealed class InlineContentBuilder
 
             if (feeds > 0 && keepsFeeds)
             {
-                if (_isSpaced && EndsWith(' '))
+                if (_isSpaced && EndsWithSpace())
                 {
                     start = Math.Min(start, TakeSpace());
                 }
@@ -151,7 +163,7 @@ internal sealed class InlineContentBuilder
             }
             else if (_isSpaced)
             {
-                _isFeed |= feeds > 0 && EndsWith(' ');
+                _isFeed |= feeds > 0 && EndsWithSpace();
             }
             else if (feeds == 0 || !EndsWith(ZeroWidthSpace))
             {
@@ -162,6 +174,8 @@ internal sealed class InlineContentBuilder
 
         return start;
     }
+
+    private bool EndsWithSpace() => _text.Length > _kept && EndsWith(' ');
 
     private bool EndsWith(char character) => _text.Length > 0 && _text[^1] == character;
 

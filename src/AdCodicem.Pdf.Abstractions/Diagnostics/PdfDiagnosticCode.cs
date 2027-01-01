@@ -900,8 +900,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitCharstringOperations = Known(PdfDiagnosticCodes.LimitCharstringOperations);
 
     /// <summary>
-    /// An HTML document, or one of its sections, is longer than <see cref="Html.PdfRenderLimits.MaxDocumentLength"/>: what comes after is not read. Warning, once
-    /// for each part that is, at its start.
+    /// An HTML document, or one of its sections, is longer than <see cref="Html.PdfRenderLimits.MaxDocumentLength"/>: what comes after is not read. Or what its
+    /// stylesheets add to it is: what goes past is left out. Warning, once for each part that is, at its start, or at the element the addition is for.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitDocumentLength = Known(PdfDiagnosticCodes.LimitDocumentLength);
@@ -1413,7 +1413,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A stylesheet has an at-rule this version does not apply, such as <c>@container</c> or <c>@scope</c>, or an <c>@property</c> that lacks a descriptor or has one
-    /// that is not valid: it is left out, with the rules it has. Warning, at the line and the column it starts at.
+    /// that is not valid: it is left out, with the rules it has. So is an <c>@counter-style</c> that does not say what it writes numbers with. Warning, at the line
+    /// and the column it starts at.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode CssAtRuleUnsupported = Known(PdfDiagnosticCodes.CssAtRuleUnsupported);

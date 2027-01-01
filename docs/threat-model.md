@@ -1319,14 +1319,17 @@ The boxes a document is laid out in are written, and no render asks for them yet
   out with one, on one thread of its own for a layout, whatever stack the caller has left (`BlockLayout`, `OwnStack`): to start one where a stack ends would start as many as there are boxes side by side there. That comes back where
   `PdfRenderLimits.MaxBoxDepth` is raised to some 20,000 levels, 40 times what it is.
 - **The inline boxes that a block cuts are not copied** for what comes after it: a chain of them is shared, since 500 of them can be cut as many times as the document has blocks (`InlineLevel`).
-- **A box that fits its content is measured twice at most**, whatever asks for it: each level would double the cost otherwise (`Box.Sizes`).
-- **The text that stylesheets add is bounded in all** by `PdfRenderLimits.MaxDocumentLength`, each item of a `content` counted for one more: a rule gives the same text to each element, so that a stylesheet and a document of a megabyte
-  ask for terabytes (`GeneratedContent`).
+- **A box that fits its content is measured eight times at most**, whatever asks for it: each level would double the cost otherwise, or have all that is in it measured once more (`Box.Sizes`, `MeasuredContent.MostTimes`).
+- **What stylesheets add is bounded in all** by `PdfRenderLimits.MaxDocumentLength`, each item of a `content` counted for one more: a rule gives the same text to each element, so that a stylesheet and a document of a megabyte
+  ask for terabytes (`GeneratedContent`). The counters are counted with it, in characters: one made for 64, one changed or looked for for 8 and a part of its name, each of those `counters()` writes, and each counter style tried for a number, each attribute read. Past the limit nothing that is asked for is looked at.
+- **A counter stops at the ends of 32 bits** (`Counter.Add`), and leaves with what it was made in (`CounterScopes`).
+- **The text of a number is 120 characters at most** where several symbols make it, or the padding: a style whose text grows with the number, or is padded to a width asked for, leaves those past it to its fallback (`CounterSystem.MostLength`, `CounterStyle`).
+- **Counter styles that extend each other, or fall back to each other, in a circle** end at `decimal`; rows of them are followed without recursion, and what was found is kept (`CounterStyles`). Ranges and weights are found by a binary search (`CounterRange`, `AdditiveSystem`).
 - **Lengths are 32 bits that stop at their ends** (`LayoutUnit`): none wraps round, whatever a stylesheet asks for.
 
 Open until M12.2 closes: a word is held whole while it is measured, and one of 32 million characters takes 5 GB.
 
-`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these, and for the resources `HtmlResourceAddressTests`, `AddressResolverTests`, `FolderPlaceTests`, `DataDecoderTests` and `ResourceLoadingTests`; for the boxes `BoxBuilderTests`, `GeneratedContentTests`, `LayoutUnitTests`, `BlockLayoutTests` and `FragmentPainterTests`.
+`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these, and for the resources `HtmlResourceAddressTests`, `AddressResolverTests`, `FolderPlaceTests`, `DataDecoderTests` and `ResourceLoadingTests`; for the boxes `BoxBuilderTests`, `GeneratedContentTests`, `CounterTests`, `CounterStylesTests`, `LayoutUnitTests`, `BlockLayoutTests` and `FragmentPainterTests`.
 
 ### Shaping
 

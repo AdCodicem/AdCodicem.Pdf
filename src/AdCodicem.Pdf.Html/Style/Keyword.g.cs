@@ -43,6 +43,9 @@ internal enum Keyword : ushort
     /// <summary><c>add</c>.</summary>
     Add,
 
+    /// <summary><c>additive</c>.</summary>
+    Additive,
+
     /// <summary><c>after</c>.</summary>
     After,
 
@@ -408,6 +411,9 @@ internal enum Keyword : ushort
 
     /// <summary><c>expanded</c>.</summary>
     Expanded,
+
+    /// <summary><c>extends</c>.</summary>
+    Extends,
 
     /// <summary><c>extra-condensed</c>.</summary>
     ExtraCondensed,
@@ -1484,6 +1490,7 @@ internal static partial class Keywords
         "accumulate",
         "acos",
         "add",
+        "additive",
         "after",
         "alias",
         "all",
@@ -1606,6 +1613,7 @@ internal static partial class Keywords
         "exclusion",
         "exp",
         "expanded",
+        "extends",
         "extra-condensed",
         "extra-expanded",
         "fantasy",

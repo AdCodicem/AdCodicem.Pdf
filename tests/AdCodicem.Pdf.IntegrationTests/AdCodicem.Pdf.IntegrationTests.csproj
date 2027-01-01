@@ -49,12 +49,12 @@
 
   <!-- What computes a style from declarations alone, and those of a document, which the unit tests and the referee share. -->
   <ItemGroup>
-    <Compile Include="../AdCodicem.Pdf.Html.Tests/Style/StyleBench.cs;../AdCodicem.Pdf.Html.Tests/Style/DocumentBench.cs;../AdCodicem.Pdf.Html.Tests/Css/CssFindings.cs" LinkBase="Style" />
+    <Compile Include="../AdCodicem.Pdf.Html.Tests/Style/StyleBench.cs;../AdCodicem.Pdf.Html.Tests/Style/DocumentBench.cs;../AdCodicem.Pdf.Html.Tests/Css/CssFindings.cs;../AdCodicem.Pdf.Html.Tests/Css/CssRules.cs" LinkBase="Style" />
   </ItemGroup>
 
   <!-- What lays out a document, lines aside, which they share as well. -->
   <ItemGroup>
-    <Compile Include="../AdCodicem.Pdf.Html.Tests/Layout/LayoutBench.cs;../AdCodicem.Pdf.Html.Tests/Layout/PlainLines.cs" LinkBase="Layout" />
+    <Compile Include="../AdCodicem.Pdf.Html.Tests/Layout/LayoutBench.cs;../AdCodicem.Pdf.Html.Tests/Layout/PlainLines.cs;../AdCodicem.Pdf.Html.Tests/WebPlatformTests.cs" LinkBase="Layout" />
   </ItemGroup>
 
 </Project>

@@ -45,6 +45,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             {
                 AddPart(level, CssPseudoElement.After);
                 Close(_levels.Pop());
+                generated.Leave(level.Outer?.Inside ?? 0);
                 continue;
             }
 
@@ -73,6 +74,12 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             return;
         }
 
+        // One with no box of its own changes no counter (CSS Lists 3, section 4.5).
+        if (style.Box.Display != Keyword.Contents)
+        {
+            generated.Count(style, element, around?.Inside ?? 0);
+        }
+
         if (around is not null && element.NamespaceUri == NamespaceNames.HtmlUri && element.LocalName is "br" or "wbr")
         {
             AddBreak(around.Block.Lines, style, source);
@@ -93,9 +100,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         var isClipped = IsClipped(element, style, around);
         Level level = style.Box.Display switch
         {
-            Keyword.Contents => new ContentsLevel(source, style, around!.Block),
-            Keyword.Inline => new InlineBoxLevel(source, style, around!.Block),
-            _ => new BlockLevel(source, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around?.Block, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder()),
+            Keyword.Contents => new ContentsLevel(source, style, around!),
+            Keyword.Inline => new InlineBoxLevel(source, style, around!),
+            _ => new BlockLevel(source, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder()),
         };
 
         if (level is InlineBoxLevel)
@@ -104,6 +111,12 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
 
         _levels.Push(level);
+
+        if (level is BlockLevel block)
+        {
+            block.Marker = MarkerOf(style, source, CssPseudoElement.Marker, level.Inside, block.Lines);
+        }
+
         AddPart(level, CssPseudoElement.Before);
     }
 
@@ -119,7 +132,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             case BlockLevel block:
                 var content = Finish(block);
                 _spare.Push(block.Lines);
-                Place(new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped), block.Around, block.IsInLine);
+                Place(new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker), block.Outer?.Block, block.IsInLine);
                 break;
         }
     }
@@ -170,35 +183,107 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     {
         var element = level.Source.Element;
 
-        if (styles.StyleOf(element, part, level.Style) is not { } style || style.Box.Display == Keyword.None || generated.TextOf(style, element) is not { } text)
+        if (styles.StyleOf(element, part, level.Style) is not { } style || style.Box.Display == Keyword.None || !GeneratedContent.IsAsked(style))
         {
             return;
         }
 
         var source = level.Source with { Part = part };
+        var language = (level.Outer ?? level).Source.Language;
         var lines = level.Block.Lines;
+        var depth = level.Inside;
+
+        if (style.Box.Display != Keyword.Contents)
+        {
+            generated.Count(style, element, depth);
+        }
 
         switch (style.Box.Display)
         {
             case Keyword.Contents:
-                lines.Add(text, style, source);
+                generated.Write(style, source, language, depth, lines);
                 break;
 
             case Keyword.Inline:
                 lines.Start(new InlineBox(style, source));
-                lines.Add(text, style, source);
+                generated.Write(style, source, language, depth, lines);
                 lines.End();
                 break;
 
             default:
                 var own = _spare.TryPop(out var spare) ? spare : new InlineContentBuilder();
-                own.Add(text, style, source);
+                var marker = MarkerOf(style, source, part == CssPseudoElement.Before ? CssPseudoElement.BeforeMarker : CssPseudoElement.AfterMarker, depth + 1, own);
+
+                // What the part says is said before what is in it, where the marker is.
+                generated.Leave(depth);
+                generated.Write(style, source, language, depth, own);
                 var content = ContentOf(own, style);
                 _spare.Push(own);
                 var isClipped = Overflows(style);
-                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped), level.Block, IsInLine(style.Box.Display));
+                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker), level.Block, IsInLine(style.Box.Display));
                 break;
         }
+    }
+
+    /// <summary>Makes the marker of a list item (CSS Lists 3, section 3): in its lines, before all that is there, or beside it.</summary>
+    /// <param name="item">The style of the list item, or of a block that is none.</param>
+    /// <param name="source">What the list item is of.</param>
+    /// <param name="part">What part of its element the marker is.</param>
+    /// <param name="depth">How many elements are around the marker, as counters have it.</param>
+    /// <param name="lines">The lines of the list item, which has nothing yet.</param>
+    /// <returns>The marker that is beside it; null where there is none there.</returns>
+    private BlockBox? MarkerOf(ComputedStyle item, BoxSource source, CssPseudoElement part, int depth, InlineContentBuilder lines)
+    {
+        if (item.Box.Display != Keyword.ListItem)
+        {
+            return null;
+        }
+
+        var style = styles.StyleOf(source.Element, part, item) ?? styles.AnonymousIn(item);
+        var isOwn = GeneratedContent.IsAsked(style);
+
+        if (!isOwn && (style.Content.Content is KeywordValue { Keyword: Keyword.None } || item.List.ListStyleType is KeywordValue))
+        {
+            return null;
+        }
+
+        var language = source.Language;
+        var isInside = item.List.ListStylePosition == Keyword.Inside;
+        var own = isInside ? lines : _spare.TryPop(out var spare) ? spare : new InlineContentBuilder();
+        source = source with { Part = part };
+        generated.Count(style, source.Element, depth);
+
+        if (isInside)
+        {
+            own.Start(new InlineBox(style, source));
+        }
+
+        if (isOwn)
+        {
+            generated.Write(style, source, language, depth, own);
+        }
+        else
+        {
+            generated.WriteMarker(item, style, source, depth, own);
+        }
+
+        if (isInside)
+        {
+            own.End();
+
+            if (!isOwn)
+            {
+                // Where it ends with a space, that of the source between the start of the list item and what is in it is no other.
+                own.JoinNextSpace();
+            }
+
+            return null;
+        }
+
+        var marker = own.IsEmpty ? null : new BlockBox(style, source, BlockKind.Root, own.Finish(style));
+        _spare.Push(own);
+
+        return marker;
     }
 
     /// <summary>Adds a line break, or a place where a line may break, each a character as the HTML Standard has them (15.3.4, Phrasing content).</summary>
@@ -223,7 +308,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     /// Overflow 3, section 3.3): neither is cut.
     /// </summary>
     private static bool IsClipped(IElement element, ComputedStyle style, Level? around) =>
-        Overflows(style) && !(around is null || (around is BlockLevel { Around: null } && element.LocalName == "body" && !Overflows(around.Style)));
+        Overflows(style) && !(around is null || (around is BlockLevel { Outer: null } && element.LocalName == "body" && !Overflows(around.Style)));
 
     private static bool Overflows(ComputedStyle style) => style.Box.OverflowX != Keyword.Visible || style.Box.OverflowY != Keyword.Visible;
 
@@ -241,13 +326,24 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         : BlockKind.Flow;
 
     /// <summary>An element under way.</summary>
-    private closed class Level(BoxSource source, ComputedStyle style)
+    /// <param name="source">The element.</param>
+    /// <param name="style">Its style.</param>
+    /// <param name="outer">The element it is in; null for the root.</param>
+    private closed class Level(BoxSource source, ComputedStyle style, Level? outer)
     {
         public BoxSource Source { get; } = source;
 
         public ComputedStyle Style { get; } = style;
 
+        public Level? Outer { get; } = outer;
+
         public INodeList Nodes { get; } = source.Element.ChildNodes;
+
+        /// <summary>
+        /// Gets how many elements are around what is in it, for the counters made there. One with no box is as if it were not there, and its nodes side by side with
+        /// those around: the specification counts it, browsers and their tests do not.
+        /// </summary>
+        public int Inside { get; } = (outer?.Inside ?? 0) + (style.Box.Display == Keyword.Contents ? 0 : 1);
 
         /// <summary>Gets or sets the place of the node that comes next.</summary>
         public int Next { get; set; }
@@ -257,17 +353,17 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     }
 
     /// <summary>One with no box, whose nodes are as if it were not there.</summary>
-    private sealed class ContentsLevel(BoxSource source, ComputedStyle style, BlockLevel block) : Level(source, style)
+    private sealed class ContentsLevel(BoxSource source, ComputedStyle style, Level outer) : Level(source, style, outer)
     {
-        public override BlockLevel Block { get; } = block;
+        public override BlockLevel Block { get; } = outer.Block;
     }
 
-    private sealed class InlineBoxLevel(BoxSource source, ComputedStyle style, BlockLevel block) : Level(source, style)
+    private sealed class InlineBoxLevel(BoxSource source, ComputedStyle style, Level outer) : Level(source, style, outer)
     {
-        public override BlockLevel Block { get; } = block;
+        public override BlockLevel Block { get; } = outer.Block;
     }
 
-    private sealed class BlockLevel(BoxSource source, ComputedStyle style, BlockKind kind, bool isClipped, bool isInLine, BlockLevel? around, InlineContentBuilder lines) : Level(source, style)
+    private sealed class BlockLevel(BoxSource source, ComputedStyle style, BlockKind kind, bool isClipped, bool isInLine, Level? outer, InlineContentBuilder lines) : Level(source, style, outer)
     {
         public override BlockLevel Block => this;
 
@@ -278,12 +374,13 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         /// <summary>Gets whether it is in a line of the block around it.</summary>
         public bool IsInLine { get; } = isInLine;
 
-        public BlockLevel? Around { get; } = around;
-
         /// <summary>Gets what gathers the lines under way.</summary>
         public InlineContentBuilder Lines { get; } = lines;
 
         public List<Box> Boxes { get; } = [];
+
+        /// <summary>Gets or sets the marker beside it, where it is a list item that has one there.</summary>
+        public BlockBox? Marker { get; set; }
 
         public ComputedStyle? AnonymousStyle { get; set; }
     }
