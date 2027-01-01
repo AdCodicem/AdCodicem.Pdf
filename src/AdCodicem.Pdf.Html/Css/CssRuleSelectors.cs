@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Html.Css;
 
 /// <summary>
-/// The selectors of a style rule as they are written, and the rule they are nested in (CSS Nesting 1). Every <c>CssStyleRule</c> made of the same rule has
+/// The selectors of a style rule as they are written, and the rule they are nested in (CSS Nesting 1). Every <see cref="CssStyleRule"/> made of the same rule has
 /// the same one, so that they are parsed once.
 /// </summary>
 /// <param name="tree">The stylesheet.</param>

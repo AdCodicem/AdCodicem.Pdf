@@ -2,6 +2,7 @@ using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Parsing;
 using AdCodicem.Pdf.Html.Resources;
@@ -11,7 +12,7 @@ using AngleSharp.Dom;
 namespace AdCodicem.Pdf.Html.Rendering;
 
 /// <summary>One render: a document read, laid out and written, page by page.</summary>
-internal sealed class RenderOperation
+internal sealed class RenderOperation : IDisposable
 {
     /// <summary>The nodes walked between two checks of the token: a page holds fewer, a document with nothing to draw has no page to check at.</summary>
     private const int NodesPerCheck = 4096;
@@ -23,6 +24,7 @@ internal sealed class RenderOperation
     private readonly RenderFindings _findings;
     private readonly LimitGuard _guard;
     private readonly ResourceLoader _resources;
+    private readonly StylesheetReader _stylesheets;
     private OperationMonitor _monitor;
 
     /// <summary>Where the document's addresses start, which is said once: by the document, or by the head of one given in sections. Null until that is read.</summary>
@@ -34,6 +36,7 @@ internal sealed class RenderOperation
         _findings = new RenderFindings(options.FindingCapacity);
         _guard = new LimitGuard(options, _findings);
         _resources = new ResourceLoader(options.Resources, _guard, _findings);
+        _stylesheets = new StylesheetReader(_resources, _guard, _findings, new CssConditions(new CssMediaQueries(CssMedia.Of(options)), new UnwrittenCssSupport()));
         _monitor = new OperationMonitor(progress, cancellationToken);
     }
 
@@ -45,6 +48,11 @@ internal sealed class RenderOperation
         using var document = new PdfGenerator(_options.Generation, _fonts).Begin(output);
         var pages = new PageFlow(document, _options, _cancellationToken);
         _monitor.Start(PdfProgressStage.LayingOut, -1);
+
+        using (var rules = new CssRuleSet(new CssLayers()))
+        {
+            await ReadStylesheetsAsync(rules).ConfigureAwait(false);
+        }
 
         var parts = new DocumentReader(_guard).ReadAsync(source, _cancellationToken).GetAsyncEnumerator(_cancellationToken);
 
@@ -66,17 +74,57 @@ internal sealed class RenderOperation
         return new PdfRenderResult(pages.Count, layoutPasses: 1, _resources.Uses, _findings.ToReport());
     }
 
-    /// <summary>Loads the stylesheets a part of the document links to. Nothing reads them yet: they are asked for, and said to have come or not.</summary>
-    private async ValueTask LoadStylesheetsAsync(DocumentPart part)
+    /// <inheritdoc/>
+    public void Dispose() => _stylesheets.Dispose();
+
+    /// <summary>Reads the stylesheets of the options, which go before those of every document.</summary>
+    private async ValueTask ReadStylesheetsAsync(CssRuleSet rules)
+    {
+        for (var index = 0; index < _options.Stylesheets.Count; index++)
+        {
+            switch (_options.Stylesheets[index])
+            {
+                case HtmlStylesheetText text:
+                    var source = new CssSource(string.Create(CultureInfo.InvariantCulture, $"stylesheet {index + 1}"));
+                    await _stylesheets.ReadAsync(text.Css, source, ResourceAddress.Root, string.Empty, rules, _cancellationToken).ConfigureAwait(false);
+                    break;
+
+                case HtmlStylesheetFile file:
+                    // The application names this one file: what it imports beside it is allowed as anything else is.
+                    var bytes = await File.ReadAllBytesAsync(file.Path, _cancellationToken).ConfigureAwait(false);
+                    var address = AddressResolver.Resolve(new Uri(Path.GetFullPath(file.Path)).AbsoluteUri, ResourceAddress.Root);
+                    await _stylesheets.ReadFileAsync(bytes, file.Path, address, rules, _cancellationToken).ConfigureAwait(false);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>Reads the stylesheets a part of the document names or has, in their order.</summary>
+    private async ValueTask ReadStylesheetsAsync(DocumentPart part, CssRuleSet rules)
     {
         var styles = StyleElements.Of(part.Nodes);
         _start ??= styles.Base;
 
-        foreach (var link in styles.Links)
+        foreach (var element in styles.Stylesheets)
         {
-            if (link.GetAttribute("href") is { } href)
+            _cancellationToken.ThrowIfCancellationRequested();
+
+            if (!_stylesheets.Applies(element.GetAttribute("media")))
             {
-                await _resources.LoadAsync(href, _start, HtmlResourceKind.Stylesheet, part.LocationOf(link), _cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            var location = part.LocationOf(element);
+
+            if (element.LocalName == "style")
+            {
+                var source = new CssSource(part.Source, location.Line, location.Column + StyleElements.LengthOfTag(element));
+                await _stylesheets.ReadAsync(StyleElements.TextOf(element), source, _start, part.Encoding, rules, _cancellationToken).ConfigureAwait(false);
+            }
+            else if (element.GetAttribute("href") is { } href)
+            {
+                // Obsolete, and still what a browser asks first (HTML Standard, 4.6.8.23).
+                await _stylesheets.ReadAsync(href, _start, location, element.GetAttribute("charset") is { } charset && CssEncoding.Find(charset) is not null ? charset : part.Encoding, rules, _cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -86,7 +134,14 @@ internal sealed class RenderOperation
     private async ValueTask<bool> LayOutNextAsync(IAsyncEnumerator<DocumentPart> parts, PageFlow pages)
     {
         var part = parts.Current;
-        await LoadStylesheetsAsync(part).ConfigureAwait(false);
+
+        // No layout reads the rules yet: they are read for what they ask for and for what is said of them.
+        using (var rules = new CssRuleSet(new CssLayers()))
+        {
+            await ReadStylesheetsAsync(part, rules).ConfigureAwait(false);
+        }
+
+        _stylesheets.EndPart();
 
         // Its own, since it holds nodes.
         var lines = new LineFlow(pages, _fonts, _options);

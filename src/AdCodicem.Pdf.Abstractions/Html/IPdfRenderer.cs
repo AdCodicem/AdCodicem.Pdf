@@ -28,8 +28,8 @@ public interface IPdfRenderer
     /// <paramref name="output"/> does not write; or the document has a character no font has, and <see cref="PdfRenderOptions.Generation"/> refuses those
     /// (<see cref="PdfMissingCharacterPolicy.Refuse"/>).
     /// </exception>
-    /// <exception cref="IOException">The source cannot be read, or the output written.</exception>
-    /// <exception cref="UnauthorizedAccessException">The source is a file that may not be read, or a folder.</exception>
+    /// <exception cref="IOException">The source or a stylesheet of <see cref="Options"/> cannot be read, or the output written.</exception>
+    /// <exception cref="UnauthorizedAccessException">The source, or a stylesheet of <see cref="Options"/>, is a file that may not be read, or a folder.</exception>
     /// <exception cref="InvalidOperationException">What the source was made with gives a null stream, or a null section.</exception>
     /// <exception cref="PdfLimitExceededException">A limit was reached, and <see cref="PdfRenderOptions.ThrowOnLimit"/> is set.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled.</exception>

@@ -75,6 +75,8 @@ internal static class PdfDiagnosticCodes
     internal const string LimitResourceCount = "limit.resource-count";
     internal const string LimitResourceLength = "limit.resource-length";
     internal const string LimitResourceTotalLength = "limit.resource-total-length";
+    internal const string LimitStylesheetTotalLength = "limit.stylesheet-total-length";
+    internal const string LimitImportDepth = "limit.import-depth";
     internal const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
     internal const string WriteVersionRaised = "write.version-raised";
     internal const string WriteVersionUnknown = "write.version-unknown";
@@ -127,4 +129,6 @@ internal static class PdfDiagnosticCodes
     internal const string ResourceRefused = "resource.refused";
     internal const string ResourceNotFound = "resource.not-found";
     internal const string ResourceFailed = "resource.failed";
+    internal const string ResourceTypeMismatch = "resource.type-mismatch";
+    internal const string CssAtRuleUnsupported = "css.at-rule-unsupported";
 }

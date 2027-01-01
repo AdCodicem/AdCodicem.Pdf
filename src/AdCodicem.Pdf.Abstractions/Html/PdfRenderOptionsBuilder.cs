@@ -42,7 +42,7 @@ public sealed class PdfRenderOptionsBuilder
     public PdfRenderOptionsBuilder AddStylesheet(string css) => Add(HtmlStylesheet.FromText(css));
 
     /// <summary>Adds a stylesheet that is a file to <see cref="PdfRenderOptions.Stylesheets"/>.</summary>
-    /// <param name="path">The file, read at each render.</param>
+    /// <param name="path">The file, read at each render, which fails where it cannot be.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>

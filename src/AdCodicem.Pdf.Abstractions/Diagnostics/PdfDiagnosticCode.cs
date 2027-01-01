@@ -957,6 +957,20 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitResourceTotalLength = Known(PdfDiagnosticCodes.LimitResourceTotalLength);
 
     /// <summary>
+    /// A stylesheet of an HTML document takes those that apply with it past <see cref="Html.PdfRenderLimits.MaxTotalStylesheetLength"/>: it is left out whole, and a
+    /// shorter one after it may fit. Warning, at each place that names one left out.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitStylesheetTotalLength = Known(PdfDiagnosticCodes.LimitStylesheetTotalLength);
+
+    /// <summary>
+    /// Stylesheets import one another deeper than <see cref="Html.PdfRenderLimits.MaxImportDepth"/>: those deeper are left out. Warning, at each <c>@import</c> that
+    /// goes past.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitImportDepth = Known(PdfDiagnosticCodes.LimitImportDepth);
+
+    /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
     /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
     /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote
@@ -1376,12 +1390,26 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode ResourceFailed = Known(PdfDiagnosticCodes.ResourceFailed);
 
     /// <summary>
+    /// A resource an HTML document names came as something else than what it is named for, such as a stylesheet whose media type is not <c>text/css</c>: it has no
+    /// effect. Warning, once for each place that names it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode ResourceTypeMismatch = Known(PdfDiagnosticCodes.ResourceTypeMismatch);
+
+    /// <summary>
     /// A rule or a declaration of a stylesheet or a <c>style</c> attribute does not read as one, its selectors among it, or a <c>style</c>
     /// attribute has a rule; or a selector in <c>:is()</c> or <c>:where()</c> does not, which then alone is dropped. It was dropped
     /// to where CSS resumes, as a browser drops it, and what is around it applies. Information, at the line and the column it starts at.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode CssSyntaxError = Known(PdfDiagnosticCodes.CssSyntaxError);
+
+    /// <summary>
+    /// A stylesheet has an at-rule this version does not apply, such as <c>@container</c> or <c>@scope</c>: it is left out, with the rules it has. Warning, at the
+    /// line and the column it starts at.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode CssAtRuleUnsupported = Known(PdfDiagnosticCodes.CssAtRuleUnsupported);
 
     /// <summary>
     /// A selector of a stylesheet asks for what this engine does not support. One of these it reads all the same, and it alone matches nothing: a shadow tree (<c>:host</c>,

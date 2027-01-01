@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Invoice 2041</title>
+<style>
+.invoice {
+  color: black;
+
+  header { color: navy; & h1 { color: teal } }
+  & .total, .due { color: maroon }
+  > table {
+    color: gray;
+    tr:nth-child(even) & { color: red }
+    td { &.amount { color: green } color: olive }
+    @media print { color: silver; th { color: purple } }
+    @media screen { color: lime }
+  }
+  color: blue;
+}
+</style>
+</head>
+<body>
+<section class="invoice">
+<header id="header"><h1 id="title">Invoice 2041</h1></header>
+<table id="lines">
+<tr><th id="head">Item</th><th>Amount</th></tr>
+<tr><td id="item">Paper</td><td id="amount" class="amount">12.00</td></tr>
+</table>
+<p id="total" class="total">Total 12.00</p>
+<p id="due" class="due">Due in 30 days</p>
+</section>
+</body>
+</html>

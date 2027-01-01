@@ -361,7 +361,7 @@ public sealed class ResourceLoadingTests : IDisposable
         whole.Result.Resources.Should().ContainSingle().Which.Outcome.Value.Should().Be(new HtmlResourceLoaded(40_000));
         Single(left, PdfDiagnosticCode.LimitResourceLength, "The resource a is longer than 39999 bytes: it is left out. PdfRenderLimits.MaxResourceLength sets the limit.");
         left.Result.Resources.Single().Outcome.Value.Should().BeOfType<HtmlResourceRefused>().Which.Reason.Should().Be("It is longer than PdfRenderLimits.MaxResourceLength.");
-        (await thrown.Should().ThrowExactlyAsync<PdfLimitExceededException>()).Which.LimitName.Should().Be("MaxResourceLength");
+        (await thrown.Should().ThrowExactlyAsync<PdfLimitExceededException>()).Which.Should().Match<PdfLimitExceededException>(limit => limit.LimitName == "MaxResourceLength" && limit.Limit == 39_999);
     }
 
     [Fact]
@@ -369,10 +369,10 @@ public sealed class ResourceLoadingTests : IDisposable
     {
         var resolver = Substitute.For<IHtmlResourceResolver>();
         resolver.ResolveAsync(Arg.Any<HtmlResourceRequest>(), Arg.Any<CancellationToken>()).Returns(
-            _ => HtmlResourceContent.FromBytes(new byte[6]),
-            _ => HtmlResourceContent.FromBytes(new byte[5]),
-            _ => HtmlResourceContent.FromBytes(new byte[4]),
-            _ => HtmlResourceContent.FromBytes(new byte[1]));
+            _ => HtmlResourceContent.FromBytes("      "u8.ToArray()),
+            _ => HtmlResourceContent.FromBytes("     "u8.ToArray()),
+            _ => HtmlResourceContent.FromBytes("    "u8.ToArray()),
+            _ => HtmlResourceContent.FromBytes(" "u8.ToArray()));
 
         var rendered = await Rendered.Of(
             "<link rel=stylesheet href=a>\n<link rel=stylesheet href=b>\n<link rel=stylesheet href=c>\n<link rel=stylesheet href=d>",

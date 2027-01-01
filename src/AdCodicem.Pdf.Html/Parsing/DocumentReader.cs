@@ -62,7 +62,7 @@ internal sealed class DocumentReader
                 break;
 
             case HtmlStream stream:
-                yield return PartOf(await ReadStreamAsync(stream, cancellationToken).ConfigureAwait(false), Whole);
+                yield return await ReadStreamAsync(stream, cancellationToken).ConfigureAwait(false);
                 break;
 
             case HtmlSections sections:
@@ -84,7 +84,7 @@ internal sealed class DocumentReader
         }
     }
 
-    private static DocumentPart PartOf(IHtmlDocument document, string source) => new(document.ChildNodes, source, new SourceLines(() => document.Source.Text, SourceLines.HtmlEnds));
+    private static DocumentPart PartOf(IHtmlDocument document, string source) => new(document.ChildNodes, source, new SourceLines(() => document.Source.Text, SourceLines.HtmlEnds), document.CharacterSet ?? string.Empty);
 
     private async Task<DocumentPart> ReadSectionAsync(string? section, int number, string lead, CancellationToken cancellationToken)
     {
@@ -124,7 +124,7 @@ internal sealed class DocumentReader
         }
     }
 
-    private async Task<IHtmlDocument> ReadStreamAsync(HtmlStream source, CancellationToken cancellationToken)
+    private async Task<DocumentPart> ReadStreamAsync(HtmlStream source, CancellationToken cancellationToken)
     {
         var stream = source.Open() ?? throw new InvalidOperationException("The function that opens the document gave no stream.");
 
@@ -132,7 +132,7 @@ internal sealed class DocumentReader
         {
             if (source.Encoding is null)
             {
-                return await ReadBytesAsync(stream, Whole, cancellationToken).ConfigureAwait(false);
+                return PartOf(await ReadBytesAsync(stream, Whole, cancellationToken).ConfigureAwait(false), Whole);
             }
 
             // A byte order mark wins over the encoding a caller names, as it does over the one a server does (Encoding Standard, 6).
@@ -140,7 +140,7 @@ internal sealed class DocumentReader
             using var reader = new StreamReader(capped, source.Encoding, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
             var text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             ReportLength(capped.IsCut, "bytes", Whole);
-            return await ParseAsync(text, Whole, cancellationToken).ConfigureAwait(false);
+            return PartOf(await ParseAsync(text, Whole, cancellationToken).ConfigureAwait(false), Whole) with { Encoding = reader.CurrentEncoding.WebName };
         }
     }
 

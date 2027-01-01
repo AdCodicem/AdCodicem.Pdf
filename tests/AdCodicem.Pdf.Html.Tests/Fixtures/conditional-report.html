@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<title>Report</title>
+<style>
+@import "data:text/css,h1 { color: teal }" layer(base) print;
+@import "data:text/css,h1 { color: red }" screen;
+@layer base, theme;
+@layer theme { h1 { color: navy } @layer dark { h1 { color: black } } }
+@layer base { p { color: gray } }
+@media (orientation: portrait) and (width < 9in) { p { color: olive } }
+@media not print { p { color: red } }
+@supports (color: teal) and (not (color: nothing)) { .note { color: teal } }
+@supports (made-up: 1) { .note { color: red } }
+@supports selector(p > em) { p > em { color: purple } }
+@media (min-resolution: 2dppx) { @supports not (made-up: 1) { .fine { color: silver } } }
+</style>
+</head>
+<body>
+<h1 id="title">Report</h1>
+<p id="text">Text <em id="stressed">stressed</em></p>
+<div id="note" class="note">Note</div>
+<div id="fine" class="fine">Fine print</div>
+</body>
+</html>

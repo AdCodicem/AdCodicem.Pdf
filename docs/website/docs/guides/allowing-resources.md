@@ -7,7 +7,7 @@ description: Say where the stylesheets, images and fonts an HTML template names 
 
 :::warning In progress
 
-Of the resources of a document, only the stylesheets it links to are asked for today. Images, fonts, attachments and addresses on the network come with later previews, through what is shown here.
+Of the resources of a document, only the stylesheets it links to, and those they import, are asked for today. Images, fonts, attachments and addresses on the network come with later previews, through what is shown here.
 
 :::
 
@@ -115,6 +115,7 @@ foreach (var use in result.Resources)
 | `resource.refused` | Allow the place it comes from, if you trust it. The message gives the rule it broke |
 | `resource.not-found` | Check the address against the folder you allowed, not against the document's own |
 | `resource.failed` | Check that the file may be read, or what your resolver says |
-| `limit.resource-count`, `limit.resource-length`, `limit.resource-total-length` | Raise the [limit](../reference/render-limits.md) the message names, for documents that need it |
+| `resource.type-mismatch` | Have your resolver give a stylesheet as `text/css`, or with no media type |
+| `limit.resource-count`, `limit.resource-length`, `limit.resource-total-length`, `limit.stylesheet-total-length`, `limit.import-depth` | Raise the [limit](../reference/render-limits.md) the message names, for documents that need it |
 
 What a `data:` address holds needs no permission: it is in the document already.

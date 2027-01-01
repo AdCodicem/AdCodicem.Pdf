@@ -5,15 +5,15 @@ namespace AdCodicem.Pdf.Html.Parsing;
 
 /// <summary>What a part of a document says of its styles and of where its addresses start, gathered before it is laid out.</summary>
 /// <param name="Base">The address its <c>base</c> gives; <see cref="ResourceAddress.Root"/> where it has none.</param>
-/// <param name="Links">The <c>link</c> elements that name a stylesheet to apply, in their order.</param>
-internal sealed record StyleElements(ResourceAddress Base, IReadOnlyList<IElement> Links)
+/// <param name="Stylesheets">The <c>link</c> elements that name a stylesheet to apply, and the <c>style</c> elements that are one, in their order.</param>
+internal sealed record StyleElements(ResourceAddress Base, IReadOnlyList<IElement> Stylesheets)
 {
     /// <summary>Gathers them.</summary>
     /// <param name="nodes">The nodes of the part.</param>
     public static StyleElements Of(INodeList nodes)
     {
         ResourceAddress? found = null;
-        var links = new List<IElement>();
+        var stylesheets = new List<IElement>();
         var levels = new Stack<(INodeList Nodes, int Next)>();
         levels.Push((nodes, 0));
 
@@ -32,7 +32,9 @@ internal sealed record StyleElements(ResourceAddress Base, IReadOnlyList<IElemen
             }
 
             // An SVG image may have elements of these names, which are not HTML's.
-            switch (element.NamespaceUri == NamespaceNames.HtmlUri ? element.LocalName : string.Empty)
+            var name = element.NamespaceUri == NamespaceNames.HtmlUri || (element.NamespaceUri == NamespaceNames.SvgUri && element.LocalName == "style") ? element.LocalName : string.Empty;
+
+            switch (name)
             {
                 // The first that has one counts, wherever it is (HTML Standard, 4.2.3, The base element).
                 case "base" when found is null && element.GetAttribute("href") is { } href:
@@ -40,15 +42,42 @@ internal sealed record StyleElements(ResourceAddress Base, IReadOnlyList<IElemen
                     break;
 
                 case "link" when NamesStylesheet(element):
-                    links.Add(element);
+                    stylesheets.Add(element);
+                    break;
+
+                // One in an SVG image is the document's as well (SVG 2, 6.6, The style element).
+                case "style" when element.GetAttribute("type") is null or "" || element.GetAttribute("type")!.Equals("text/css", StringComparison.OrdinalIgnoreCase):
+                    stylesheets.Add(element);
                     break;
             }
 
             levels.Push((element.ChildNodes, 0));
         }
 
-        return new StyleElements(found ?? ResourceAddress.Root, links);
+        return new StyleElements(found ?? ResourceAddress.Root, stylesheets);
     }
+
+    /// <summary>
+    /// Gives how many characters the tag that opens an element has, so that its text is placed: right where its attributes are written the common way, with one
+    /// space before each and quotes around its value, and near it otherwise, on a line that is right where the tag is on one.
+    /// </summary>
+    /// <param name="element">The element.</param>
+    public static int LengthOfTag(IElement element)
+    {
+        var length = element.LocalName.Length + 2;
+
+        foreach (var attribute in element.Attributes)
+        {
+            length += attribute.Name.Length + (attribute.Value.Length == 0 ? 1 : attribute.Value.Length + 4);
+        }
+
+        return length;
+    }
+
+    /// <summary>Gives the text of a <c>style</c> element: its own, and not that of the elements in it, which one in an SVG image may have (HTML Standard, 4.2.6).</summary>
+    /// <param name="style">The element.</param>
+    /// <remarks>With theirs, the same text would be read once for each level of elements that are one in the other.</remarks>
+    public static string TextOf(IElement style) => string.Concat(style.ChildNodes.OfType<IText>().Select(static text => text.Data));
 
     /// <summary>Gives the address of a <c>base</c>: one that runs, holds data or does not read is as none (HTML Standard, 4.2.3, set the frozen base URL).</summary>
     private static ResourceAddress BaseOf(string href) => AddressResolver.ResolveBase(href, ResourceAddress.Root) switch
@@ -62,7 +91,7 @@ internal sealed record StyleElements(ResourceAddress Base, IReadOnlyList<IElemen
 
     /// <summary>
     /// Tells a link to a stylesheet that applies: neither one turned off nor an alternative one, which is for a reader to choose, nor one in another language of
-    /// styles (HTML Standard, 4.6.8.23, Link type "stylesheet").
+    /// styles (HTML Standard, 4.6.8.23, Link type "stylesheet"). Those with titles of their own all apply, where a browser takes the first title alone.
     /// </summary>
     private static bool NamesStylesheet(IElement link)
     {

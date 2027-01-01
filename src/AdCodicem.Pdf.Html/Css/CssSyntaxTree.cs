@@ -13,13 +13,15 @@ internal sealed class CssSyntaxTree : IDisposable
     private const int InitialCapacity = 64;
 
     private readonly SourceLines _lines;
-    private CssNode[] _nodes = ArrayPool<CssNode>.Shared.Rent(InitialCapacity);
+    private CssNode[] _nodes;
 
     /// <summary>Reads the tokens of a text, and starts a tree without an item.</summary>
     /// <param name="text">The text.</param>
     /// <param name="source">What the text was taken from.</param>
     internal CssSyntaxTree(string text, CssSource source)
     {
+        // A document may have a million stylesheets of a few characters.
+        _nodes = ArrayPool<CssNode>.Shared.Rent(Math.Clamp(text.Length, 1, InitialCapacity));
         Tokens = CssTokenList.Read(text);
         Source = source;
         _lines = new SourceLines(() => text, SourceLines.CssEnds);

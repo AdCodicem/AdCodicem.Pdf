@@ -1,0 +1,8 @@
+h1 { color: teal; } 0
+h1 { color: navy; } 2
+h1 { color: black; } 1
+p { color: gray; } 0
+p { color: olive; } 3
+.note { color: teal; } 3
+p > em { color: purple; } 3
+.fine { color: silver; } 3

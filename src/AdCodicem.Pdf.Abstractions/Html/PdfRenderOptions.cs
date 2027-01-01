@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.Html;
 /// <summary>How HTML documents are rendered. Immutable, and safe to share.</summary>
 /// <remarks>
 /// <para>What a document says of its own pages and styles wins over what is said here.</para>
-/// <para>In progress: <see cref="Resources"/>, <see cref="Stylesheets"/> and <see cref="Resolution"/> are not read yet, and nothing reports it.</para>
+/// <para>In progress: stylesheets are read, with what they import, and what does not come or does not read is reported, but no page shows their styles yet.</para>
 /// </remarks>
 public sealed record PdfRenderOptions
 {

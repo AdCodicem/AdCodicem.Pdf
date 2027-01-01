@@ -274,18 +274,23 @@ will.
 | `limit.resource-count` | The document asks for more resources than `PdfRenderLimits.MaxResourceCount` allows; those after are not asked for. Warning, once, at the first of them ([`LimitResourceCount`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitResourceCount)) |
 | `limit.resource-length` | A resource is longer than `PdfRenderLimits.MaxResourceLength` allows; it is left out. Warning ([`LimitResourceLength`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitResourceLength)) |
 | `limit.resource-total-length` | A resource takes those of the document past `PdfRenderLimits.MaxTotalResourceLength`; it is left out. Warning ([`LimitResourceTotalLength`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitResourceTotalLength)) |
+| `limit.stylesheet-total-length` | A stylesheet takes those that apply with it past `PdfRenderLimits.MaxTotalStylesheetLength`; it is left out. Warning, at each place that names one ([`LimitStylesheetTotalLength`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitStylesheetTotalLength)) |
+| `limit.import-depth` | Stylesheets import one another deeper than `PdfRenderLimits.MaxImportDepth` allows; those deeper are left out. Warning, at each `@import` that goes past ([`LimitImportDepth`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitImportDepth)) |
 | `resource.refused` | A resource the document names is not loaded, since no place [allowed](../guides/allowing-resources.md) has a say on it, its address hides where it leads, or the application's resolver refuses it; the message gives the rule. Warning, at each place that names it ([`ResourceRefused`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_ResourceRefused)) |
 | `resource.not-found` | A resource is in none of the places allowed. Warning, at each place that names it ([`ResourceNotFound`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_ResourceNotFound)) |
 | `resource.failed` | A resource could not be read where it is, or its `data:` address does not decode. Warning, at each place that names it ([`ResourceFailed`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_ResourceFailed)) |
+| `resource.type-mismatch` | A resource came as something else than what it is named for, such as a stylesheet whose media type is not `text/css`; it has no effect. Warning, at each place that names it ([`ResourceTypeMismatch`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_ResourceTypeMismatch)) |
 
 ### Codes a stylesheet reports
 
 What a stylesheet or a `style` attribute has that is no CSS, or none the engine reads, is dropped as a browser drops it. Each is
-reported at the line and the column of the source it starts at. No public operation reports them yet: the HTML engine is in progress.
+reported at the line and the column of the source it starts at. A render reports the first two; nothing reports the last two yet, the
+selectors of rules not being read: the HTML engine is in progress.
 
 | Code | Raised when |
 |---|---|
 | `css.syntax-error` | A rule or a declaration does not read as one, or a `style` attribute has a rule: it was dropped, and what is around it applies. Information ([`CssSyntaxError`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssSyntaxError)) |
+| `css.at-rule-unsupported` | A stylesheet has an at-rule this version does not apply, such as `@container`; it is left out with the rules it has. Warning ([`CssAtRuleUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssAtRuleUnsupported)) |
 | `css.selector-unsupported` | A selector asks for what the engine does not support: it matches nothing, or takes with it its rule, or its place alone in an `:is()` or a `:where()`. Warning ([`CssSelectorUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssSelectorUnsupported)) |
 | `limit.selector-cost` | Matching the selectors of a document took more steps than `PdfRenderLimits.MaxSelectorMatchingSteps` allows: some rules do not apply to the elements left. Warning, once ([`LimitSelectorCost`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitSelectorCost)) |
 | `css.property-unsupported` | A declaration sets a property the engine does not have; it has no effect. Warning ([`CssPropertyUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssPropertyUnsupported)) |

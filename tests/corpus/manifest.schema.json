@@ -794,6 +794,8 @@
               "limit.resource-count",
               "limit.resource-length",
               "limit.resource-total-length",
+              "limit.stylesheet-total-length",
+              "limit.import-depth",
               "limit.content-check",
               "limit.signature-classification",
               "font-program.table-missing",
@@ -847,6 +849,8 @@
               "resource.refused",
               "resource.not-found",
               "resource.failed",
+              "resource.type-mismatch",
+              "css.at-rule-unsupported",
               "text.style-synthesized"
             ]
           },
