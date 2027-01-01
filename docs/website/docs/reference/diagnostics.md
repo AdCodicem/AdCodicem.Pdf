@@ -266,6 +266,9 @@ will.
 | Code | Raised when |
 |---|---|
 | `html.script-ignored` | The document holds a script, which is not run: what it would have drawn is missing. Information, once for each script ([`HtmlScriptIgnored`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_HtmlScriptIgnored)) |
+| `limit.document-length` | The document, or one of its sections, is longer than `PdfRenderLimits.MaxDocumentLength` allows; what comes after is not read. Warning ([`LimitDocumentLength`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitDocumentLength)) |
+| `limit.nodes` | The document, or one of its sections, has more elements and attributes than `PdfRenderLimits.MaxNodes` allows; what comes after is not read. Warning ([`LimitNodes`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitNodes)) |
+| `limit.box-depth` | Elements are nested deeper than `PdfRenderLimits.MaxBoxDepth` allows; those deeper are laid out side by side. Warning, at the first of them ([`LimitBoxDepth`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitBoxDepth)) |
 | `limit.pages` | The document has more pages than `PdfRenderLimits.MaxPages` allows; what comes after the last is left out. Warning ([`LimitPages`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitPages)) |
 
 ### Codes a save reports

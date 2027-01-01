@@ -1710,11 +1710,15 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LayerRadioGroupConflict;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitBoxDepth;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitCharstringOperations;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitContentCheck;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitDecodedStream;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitDocumentLength;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitFilterChain;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -1729,6 +1733,8 @@ namespace AdCodicem.Pdf.Diagnostics
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitNestedLoads;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitNestingDepth;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitNodes;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitObject;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -6965,6 +6971,9 @@ namespace AdCodicem.Pdf.Html
     public sealed record PdfRenderLimits : System.IEquatable<AdCodicem.Pdf.Html.PdfRenderLimits>
     {
         public PdfRenderLimits() { }
+        public int MaxBoxDepth { get; init; }
+        public int MaxDocumentLength { get; init; }
+        public int MaxNodes { get; init; }
         public int MaxPages { get; init; }
         public static AdCodicem.Pdf.Html.PdfRenderLimits Default { get; }
         public static AdCodicem.Pdf.Html.PdfRenderLimits Unbounded { get; }
@@ -6974,6 +6983,9 @@ namespace AdCodicem.Pdf.Html
     public sealed class PdfRenderLimitsBuilder
     {
         public AdCodicem.Pdf.Html.PdfRenderLimits Build() { }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapBoxDepth(int limit) { }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapDocumentLength(int limit) { }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapNodes(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapPages(int limit) { }
     }
     public sealed record PdfRenderOptions : System.IEquatable<AdCodicem.Pdf.Html.PdfRenderOptions>

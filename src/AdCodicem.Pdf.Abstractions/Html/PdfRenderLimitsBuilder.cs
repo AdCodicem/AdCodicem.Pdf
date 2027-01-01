@@ -14,6 +14,36 @@ public sealed class PdfRenderLimitsBuilder
 
     internal PdfRenderLimitsBuilder(PdfRenderLimits options) => _options = options;
 
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxDocumentLength"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxDocumentLength"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapDocumentLength(int limit)
+    {
+        _options = _options with { MaxDocumentLength = limit };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxNodes"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxNodes"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapNodes(int limit)
+    {
+        _options = _options with { MaxNodes = limit };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxBoxDepth"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxBoxDepth"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapBoxDepth(int limit)
+    {
+        _options = _options with { MaxBoxDepth = limit };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfRenderLimits.MaxPages"/>.</summary>
     /// <param name="limit">The limit, above zero.</param>
     /// <returns>This builder, to chain another call.</returns>

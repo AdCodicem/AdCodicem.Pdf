@@ -192,16 +192,6 @@ public class PdfRendererTests
         rendered.Result.Report.IsEmpty.Should().BeTrue();
     }
 
-    [Theory]
-    [InlineData("<div>")]
-    [InlineData("<b>")]
-    public async Task Elements_nested_as_deep_as_one_wishes_are_rendered(string element)
-    {
-        var rendered = await Rendered.Of(string.Concat(Enumerable.Repeat(element, 20_000)) + "a");
-
-        rendered.Lines().Should().Equal("a");
-    }
-
     [Fact]
     public async Task The_same_document_gives_the_same_bytes()
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
@@ -19,12 +20,14 @@ internal sealed class RenderOperation
     private readonly IProgress<PdfProgress>? _progress;
     private readonly CancellationToken _cancellationToken;
     private readonly RenderFindings _findings;
+    private readonly LimitGuard _guard;
     private OperationMonitor _monitor;
 
     public RenderOperation(PdfRenderOptions options, PdfFontRegistry fonts, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
     {
         (_options, _fonts, _progress, _cancellationToken) = (options, fonts, progress, cancellationToken);
         _findings = new RenderFindings(options.FindingCapacity);
+        _guard = new LimitGuard(options, _findings);
         _monitor = new OperationMonitor(progress, cancellationToken);
     }
 
@@ -38,7 +41,7 @@ internal sealed class RenderOperation
         var lines = new LineFlow(pages, _fonts, _options);
         _monitor.Start(PdfProgressStage.LayingOut, -1);
 
-        await foreach (var part in DocumentReader.ReadAsync(source, _cancellationToken).ConfigureAwait(false))
+        await foreach (var part in new DocumentReader(_guard).ReadAsync(source, _cancellationToken).ConfigureAwait(false))
         {
             if (!await LayOutAsync(part, lines, pages).ConfigureAwait(false))
             {
@@ -61,7 +64,7 @@ internal sealed class RenderOperation
     private async ValueTask<bool> LayOutAsync(DocumentPart part, LineFlow lines, PageFlow pages)
     {
         var walk = new ContentWalk(part.Nodes);
-        var (walked, reported) = (0, pages.Count);
+        var (walked, reported, isTooDeep) = (0, pages.Count, false);
 
         while (walk.MoveNext())
         {
@@ -70,9 +73,18 @@ internal sealed class RenderOperation
                 _monitor.Check();
             }
 
-            if (walk is { Current: IElement element, IsEnd: false } && ScriptFinder.Find(element) is { } script)
+            if (walk is { Current: IElement element, IsEnd: false })
             {
-                _findings.Record(PdfDiagnosticSeverity.Information, PdfDiagnosticCode.HtmlScriptIgnored, script, part.LocationOf(element));
+                if (ScriptFinder.Find(element) is { } script)
+                {
+                    _findings.Record(PdfDiagnosticSeverity.Information, PdfDiagnosticCode.HtmlScriptIgnored, script, part.LocationOf(element));
+                }
+
+                if (!isTooDeep && part.Depth + walk.Depth > _options.Limits.MaxBoxDepth)
+                {
+                    isTooDeep = true;
+                    ReportDepth(part.LocationOf(element));
+                }
             }
 
             if (walk.IsShown && !await lines.AddAsync(walk).ConfigureAwait(false))
@@ -101,13 +113,22 @@ internal sealed class RenderOperation
     private void RefusePages(HtmlLocation? location)
     {
         var limit = _options.Limits.MaxPages;
-        var message = $"The document has more than {limit} pages, as many as {nameof(PdfRenderLimits)}.{nameof(PdfRenderLimits.MaxPages)} allows: what comes after is left out.";
+        _guard.Report(
+            PdfDiagnosticCode.LimitPages,
+            nameof(PdfRenderLimits.MaxPages),
+            limit,
+            string.Create(CultureInfo.InvariantCulture, $"The document has more than {limit} pages: what comes after is left out."),
+            location);
+    }
 
-        if (_options.ThrowOnLimit)
-        {
-            throw new PdfLimitExceededException(PdfDiagnosticCode.LimitPages, nameof(PdfRenderLimits.MaxPages), limit, message);
-        }
-
-        _findings.Record(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.LimitPages, message, location);
+    private void ReportDepth(HtmlLocation? location)
+    {
+        var limit = _options.Limits.MaxBoxDepth;
+        _guard.Report(
+            PdfDiagnosticCode.LimitBoxDepth,
+            nameof(PdfRenderLimits.MaxBoxDepth),
+            limit,
+            string.Create(CultureInfo.InvariantCulture, $"Elements are nested more than {limit} deep: those deeper are laid out side by side."),
+            location);
     }
 }

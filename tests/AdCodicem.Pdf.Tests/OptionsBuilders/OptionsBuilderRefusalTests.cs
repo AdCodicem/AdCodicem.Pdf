@@ -85,6 +85,9 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextBlockOptions { Alignment = (PdfTextAlignment)9 }, "Alignment");
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfGenerationOptions { Version = (PdfOutputVersion)99 }, "Version");
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfGenerationOptions { MissingCharacters = (PdfMissingCharacterPolicy)9 }, "MissingCharacters");
+        Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapDocumentLength(0), "MaxDocumentLength");
+        Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapNodes(0), "MaxNodes");
+        Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapBoxDepth(0), "MaxBoxDepth");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapPages(0), "MaxPages");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderOptions.CreateBuilder().KeepMargins(-1), "margin");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderOptions.CreateBuilder().KeepMargins(0, 0, double.NaN, 0), "bottom");

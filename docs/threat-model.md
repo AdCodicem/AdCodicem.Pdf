@@ -1273,15 +1273,19 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
 
 - **No script is run**, and none can be: the engine has nothing that would. AngleSharp is built with scripting off, so the content of a `noscript` is the document's (`DocumentReader`).
 - **Nothing a document names is opened or fetched**: no address is followed yet, a stylesheet's or an image's among them.
-- **The nodes are walked without recursion** (`ContentWalk`), so that elements nested as deep as one wishes take no stack: HTML's parser bounds no depth. What a shown element does to its text, whether
+- **What is read is bounded** by `PdfRenderLimits.MaxDocumentLength`, for a document or each of its sections: a text is cut, and a stream read no further (`DocumentReader`, `CappedStream`).
+- **What is made of it is bounded** by `PdfRenderLimits.MaxNodes`, since the length is no bound: HTML has the elements left open copied in each block after them, with their attributes, so that 60 KB ask for two
+  million elements. Elements and attributes are counted as the parser makes them, and stop it (`NodeBudget`); a section is read as a document, where none escapes the count.
+- **Elements are nested no deeper** than `PdfRenderLimits.MaxBoxDepth`: the parser puts those deeper side by side (`DocumentReader`). The nodes are walked without recursion all the same (`ContentWalk`). What a shown element does to its text, whether
   it is bold or how large it is, is kept within what a page can hold (`TextLook`).
 - **Pages are bounded** by `PdfRenderLimits.MaxPages`, checked before a page is added (`PageFlow`): what comes after is left out and reported. A document in sections stops being read there.
 - **The findings kept are bounded** by `PdfRenderOptions.FindingCapacity`, and say nothing of what the document holds: a place, never a quote (`RenderFindings`, `ScriptFinder`).
 - **Cancellation is seen** once for each page and every 4,096 nodes (`RenderOperation`).
 
-Open until M12.1 closes: the length of a document given whole, which its caller holds already, and the work the parser does for it, which no option bounds.
+Open until M12.1 closes: comments are counted by nothing, and each leaves the text around it in two nodes, so that 32 MB of them take 2 GB (#1524). Open until M12.2 closes: a word is held whole while it is measured,
+and one of 32 million characters takes 5 GB.
 
-`PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these.
+`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these.
 
 ## The command line
 
@@ -1433,7 +1437,7 @@ before it writes code.
 | Font programs: Type 1, CMaps | [M15] | ADR 11, 34, 43 | The sfnt container, its outlines, CFF and web fonts are written (*Font programs*). `MaxCharstringOperations` (65,536) joins `PdfReaderLimits` (ADR 34, amended); composite glyphs walked iteratively; fonts fuzzed nightly. |
 | Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | The contents of every code, GS1 data, the text of a Swiss QR-bill, and a barcode specification, are written (*Barcodes*). Payloads end in the typed exception or a parse error within a time and allocation budget. |
 | Changes to optional content | [M11] | ADR 34, 37 | Reading annotations, `/RC` and layers is written (*Pages and assembly*, *Validation*), and the removal of layers (*Layers taken out of pages*). So is what adds them (*Marks on received pages*). |
-| HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Scripting disabled. Guards on box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation, and of a source given as one string. |
+| HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Scripting disabled. Guards on the length of the document, its elements, box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation. |
 | The resource loader and web fonts | [M12] | ADR 11, 38 | Deny by default; addresses checked after name resolution, redirects kept within an allowed origin, `file:` confined to a root; resource guards apply. Open: how `CachingResourceResolver`, keyed by URL, composes with each render's policy, and which reader options a PDF fetched as a page image opens under. |
 | Native code in `AdCodicem.Pdf.Html`: HarfBuzz reading fonts, Skia decoding images | [M12] | ADR 5, 43 | Images checked against `MaxImagePixels` by our own header parser before Skia sees them. Open: the tables HarfBuzz reads and M08's parser does not (GSUB, GPOS, morx) are neither validated nor bounded. [M25] keeps every font program away from native parsers. |
 | SVG | [M12] | ADR 37, 38 | `MaxSvgElements`; DTDs prohibited in referenced files. Open: group nesting depth, and cycles among `clipPath`, `mask`, `pattern` and `marker`. |

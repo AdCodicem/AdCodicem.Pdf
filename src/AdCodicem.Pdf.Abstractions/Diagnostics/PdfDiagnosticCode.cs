@@ -900,6 +900,27 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitCharstringOperations = Known(PdfDiagnosticCodes.LimitCharstringOperations);
 
     /// <summary>
+    /// An HTML document, or one of its sections, is longer than <see cref="Html.PdfRenderLimits.MaxDocumentLength"/>: what comes after is not read. Warning, with
+    /// no place, once for each part that is.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitDocumentLength = Known(PdfDiagnosticCodes.LimitDocumentLength);
+
+    /// <summary>
+    /// An HTML document, or one of its sections, has more elements and attributes than <see cref="Html.PdfRenderLimits.MaxNodes"/>, those HTML adds to what was
+    /// written counted: what comes after is not read. Warning, with no place, once for each part that has.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitNodes = Known(PdfDiagnosticCodes.LimitNodes);
+
+    /// <summary>
+    /// The elements of an HTML document are nested deeper than <see cref="Html.PdfRenderLimits.MaxBoxDepth"/>: those deeper are laid out side by side under the
+    /// last allowed. Warning, once for each part of the document, at the first of them.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitBoxDepth = Known(PdfDiagnosticCodes.LimitBoxDepth);
+
+    /// <summary>
     /// An HTML document has more pages than <see cref="Html.PdfRenderLimits.MaxPages"/>: what comes after the last is left out. Warning, once, at the element
     /// the next page would have started with.
     /// </summary>

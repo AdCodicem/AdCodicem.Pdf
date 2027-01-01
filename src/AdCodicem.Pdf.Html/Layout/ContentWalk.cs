@@ -19,6 +19,9 @@ internal sealed class ContentWalk
     /// <summary>Gets the node the walk is at.</summary>
     public INode Current { get; private set; } = null!;
 
+    /// <summary>Gets how many elements <see cref="Current"/> is in, of those walked.</summary>
+    public int Depth { get; private set; }
+
     /// <summary>Gets a value indicating whether the walk is at the end of <see cref="Current"/>, an element, rather than at its start.</summary>
     public bool IsEnd { get; private set; }
 
@@ -39,7 +42,7 @@ internal sealed class ContentWalk
         {
             var node = _level.Nodes[_level.Next];
             _level = _level with { Next = _level.Next + 1 };
-            (Current, IsEnd, IsShown, Display, Look) = (node, false, _level.IsShown, ElementDisplay.Inline, _level.Look);
+            (Current, Depth, IsEnd, IsShown, Display, Look) = (node, _above.Count, false, _level.IsShown, ElementDisplay.Inline, _level.Look);
 
             if (node is IElement element)
             {
@@ -59,6 +62,7 @@ internal sealed class ContentWalk
 
         (Current, IsEnd, IsShown, Display) = (ended, true, _level.IsShown, _level.Display);
         _level = _above.Pop();
+        Depth = _above.Count;
         return true;
     }
 
