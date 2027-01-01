@@ -10,6 +10,7 @@
   { "name": "area: ci", "color": "c5def5", "description": "Continuous integration and its services" },
   { "name": "area: corpus", "color": "c5def5", "description": "The test corpus: its documents, manifest and gaps" },
   { "name": "area: fonts", "color": "c5def5", "description": "Fonts: parsing, subsetting, embedding, the embedded set" },
+  { "name": "area: html", "color": "c5def5", "description": "The HTML engine: CSS, layout, painting, and the resources it loads" },
   { "name": "area: reader", "color": "c5def5", "description": "Reading: lexer, parser, filters, cross-reference and object resolution" },
   { "name": "area: release", "color": "c5def5", "description": "Packaging and publishing" },
   { "name": "area: security", "color": "c5def5", "description": "Hostile input, the attack surface and the threat model" },

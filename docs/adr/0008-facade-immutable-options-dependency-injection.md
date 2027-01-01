@@ -4,7 +4,8 @@ Date: 2026-09-12
 
 ## Status
 
-Accepted. Complemented by [ADR 69](0069-every-options-type-has-a-fluent-builder.md), which layers a fluent builder on the options.
+Accepted. Complemented by [ADR 69](0069-every-options-type-has-a-fluent-builder.md), which layers a fluent builder on the options, and by
+[ADR 77](0077-the-api-of-the-html-engine-of-m12.md), which settles the facade's names.
 
 ## Context
 
