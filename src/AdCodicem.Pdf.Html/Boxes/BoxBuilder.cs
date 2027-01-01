@@ -112,7 +112,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             Keyword.Contents => new ContentsLevel(source, style, around!),
             Keyword.Inline => new InlineBoxLevel(source, style, around!),
-            _ => new BlockLevel(source, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder()) 
+            _ => new BlockLevel(source, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder())
             {
                 FixedBefore = _fixed.Count,
                 IsHeightGiven = BoxSizing.GivesHeight(style, around?.Block.IsHeightGiven ?? true),
