@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>AdCodicem.Pdf.Hyphenation</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <PackageId>AdCodicem.Pdf.Hyphenation</PackageId>
+    <Description>Hyphenation for AdCodicem.Pdf: where the words of French, American and British English, German, Spanish, Italian and Dutch may be cut at the end of a line, by TeX's patterns, and of any other language whose patterns the application gives. No native library. Depends on AdCodicem.Pdf.Abstractions alone. Previews carry no compatibility guarantee.</Description>
+    <PackageTags>pdf;hyphenation;hyphens;liang;tex;typography;aot;trimming</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The tries tools/AdCodicem.Pdf.HyphenationPatterns makes of hyph-utf8's files. NOTICE and the notices of the files travel with them. -->
+    <EmbeddedResource Include="Patterns/*.trie.br" LogicalName="%(Filename)%(Extension)" />
+    <None Include="$(MSBuildThisFileDirectory)../../NOTICE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.HyphenationPatterns/source/NOTICES.txt" Pack="true" PackagePath="licenses/hyph-utf8/" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.IntegrationTests" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.HyphenationPatterns" />
+  </ItemGroup>
+
+</Project>

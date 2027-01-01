@@ -26,6 +26,7 @@ ordinary composition of the two paths.
 | `AdCodicem.Pdf.Fonts` | The OFL set — Liberation Sans, Serif and Mono, four styles each —, the release's files compressed with Brotli, and `AddLiberationFonts()`, referenced by `AdCodicem.Pdf.Html`; the core carries Liberation Sans regular itself, so that it can stamp a PDF/A document alone ([ADR 73](adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)) | `AdCodicem.Pdf.Abstractions` | M08 |
 | `AdCodicem.Pdf.Barcodes` | QR, Data Matrix, Code 128, PDF417, EAN and UPC as vectors, GS1 data, the SEPA transfer and the Swiss QR-bill ([ADR 75](adr/0075-the-barcode-and-payment-code-api-of-m10.md)) | `AdCodicem.Pdf.Abstractions` | M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | AngleSharp, HarfBuzzSharp, SkiaSharp | M12 |
+| `AdCodicem.Pdf.Hyphenation` | Where words may be cut, by Liang's algorithm over the patterns of seven languages, reviewed license by license, and those the caller gives: `PdfHyphenator`, behind the contract `IPdfHyphenator` the engine reads ([ADR 77](adr/0077-the-api-of-the-html-engine-of-m12.md)) | `AdCodicem.Pdf.Abstractions` | M12.2 |
 | `AdCodicem.Pdf.AspNetCore` | DI registration, `IResult`, MVC integration | `AdCodicem.Pdf.Html` | M12 |
 | `AdCodicem.Pdf.FacturX` | Factur-X and ZUGFeRD: embedding, extraction, validation, the invoice model | `AdCodicem.Pdf`, `AdCodicem.Pdf.Html` for renditions | M14 |
 | `AdCodicem.Pdf.CaseFile` | The case-file model, inventories, court-portal presets, e-mail to PDF | `AdCodicem.Pdf`, `AdCodicem.Pdf.Html` | M18 |
@@ -36,8 +37,7 @@ ordinary composition of the two paths.
 | `AdCodicem.Pdf.Signing` | PAdES signing, long-term validation and signature validation, the public-key security handler (ADR 41) | `AdCodicem.Pdf`, `System.Security.Cryptography.Pkcs` | M26, M27 |
 | `AdCodicem.Pdf.Docx` | DOCX to HTML for the HTML engine | `AdCodicem.Pdf.Html`, `DocumentFormat.OpenXml` | M31 |
 
-Two more are named by their milestones without a package identifier yet: the optional hyphenation patterns
-(M12.2), whose licenses are reviewed language by language, and the color-management engine of print
+One more is named by its milestone without a package identifier yet: the color-management engine of print
 production (M29).
 
 The rule: **the core depends on nothing**, but the 95 KB of runtime contracts its value objects call

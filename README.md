@@ -108,7 +108,7 @@ builds this step by step, with what it prints for a sound file and a damaged one
 
 ## Packages
 
-Six packages exist today, as previews: the core's contracts, the core, its fonts, its barcodes, the HTML engine, and the command-line tool. Everything else is
+Seven packages exist today, as previews: the core's contracts, the core, its fonts, its barcodes, the HTML engine, its hyphenation, and the command-line tool. Everything else is
 planned, in the order `docs/roadmap.md` gives.
 
 | Package | Contents | State |
@@ -119,6 +119,7 @@ planned, in the order `docs/roadmap.md` gives.
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | Published as previews, from M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes: QR Code, Data Matrix, PDF417, Code 128, EAN, UPC, GS1 data in three of them, the SEPA credit transfer and the Swiss QR-bill so far | Published as previews, from M10 |
 | `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF: the text of a document, without its styles, so far | Published as previews, from M12 |
+| `AdCodicem.Pdf.Hyphenation` | Where words may be cut at the end of a line, by TeX's patterns: French, American and British English, German, Spanish, Italian and Dutch, and any other language whose patterns are given | Published as previews, from M12 |
 | `AdCodicem.Pdf.AspNetCore` | Dependency-injection and `IResult` integration | Planned, M12 |
 | `AdCodicem.Pdf.FacturX` | Factur-X and ZUGFeRD | Planned, M14 |
 | `AdCodicem.Pdf.CaseFile` | Legal case files: pieces, inventories, court-portal presets | Planned, M18 |
@@ -187,6 +188,8 @@ check is worth saying plainly:
 MIT. The core package also carries tables derived from the PDF Association's
 [Arlington PDF Model](https://github.com/pdf-association/arlington-pdf-model), under the Apache License 2.0: its
 notice is in [NOTICE](NOTICE), which the package carries with the license's text. `AdCodicem.Pdf.Barcodes` carries tables derived from
-[GS1's Barcode Syntax Dictionary](https://github.com/gs1/gs1-syntax-dictionary) in the same way, under the same license. The Liberation fonts, all of them in
+[GS1's Barcode Syntax Dictionary](https://github.com/gs1/gs1-syntax-dictionary) in the same way, under the same license.
+`AdCodicem.Pdf.Hyphenation` carries patterns derived from [hyph-utf8](https://github.com/hyphenation/tex-hyphen)'s, under the MIT License and two
+permissive notices, which NOTICE and the package give. The Liberation fonts, all of them in
 `AdCodicem.Pdf.Fonts` and one in the core, are under the SIL Open Font License 1.1, which NOTICE gives too. Everything in this repository is
 written in English.

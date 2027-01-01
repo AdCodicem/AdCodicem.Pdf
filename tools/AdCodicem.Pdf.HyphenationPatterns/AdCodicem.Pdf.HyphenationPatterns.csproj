@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Makes the tries of src/AdCodicem.Pdf.Hyphenation/Patterns from the pattern files of hyph-utf8, vendored in source/, with the package's own reader. Run by
+       hand, never by the build; a unit test makes them in memory and compares them with the committed ones, as the other generated tables' do (ADR 44). -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>AdCodicem.Pdf.HyphenationPatterns</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/AdCodicem.Pdf.Hyphenation/AdCodicem.Pdf.Hyphenation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.IntegrationTests" />
+  </ItemGroup>
+
+</Project>

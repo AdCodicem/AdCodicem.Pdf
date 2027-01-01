@@ -18,6 +18,8 @@ src/
   AdCodicem.Pdf.Barcodes/   barcodes: their encoders, and what draws them on a canvas. Depends on the abstractions.
   AdCodicem.Pdf.Html/       the HTML engine: documents parsed by AngleSharp, laid out and drawn. Depends on the abstractions
                             and the core, at its own version, and on the fonts.
+  AdCodicem.Pdf.Hyphenation/  where words may be cut, by the patterns of seven languages and any the caller gives. Depends on
+                            the abstractions alone.
 tests/
   AdCodicem.Pdf.Tests/              unit tests — our own behavior
   AdCodicem.Pdf.Html.Tests/         unit tests of the HTML engine
@@ -34,6 +36,8 @@ tools/
                             Character Database it reads, vendored; run by hand, checked by a unit test, never packed
   AdCodicem.Pdf.Gs1Dictionary/  generator of the table of GS1's Application Identifiers, and the files of GS1's Barcode Syntax
                             Dictionary it reads, vendored; run by hand, checked by a unit test, never packed
+  AdCodicem.Pdf.HyphenationPatterns/  generator of the hyphenation patterns, and the files of hyph-utf8 it reads, vendored with
+                            their notices; run by hand, checked by a unit test, never packed
   liberation-fonts/         the script that compresses the Liberation fonts of a release, run by hand
 samples/                    runnable examples referencing src/ directly
 docs/                       project documents, and the Docusaurus site under docs/website
@@ -162,7 +166,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `.Html`, to parse HTML and nothing else ([ADR 2](docs/adr/0002-fully-managed-rendering.md)), cryptography in its satellites
   ([ADR 41](docs/adr/0041-cryptography-lives-in-satellites.md)) — and declares it as a floor, never a range
   ([ADR 48](docs/adr/0048-one-version-for-every-package-independent-of-dotnet.md)). Third-party material a package
-  carries is attributed in `NOTICE`, as the Arlington model's tables are.
+  carries is attributed in `NOTICE`, as the Arlington model's tables are. The hyphenation patterns are taken language by language, from files
+  under a permissive license alone: many of hyph-utf8 are copyleft, and are not carried.
 - **Every NuGet version is set in one place**, `Directory.Packages.props` (central package management); the SDK in
   `global.json`. Test, benchmark and tool dependencies — the other PDF libraries the benchmarks compare with among
   them — are never packed: only the projects under `src/` are restored where packages are built. The restore is not
@@ -186,7 +191,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   ([ADR 27](docs/adr/0027-integration-tests-run-the-referees-in-containers.md), `docs/corpus.md`, *The referees*):
   qpdf (Apache-2.0), poppler (GPL-2.0 or later), MuPDF's `mutool` (AGPL-3.0), NSS's `certutil` (MPL-2.0) and Google's
   `woff2` (MIT) from Alpine 3.21's packages, with Python (PSF-2.0) and tzdata (public domain); pikepdf (MPL-2.0), pyHanko
-  and fontTools (MIT), freetype-py, whose wheel holds FreeType, and the OpenType Sanitizer (BSD), uharfbuzz (Apache-2.0) with HarfBuzz (MIT) in it, PyMuPDF (AGPL-3.0), whose wheel holds MuPDF, pypdfium2 (Apache-2.0 or BSD-3-Clause), whose wheel holds PDFium (BSD-3-Clause and Apache-2.0), with what they
+  and fontTools (MIT), freetype-py, whose wheel holds FreeType, and the OpenType Sanitizer (BSD), uharfbuzz (Apache-2.0) with HarfBuzz (MIT) in it, PyMuPDF (AGPL-3.0), whose wheel holds MuPDF, Pyphen (GPL-2.0-or-later, LGPL-2.1-or-later or MPL-1.1), pypdfium2 (Apache-2.0 or BSD-3-Clause), whose wheel holds PDFium (BSD-3-Clause and Apache-2.0), with what they
   depend on — cryptography (Apache-2.0 or BSD), certifi (MPL-2.0), pillow (MIT-CMU), lxml, idna, numpy and pycparser (BSD),
   aiohttp and its companions, packaging and frozenlist (Apache-2.0), typing_extensions and aiohappyeyeballs (PSF-2.0),
   the rest MIT —, at the exact versions
