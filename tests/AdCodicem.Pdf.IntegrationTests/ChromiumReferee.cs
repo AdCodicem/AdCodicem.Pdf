@@ -25,6 +25,12 @@ public sealed class ChromiumReferee(ChromiumRefereeContainer container, RefereeO
     public async Task<IReadOnlyList<ChromiumCascade>> CascadeAsync(IReadOnlyList<ChromiumPage> questions) =>
         await AskAsync<IReadOnlyList<ChromiumPage>, ChromiumCascade[]>("cascade", questions).ConfigureAwait(false);
 
+    /// <summary>Has Chromium lay out pages of 800 by 1000 CSS pixels, in one run.</summary>
+    /// <param name="pages">The pages.</param>
+    /// <returns>For each page, where the boxes of its body are, those in a line left out.</returns>
+    public async Task<IReadOnlyList<IReadOnlyList<ChromiumBox>>> LayOutAsync(IReadOnlyList<string> pages) =>
+        await AskAsync<IReadOnlyList<string>, ChromiumBox[][]>("layout", pages).ConfigureAwait(false);
+
     private async Task<TAnswer> AskAsync<TQuestion, TAnswer>(string command, TQuestion questions)
     {
         var path = output.PathOf($"chromium-{Guid.NewGuid():N}.json");

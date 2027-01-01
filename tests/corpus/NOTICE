@@ -278,5 +278,9 @@ sources/third-party/tailwindcss/
     invoice.css, written by Tailwind CSS 4.3.5 for a page of ours, holds parts of it, copyright (c) Tailwind Labs, Inc., under the
     MIT license (LICENSE beside it).
 
+sources/third-party/web-platform-tests/
+    Tests of web-platform-tests (https://github.com/web-platform-tests/wpt, commit cd125d3), copyright (c) web-platform-tests
+    contributors, under the 3-Clause BSD License (LICENSE beside them), unmodified.
+
 Everything else under tests/corpus is generated from our own sources, or produced from them on
 Windows by build/build_word.ps1, and is covered by the repository's MIT licence.

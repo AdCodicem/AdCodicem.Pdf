@@ -1313,9 +1313,20 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
   resource, in printable ASCII and cut at 127 characters (`AddressQuote`), and at most the code points its fonts lack (`ScriptFinder`). Why a file could not be opened is not said, since the system's message has the server's path.
 - **Cancellation is seen** once for each page and every 4,096 nodes (`RenderOperation`).
 
+The boxes a document is laid out in are written, and no render asks for them yet:
+
+- **Boxes are as many and as deep as elements allow**: a few for each node, and twice as deep as elements and one more, so that the bounds above are theirs. They are made and drawn without recursion (`BoxBuilder`, `FragmentPainter`), and laid
+  out with one, on one thread of its own for a layout, whatever stack the caller has left (`BlockLayout`, `OwnStack`): to start one where a stack ends would start as many as there are boxes side by side there. That comes back where
+  `PdfRenderLimits.MaxBoxDepth` is raised to some 20,000 levels, 40 times what it is.
+- **The inline boxes that a block cuts are not copied** for what comes after it: a chain of them is shared, since 500 of them can be cut as many times as the document has blocks (`InlineLevel`).
+- **A box that fits its content is measured once**, whatever asks for it: each level would double the cost otherwise (`Box.Sizes`).
+- **The text that stylesheets add is bounded in all** by `PdfRenderLimits.MaxDocumentLength`, each item of a `content` counted for one more: a rule gives the same text to each element, so that a stylesheet and a document of a megabyte
+  ask for terabytes (`GeneratedContent`).
+- **Lengths are 32 bits that stop at their ends** (`LayoutUnit`): none wraps round, whatever a stylesheet asks for.
+
 Open until M12.2 closes: a word is held whole while it is measured, and one of 32 million characters takes 5 GB.
 
-`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these, and for the resources `HtmlResourceAddressTests`, `AddressResolverTests`, `FolderPlaceTests`, `DataDecoderTests` and `ResourceLoadingTests`.
+`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these, and for the resources `HtmlResourceAddressTests`, `AddressResolverTests`, `FolderPlaceTests`, `DataDecoderTests` and `ResourceLoadingTests`; for the boxes `BoxBuilderTests`, `GeneratedContentTests`, `LayoutUnitTests`, `BlockLayoutTests` and `FragmentPainterTests`.
 
 ## Stylesheets
 

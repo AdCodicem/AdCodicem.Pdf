@@ -1,0 +1,70 @@
+<div id=a style="margin: 10px 20px; padding: 5px; border: 1px solid">x</div>
+<div id=a style="margin: 20px 0"><p id=b style="margin: 30px 0">x</p></div><div id=c style="margin: 10px 0">x</div>
+<div id=a style="padding-top: 1px"><p id=b>x</p><p id=c>y</p></div><p id=d>z</p>
+<div id=a style="border-bottom: 2px solid"><p id=b>x</p></div><p id=c>y</p>
+<div id=a style="margin: 20px 0"><p id=b style="margin: -30px 0 -5px">x</p></div><p id=c>y</p>
+<p id=a style="margin-bottom: 40px">x</p><p id=b style="margin-top: -25px">y</p><p id=c style="margin-top: -60px">z</p>
+<p id=a>x</p><div id=b style="margin: 30px 0 50px"></div><p id=c>y</p>
+<p id=a>x</p><div id=b style="margin: 30px 0 50px"><div id=c style="margin: 70px 0 80px"></div></div><p id=d>y</p>
+<p id=a>x</p><div id=b style="margin: -30px 0 10px"><div id=c style="margin: 5px 0 -8px"></div><div id=d style="margin: 3px 0"></div></div><p id=e>y</p>
+<div id=a style="margin: 15px 0"><div id=b style="margin: 40px 0 20px"></div><div id=c style="margin: 30px 0"></div>x</div>
+<div id=a style="margin: 15px 0"><div id=b style="margin: 40px 0 20px"></div><p id=c>x</p></div>
+<div id=a style="margin: 15px 0; height: 50px"><div id=b style="margin: 40px 0 60px"></div></div><p id=c>x</p>
+<div id=a style="margin: 15px 0; height: 50px"><p id=b style="margin: 40px 0 60px">x</p></div><p id=c>x</p>
+<div id=a style="margin: 15px 0; min-height: 50px"><p id=b style="margin: 40px 0 60px">x</p></div><p id=c>x</p>
+<div id=a style="margin: 15px 0; min-height: 10px"><p id=b style="margin: 40px 0 60px">x</p></div><p id=c>x</p>
+<div id=a style="margin: 15px 0; max-height: 10px"><p id=b style="margin: 40px 0 60px">x</p></div><p id=c>x</p>
+<div id=a style="margin: 15px 0; height: 0"><p id=b style="margin: 40px 0 60px">x</p></div><p id=c>x</p>
+<div id=a style="margin: 15px 0; height: 0"><div id=b style="margin: 40px 0 60px"></div></div><p id=c>x</p>
+<div id=a style="margin: 15px 0; overflow: hidden"><p id=b style="margin: 40px 0 60px">x</p></div><p id=c>x</p>
+<div id=a style="margin: 15px 0; overflow: clip"><p id=b style="margin: 40px 0 60px">x</p></div><p id=c>x</p>
+<div id=a style="margin: 15px 0; display: flow-root"><p id=b style="margin: 40px 0 60px">x</p></div><p id=c>x</p>
+<p id=a>x</p><div id=b style="margin: 15px 0 25px; display: flow-root"></div><p id=c>x</p>
+<div id=a style="display: flow-root"><div id=b style="margin: 20px 0 30px"></div></div><p id=c>x</p>
+<div id=a style="display: flow-root"><div id=b style="margin: -20px 0 -30px"></div></div><p id=c>x</p>
+<div id=a style="padding: 1px 0"><div id=b style="margin: 20px 0 30px"></div></div><p id=c>x</p>
+<div id=a style="padding-bottom: 1px"><div id=b style="margin: 20px 0 30px"></div></div><p id=c>x</p>
+<div id=a style="padding-top: 1px"><div id=b style="margin: 20px 0 30px"></div></div><p id=c>x</p>
+<div id=a style="margin: 20px 0">x<p id=b style="margin: 30px 0">y</p></div><div id=c>z</div>
+<div id=a style="margin: 20px 0"><p id=b style="margin: 30px 0">y</p>x</div><div id=c style="margin: 5px">z</div>
+<div id=a><div id=b style="margin-top: 20px"><div id=c style="margin-top: 50px"><div id=d style="margin-top: 30px">x</div></div></div></div>
+<div id=a style="margin: 10%"><div id=b style="margin: 5%; padding: 2%">x</div></div>
+<div id=a style="width: 300px; margin: 0 auto">x</div><div id=b style="width: 300px; margin-left: auto">x</div><div id=c style="width: 300px; margin: 0 auto 0 50px">x</div>
+<div id=a style="width: 900px; margin: 0 auto">x</div><div id=b style="max-width: 300px; margin: 0 auto">x</div><div id=c style="min-width: 900px; margin-left: 10px">x</div>
+<div style="direction: rtl; width: 500px"><div id=a style="width: 300px">x</div><div id=b style="width: 300px; margin: 0 20px 0 50px">x</div><div id=c style="width: 300px; margin: 0 auto">x</div><div id=d style="width: 600px">x</div></div>
+<div style="width: 500px"><div id=a style="width: 300px; margin-right: 20px; direction: rtl">x</div></div>
+<div id=a style="width: 300px; padding: 10px; border: 2px solid; box-sizing: border-box; height: 100px">x</div><div id=b style="width: 10px; padding: 10px; border: 2px solid; box-sizing: border-box; height: 10px">x</div>
+<div id=a style="width: 300px; padding: 10px; border: 2px solid; height: 100px"><div id=b style="width: 50%; height: 50%">x</div><div id=c style="width: 50%; height: 25%; padding: 5px; box-sizing: border-box">x</div></div>
+<div id=a><div id=b style="height: 50%">x</div><div id=c style="min-height: 50%; max-height: 1%">x</div></div>
+<div id=a style="height: 200px; min-height: 300px"><div id=b style="height: 50%">x</div></div>
+<div id=a style="height: 200px; max-height: 100px"><div id=b style="height: 50%">x</div><div id=c style="height: 100%">x</div></div>
+<div id=a style="min-height: 300px"><div id=b style="height: 50%">x</div></div>
+<div id=a style="width: calc(50% - 20px); height: 100px; margin-left: calc(10% + 5px)"><div id=b style="height: calc(50% + 10px); padding: calc(1% + 1px)"></div></div>
+<div id=a style="width: 50%; max-width: 30%; min-width: 350px">x</div><div id=b style="width: 200px; max-width: 100px; min-width: 150px">x</div>
+<div id=a style="width: fit-content"><div id=b style="width: 120px; margin: 0 10px">x</div><div id=c style="height: 5px"></div></div>
+<div id=a style="width: max-content; padding: 3px"><div id=b style="width: 1200px; height: 10px"></div></div><div id=c style="width: fit-content"><div id=d style="width: 1200px; height: 10px"></div></div>
+<div id=a style="min-width: max-content; width: 10px"><div id=b style="width: 120px; height: 10px"></div></div><div id=c style="max-width: min-content"><div id=d style="width: 120px; height: 10px"></div></div>
+<div id=a style="width: fit-content"><div id=b style="width: fit-content"><div id=c style="width: fit-content"><div id=d style="width: 90px; padding: 5%; height: 10px"></div></div></div></div>
+<div id=a style="width: fit-content"><div id=b style="width: 50%; height: 10px"></div><div id=c style="width: 120px; height: 10px; margin-right: -40px"></div></div>
+<div id=a style="aspect-ratio: 2; width: 300px"></div><div id=b style="aspect-ratio: 2 / 1; height: 100px"></div><div id=c style="aspect-ratio: 4 / 1"></div>
+<div id=a style="aspect-ratio: 2; width: 300px; padding: 10px"></div><div id=b style="aspect-ratio: 2; width: 300px; padding: 10px; box-sizing: border-box"></div><div id=c style="aspect-ratio: auto 2; width: 300px; padding: 10px; box-sizing: border-box"></div>
+<div id=a style="aspect-ratio: 10; width: 100px"><div id=b style="height: 50px"></div></div><div id=c style="aspect-ratio: 10; width: 100px; overflow: hidden"><div style="height: 50px"></div></div><div id=d style="aspect-ratio: 10; width: 100px; min-height: 0"><div style="height: 50px"></div></div>
+<div id=a style="aspect-ratio: 1; max-height: 100px"></div><div id=b style="aspect-ratio: 1; min-height: 900px"></div><div id=c style="aspect-ratio: 1; width: 300px; max-height: 100px"></div>
+<div id=a style="aspect-ratio: 1; height: 20px"><div id=b style="width: 100px; height: 10px"></div></div><div id=c style="aspect-ratio: 1; height: 20px; overflow: hidden"><div style="width: 100px; height: 10px"></div></div>
+<div id=a style="aspect-ratio: 1; width: 100px"><div id=b style="height: 50%"></div></div><div id=c style="aspect-ratio: 0; width: 100px"></div>
+<div id=a style="width: fit-content"><div id=b style="aspect-ratio: 1; min-width: 50%; height: 20px"><div style="width: 90px; height: 5px"></div></div></div>
+<div id=a style="aspect-ratio: 2; width: fit-content; height: 50px"></div><div id=b style="width: fit-content"><div id=c style="aspect-ratio: 2; height: 50px"></div></div>
+<div id=a style="font-size: 0; line-height: 0"><div id=b style="display: inline-block; vertical-align: top; width: 100px; height: 50px; margin: 5px 10px"></div><div id=c style="display: inline-block; vertical-align: top; margin: 5px"><div id=d style="width: 70px; height: 20px; margin: 15px 0"></div></div></div>
+<div id=a style="font-size: 0; line-height: 0"><div id=b style="display: inline-block; vertical-align: top; width: 50%; height: 50px; padding: 1%"></div></div>
+<div id=a><span id=s>x<div id=b style="margin: 10px 0">y</div>z</span></div><div id=c>w</div>
+<div id=a><span><div id=b style="margin: 10px 0">y</div></span></div><div id=c>w</div>
+<div id=a style="height: 100px"><span>x<div id=b style="height: 50%">y</div></span></div>
+<div id=a> <!-- c --> <div id=b>x</div> <div id=c>y</div> </div>
+<div id=a>x<br>y<br>z</div><div id=b><br></div><div id=c>x<br></div>
+<pre id=a style="margin: 5px 0">x&#10;y&#10;&#10;z</pre><pre id=b style="margin: 5px 0">  </pre><div id=c style="white-space: pre-line"> x  &#10; y </div>
+<div id=a style="display: contents; margin: 50px"><div id=b style="margin: 10px">x</div></div><div id=c style="display: none">x</div><div id=d>y</div>
+<ul style="margin: 0; padding: 0; list-style: none"><li id=a>x</li><li id=b style="margin: 5px">y</li></ul>
+<div id=a style="margin: -20px -10px; padding: 10px"><div id=b style="margin: -5px -15px">x</div></div>
+<div id=a style="margin: 0.3px; padding: 0.7px"><div id=b style="margin: 33.333%">x</div></div><div id=c style="height: 10.4px"></div><div id=d style="height: 10.4px"></div><div id=e style="height: 10.4px"></div>
+<div id=a style="border: 3px none; border-left: 4px solid">x</div><div id=b style="border: 0 solid">x</div>
+<div id=a style="margin: 20px 0; display: flow-root"><div id=b style="margin: 20px 0 30px; padding: 5px"><div id=c style="margin: 40px"></div></div></div><div id=d style="margin: 10px">y</div>
