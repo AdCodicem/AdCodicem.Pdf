@@ -135,7 +135,11 @@ var options = new PdfImagePageOptions { PageSize = PdfImagePageSize.Fit(PdfRecta
 Scaling draws the image smaller or larger on the page: its pixels stay as they are.
 
 A file that states no resolution, or one no image has, is sized at `FallbackResolution`, 96 dots an inch unless you set it,
-and reported (`image.resolution-assumed`). Set it to what your scanner was set to when its files do not say.
+and reported (`image.resolution-assumed`). Set it to what your scanner was set to when its files do not say:
+
+```csharp
+var options = new PdfImagePageOptions { FallbackResolution = (PdfResolution)300 };
+```
 
 ## Choose the orientation
 

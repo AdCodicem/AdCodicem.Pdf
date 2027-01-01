@@ -86,17 +86,17 @@ public sealed class OptionsCallbackTests
     [Fact]
     public void An_image_takes_the_options_each_callback_sets()
     {
-        var pages = new PdfImagePageOptions { FallbackResolution = 300 };
+        var pages = new PdfImagePageOptions { FallbackResolution = (PdfResolution)300 };
         var expected = new PdfAssemblyPartOptions { Title = "Annex" };
         Func<Stream> open = () => Stream.Null;
 
-        Holds(PdfAssemblyPart.FromImage("a.jpg", image => image.AssumeResolution(300)), PdfImageSource.FromFile("a.jpg"), pages, PdfAssemblyPartOptions.Default);
+        Holds(PdfAssemblyPart.FromImage("a.jpg", image => image.AssumeResolution((PdfResolution)300)), PdfImageSource.FromFile("a.jpg"), pages, PdfAssemblyPartOptions.Default);
         Holds(PdfAssemblyPart.FromImage("a.jpg", options: part => part.Titled("Annex")), PdfImageSource.FromFile("a.jpg"), PdfImagePageOptions.Default, expected);
         Holds(PdfAssemblyPart.FromImage("a.jpg", part => part.Titled("Annex")), PdfImageSource.FromFile("a.jpg"), PdfImagePageOptions.Default, expected);
-        Holds(PdfAssemblyPart.FromImage("a.jpg", image => image.AssumeResolution(300), part => part.Titled("Annex")), PdfImageSource.FromFile("a.jpg"), pages, expected);
-        Holds(PdfAssemblyPart.FromImage(open, image => image.AssumeResolution(300)), PdfImageSource.FromStream(open), pages, PdfAssemblyPartOptions.Default);
+        Holds(PdfAssemblyPart.FromImage("a.jpg", image => image.AssumeResolution((PdfResolution)300), part => part.Titled("Annex")), PdfImageSource.FromFile("a.jpg"), pages, expected);
+        Holds(PdfAssemblyPart.FromImage(open, image => image.AssumeResolution((PdfResolution)300)), PdfImageSource.FromStream(open), pages, PdfAssemblyPartOptions.Default);
         Holds(PdfAssemblyPart.FromImage(open, options: part => part.Titled("Annex")), PdfImageSource.FromStream(open), PdfImagePageOptions.Default, expected);
-        Holds(PdfAssemblyPart.FromImage(open, image => image.AssumeResolution(300), part => part.Titled("Annex")), PdfImageSource.FromStream(open), pages, expected);
+        Holds(PdfAssemblyPart.FromImage(open, image => image.AssumeResolution((PdfResolution)300), part => part.Titled("Annex")), PdfImageSource.FromStream(open), pages, expected);
 
         static void Holds(PdfAssemblyPart made, PdfImageSource source, PdfImagePageOptions pages, PdfAssemblyPartOptions options)
         {

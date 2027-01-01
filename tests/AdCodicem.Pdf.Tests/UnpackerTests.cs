@@ -2022,6 +2022,7 @@ public sealed class UnpackerTests
     [InlineData(3, "B", "/F (note.txt) /UF (note.txt)", "/Subtype /text#2Fplain", false)]
     [InlineData(3, "B", "/F (note.txt) /UF (note.txt)", "", true)]
     [InlineData(1, "B", "/F (note.txt) /UF (note.txt)", "/Subtype /text#2Fplain", true)]
+    [InlineData(3, "B", "/F (note.txt) /UF (note.txt)", "/Subtype /txt", true)]
     [InlineData(4, "", "/F (note.txt) /UF (note.txt)", "/Subtype /text#2Fplain", true)]
     [InlineData(4, "F", "/F (note.txt) /UF (note.txt)", "/Subtype /text#2Fplain", false)]
     [InlineData(2, "B", "/F (note.txt) /UF (note.txt)", "/Subtype /text#2Fplain", true)]

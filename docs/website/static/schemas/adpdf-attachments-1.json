@@ -251,6 +251,7 @@
           "type": "string"
         },
         "mimeType": {
+          "description": "The file's media type, as the document writes it. Absent where the document gives none, or a value that is no media type, which the diagnostics name.",
           "type": "string"
         },
         "size": {

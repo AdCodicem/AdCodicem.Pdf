@@ -1664,6 +1664,8 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode AnnotationEntryIgnored;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode AttachmentMediaTypeIgnored;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode AttachmentRelatedFilesIgnored;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode AttachmentTreeEntriesIgnored;
@@ -2415,7 +2417,7 @@ namespace AdCodicem.Pdf.Documents
         public bool IsAssociated { get; }
         public string? Key { get; }
         public AdCodicem.Pdf.Documents.PdfAttachmentLevel Level { get; }
-        public string? MimeType { get; }
+        public AdCodicem.Pdf.Documents.PdfMediaType? MimeType { get; }
         public System.DateTimeOffset? ModificationDate { get; }
         public AdCodicem.Pdf.Documents.PdfPageIndex? Page { get; }
         public AdCodicem.Pdf.Documents.PdfAssociatedFileRelationship? Relationship { get; }
@@ -2459,7 +2461,7 @@ namespace AdCodicem.Pdf.Documents
         public string FileName { get; }
         public bool IsPdfA { get; init; }
         public string? Key { get; init; }
-        public string? MimeType { get; init; }
+        public AdCodicem.Pdf.Documents.PdfMediaType? MimeType { get; init; }
         public System.DateTimeOffset? ModificationDate { get; init; }
         public AdCodicem.Pdf.Documents.PdfAssociatedFileRelationship? Relationship { get; init; }
         public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder ToBuilder() { }
@@ -2485,7 +2487,7 @@ namespace AdCodicem.Pdf.Documents
         public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder FiledUnderFileName() { }
         public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder ModifiedOn(System.DateTimeOffset date) { }
         public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder NotPdfA() { }
-        public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder OfType(string mimeType) { }
+        public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder OfType(AdCodicem.Pdf.Documents.PdfMediaType mimeType) { }
         public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder RefuseCollision() { }
         public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder RenameOnCollision() { }
         public AdCodicem.Pdf.Documents.PdfAttachmentSpecBuilder StoreUncompressed() { }
@@ -3256,7 +3258,7 @@ namespace AdCodicem.Pdf.Documents
     {
         public PdfImagePageOptions() { }
         public bool AllowLosslessRewrites { get; init; }
-        public double FallbackResolution { get; init; }
+        public AdCodicem.Pdf.Documents.PdfResolution FallbackResolution { get; init; }
         public AdCodicem.Pdf.Documents.PdfImageMetadataPolicy Metadata { get; init; }
         public AdCodicem.Pdf.Documents.PdfImageOrientation Orientation { get; init; }
         public AdCodicem.Pdf.Documents.PdfImagePageSize PageSize { get; init; }
@@ -3267,7 +3269,7 @@ namespace AdCodicem.Pdf.Documents
     public sealed class PdfImagePageOptionsBuilder
     {
         public AdCodicem.Pdf.Documents.PdfImagePageOptionsBuilder AllowLosslessRewrites() { }
-        public AdCodicem.Pdf.Documents.PdfImagePageOptionsBuilder AssumeResolution(double dotsPerInch) { }
+        public AdCodicem.Pdf.Documents.PdfImagePageOptionsBuilder AssumeResolution(AdCodicem.Pdf.Documents.PdfResolution resolution) { }
         public AdCodicem.Pdf.Documents.PdfImagePageOptions Build() { }
         public AdCodicem.Pdf.Documents.PdfImagePageOptionsBuilder FitTo(AdCodicem.Pdf.Documents.PdfRectangle box, double margin = 0) { }
         public AdCodicem.Pdf.Documents.PdfImagePageOptionsBuilder FollowExif() { }

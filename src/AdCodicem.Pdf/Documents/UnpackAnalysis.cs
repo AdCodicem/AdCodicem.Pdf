@@ -62,6 +62,9 @@ internal sealed class UnpackAnalysis : IDisposable
     /// </summary>
     private const int FramesPerMember = 32;
 
+    /// <summary>The media type of a PDF file, compared without case.</summary>
+    private static readonly PdfMediaType PdfType = (PdfMediaType)"application/pdf";
+
     private readonly PdfUnpackOptions _options;
     private readonly PdfReader _reader;
 
@@ -854,7 +857,7 @@ internal sealed class UnpackAnalysis : IDisposable
             return Kind.Image;
         }
 
-        return string.Equals(attachment.MimeType, "application/pdf", StringComparison.OrdinalIgnoreCase)
+        return attachment.MimeType == PdfType
             || attachment.FileName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
             ? Kind.Pdf
             : Kind.Other;

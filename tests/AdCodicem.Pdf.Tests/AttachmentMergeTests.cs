@@ -110,6 +110,28 @@ public sealed class AttachmentMergeTests
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentTreeEntriesIgnored);
     }
 
+    [Theory]
+    [InlineData("text#2Fxml;#20charset=utf-8", "text/xml; charset=utf-8")]
+    [InlineData("xml", "xml")]
+    [InlineData("Text#2FXML", "Text/XML")]
+    public void A_merge_carries_the_subtype_of_a_file_as_it_is_written_whether_it_is_a_media_type_or_not(string written, string read)
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AF [4 0 R] >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >>",
+            "<< /Type /Page /Parent 2 0 R >>",
+            "<< /Type /Filespec /F (a.xml) /UF (a.xml) /AFRelationship /Data /EF << /F 5 0 R >> >>",
+            $"<< /Type /EmbeddedFile /Subtype /{written} /Length 4 >>\nstream\n<x/>\nendstream");
+
+        var (_, merged) = Merge(document);
+
+        using (merged)
+        {
+            merged.Attachments.Single().FileSpecification.GetDictionary(PdfName.Get("EF"))!.GetStream(PdfName.Get("F"))!.Dictionary.GetName(PdfName.Subtype)!.Value
+                .Should().Be(read);
+        }
+    }
+
     [Fact]
     public void Identical_files_of_two_parts_are_written_once()
     {

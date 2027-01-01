@@ -56,8 +56,11 @@ public sealed class PdfAttachment
     /// <summary>Gets the file specification's <c>/Desc</c>, decoded; null when it has none.</summary>
     public string? Description { get; internal init; }
 
-    /// <summary>Gets the embedded file's media type, its <c>/Subtype</c> decoded, such as <c>text/xml</c>; null when it has none.</summary>
-    public string? MimeType { get; internal init; }
+    /// <summary>
+    /// Gets the embedded file's media type, its <c>/Subtype</c> decoded, such as <c>text/xml</c>; null when it has none, or one that is no media type, which
+    /// is reported (<see cref="Diagnostics.PdfDiagnosticCode.AttachmentMediaTypeIgnored"/>).
+    /// </summary>
+    public PdfMediaType? MimeType { get; internal init; }
 
     /// <summary>Gets the size the file's <c>/Params</c> declare, in bytes; null when they declare none, or a negative one.</summary>
     public long? Size { get; internal init; }
