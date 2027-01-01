@@ -436,7 +436,9 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
         var pyHanko = new PyHankoReferee(referee);
         var path = output.PathOf($"annotations-signed-{file.Replace('/', '_')}");
         using var document = new PdfReader(CorpusOptions.For(Corpus.Get(file))).Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
-        _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(80, 80, 180, 92)));
+
+        // Opaque: one of them claims PDF/A-1a, which forbids a highlight's transparency.
+        _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfUnderline.Over(new PdfRectangle(80, 80, 180, 92)));
         var options = new PdfSaveOptions { Mode = PdfSaveMode.Incremental };
 
         if (isForbidden)
@@ -451,7 +453,7 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
         }
 
         (await pyHanko.IntegrityAsync(path)).Should().Equal(await pyHanko.IntegrityAsync(Corpus.PathOf(file)), "no byte the signatures cover changed");
-        Read(path).OfType<PdfHighlightAnnotation>().Should().ContainSingle();
+        Read(path).OfType<PdfUnderlineAnnotation>().Should().ContainSingle();
     }
 
     [Fact]
