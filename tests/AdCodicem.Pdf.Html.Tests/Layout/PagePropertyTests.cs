@@ -14,7 +14,7 @@ public sealed class PagePropertyTests
 {
     private const int MostPages = 3000;
 
-    private static readonly string[] Sizes = ["height: 37px", "height: 130px", "height: 260px; overflow: hidden", "height: 15px; overflow: hidden", "height: 0", "min-height: 110px", "max-height: 30px", "height: 50%"];
+    private static readonly string[] Sizes = ["height: 37px", "height: 130px", "height: 260px; overflow: hidden", "height: 15px; overflow: hidden", "height: 0", "min-height: 110px", "max-height: 30px", "max-height: 90px; overflow: hidden", "height: calc(50% + 3px); overflow: hidden", "width: 60px; aspect-ratio: 1; overflow: hidden", "width: 60px; aspect-ratio: 1; overflow: clip", "height: 50%"];
     private static readonly string[] Edges = ["margin: 13px 0", "margin-top: 140px", "margin-bottom: 120px", "padding: 7px 0", "padding-top: 140px", "border: 3px solid", "padding: 45px 0 60px", "margin: 30px 0 5px; padding-bottom: 1px"];
     private static readonly string[] Rules = ["break-inside: avoid", "break-before: avoid", "break-after: avoid", "orphans: 3", "widows: 3", "orphans: 9; widows: 9", "box-decoration-break: clone", "display: flow-root", "widows: 1000000"];
     private static readonly string[] Turns = ["break-before: page", "break-after: page", "break-before: left", "break-after: right", "page: a", "page: b", "page: a; break-before: page", "position: absolute"];

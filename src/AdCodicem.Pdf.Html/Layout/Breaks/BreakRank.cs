@@ -16,7 +16,7 @@ internal enum BreakRank
     AvoidedWithFewLines,
 
     /// <summary>
-    /// A line, an image, or a box that may not be cut is, where no page has room for it and this one has nothing yet: to put it off would leave a page with nothing.
+    /// A line, an image, or a box that may not be cut is, where this page, with nothing else on it, has no room for it: to put it off would leave a page with nothing.
     /// </summary>
     CutAtTop,
 
