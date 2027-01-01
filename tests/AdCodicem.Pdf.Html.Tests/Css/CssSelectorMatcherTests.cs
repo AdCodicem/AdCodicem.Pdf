@@ -603,6 +603,9 @@ public class CssSelectorMatcherTests
     [InlineData("\uFE70", true)]
     [InlineData("\U00010800", true)]
     [InlineData("\U0001E900", true)]
+    [InlineData("\u200F", true)]
+    [InlineData("\u0661\u0627", true)]
+    [InlineData("\u0661", false)]
     [InlineData("\u0905", false)]
     [InlineData("\uFB00", false)]
     [InlineData("\uFF21", false)]
@@ -610,7 +613,7 @@ public class CssSelectorMatcherTests
     [InlineData("\U0001D400", false)]
     [InlineData("\U00020000", false)]
     [InlineData("1 +", false)]
-    public void A_letter_has_the_direction_of_its_script(string text, bool isRightToLeft) =>
+    public void A_character_has_the_direction_unicode_gives_it(string text, bool isRightToLeft) =>
         new SelectorBed($"<p dir=auto>1 {text}</p>").Match("p:dir(rtl)").Should().HaveCount(isRightToLeft ? 1 : 0);
 
     /// <summary>AngleSharp's own engine is a second referee, for the selectors it reads as Selectors 4 does: the root is the child of none to it.</summary>

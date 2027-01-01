@@ -54,8 +54,10 @@ the NuGet packages, and the files above in the source repository.
 
 This product includes data derived from the Unicode Character Database
 (https://www.unicode.org/ucd/), the tables of
-src/AdCodicem.Pdf/Unicode/UnicodeScriptData.g.cs and
-UnicodeCompositionData.g.cs, and the names of
+src/AdCodicem.Pdf/Unicode/UnicodeScriptData.g.cs,
+UnicodeCompositionData.g.cs and UnicodeBidiData.g.cs, those of
+src/AdCodicem.Pdf.Html/Text/LineBreakData.g.cs, GraphemeData.g.cs and
+BidiPairData.g.cs, and the names of
 src/AdCodicem.Pdf.Abstractions/Fonts/PdfScript.g.cs. They were changed: reduced
 to lookup tables. The files themselves are vendored unmodified in
 tools/AdCodicem.Pdf.UnicodeTables/source/:

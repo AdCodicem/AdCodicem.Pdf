@@ -12,6 +12,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The line break, grapheme and bidirectional tables are generated from the Unicode Character Database: its license and its notice travel with the package. -->
+    <None Include="$(MSBuildThisFileDirectory)../../NOTICE" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)../../tools/AdCodicem.Pdf.UnicodeTables/source/license.txt" Pack="true" PackagePath="licenses/unicode/license.txt" Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- HTML parsing, and nothing else of it: the CSS engine is ours (docs/architecture.md, 4). -->
     <PackageReference Include="AngleSharp" />
   </ItemGroup>
