@@ -8,8 +8,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: **M11 — Annotations and optional content** (`docs/milestones/M11.md`), opened on 2026-12-31. The maintainer settled its public API
-  that day (ADR 76). Its slices are [#1433] to [#1445], written in parallel sessions, then the adversarial review, [#1446].
+- **Current milestone**: **M12 — HTML → PDF engine** (`docs/milestones/M12.md`), which has not started: its public API is the maintainer's to settle first.
+- **Last milestone closed**: **M11 — Annotations and optional content** (`docs/milestones/M11.md`), on 2027-01-01: its exit criteria ticked, the remote
+  rows on `Remote corpus` run 298, green on the closing group's branch at `ba49869a`, before its last commits, with all 263 remote documents, and every issue filed under the
+  [M11 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/12) closed. It opened on 2026-12-31. The maintainer settled its public API
+  that day (ADR 76). Its slices, [#1433] to [#1445], were written in parallel sessions, and followed by the adversarial review ([#1446]).
   - **What is there**: the layers of a document read ([#1441]) — `document.Layers`, its configurations, what each shows on a screen, on paper and exported, a content that waits on
     several, visibility expressions included —, held to pdf.js and to pikepdf over the corpus, with three validation rules; a magnification as a value object; the corpus of
     annotated and layered documents ([#1445]), 263 remote documents with those of it that may not be redistributed; every annotation read, listed as JSON and validated ([#1433]);
@@ -18,10 +21,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     layers removed, or fixed as they show ([#1443]); annotations removed, by a filter or one at a time, given the appearance they lack, or flattened into their pages ([#1439],
     [#1440]); layers added, and every mark put in a layer, on paper alone or on the screen alone ([#1442]); `adpdf annotations`, `adpdf flatten` and
     `adpdf layers`, and what `adpdf stamp` gained: an annotation, a layer, one medium alone ([#1444]).
-  - **Its adversarial review** ([#1446], `docs/reviews/M11.md`), by a fresh session: 77 findings, five of them blockers and three major. 38 were fixed with it, 37 are filed under M11
-    in nine issues, and two are recorded on [#1450].
-  - **Left**: the review's issues, [#1492] to [#1496], [#1498] and [#1486] — the blockers are [#1492], [#1486] and [#1493] —, and the debts [#1455], [#1456], [#1479], [#1481], [#1484] and [#1488].
-- **Last milestone closed**: **M10 — Barcodes** (`docs/milestones/M10.md`), on 2026-12-31: its exit criteria ticked, the remote
+  - **Its adversarial review** ([#1446], `docs/reviews/M11.md`), by a fresh session: 77 findings, five of them blockers and three major. 38 were fixed with it, 37 were filed under M11
+    in nine issues and are paid, with the debts of the slices, in [#1500], [#1509] and [#1514]; two are recorded on [#1450].
+  - **Measured** (short jobs, the corpus's 1,000-page journal, a full rewrite then an update): the save alone takes 10.4 and 7.2 ms;
+    a note and a highlight on every page 99 and 101 ms, 41 MB allocated; a stamp on every page as an annotation 75 and 71 ms, 31 MB; a thousand notes on one page 60 and
+    57 ms, 28 MB. From the journal so annotated: a layer removed 75 and 72 ms, 33 MB; its 3,000 annotations removed 55 and 65 ms, 26 MB; flattened 165 and 171 ms, 76 MB, and
+    with the layers applied 183 and 270 ms, 94 MB; listed in 31 ms and 20 MB, and as JSON in 47 and 43 ms, 28 MB. A layer taken out of the content of a guide of 49 pages takes 35
+    and 24 ms, 10 MB. A stamp seen on paper alone takes 341 ms and 129 MB, where one seen everywhere takes 308 ms and 117 MB (`MarkAnnotationBenchmarks`, a full rewrite).
+  - **Still wanted**: a real document reviewed in an annotation tool, with replies and review states ([#73]).
+- **Closed before it**: **M10 — Barcodes** (`docs/milestones/M10.md`), on 2026-12-31: its exit criteria ticked, the remote
   rows on `Remote corpus` run 291, green on the closing group's branch at `2bde4265`, with all 251 remote documents, and every issue filed under the
   [M10 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/11) closed. It opened on 2026-12-30. The maintainer settled its public API
   that day (ADR 75).
@@ -35,7 +43,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   - **Its adversarial review** ([#1409], `docs/reviews/M10.md`), by a fresh session: 35 findings, none of them major. 24 were fixed with it, and the 11 others, in six
     issues, [#1422] to [#1427], are paid in one group, with [#1428], found on the way ([#1431]).
   - **By the maintainer's hand**: the codes of the Swiss variants through SIX's validation portal ([#1432]), which the milestone was closed without.
-- **Closed before it**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), on 2026-12-30: its exit criteria ticked, the remote
+- **Closed before M10**: **M09 — Content on existing documents** (`docs/milestones/M09.md`), on 2026-12-30: its exit criteria ticked, the remote
   rows on `Remote corpus` run 289, green on the closing group's branch at `cdf2011a`, with all 251 remote documents, and every issue filed under
   the [M09 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/10) closed. It opened on 2026-12-29. The
   maintainer settled its public API that day (ADR 74). Its fourteen slices of code, [#1313] to [#1326], were written in
@@ -980,7 +988,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   BenchmarkDotNet 0.16.0-preview.2, the first that knows .NET 11; against `main`, the lexer and the rebuild's scan are as
   fast or faster, a comment now searched a vector at a time ([#491]).
 - **Closed before M02**: **M01 — Object model and tolerant reading**, on 2026-09-14.
-- **Tests**: for M10's closing, `Remote corpus` run 291, green on the closing group's branch at `2bde4265`, with all 251 remote documents: 47,275 acceptance tests, 47,204 passed and 71 skipped, 194 timing tests, and 12,612 referee checks, 12,353 passed and 259 skipped; `Fuzzing` run 120, on the same commit, passed its 198 targets at 20,000 iterations and its 31 properties. For M09's closing, `Remote corpus` run 289, green on the closing group's branch at `cdf2011a`, with all 251 remote documents: 45,820 acceptance tests, 45,783 passed and 37 skipped, 190 timing tests, and 12,544 referee checks, 12,285 passed and 259 skipped; `Fuzzing` run 118, on the same commit, passed its 198 targets at 20,000 iterations and its 31 properties. For M08's closing, `Remote corpus` run 280, green on the closing group's branch at `0ea1ba0d`, with all 251 remote documents: 37,931 acceptance tests, 37,910 passed and 21 skipped, 182 timing tests, and 10,955 referee checks, 10,733 passed and 222 skipped; `Fuzzing` run 113, on the same commit, passed its 198 targets at 20,000 iterations and its 31 properties. For M07's closing, `Remote corpus` run 272, green on the closing branch at `bd1dd72c`, with all 251 remote documents: 35,164 acceptance tests, 35,143 passed and 21 skipped, 173 timing tests, and 10,395 referee checks, 10,197 passed and 198 skipped; `Fuzzing` run 108, on the same commit, passed its 187 targets at 20,000 iterations and its 28 properties. For M06's closing, `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree of `main` at `525aeef`, with all 242 remote documents: 31,101 acceptance tests, 31,080 passed and 21 skipped, 143 timing tests, and 10,121 referee checks, 9,923 passed and 198 skipped. For M05's closing, `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents. For M04's closing, on `main` at `0d3a2ee`, `Remote corpus` run 241 with all 242 remote documents: 23,050
+- **Tests**: for M11's closing, `Remote corpus` run 298, green on the closing group's branch at `ba49869a`, with all 263 remote documents: 55,721 acceptance tests, 55,560 passed and 161 skipped, 212 timing tests, and 13,765 referee checks, 13,503 passed and 262 skipped; `Fuzzing` run 123, on the same commit, passed 278 of its 289 targets at 20,000 iterations, the 11 others having no content to edit, and its 31 properties. For M10's closing, `Remote corpus` run 291, green on the closing group's branch at `2bde4265`, with all 251 remote documents: 47,275 acceptance tests, 47,204 passed and 71 skipped, 194 timing tests, and 12,612 referee checks, 12,353 passed and 259 skipped; `Fuzzing` run 120, on the same commit, passed its 198 targets at 20,000 iterations and its 31 properties. For M09's closing, `Remote corpus` run 289, green on the closing group's branch at `cdf2011a`, with all 251 remote documents: 45,820 acceptance tests, 45,783 passed and 37 skipped, 190 timing tests, and 12,544 referee checks, 12,285 passed and 259 skipped; `Fuzzing` run 118, on the same commit, passed its 198 targets at 20,000 iterations and its 31 properties. For M08's closing, `Remote corpus` run 280, green on the closing group's branch at `0ea1ba0d`, with all 251 remote documents: 37,931 acceptance tests, 37,910 passed and 21 skipped, 182 timing tests, and 10,955 referee checks, 10,733 passed and 222 skipped; `Fuzzing` run 113, on the same commit, passed its 198 targets at 20,000 iterations and its 31 properties. For M07's closing, `Remote corpus` run 272, green on the closing branch at `bd1dd72c`, with all 251 remote documents: 35,164 acceptance tests, 35,143 passed and 21 skipped, 173 timing tests, and 10,395 referee checks, 10,197 passed and 198 skipped; `Fuzzing` run 108, on the same commit, passed its 187 targets at 20,000 iterations and its 28 properties. For M06's closing, `Remote corpus` run 258, green on [#1063]'s branch at `8234303`, the tree of `main` at `525aeef`, with all 242 remote documents: 31,101 acceptance tests, 31,080 passed and 21 skipped, 143 timing tests, and 10,121 referee checks, 9,923 passed and 198 skipped. For M05's closing, `Remote corpus` run 249, green on `main` at `f90d8b5` ([#876] merged), with all 242 remote documents. For M04's closing, on `main` at `0d3a2ee`, `Remote corpus` run 241 with all 242 remote documents: 23,050
   acceptance tests, 23,041 passed and 9 skipped — the guard's theory on the six encrypted signed files, refused for
   their encryption, the laziness test on the two [#47] documents and the private manifest the runner lacks —, and
   8,651 referee checks, 8,485 passed and 166 skipped where the referee cannot judge the original. For M03's closing,
@@ -1241,7 +1249,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
   hand-made one; round 2, two lenses over the fixes, no blocker or major, 3 minors; round 3, one lens, no blocker or
   major, a minor the final pass fixed; the maintainer chose after rounds 1 and 2 to fix their minors in a further
   round; the rest filed as [#381] ([#382]).
-- **CI**: for M10's closing, green on the closing group's pull request, [#1431]. Before it, for M09's closing, green on the closing group's pull request, [#1396]. Before it, for M08's closing, green on the closing group's pull request, [#1309]. Before it, for M07's closing, green on `main` at `8cea3d9f`, [#1222] merged, macOS Arm64 included, and on the closing group's pull request. Before it, for M06's closing, green on `main` at `525aeef`, [#1063] merged, whose tree `Remote corpus` run 258 passed on the branch; run 259 there was cut by the referee step's bound ([#1064]). Before it, for M05's closing, green on `main` at `f90d8b5`, [#876] merged, where `Remote corpus` run 249 is green too. Before it, green on `main` at `0d3a2ee`, [#781] merged (CI run 2171), where `Remote corpus` run 241 is green too.
+- **CI**: for M11's closing, green on the closing group's pull request, [#1514]. Before it, for M10's closing, green on the closing group's pull request, [#1431]. Before it, for M09's closing, green on the closing group's pull request, [#1396]. Before it, for M08's closing, green on the closing group's pull request, [#1309]. Before it, for M07's closing, green on `main` at `8cea3d9f`, [#1222] merged, macOS Arm64 included, and on the closing group's pull request. Before it, for M06's closing, green on `main` at `525aeef`, [#1063] merged, whose tree `Remote corpus` run 258 passed on the branch; run 259 there was cut by the referee step's bound ([#1064]). Before it, for M05's closing, green on `main` at `f90d8b5`, [#876] merged, where `Remote corpus` run 249 is green too. Before it, green on `main` at `0d3a2ee`, [#781] merged (CI run 2171), where `Remote corpus` run 241 is green too.
   Before it, green on `main` at `a2bd2b4`, [#778] merged (CI run 2169), where `Remote corpus` run 240 is green too. Before it, green
   on `main` at `b4213f4`, [#692] merged (CI run 1986), where `Remote corpus` run 229 is green too. Before it, red on `main` at `950be49`, [#690] merged (CI run 1976): `Build and unit tests` ran past its 30 minutes
   twice, which [#692] paid; `Remote corpus` run 228 was green there. Before it, green on `main` at `c9c8628`, [#684]
@@ -1643,8 +1651,10 @@ naming the start of a run of 65,530 spaces before a table reads 215,497 bytes wh
 
 ## Next concrete step
 
-M11 — annotations and optional content (`docs/milestones/M11.md`): its slices are written, up to the tool ([#1444]). The adversarial review ([#1446]) comes next; its findings,
-the debts [#1455], [#1456], [#1479], [#1481], [#1484] and [#1488], and the remote corpus close it.
+M12 — HTML → PDF engine (`docs/milestones/M12.md`): the record of its public API, which the maintainer settles, then its slices.
+
+M11 — annotations and optional content (`docs/milestones/M11.md`), closed on 2027-01-01: its slices [#1433] to [#1445], the adversarial review [#1446]
+(`docs/reviews/M11.md`), the issues that followed it and the debts found on the way.
 
 M10 — barcodes (`docs/milestones/M10.md`), closed on 2026-12-31: its slices, the adversarial review [#1409] (`docs/reviews/M10.md`) and the seven issues that
 followed it.
@@ -3031,3 +3041,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1493]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1493
 [#1496]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1496
 [#1498]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1498
+[#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
+[#1509]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1509
+[#1514]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1514
+[#73]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/73

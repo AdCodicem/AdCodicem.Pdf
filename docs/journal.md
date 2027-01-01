@@ -7,6 +7,30 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-01 — M11: what its review found is paid, and the milestone closed
+
+- **Six sessions beside the assembly** paid what the review filed and the debts of the slices, landed as four groups: the verbs that take an option back ([#1499], [#1500]), the
+  corrections of the review itself ([#1502]), the drawing, the certified documents and the remote corpus ([#1509]), then hostile files, what removal and flattening leave, rich text and
+  layers.
+- **A caption, a caret and a dot stand as the page is shown** ([#1494]), on its four rotations. One flat figure in a document stopped every missing appearance of it.
+- **A free text is drawn in one style** ([#1503]): what its rich text asks for besides is reported rather than drawn piece by piece. An identity table of the first version was keyed
+  by a list, which no targeted test saw and the whole suite did.
+- **A page list walked while the index is rebuilt is walked again** ([#1493]): the count the broken index gave was kept. Rich text and JSON are weighed by what they take and write, not
+  by what was read. The fuzz target written after it finds the first of these in 5,000 mutants.
+- **Nothing names what was taken out** ([#1496]): an action of the page, the structure, an answer to what is no comment. A redaction flattened is not a redaction applied, and the
+  report says so, since a reader would otherwise believe the text gone.
+- **A list that memberships share is written once** ([#1492], [#1486]): two small files exhausted memory when a layer was removed, one cost for each pair of a layer and a condition.
+- **A mark taken back leaves a tagged structure as it was** ([#1479]). The agent that checked the mutants held equivalent refuted most of them and found a true defect; the first fix of
+  that defect could lose the whole structure, and the recheck caught it before it was delivered.
+- **A merge changes no layer in silence** ([#1495]): the intents of its parts are united, which may hide a layer its document shows. Comparing what each condition comes to say would
+  have a merge read the resources of every page: the documentation says it is not done.
+- **The last comment of a certified document goes** ([#1488]): metadata written again with a comment, as Acrobat does, no longer stops the comment from being taken out of a document certified to take it.
+- **The benchmark of the closing found what no review did**: each annotation added had the whole page tree walked again for the next, 41 ms and 14 MB a call on 20,000 pages. An
+  annotation writes no node of the tree, so the list stands. Two annotations on each page of the 1,000-page journal take 99 ms rather than 931.
+- **A test bounded by the clock fails for what runs beside it**: one took fifteen seconds twice in a row, and half a second alone. Those of the parallel suite now count the processor's
+  time of their own thread (#342), but the tool's, whose command runs on another thread, where that count sees nothing.
+- **A remote row found a wrong test at its first run** ([#1498]): a highlight on a PDF/A-1a file, which allows no transparency. What no run reads proves nothing.
+
 ## 2026-12-31 — M11's adversarial review ([#1446])
 
 - **Run by a session that worked on none of M11**, as `docs/milestone-review.md` describes, over `6db64548`..`97abed95`. Report: `docs/reviews/M11.md`. It began with six known debts
@@ -7674,3 +7698,13 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1492]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1492
 [#1493]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1493
 [#1499]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1499
+[#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
+[#1502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1502
+[#1509]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1509
+[#1494]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1494
+[#1503]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1503
+[#1496]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1496
+[#1479]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1479
+[#1495]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1495
+[#1488]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1488
+[#1498]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1498

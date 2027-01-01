@@ -234,6 +234,11 @@ reported.
     - With `ApplyLayers`, an annotation in a layer that is not shown goes with it, and is reported.
     - `Layers.Add` refuses a name the document has. The layers the library makes by itself are named *Printed only* and *On screen only*.
     - A file pinned on a page that took the place of another goes with its annotation, and the other does not come back: the result is the same before and after a save.
+    - A merge unites the intents of the documents' configurations, which can hide a layer its own document shows. The bytes are not changed for it: each such layer is
+      reported, `optional-content.merge-conflict`, with whether it is hidden on the screen, on paper or both. A condition on several layers, which may change with no
+      layer's own state changing, is not compared, and the documentation says so.
+    - A layer is added where the document's configuration considers none (an empty `/Intent`): both are given an intent of the library's, `ADCP_Layer`, so that the new
+      one has an effect and the others stay ignored.
 23. **Two more values with a rule** (2026-12-31). `PdfLayerName`, not empty and without a lone surrogate, is the `Layer` of a mark and of an annotation we write; the
     layer of a file, which may have any name or none, stays a text, and `InLayer` and `Layers.Add` take one. `PdfTextStyle.Size` is a `PdfLength`, and `OfSize` takes
     the number. `PdfGraphicsState.LineWidth` stays a number: 0 is the thinnest line there.
@@ -245,6 +250,13 @@ reported.
 25. **What may be left out has a verb that takes it back** (2026-12-31), as ADR 69 asks: `WithoutName`, `WithoutContents`, `WithoutDate` and `WithoutLayer` for every
     annotation, `WithoutAuthor` and `WithoutSubject` for those a reader answers, `WithoutMeaning` for a stamp put as one, and `WithoutLayer` for every mark. An answer
     has the same, but for the layer.
+26. **What a removal or a flattening leaves** (2027-01-01):
+    - An answer goes with what it answers whatever its kind, but a link or a form field.
+    - Flattening does not apply a redaction: it is drawn, and reported under `flatten.contents-lost`, since what it marks is still in the document.
+    - With `ApplyLayers`, the layer of the appearance decides as the annotation's does.
+    - A stamp put as an annotation in a tagged document is described by its words, "Stamp: REÇU", and by "Stamp" where it shows none. A description the library writes by
+      default is no text someone wrote: it gives no `/Alt`, and is not reported lost.
+    - Flattened in a tagged document, a picture keeps what was said of it as the `/Alt` of its element, where the element holds it alone; words shown are read themselves.
 
 ## Rejected
 
