@@ -117,8 +117,10 @@ internal sealed class PageAnnotations
             var tiedTo = annotation switch
             {
                 PdfPopupAnnotation popup => popup.Parent,
-                PdfMarkupAnnotation markup => markup.Parent?.Id,
-                _ => null,
+
+                // A link and the face of a field are taken out where they are named alone.
+                PdfLinkAnnotation or PdfWidgetAnnotation => null,
+                _ => (Array[i].AsDictionary().GetRaw(AnnotationKeys.IRT) as PdfReference)?.Target(),
             };
             _listed[i] = new Listed(annotation.Id, tiedTo, isPopup, false);
 

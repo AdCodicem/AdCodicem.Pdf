@@ -177,8 +177,8 @@ internal static class AnnotationRemover
     /// <param name="pages">The pages.</param>
     /// <param name="listed">What <see cref="ListedElsewhere"/> gives of them.</param>
     /// <param name="asked">The one that pins a file the caller asked to remove, as its page lists it; null for none.</param>
-    /// <param name="drawn">Where the pages now show what they did, which no certification allows, so that the structure follows, certified or not: the elements that hold that in their place. Null where they do not.</param>
-    public static void TakeOut(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed, PdfObject? asked = null, HashSet<int>? drawn = null)
+    /// <param name="drawn">Where the pages now show what they did, which no certification allows, so that the structure follows, certified or not. Null where they do not.</param>
+    public static void TakeOut(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed, PdfObject? asked = null, DrawnInstead? drawn = null)
     {
         var pins = PinsOf(document, pages, listed);
 
@@ -263,7 +263,7 @@ internal static class AnnotationRemover
     }
 
     /// <summary>Takes the annotations out: the edits of <see cref="Remove(PdfDocument, PdfAnnotationFilter)"/> but for the files pinned, undone by the caller where one throws.</summary>
-    private static void Edit(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed, HashSet<int>? drawn)
+    private static void Edit(PdfDocument document, List<PageAnnotations> pages, HashSet<PdfObjectId> listed, DrawnInstead? drawn)
     {
         var removed = new HashSet<PdfObjectId>();
 
@@ -289,7 +289,7 @@ internal static class AnnotationRemover
         }
         else
         {
-            AnnotationStructure.Remove(document, removed, drawn ?? new(SeededComparer.Instance));
+            AnnotationStructure.Remove(document, removed, drawn);
         }
 
         // Before what the session gave them is let go: a change of theirs would hold it.
@@ -342,8 +342,10 @@ internal static class AnnotationRemover
             kept.Add(entry);
         }
 
+        var changed = references.WithoutInPage(page.Page.Dictionary);
+        dropped += changed is null ? 0 : 1;
         dropped += references.DropFromActions();
-        var changed = page.Page.Dictionary.Clone();
+        changed ??= page.Page.Dictionary.Clone();
 
         if (kept.Count == 0)
         {

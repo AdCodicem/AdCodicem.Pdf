@@ -875,8 +875,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode AnnotateAttachmentRemoved = Known(PdfOperationCodes.AnnotateAttachmentRemoved);
 
     /// <summary>
-    /// Annotations that stay on a page, or their actions, named one taken out of it — the window that shows them, an annotation an action plays or
-    /// hides — and name it no more. An entry for each page.
+    /// Annotations that stay on a page, their actions, or those of the page, named one taken out of it — the window that shows them, an annotation an action plays
+    /// or hides — and name it no more. An entry for each page.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode AnnotateReferenceDropped = Known(PdfOperationCodes.AnnotateReferenceDropped);
@@ -905,8 +905,9 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode FlattenNoAppearance = Known(PdfOperationCodes.FlattenNoAppearance);
 
     /// <summary>
-    /// Annotations drawn into a page, or taken out with one that was, said what no drawing shows: a note's text, an answer, a review state. An entry
-    /// for each page. List the annotations first (<c>ToJson</c>) where what they said is to be kept.
+    /// Annotations drawn into a page, or taken out with one that was, said what no drawing shows: a note's text, an answer, a review state. So
+    /// were redactions, which flattening does not apply: what they mark is still in the document. An entry for each page, and for each of the two.
+    /// A description the library wrote by default counts for no text, nor does one the structure of a tagged document keeps. List the annotations first (<c>ToJson</c>) where what they said is to be kept.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode FlattenContentsLost = Known(PdfOperationCodes.FlattenContentsLost);
