@@ -171,10 +171,18 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
     /// Many producers write a rectangle that holds the points alone, and leave the annotation without an appearance: cut there, a line loses half its width at
     /// both ends, or all along, and the endings and the caption past it.
     /// </remarks>
-    private static PdfRectangle Holding(PdfRectangle? own, PdfRectangle bounds) =>
-        own is not { } area || area.Left >= bounds.Right || area.Right <= bounds.Left || area.Bottom >= bounds.Top || area.Top <= bounds.Bottom
+    private static PdfRectangle Holding(PdfRectangle? own, PdfRectangle bounds)
+    {
+        if (ContentNumber.IsWrittenEmpty(bounds))
+        {
+            // Nothing of it shows, a level line of no width: it stays where it is, or has the least of an area around it, which a form is to have.
+            return own ?? new PdfRectangle(bounds.Left - 0.5, bounds.Bottom - 0.5, bounds.Right + 0.5, bounds.Top + 0.5);
+        }
+
+        return own is not { } area || area.Left >= bounds.Right || area.Right <= bounds.Left || area.Bottom >= bounds.Top || area.Top <= bounds.Bottom
             ? bounds
             : new PdfRectangle(Least(area.Left, bounds.Left), Least(area.Bottom, bounds.Bottom), Most(area.Right, bounds.Right), Most(area.Top, bounds.Top));
+    }
 
     /// <summary>Gives the lesser of two coordinates as they are written, the first where they are written alike: a hair more is no reason to change a file.</summary>
     private static double Least(double own, double other) => ContentNumber.Written(own) <= ContentNumber.Written(other) ? own : other;
