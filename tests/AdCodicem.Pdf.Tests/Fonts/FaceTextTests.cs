@@ -316,6 +316,17 @@ public class FaceTextTests
     }
 
     [Fact]
+    public void An_outlined_text_goes_from_an_imitated_bold_face_to_a_bold_one()
+    {
+        var registry = new PdfFontRegistry(options => options.AddFont(FaceFile.Of("Latin", "a", 700).ToArray()).AddFont(FaceFile.Of("Russian", "в").ToArray()));
+
+        var (file, _) = GeneratedText.Generate(
+            document => document.AddPage(PdfPageSize.A4).DrawText("aвa", 0, 700, Latin.ToBuilder().Bold().Outlined().Build()), fonts: registry);
+
+        GeneratedText.Content(file).Where(line => line.EndsWith(" w", StringComparison.Ordinal)).Should().Equal("0.3333 w", "0.6667 w", "0.3333 w");
+    }
+
+    [Fact]
     public void An_outlined_text_imitates_a_bold_with_a_thicker_line()
     {
         var (file, _) = GeneratedText.Generate(

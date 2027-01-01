@@ -1,6 +1,9 @@
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Fonts.Embedding;
 using AdCodicem.Pdf.Html.Text;
+using AdCodicem.Pdf.Tests.Fonts;
+using AdCodicem.Pdf.Unicode;
 
 namespace AdCodicem.Pdf.Html.Tests.Text;
 
@@ -181,6 +184,40 @@ public sealed class ShapingSettingTests
             first = i == 0 ? ids : first;
             ids.Should().Equal(first);
             face.PlanCount.Should().Be((i % ShapedFace.MostPlans) + 1);
+        }
+    }
+
+    /// <summary>A font that does not say where its marks go has them placed by the boxes of its letters, here more than are kept.</summary>
+    [Fact]
+    public void The_boxes_kept_for_a_face_are_few_whatever_letters_a_document_has()
+    {
+        const int OfText = 1000;
+        const int Texts = 6;
+        byte[][] glyphs = [.. Enumerable.Range(0, (OfText * Texts) + 2).Select(static glyph => FontFile.Simple(0, 0, 400, 500 + (glyph % 300)))];
+        var file = FontFile.Font(hasLongOffsets: true, glyphs)
+            .With("hmtx", [.. glyphs.SelectMany(static _ => FontFile.Words(500, 0))]).With("hhea", FontFile.Hhea(glyphs.Length))
+            .With("cmap", FontFile.Cmap((3, 10, FontFile.Groups(12, null, (0x0301, 0x0301, 1), (0x4E00, 0x4E00 + (OfText * Texts) - 1, 2))))).ToArray();
+        var fonts = new PdfFontRegistry(builder => builder.AddFont(file));
+        using var bench = new ShapingBench(fonts);
+        var font = bench.Shape(false, ("\u4E00", "font-family: Test", ""))[0].Shaped.Run.Face;
+        using var face = new ShapedFace(font, ((IFontProgramSource)fonts).Open(font), ShapingLimit.Default);
+        using var buffer = new HarfBuzzSharp.Buffer();
+
+        var first = Shape(0);
+
+        for (var text = 1; text < Texts; text++)
+        {
+            Shape(text);
+            face.BoxCount.Should().BeInRange(OfText, ShapedFace.MostBoxes + OfText + 1);
+        }
+
+        Shape(0).Should().Equal(first).And.Contain(static glyph => glyph.OffsetY != 0);
+
+        PdfGlyph[] Shape(int text)
+        {
+            var letters = string.Concat(Enumerable.Range(0x4E00 + (text * OfText), OfText).Select(static letter => $"{(char)letter}\u0301"));
+
+            return face.Shape(buffer, new ShapeQuery(letters, 0, letters.Length) { Settings = new ShapeSettings(font, FontFeatures.None, (byte)UnicodeScript.NumberOf("Hani"), "", false) }).Run.Glyphs.ToArray();
         }
     }
 

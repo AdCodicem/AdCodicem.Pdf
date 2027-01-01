@@ -250,14 +250,17 @@ public sealed class HostileFontShapingTests
 
     /// <summary>HarfBuzz goes through the text for each, after the letters were put in it.</summary>
     [Theory]
-    [InlineData(64, false)]
-    [InlineData(65, true)]
-    [InlineData(8000, true)]
-    public void A_font_of_more_tables_of_kerning_than_any_has_is_shaped_without_them(int tables, bool isSetAside)
+    [InlineData(false, 64, false)]
+    [InlineData(false, 65, true)]
+    [InlineData(false, 8000, true)]
+    [InlineData(true, 64, false)]
+    [InlineData(true, 65, true)]
+    public void A_font_of_more_tables_of_kerning_than_any_has_is_shaped_without_them(bool isOfApple, int tables, bool isSetAside)
     {
-        int[] kerning = [0, 20, 1, 1, 6, 0, 0, Letter, GlyphOf('b'), -50];
+        int[] kerning = [.. isOfApple ? (int[])[0, 22, 0, 0] : [0, 20, 1], 1, 6, 0, 0, Letter, GlyphOf('b'), -50];
+        int[] header = isOfApple ? [1, 0, 0, tables] : [0, tables];
         var font = Encoding.Latin1.GetString(LayoutTables.With(LayoutTables.With(Font, "GPOS", new byte[10]), "GSUB", LayoutTables.Substitution(GlyphOf('x'), [.. Enumerable.Repeat(Letter, 15)])));
-        var kerned = LayoutTables.With(Encoding.Latin1.GetBytes(font.Replace("gasp", "kern", StringComparison.Ordinal)), "kern", LayoutTables.Write([0, tables, .. Enumerable.Repeat(kerning, tables).SelectMany(static table => table)]));
+        var kerned = LayoutTables.With(Encoding.Latin1.GetBytes(font.Replace("gasp", "kern", StringComparison.Ordinal)), "kern", LayoutTables.Write([.. header, .. Enumerable.Repeat(kerning, tables).SelectMany(static table => table)]));
         using var bench = new ShapingBench(new PdfFontRegistry(builder => builder.AddFont(kerned)));
         var before = AdCodicem.Pdf.Tests.ThreadCpuTime.Used;
 
