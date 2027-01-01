@@ -12,7 +12,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 public sealed class SwissQrBillRefereeContainer(RefereeOutput output) : RefereeContainerBase(output)
 {
     /// <summary>The image the container runs, by its digest; Renovate moves it with the workflows that pull it.</summary>
-    public const string ImageName = "eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13";
+    public const string ImageName = "eclipse-temurin:25-jdk-alpine@sha256:22edbb1021420ae6e248519d1af07577742314d67d4c60fcbb2e285b7e47fa78";
 
     /// <summary>The version of SwissQRBill; Renovate moves it.</summary>
     public const string LibraryVersion = "4.0.0";
