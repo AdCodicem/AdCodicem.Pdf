@@ -816,6 +816,7 @@
               "pages.repeats-cut",
               "annotation.entry-ignored",
               "attachment.related-files-ignored",
+              "attachment.media-type-ignored",
               "attachment.tree-entries-ignored",
               "names.tree-entries-ignored",
               "outline.items-ignored",

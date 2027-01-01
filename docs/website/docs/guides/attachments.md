@@ -60,7 +60,7 @@ compressed as it is read, and disposed of; the document holds no copy of the byt
 ```csharp
 document.Attachments.Add(new PdfAttachmentSpec("terms.pdf", () => File.OpenRead("terms.pdf"))
 {
-    MimeType = "application/pdf",
+    MimeType = (PdfMediaType)"application/pdf",
     Description = "General terms of sale",
     CreationDate = new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.FromHours(1)),
 });
@@ -71,7 +71,7 @@ The same, with a builder ([`PdfAttachmentSpecBuilder`](../reference/api/AdCodice
 
 ```csharp
 document.Attachments.Add("terms.pdf", () => File.OpenRead("terms.pdf"), file => file
-    .OfType("application/pdf")
+    .OfType((PdfMediaType)"application/pdf")
     .DescribedAs("General terms of sale")
     .CreatedOn(new DateTimeOffset(2026, 12, 1, 9, 0, 0, TimeSpan.FromHours(1))));
 ```
@@ -86,7 +86,7 @@ removed or replaced the file, which no later save writes:
 
 ```csharp
 using var upload = formFile.OpenReadStream(); // an ASP.NET Core IFormFile
-document.Attachments.Add(new PdfAttachmentSpec(Path.GetFileName(formFile.FileName), upload) { MimeType = "application/pdf" });
+document.Attachments.Add(new PdfAttachmentSpec(Path.GetFileName(formFile.FileName), upload) { MimeType = (PdfMediaType)"application/pdf" });
 document.Save("invoice-with-terms.pdf");
 ```
 
@@ -120,7 +120,7 @@ relationship. Setting `Relationship` does it:
 ```csharp
 document.Attachments.Add(new PdfAttachmentSpec("factur-x.xml", () => File.OpenRead("factur-x.xml"))
 {
-    MimeType = "text/xml",
+    MimeType = (PdfMediaType)"text/xml",
     Relationship = PdfAssociatedFileRelationship.Alternative,
 });
 ```
@@ -141,7 +141,7 @@ vouch for, the library reading none of it:
 ```csharp
 document.Attachments.Add(new PdfAttachmentSpec("annex.pdf", () => File.OpenRead("annex.pdf"))
 {
-    MimeType = "application/pdf",
+    MimeType = (PdfMediaType)"application/pdf",
     Relationship = PdfAssociatedFileRelationship.Supplement,
     IsPdfA = true,
 });
@@ -204,7 +204,7 @@ from where it is held; a `FileAttachment` annotation leaves its page with what a
 var old = document.Attachments.Find("factur-x.xml")!;
 document.Attachments.Replace(old, new PdfAttachmentSpec("factur-x.xml", () => File.OpenRead("corrected.xml"))
 {
-    MimeType = "text/xml",
+    MimeType = (PdfMediaType)"text/xml",
 });
 
 document.Attachments.Remove(document.Attachments.Find("draft.txt")!);
@@ -218,6 +218,8 @@ specification; one that was removed or replaced is refused.
 - An encrypted document's files wait for its key, which the library cannot use yet: listing them throws
   `PdfEncryptedException`.
 - Related files (`/RF`, the resource forks of Mac OS) are read as absent, reported as `attachment.related-files-ignored`.
+- A media type that is none, such as `text/xml; charset=utf-8` or `xml`, is read as absent, reported as
+  `attachment.media-type-ignored`. The name the file writes stays in the embedded file's dictionary, under `/Subtype`.
 - A key the embedded files' tree holds twice gives the file it names first, as a search through the tree finds it; the
   later one, and an entry the tree cannot give, are left out and reported as `attachment.tree-entries-ignored`. An edit of
   the tree writes them no more.

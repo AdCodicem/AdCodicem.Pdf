@@ -1119,6 +1119,14 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode AttachmentRelatedFilesIgnored = Known(PdfDiagnosticCodes.AttachmentRelatedFilesIgnored);
 
     /// <summary>
+    /// The <c>/Subtype</c> of an embedded file (ISO 32000-1, 7.11.4.1) is no media type (<see cref="Documents.PdfMediaType"/>): a name of another form,
+    /// one followed by parameters among them, or no name. The attachment reads as having none (<see cref="Documents.PdfAttachment.MimeType"/>), the value
+    /// staying in the file's dictionary, which a save and a merge write as it is. Warning, with no position, reported once for each embedded file.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode AttachmentMediaTypeIgnored = Known(PdfDiagnosticCodes.AttachmentMediaTypeIgnored);
+
+    /// <summary>
     /// The embedded files' name tree (<c>/Names /EmbeddedFiles</c>) holds entries the attachments leave out: a key met again,
     /// whose later values a search through the tree never finds, a pair whose key is no string, or a node met again or that is
     /// no dictionary. The files they name are not listed (<see cref="Documents.IPdfDocument.Attachments"/>) nor carried by a

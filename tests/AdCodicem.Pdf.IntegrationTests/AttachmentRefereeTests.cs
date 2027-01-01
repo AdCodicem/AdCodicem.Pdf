@@ -97,7 +97,7 @@ public class AttachmentRefereeTests(PythonRefereeContainer referee, RefereeOutpu
             ("page", ours.Page?.Value.ToString(CultureInfo.InvariantCulture), Text(theirs.GetProperty("page"))),
             ("key", ours.Key, theirs.GetProperty("key").GetString()),
             ("file name", ours.FileName, theirs.GetProperty("fileName").GetString()),
-            ("MIME type", ours.MimeType, theirs.GetProperty("mimeType").GetString()),
+            ("MIME type", ours.MimeType?.Value, MediaType(theirs.GetProperty("mimeType").GetString())),
             ("relationship", ours.Relationship?.Value, theirs.GetProperty("relationship").GetString()),
             ("associated", ours.IsAssociated ? "true" : "false", theirs.GetProperty("associated").GetBoolean() ? "true" : "false"),
             ("SHA-256", digest, theirs.GetProperty("sha256").GetString()),
@@ -113,6 +113,9 @@ public class AttachmentRefereeTests(PythonRefereeContainer referee, RefereeOutpu
 
         return null;
     }
+
+    /// <summary>Gives the <c>/Subtype</c> pikepdf reads where it is a media type: the library reads another as none, and reports it.</summary>
+    private static string? MediaType(string? subtype) => subtype is not null && PdfMediaType.TryCreate(subtype, out _) ? subtype : null;
 
     private static string? Text(JsonElement value) =>
         value.ValueKind == JsonValueKind.Null ? null : value.GetInt32().ToString(CultureInfo.InvariantCulture);

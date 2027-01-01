@@ -467,17 +467,10 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
         return specs;
     }
 
-    private static PdfAttachmentSpec WithMediaType(PdfAttachmentSpec spec, string mime)
-    {
-        try
-        {
-            return spec with { MimeType = mime };
-        }
-        catch (ArgumentException)
-        {
-            throw new ToolUsageException($"Invalid media type '{mime.Printable()}': a type and a subtype separated by a slash, as text/xml.");
-        }
-    }
+    private static PdfAttachmentSpec WithMediaType(PdfAttachmentSpec spec, string mime) =>
+        PdfMediaType.TryCreate(mime, out var type)
+            ? spec with { MimeType = type }
+            : throw new ToolUsageException($"Invalid media type '{mime.Printable()}': a type and a subtype separated by a slash, as text/xml.");
 
     private static PdfAttachment[] Add(IPdfAttachmentCollection attachments, PdfAttachmentSpec[] specs, PdfPageIndex? page, string input)
     {
@@ -663,7 +656,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
         if (attachment.MimeType is { } mime)
         {
-            details.Add(mime.Printable());
+            details.Add(mime.Value);
         }
 
         if (attachment.Size is { } size)
@@ -730,7 +723,7 @@ internal sealed class AttachmentsCommand(IDocumentOpener opener) : IToolCommand
 
             if (attachment.MimeType is { } mime)
             {
-                writer.WriteString("mimeType", mime);
+                writer.WriteString("mimeType", mime.Value);
             }
 
             if (attachment.Size is { } size)

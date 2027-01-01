@@ -3,6 +3,7 @@ using System.Globalization;
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Metadata;
+using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -46,6 +47,9 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
     /// name —, its dictionary being copied by each (#1020).
     /// </remarks>
     private readonly HashSet<(PdfObjectId Specification, PdfObjectId? Embedded, string? Name)> _reportedRelated = [];
+
+    /// <summary>The embedded files whose media type was reported as none, so that a listing made again reports none twice.</summary>
+    private readonly HashSet<PdfObjectId> _reportedTypes = [];
 
     /// <summary>The embedded files whose streamed decoding reported a fault, so that reading one again reports none twice.</summary>
     private readonly HashSet<PdfStreamData> _reportedFaults = new(ReferenceEqualityComparer.Instance);
@@ -1085,7 +1089,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
         if (spec.MimeType is { } mime)
         {
-            dictionary.Set(PdfName.Subtype, PdfName.FromText(mime));
+            dictionary.Set(PdfName.Subtype, PdfName.FromText(mime.Value));
         }
 
         if (spec.Compress)
@@ -1580,7 +1584,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 IsAssociated = associated,
                 FileName = name ?? string.Empty,
                 Description = specification.GetRaw(Desc).AsString()?.ToText(),
-                MimeType = stream?.Dictionary.GetName(PdfName.Subtype)?.Value,
+                MimeType = stream is null ? null : MediaType(stream, ContentId(specification) ?? (value as PdfReference)?.Id ?? place.Holder, name),
                 Size = parameters.GetRaw(PdfName.Size).AsInteger() is >= 0 and var size ? size : null,
                 CreationDate = DateOf(parameters, CreationDate),
                 ModificationDate = DateOf(parameters, ModDate),
@@ -1595,6 +1599,34 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
 
             Attachments.Add(attachment);
             Places.Add(attachment, place);
+        }
+
+        /// <summary>Reads the media type of an embedded file, and reports, once for the file <paramref name="id"/> knows, one that is none.</summary>
+        private PdfMediaType? MediaType(PdfStream stream, PdfObjectId id, string? file)
+        {
+            var subtype = stream.Dictionary.GetRaw(PdfName.Subtype).Resolved();
+
+            if (subtype is null or PdfNull)
+            {
+                return null;
+            }
+
+            var name = subtype as PdfName;
+
+            if (name is not null && PdfMediaType.TryCreate(name.Value, out var type))
+            {
+                return type;
+            }
+
+            if (collection._reportedTypes.Add(id))
+            {
+                _document.Diagnostics.Record(
+                    PdfDiagnosticSeverity.Warning,
+                    PdfDiagnosticCode.AttachmentMediaTypeIgnored,
+                    $"The embedded file of {file ?? "an attachment"} has {(name is null ? "a /Subtype that is no name" : $"the /Subtype {FileQuote.Name(name)}")}, which is no media type: it reads as having none.");
+            }
+
+            return null;
         }
 
         private static string? Name(PdfDictionary specification)

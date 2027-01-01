@@ -96,7 +96,7 @@ public class ImagePageTests
     [InlineData(200.0, 200, 48, 24)]
     public void An_image_that_states_no_resolution_takes_the_fallback_and_says_so(double? fallback, double used, double width, double height)
     {
-        var options = fallback is { } value ? new PdfImagePageOptions { FallbackResolution = value } : null;
+        var options = fallback is { } value ? new PdfImagePageOptions { FallbackResolution = (PdfResolution)value } : null;
         var (columns, rows) = fallback is null ? (133, 67) : (133, 67);
 
         using var made = ImagePage.Of(ImageFiles.Jpeg(columns, rows, 1), options);
@@ -473,7 +473,7 @@ public class ImagePageTests
     [Fact]
     public void A_part_made_of_an_image_says_what_it_reads()
     {
-        var options = new PdfImagePageOptions { FallbackResolution = 300 };
+        var options = new PdfImagePageOptions { FallbackResolution = (PdfResolution)300 };
 
         Func<Stream> open = () => Stream.Null;
 
@@ -507,13 +507,13 @@ public class ImagePageTests
         FluentActions.Invoking(() => new PdfImagePageOptions { Orientation = (PdfImageOrientation)2 }).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Orientation");
         FluentActions.Invoking(() => new PdfImagePageOptions { Metadata = (PdfImageMetadataPolicy)2 }).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("Metadata");
 
-        foreach (var resolution in (double[])[9.99, 20_000.01, 0, -96, double.NaN, double.PositiveInfinity])
+        foreach (var resolution in (PdfResolution[])[(PdfResolution)9.99, (PdfResolution)20_000.01, default])
         {
             FluentActions.Invoking(() => new PdfImagePageOptions { FallbackResolution = resolution }).Should().Throw<ArgumentOutOfRangeException>().WithParameterName("FallbackResolution");
         }
 
-        new PdfImagePageOptions { FallbackResolution = 10 }.FallbackResolution.Should().Be(10);
-        new PdfImagePageOptions { FallbackResolution = 20_000 }.FallbackResolution.Should().Be(20_000);
+        new PdfImagePageOptions { FallbackResolution = (PdfResolution)10 }.FallbackResolution.Value.Should().Be(10);
+        new PdfImagePageOptions { FallbackResolution = (PdfResolution)20_000 }.FallbackResolution.Value.Should().Be(20_000);
     }
 
     [Fact]

@@ -54,7 +54,7 @@ public class AttachmentBenchmarks
             "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 10 10] >> endobj\n"
             + "3 0 obj << /Type /Page /Parent 2 0 R >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"));
         var data = _data;
-        _ = source.Attachments.Add(new PdfAttachmentSpec("data.xml", () => new MemoryStream(data)) { MimeType = "text/xml" });
+        _ = source.Attachments.Add(new PdfAttachmentSpec("data.xml", () => new MemoryStream(data)) { MimeType = (PdfMediaType)"text/xml" });
         using var output = new MemoryStream();
         _ = source.Save(output, PdfSaveOptions.Default);
         _document = new PdfReader().Open(output.ToArray());

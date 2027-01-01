@@ -31,7 +31,7 @@ internal sealed record UnpackSettings(
         {
             var reason = AttachmentsMerge.NotAdmitted(part, level) ?? file switch
             {
-                _ when file.Attachment.MimeType is null => "PDF/A asks an embedded file for its media type, which it lacks",
+                _ when file.Attachment.MimeType is null => "PDF/A asks an embedded file for its media type, which it lacks or does not write as one",
                 _ when !(file.Attachment.FileSpecification.ContainsKey(PdfName.Get("F")) && file.Attachment.FileSpecification.ContainsKey(PdfName.Get("UF"))) =>
                     "PDF/A asks an embedded file for its name under /F and /UF, one of which it lacks",
                 _ => null,

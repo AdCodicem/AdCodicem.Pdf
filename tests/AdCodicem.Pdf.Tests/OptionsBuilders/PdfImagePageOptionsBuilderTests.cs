@@ -8,7 +8,7 @@ public sealed class PdfImagePageOptionsBuilderTests() : OptionsBuilderTests<PdfI
     new("FitTo", builder => builder.FitTo(PdfRectangle.Letter, 36), options => options with { PageSize = PdfImagePageSize.Fit(PdfRectangle.Letter, 36) }),
     new("FollowExif", builder => builder.FollowExif(), options => options with { Orientation = PdfImageOrientation.Exif }),
     new("IgnoreExif", builder => builder.IgnoreExif(), options => options with { Orientation = PdfImageOrientation.AsStored }),
-    new("AssumeResolution", builder => builder.AssumeResolution(300), options => options with { FallbackResolution = 300 }),
+    new("AssumeResolution", builder => builder.AssumeResolution((PdfResolution)300), options => options with { FallbackResolution = (PdfResolution)300 }),
     new("AllowLosslessRewrites", builder => builder.AllowLosslessRewrites(), options => options with { AllowLosslessRewrites = true }),
     new("RefuseRewrites", builder => builder.RefuseRewrites(), options => options with { AllowLosslessRewrites = false }),
     new("KeepMetadata", builder => builder.KeepMetadata(), options => options with { Metadata = PdfImageMetadataPolicy.Keep }),

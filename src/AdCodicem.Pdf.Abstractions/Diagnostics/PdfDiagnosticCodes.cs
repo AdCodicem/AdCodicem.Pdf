@@ -86,6 +86,7 @@ internal static class PdfDiagnosticCodes
     internal const string PagesRepeatsCut = "pages.repeats-cut";
     internal const string AnnotationEntryIgnored = "annotation.entry-ignored";
     internal const string AttachmentRelatedFilesIgnored = "attachment.related-files-ignored";
+    internal const string AttachmentMediaTypeIgnored = "attachment.media-type-ignored";
     internal const string AttachmentTreeEntriesIgnored = "attachment.tree-entries-ignored";
     internal const string NameTreeEntriesIgnored = "names.tree-entries-ignored";
     internal const string OutlineItemsIgnored = "outline.items-ignored";

@@ -53,7 +53,7 @@ public sealed class AttachmentTests
 
         var added = document.Attachments.Add(new PdfAttachmentSpec("factur-x.xml", () => new MemoryStream(bytes))
         {
-            MimeType = "text/xml",
+            MimeType = (PdfMediaType)"text/xml",
             Description = "Factur-X invoice",
             Relationship = PdfAssociatedFileRelationship.Alternative,
             CreationDate = Created,
@@ -70,7 +70,7 @@ public sealed class AttachmentTests
         attachment.Key.Should().Be("factur-x.xml");
         attachment.FileName.Should().Be("factur-x.xml");
         attachment.Description.Should().Be("Factur-X invoice");
-        attachment.MimeType.Should().Be("text/xml");
+        attachment.MimeType.Should().Be((PdfMediaType)"text/xml");
         attachment.Relationship.Should().Be(PdfAssociatedFileRelationship.Alternative);
         attachment.IsAssociated.Should().BeTrue();
         attachment.Size.Should().Be(bytes.Length);
@@ -248,6 +248,69 @@ public sealed class AttachmentTests
             .Should().ContainSingle().Which.Message.Should().Contain("mac.txt");
     }
 
+    [Theory]
+    [InlineData("/Subtype /text#2Fxml", "text/xml", null)]
+    [InlineData("/Subtype /Text#2FXML", "Text/XML", null)]
+    [InlineData("", null, null)]
+    [InlineData("/Subtype null", null, null)]
+    [InlineData("/Subtype 99 0 R", null, null)]
+    [InlineData("/Subtype /xml", null, "*a.xml has the /Subtype /xml, which is no media type*")]
+    [InlineData("/Subtype /text#2Fxml;#20charset=utf-8", null, "*a.xml has the /Subtype /text#2Fxml;#20charset=utf-8, which is no media type*")]
+    [InlineData("/Subtype /", null, "*a.xml has the /Subtype /, which is no media type*")]
+    [InlineData("/Subtype (text/xml)", null, "*a.xml has a /Subtype that is no name, which is no media type*")]
+    public void A_media_type_is_read_as_the_file_writes_it_and_one_that_is_none_is_read_as_absent_and_reported_once(string subtype, string? read, string? message)
+    {
+        // Two file specifications name one file, and the document lists them again once it is edited.
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(a) 4 0 R (b) 6 0 R] >> >> >>",
+            Pages,
+            Page,
+            "<< /Type /Filespec /F (a.xml) /EF << /F 5 0 R >> >>",
+            Data($"/Type /EmbeddedFile {subtype}", "data"),
+            "<< /Type /Filespec /F (b.xml) /EF << /F 5 0 R >> >>");
+
+        document.Attachments.Select(attachment => attachment.MimeType?.Value).Should().Equal(read, read);
+        _ = document.Attachments.Add(Spec("other.txt", "x"));
+        document.Attachments.Should().HaveCount(3);
+
+        var reports = document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentMediaTypeIgnored).ToList();
+        reports.Should().HaveCount(message is null ? 0 : 1);
+        reports.Should().OnlyContain(report => report.Severity == PdfDiagnosticSeverity.Warning);
+        reports.Select(report => report.Message).Should().AllSatisfy(text => text.Should().Match(message));
+    }
+
+    [Fact]
+    public void A_media_type_that_is_none_is_reported_for_each_file_and_its_quote_is_bounded()
+    {
+        using var document = Open(
+            "<< /Type /Catalog /Pages 2 0 R /AF [<< /Type /Filespec /EF << /F 4 0 R >> >> << /Type /Filespec /F (b.txt) /EF << /F 5 0 R >> >>] >>",
+            Pages,
+            Page,
+            Data($"/Subtype /{new string('x', 100_000)}", "data"),
+            Data("/Subtype /y", "other"));
+
+        document.Attachments.Should().HaveCount(2).And.OnlyContain(attachment => attachment.MimeType == null);
+
+        var reports = document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentMediaTypeIgnored).Select(report => report.Message).ToList();
+        reports.Should().HaveCount(2);
+        reports[0].Should().StartWith("The embedded file of an attachment has the /Subtype /xxx").And.Contain("of 100000 bytes");
+        reports[0].Length.Should().BeLessThan(400);
+        reports[1].Should().Contain("b.txt");
+    }
+
+    [Fact]
+    public void A_media_type_is_written_as_it_was_given()
+    {
+        using var document = Open(Catalog, Pages, Page);
+        _ = document.Attachments.Add(Spec("a.xml", "a") with { MimeType = (PdfMediaType)"Text/XML" });
+        using var output = new MemoryStream();
+        _ = document.Save(output);
+
+        using var written = new PdfReader().Open(output.ToArray(), cancellationToken: TestContext.Current.CancellationToken);
+
+        written.Attachments.Single().MimeType!.Value.Value.Should().Be("Text/XML");
+    }
+
     [Fact]
     public void Related_files_of_a_specification_written_directly_are_reported_once_however_its_holder_is_edited()
     {
@@ -421,7 +484,7 @@ public sealed class AttachmentTests
     public void A_file_refused_among_files_added_together_leaves_the_document_as_it_was()
     {
         using var document = Claiming("pdfaid:part=\"3\" pdfaid:conformance=\"B\"");
-        var typed = Spec("a.xml", "a") with { MimeType = "text/xml", Relationship = PdfAssociatedFileRelationship.Data };
+        var typed = Spec("a.xml", "a") with { MimeType = (PdfMediaType)"text/xml", Relationship = PdfAssociatedFileRelationship.Data };
         var attachments = document.Attachments;
 
         attachments.Invoking(list => list.AddRange([typed, typed])).Should().Throw<ArgumentException>()
@@ -1391,7 +1454,7 @@ public sealed class AttachmentTests
         var pinned = document.Attachments.Add(
             (PdfPageIndex)0,
             new PdfRectangle(30.5, 40, 10, 20),
-            new PdfAttachmentSpec("figures.csv", () => new MemoryStream(bytes)) { Description = "The figures", MimeType = "text/csv" });
+            new PdfAttachmentSpec("figures.csv", () => new MemoryStream(bytes)) { Description = "The figures", MimeType = (PdfMediaType)"text/csv" });
 
         pinned.Level.Should().Be(PdfAttachmentLevel.Page);
         pinned.Page.Should().Be((PdfPageIndex)0);
@@ -1401,7 +1464,7 @@ public sealed class AttachmentTests
         var attachment = saved.Attachments.Single();
         attachment.Level.Should().Be(PdfAttachmentLevel.Page);
         attachment.FileName.Should().Be("figures.csv");
-        attachment.MimeType.Should().Be("text/csv");
+        attachment.MimeType.Should().Be((PdfMediaType)"text/csv");
         Read(attachment).Should().Equal(bytes);
         var annotations = saved.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Annots)!;
         annotations.Count.Should().Be(2, "the page's own annotation stays");
@@ -1588,7 +1651,7 @@ public sealed class AttachmentTests
     public void A_document_that_claims_pdf_a_takes_a_pin_that_keeps_the_claim(string claim, bool associated)
     {
         using var document = Claiming(claim, fifth: "<< /N 3 /Length 1 >>\nstream\nx\nendstream", catalog: Intent);
-        var spec = Spec("a.pdf", "a") with { MimeType = "application/pdf", Relationship = PdfAssociatedFileRelationship.Supplement, IsPdfA = true };
+        var spec = Spec("a.pdf", "a") with { MimeType = (PdfMediaType)"application/pdf", Relationship = PdfAssociatedFileRelationship.Supplement, IsPdfA = true };
 
         var pinned = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(10, 10, 50, 20), spec);
 
@@ -2028,7 +2091,7 @@ public sealed class AttachmentTests
         var page = document.Attachments.First(attachment => attachment.Level == PdfAttachmentLevel.Page && attachment.IsAssociated == (edit is 1 or 2));
         Action act = edit switch
         {
-            1 => () => document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = "text/plain" }),
+            1 => () => document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = (PdfMediaType)"text/plain" }),
             3 => () => new PdfAnnotator().Remove(document, PdfAnnotationFilter.Default),
             4 => () => new PdfAnnotator().Flatten(document),
             _ => () => document.Attachments.Remove(page),
@@ -2049,7 +2112,7 @@ public sealed class AttachmentTests
             catalog: "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R] >> >>");
         var page = document.Attachments.First(attachment => attachment.Level == PdfAttachmentLevel.Page);
 
-        _ = document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = "text/plain" });
+        _ = document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = (PdfMediaType)"text/plain" });
 
         document.Attachments.Should().Contain(attachment => attachment.FileName == "a.txt" && !attachment.IsAssociated, "ISO 19005-4 asks no embedded file to be associated");
     }
@@ -2064,7 +2127,7 @@ public sealed class AttachmentTests
             Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
             catalog: "/Names << /EmbeddedFiles << /Names [(a.txt) 5 0 R] >> >>");
         var page = document.Attachments.First(attachment => attachment.Level == PdfAttachmentLevel.Page);
-        FluentActions.Invoking(() => document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = "text/plain" }))
+        FluentActions.Invoking(() => document.Attachments.Replace(page, Spec("b.txt", "b") with { MimeType = (PdfMediaType)"text/plain" }))
             .Should().Throw<PdfConformanceException>();
         var mine = document.AddObject(((PdfDictionary)document.GetObject(5)).Clone());
         var held = ((PdfDictionary)document.GetObject(3)).Clone();
@@ -2433,7 +2496,7 @@ public sealed class AttachmentTests
             Data("/Type /EmbeddedFile /Subtype /text#2Fplain", "a"),
             more: ["<< /Type /Annot /Subtype /FileAttachment /Rect [0 0 10 10] /FS 5 0 R /AF [5 0 R] >>"]);
         var content = new MemoryStream("do-not-ship-71aa"u8.ToArray());
-        _ = document.Attachments.Add(new PdfObjectId(7, 0), new PdfAttachmentSpec("added-3f0e.txt", content) { Compress = false, MimeType = "text/plain" });
+        _ = document.Attachments.Add(new PdfObjectId(7, 0), new PdfAttachmentSpec("added-3f0e.txt", content) { Compress = false, MimeType = (PdfMediaType)"text/plain" });
         var association = document.Attachments.Single(attachment => attachment.Level == PdfAttachmentLevel.Annotation && attachment.FileName == "a.txt");
         FluentActions.Invoking(() => document.Attachments.Remove(association)).Should().Throw<PdfConformanceException>();
 
@@ -2526,7 +2589,7 @@ public sealed class AttachmentTests
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = cut ? 2048 : PdfReaderLimits.Default.MaxStreamLength } };
         using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
 
-        _ = document.Attachments.Add(Spec("a.txt", "a") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data });
+        _ = document.Attachments.Add(Spec("a.txt", "a") with { MimeType = (PdfMediaType)"text/plain", Relationship = PdfAssociatedFileRelationship.Data });
 
         document.Diagnostics.Select(diagnostic => diagnostic.Code).Should().Equal(
             cut ? [PdfDiagnosticCode.LimitStreamLength] : [],
@@ -2548,7 +2611,7 @@ public sealed class AttachmentTests
         var options = new PdfReaderOptions { Limits = PdfReaderLimits.Default with { MaxStreamLength = 2048 } };
         using var document = new PdfReader(options).Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
 
-        FluentActions.Invoking(() => document.Attachments.Add(Spec("a.txt", "a") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data }))
+        FluentActions.Invoking(() => document.Attachments.Add(Spec("a.txt", "a") with { MimeType = (PdfMediaType)"text/plain", Relationship = PdfAssociatedFileRelationship.Data }))
             .Should().Throw<PdfConformanceException>("what is past the cut may give another level: the claim is read as PDF/A-4's, the strictest")
             .WithMessage("The document claims PDF/A-4, which admits an embedded file only where it is itself PDF/A*");
     }
@@ -2636,7 +2699,7 @@ public sealed class AttachmentTests
         var version = document.ChangeVersion;
         var spec = Spec("a.txt", "a") with
         {
-            MimeType = mime ? "text/plain" : null,
+            MimeType = mime ? (PdfMediaType)"text/plain" : null,
             Relationship = related ? PdfAssociatedFileRelationship.Data : null,
             IsPdfA = pdfA,
         };
@@ -2676,7 +2739,7 @@ public sealed class AttachmentTests
     public void A_file_associated_with_a_page_or_an_annotation_takes_the_unspecified_relationship_pdf_a_3_asks_for()
     {
         using var document = Claiming("pdfaid:part=\"3\" pdfaid:conformance=\"B\"", "<< /Type /Page /Parent 2 0 R /Annots [5 0 R] >>", "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] >>");
-        var spec = Spec("a.txt", "a") with { MimeType = "text/plain" };
+        var spec = Spec("a.txt", "a") with { MimeType = (PdfMediaType)"text/plain" };
 
         document.Attachments.Add((PdfPageIndex)0, spec).Relationship.Should().Be(PdfAssociatedFileRelationship.Unspecified);
         document.Attachments.Add(new PdfObjectId(5, 0), spec).Relationship.Should().Be(PdfAssociatedFileRelationship.Unspecified);
@@ -2686,7 +2749,7 @@ public sealed class AttachmentTests
     public void A_packet_that_does_not_parse_holds_pdf_a_4_to_its_base_level()
     {
         using var document = Claiming("pdfaid:part=\"4\" pdfaid:conformance=\"F\"", parses: false);
-        var spec = Spec("a.txt", "a") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data };
+        var spec = Spec("a.txt", "a") with { MimeType = (PdfMediaType)"text/plain", Relationship = PdfAssociatedFileRelationship.Data };
 
         FluentActions.Invoking(() => document.Attachments.Add(spec)).Should().Throw<PdfConformanceException>()
             .WithMessage("The document claims PDF/A-4, which admits an embedded file only where it is itself PDF/A-1, PDF/A-2 or PDF/A-4*");
@@ -2710,13 +2773,13 @@ public sealed class AttachmentTests
 
         FluentActions.Invoking(() => document.Attachments.Replace(associated, Spec("c.txt", "c")))
             .Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3, which asks an embedded file for its media type*");
-        FluentActions.Invoking(() => document.Attachments.Replace(held, Spec("c.txt", "c") with { MimeType = "text/plain" }))
+        FluentActions.Invoking(() => document.Attachments.Replace(held, Spec("c.txt", "c") with { MimeType = (PdfMediaType)"text/plain" }))
             .Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3, which asks an embedded file for its relationship*");
-        FluentActions.Invoking(() => document.Attachments.Replace(held, Spec("c.txt", "c") with { MimeType = "text/plain", Relationship = PdfAssociatedFileRelationship.Data }))
+        FluentActions.Invoking(() => document.Attachments.Replace(held, Spec("c.txt", "c") with { MimeType = (PdfMediaType)"text/plain", Relationship = PdfAssociatedFileRelationship.Data }))
             .Should().Throw<PdfConformanceException>().WithMessage("The document claims PDF/A-3, which asks an embedded file to be associated*remove it, and add the file with a relationship*");
         document.ChangeVersion.Should().Be(version, "nothing changed");
 
-        document.Attachments.Replace(associated, Spec("c.txt", "c") with { MimeType = "text/plain" }).Relationship
+        document.Attachments.Replace(associated, Spec("c.txt", "c") with { MimeType = (PdfMediaType)"text/plain" }).Relationship
             .Should().Be(PdfAssociatedFileRelationship.Source, "the file takes the relationship of the one it replaces");
     }
 
@@ -2758,12 +2821,9 @@ public sealed class AttachmentTests
             .WithParameterName("content");
         FluentActions.Invoking(() => Spec("a", "a") with { Key = string.Empty }).Should().Throw<ArgumentException>();
 
-        foreach (var invalid in (string[])["text", "/xml", "text/", "text/x ml", "-a/b", "a/" + new string('b', 128)])
-        {
-            FluentActions.Invoking(() => Spec("a", "a") with { MimeType = invalid }).Should().Throw<ArgumentException>(invalid);
-        }
-
-        (Spec("a", "a") with { MimeType = "application/vnd.ms-excel.sheet.macroEnabled.12" }).MimeType.Should().NotBeNull();
+#pragma warning disable VO0010 // What a caller without the analyzer may write is what is tested.
+        FluentActions.Invoking(() => Spec("a", "a") with { MimeType = default(PdfMediaType) }).Should().Throw<ArgumentException>().WithParameterName("MimeType");
+#pragma warning restore VO0010
         PdfAssociatedFileRelationship.TryCreate(string.Empty, out _).Should().BeFalse();
         PdfAssociatedFileRelationship.TryCreate("A\0", out _).Should().BeFalse();
         PdfAssociatedFileRelationship.SchemaFile.Value.Should().Be("Schema");
