@@ -367,4 +367,52 @@ public class CustomPropertyTests
         style.CustomProperties.Find("--b")!.Text.Should().Be("7px");
         style.ValueOf("font-size").Should().Be("16px");
     }
+
+    /// <summary>What a text leaves open is closed, and a backslash at its end is dropped in a string and U+FFFD elsewhere (CSS Syntax 3, sections 4.3.5 to 4.3.7).</summary>
+    [Theory]
+    [InlineData(@"{ b [c", "{ b [c]}")]
+    [InlineData(@"[var(--b)", "[/**/x/**/]")]
+    [InlineData(@"{a:b} [c] (d)", "{a:b} [c] (d)")]
+    [InlineData(@"""x", @"""x""")]
+    [InlineData(@"""x\", @"""x""")]
+    [InlineData(@"""x\\", @"""x\\""")]
+    [InlineData(@"""\", @"""""")]
+    [InlineData(@"'x\", "'x'")]
+    [InlineData(@"url(x", "url(x)")]
+    [InlineData(@"url(x\", "url(x\\\uFFFD)")]
+    [InlineData(@"x\", "x\\\uFFFD")]
+    [InlineData(@"x\\", @"x\\")]
+    [InlineData(@"#\", "#\\\uFFFD")]
+    [InlineData(@"\", "\\\uFFFD")]
+    [InlineData(@"var(--b) \", "x/**/ \\\uFFFD")]
+    public void What_the_end_of_the_text_leaves_open_is_closed(string value, string expected) =>
+        (new StyleBench().Resolve($"--b: x; --a: {value}").CustomProperties.Find("--a")?.Text).Should().Be(expected);
+
+    [Theory]
+    [InlineData("<time>", "250ms", "0.25s")]
+    [InlineData("<time>", "max(1s, 2s)", "2s")]
+    [InlineData("<time>", "calc(1s * sign(1em))", "1s")]
+    [InlineData("<resolution>", "192dpi", "2dppx")]
+    [InlineData("<resolution>", "max(1dppx, 2dppx)", "2dppx")]
+    [InlineData("<resolution>", "calc(1dppx * sign(1em))", "1dppx")]
+    public void A_time_or_a_resolution_is_in_its_own_unit(string syntax, string value, string expected) =>
+        (new StyleBench($"@property --t {{ syntax: '{syntax}'; inherits: false; initial-value: {(syntax == "<time>" ? "0s" : "3dppx")} }}")
+            .Resolve($"--t: {value}").CustomProperties.Find("--t")?.Text).Should().Be(expected);
+
+    /// <summary>The size of the font is given by what is in units of it.</summary>
+    [Fact]
+    public void A_cycle_is_found_through_all()
+    {
+        var bench = new StyleBench("@property --t { syntax: '<length>'; inherits: false; initial-value: 1px }");
+
+        bench.Resolve("--t: 2em; all: var(--t)").ValueOf("font-size").Should().Be("16px");
+        bench.Findings.All.Should().Contain(one => one.Code == PdfDiagnosticCode.CssCustomPropertyCycle);
+    }
+
+    [Theory]
+    [InlineData("syntax: '<length>'; inherits: false; initial-value: 1px; initial-value: var()", "1px")]
+    [InlineData("syntax: 'default'; inherits: false; initial-value: default", null)]
+    [InlineData("syntax: 'inherit'; inherits: false; initial-value: inherit", null)]
+    public void A_descriptor_that_does_not_read_is_not_there(string descriptors, string? expected) =>
+        (new StyleBench($"@property --t {{ {descriptors} }}").Resolve(string.Empty).CustomProperties.Find("--t")?.Text).Should().Be(expected);
 }

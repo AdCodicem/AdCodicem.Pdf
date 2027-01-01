@@ -84,10 +84,15 @@ internal sealed class RegisteredFontMeasures(IPdfFontRegistry fonts) : IFontMeas
         KeywordValue { Keyword: Keyword.Serif or Keyword.UiSerif } => PdfFontFamily.Serif,
         KeywordValue { Keyword: Keyword.SansSerif or Keyword.SystemUi or Keyword.UiSansSerif or Keyword.UiRounded } => PdfFontFamily.SansSerif,
         KeywordValue { Keyword: Keyword.Monospace or Keyword.UiMonospace } => PdfFontFamily.Monospace,
-        IdentValue { Name: { Length: <= LongestName } text } when PdfFontFamily.TryCreate(text, out var family) => family,
-        StringValue { Text: var text } when PdfFontFamily.TryCreate(text, out var family) => family,
+        // The generic ones are keywords: what has the name of one otherwise was between quotes, and is a font of that name, which the registry cannot tell from
+        // the generic family. It is taken for one that is not there.
+        IdentValue { Name: { Length: <= LongestName } text } when PdfFontFamily.TryCreate(text, out var family) && !IsGeneric(family) => family,
+
+        StringValue { Text: var text } when PdfFontFamily.TryCreate(text, out var family) && !IsGeneric(family) => family,
         _ => null,
     };
+
+    private static bool IsGeneric(PdfFontFamily family) => family == PdfFontFamily.Serif || family == PdfFontFamily.SansSerif || family == PdfFontFamily.Monospace;
 
     private FontRatios Measure(PdfFamilyTextFont font)
     {

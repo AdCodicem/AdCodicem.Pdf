@@ -236,17 +236,21 @@ internal sealed class TokenTemplate
         private TokenTemplate Close()
         {
             ref readonly var last = ref tokens[end - 1];
-            AddText(Math.Max(last.End, _start));
+            var isCut = last.Kind is CssTokenKind.String or CssTokenKind.Url && (last.Flags & CssTokenFlags.Unterminated) != 0;
 
-            if (last.Kind is CssTokenKind.String or CssTokenKind.Url && (last.Flags & CssTokenFlags.Unterminated) != 0)
-            {
-                // A backslash that ends the text escapes nothing in a string, and is U+FFFD elsewhere: an escaped U+FFFD is the same.
-                AddLiteral(HasLoneBackslash(last) ? "\uFFFD" : string.Empty);
-                AddLiteral(last.Kind == CssTokenKind.Url ? ")" : tokens.Text[last.Start..(last.Start + 1)]);
-            }
-            else if (last.Kind is not CssTokenKind.String && HasLoneBackslash(last))
+            // A backslash that ends the text escapes nothing in a string, and is U+FFFD elsewhere (CSS Syntax 3, sections 4.3.5 and 4.3.7): an escaped U+FFFD is
+            // the same.
+            var hasLoneBackslash = (isCut || last.Kind is not CssTokenKind.String) && HasLoneBackslash(last);
+            AddText(Math.Max(hasLoneBackslash && last.Kind is CssTokenKind.String ? last.End - 1 : last.End, _start));
+
+            if (hasLoneBackslash && last.Kind is not CssTokenKind.String)
             {
                 AddLiteral("\uFFFD");
+            }
+
+            if (isCut)
+            {
+                AddLiteral(last.Kind == CssTokenKind.Url ? ")" : tokens.Text[last.Start..(last.Start + 1)]);
             }
 
             while (_open.TryPop(out var opened))
