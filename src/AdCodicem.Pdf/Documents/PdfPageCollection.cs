@@ -1127,6 +1127,18 @@ public sealed class PdfPageCollection : IPdfPageCollection
     private void Settle() => _state = _document.ChangeState;
 
     /// <summary>
+    /// Notes that the edits made since the document was at <paramref name="before"/> wrote no node of the tree, and listed no page: the list walked then stands, which an edit for
+    /// each page of a document would otherwise have walked again each time.
+    /// </summary>
+    internal void Stand(long before)
+    {
+        if (_state == before)
+        {
+            Settle();
+        }
+    }
+
+    /// <summary>
     /// Makes <paramref name="edit"/>, which puts <paramref name="mark"/> in the place of what is <paramref name="replaced"/>, and takes out what went with that; neither
     /// where either fails.
     /// </summary>

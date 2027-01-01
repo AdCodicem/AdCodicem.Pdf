@@ -530,6 +530,28 @@ public sealed class AnnotatorTests
         document.Annotations.Should().ContainSingle();
     }
 
+    [Fact]
+    public void Annotating_a_page_costs_no_more_where_the_document_has_thousands()
+    {
+        const int Count = 100;
+        using var document = Open([.. Enumerable.Repeat(string.Empty, 3000)]);
+        _ = Annotator.Add(document, default, PdfNote.At(20, 20));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        for (var i = 1; i <= Count; i++)
+        {
+            _ = Annotator.Add(document, (PdfPageIndex)i, PdfNote.At(20, 20));
+        }
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(Count * 64L * 1024, "the list of the pages alone, walked again for each, takes ten times as much");
+
+        // What changes the pages between two annotations is seen all the same.
+        document.Pages.RemoveAt((PdfPageIndex)0);
+        Annotator.Add(document, (PdfPageIndex)(Count - 1), PdfNote.At(40, 20)).Page.Should().Be((PdfPageIndex)(Count - 1));
+        document.Annotations.Count(annotation => annotation.Subtype == PdfAnnotationSubtype.Text && annotation.Page == (PdfPageIndex)(Count - 1)).Should().Be(2);
+        document.Pages.Count.Should().Be(2999);
+    }
+
     private static PdfDictionary Dictionary(PdfDocument document, PdfAnnotation annotation) => (PdfDictionary)document.GetObject(annotation.Id!.Value);
 
     private static PdfDocument Open(params string[] pages) => (PdfDocument)new PdfReader().Open(ImposedDocument.Of(pages));
