@@ -1674,9 +1674,17 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode ContentOperandsDropped;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode CssCustomPropertyCycle;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode CssInvalidAtComputedValueTime;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode CssPropertyUnsupported;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode CssSelectorUnsupported;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode CssSyntaxError;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode CssValueUnsupported;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode FilterChecksumMismatch;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -1719,6 +1727,8 @@ namespace AdCodicem.Pdf.Diagnostics
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitCharstringOperations;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitContentCheck;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitCustomPropertyExpansion;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitDecodedStream;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -6982,6 +6992,7 @@ namespace AdCodicem.Pdf.Html
     {
         public PdfRenderLimits() { }
         public int MaxBoxDepth { get; init; }
+        public int MaxCustomPropertyExpansion { get; init; }
         public int MaxDocumentLength { get; init; }
         public int MaxNodes { get; init; }
         public int MaxPages { get; init; }
@@ -6995,6 +7006,7 @@ namespace AdCodicem.Pdf.Html
     {
         public AdCodicem.Pdf.Html.PdfRenderLimits Build() { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapBoxDepth(int limit) { }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapCustomPropertyExpansion(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapDocumentLength(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapNodes(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapPages(int limit) { }

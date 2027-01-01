@@ -27,7 +27,7 @@ public class FuzzingCssTests
 
         for (var seed = 0; seed < Campaign.Mutations; seed++)
         {
-            var mutant = Mutate(original, new Random(seed));
+            var mutant = Mutate(original, Breaks, new Random(seed));
             var allocated = GC.GetAllocatedBytesForCurrentThread();
             var used = ThreadCpuTime.Used;
             var text = CssEncoding.Decode(mutant);
@@ -105,7 +105,8 @@ public class FuzzingCssTests
         }
     }
 
-    private static string StyleOf(string html)
+    /// <summary>Gives the stylesheet a document starts with.</summary>
+    internal static string StyleOf(string html)
     {
         var start = html.IndexOf("<style", StringComparison.Ordinal);
         start = html.IndexOf('>', start) + 1;
@@ -113,7 +114,8 @@ public class FuzzingCssTests
         return html[start..html.IndexOf("</style>", start, StringComparison.Ordinal)];
     }
 
-    private static byte[] Mutate(byte[] original, Random random)
+    /// <summary>Changes a text in a few places.</summary>
+    internal static byte[] Mutate(byte[] original, byte[][] breaks, Random random)
     {
         var mutant = new List<byte>(original);
 
@@ -131,7 +133,7 @@ public class FuzzingCssTests
                     mutant.RemoveRange(at, length);
                     break;
                 case 2:
-                    mutant.InsertRange(at, Breaks[random.Next(Breaks.Length)]);
+                    mutant.InsertRange(at, breaks[random.Next(breaks.Length)]);
                     break;
                 case 3:
                     mutant.InsertRange(random.Next(mutant.Count), mutant.GetRange(at, length));

@@ -1,0 +1,3553 @@
+align-content: baseline
+align-content: inset
+align-content: max-content
+align-content: none
+align-content: normal
+align-content: safe end
+align-content: space-around
+align-content: start
+align-content: visible
+align-items: 3.33%
+align-items: baseline
+align-items: end
+align-items: from-font overline underline blink line-through
+align-items: none
+align-items: normal
+align-items: self-start
+align-items: start
+align-items: stretch
+align-self: -2.92q
+align-self: alternate-reverse , normal , normal
+align-self: auto
+align-self: baseline
+align-self: both-edges stable
+align-self: end
+align-self: medium thick
+align-self: normal
+align-self: self-start
+align-self: stretch
+all: 1px
+all: inherit
+all: initial
+all: unset
+aspect-ratio: #123 medium hidden
+aspect-ratio: -1
+aspect-ratio: 0
+aspect-ratio: 1
+aspect-ratio: 1 auto
+aspect-ratio: 1.78
+aspect-ratio: 1/0
+aspect-ratio: 16 / 9 auto
+aspect-ratio: 16/9
+aspect-ratio: 8.59 / 1
+aspect-ratio: auto
+aspect-ratio: auto 1
+aspect-ratio: auto 5.16 / calc(3.97)
+aspect-ratio: auto calc(4.01)
+aspect-ratio: calc(1/2)
+aspect-ratio: calc(5.95) auto
+aspect-ratio: center
+aspect-ratio: none
+aspect-ratio: nonzero
+background-attachment: --dashed
+background-attachment: auto
+background-attachment: calc(4.26px)
+background-attachment: fixed
+background-attachment: none
+background-blend-mode: --dashed
+background-blend-mode: auto
+background-blend-mode: calc(4.26px)
+background-blend-mode: hard-light
+background-blend-mode: none
+background-clip: --dashed
+background-clip: auto
+background-clip: calc(4.26px)
+background-clip: none
+background-clip: padding-box
+background-color: RebeccaPurple
+background-color: auto
+background-color: calc(4.26px)
+background-color: center
+background-color: currentcolor
+background-color: hsl(120deg, 50%, 50%)
+background-color: position weight style
+background-color: rgb(1 2 3 / 40%)
+background-color: rgb(1, 2, 3)
+background-color: transparent
+background-image: -1.19vw
+background-image: block
+background-image: none
+background-image: simplified
+background-image: url(a.png)
+background-origin: --dashed
+background-origin: auto
+background-origin: calc(4.26px)
+background-origin: none
+background-origin: padding-box
+background-position: 10px
+background-position: 10px 20px
+background-position: 10px 20px 30px
+background-position: 10px left
+background-position: bottom -7.76% left
+background-position: bottom right -1.18em
+background-position: calc(1.02%)
+background-position: calc(10px) top
+background-position: center 10px top
+background-position: center center
+background-position: left
+background-position: left 10px
+background-position: left 10px top
+background-position: left 10px top 20px
+background-position: left left
+background-position: left top 10px
+background-position: no-limit
+background-position: none
+background-position: right -5px top
+background-position: right 10% bottom 5px
+background-position: right top 0
+background-position: top 20px left 10px
+background-position: top left
+background-repeat: -5.25rem
+background-repeat: auto
+background-repeat: inter-word
+background-repeat: no-repeat repeat
+background-repeat: repeat
+background-repeat: repeat repeat repeat
+background-repeat: repeat space
+background-repeat: repeat-x
+background-repeat: repeat-x repeat-y
+background-repeat: repeat-y
+background-repeat: round
+background-repeat: solid
+background-repeat: space round
+background-size: "Zeta 2" , Zeta Sans , system-ui
+background-size: -1px
+background-size: 10px
+background-size: 10px 20px 30px
+background-size: 10px auto
+background-size: 50%
+background-size: 8.39pc
+background-size: auto
+background-size: auto auto
+background-size: calc(-8.31vmin)
+background-size: contain
+background-size: cover
+background-size: cover 10px
+background-size: none
+background-size: stroke-box
+background: #12345678 thick
+background: 0 0
+background: 10px left
+background: auto
+background: border-box
+background: border-box padding-box
+background: center / cover red
+background: center/cover
+background: content-box padding-box border-box
+background: cover
+background: inherit
+background: left 10px top
+background: left 10px top 5px
+background: left top 10px
+background: linear-gradient(0, red,blue)
+background: linear-gradient(45, red,blue)
+background: linear-gradient(90deg,red)
+background: linear-gradient(red,,blue)
+background: linear-gradient(red,blue)
+background: linear-gradient(to, red,blue)
+background: no-repeat repeat
+background: none
+background: none none
+background: red
+background: red url(a) no-repeat 10px 20px / 30px fixed
+background: red, blue
+background: repeat-x repeat
+background: scroll left bottom repeat-x
+background: scroll local
+background: scroll repeat-y transparent
+background: top 10px
+background: top left
+background: url(a)
+background: url(a) red, url(b)
+background: x
+block-size: auto
+block-size: inset
+block-size: markers
+block-size: max-content
+block-size: min-content
+block-size: none
+block-size: visible
+bookmark-label: #123
+bookmark-label: 8.31pc
+bookmark-label: normal
+bookmark-label: transparent red
+bookmark-level: 0
+bookmark-level: auto auto auto
+bookmark-level: thick currentcolor dotted
+bookmark-level: url(a.png)
+bookmark-state: 0
+bookmark-state: auto
+bookmark-state: auto auto auto
+bookmark-state: thick currentcolor dotted
+border-block-color: RebeccaPurple
+border-block-color: calc(4.26px)
+border-block-color: currentcolor
+border-block-color: none
+border-block-color: red
+border-block-color: rgb(1 2 3 / 40%) rgb(1, 2, 3)
+border-block-color: rgb(1, 2, 3) RebeccaPurple
+border-block-color: stroke
+border-block-color: transparent
+border-block-end-color: RebeccaPurple
+border-block-end-color: auto
+border-block-end-color: calc(4.26px)
+border-block-end-color: center
+border-block-end-color: currentcolor
+border-block-end-color: hsl(120deg, 50%, 50%)
+border-block-end-color: position weight style
+border-block-end-color: rgb(1 2 3 / 40%)
+border-block-end-color: rgb(1, 2, 3)
+border-block-end-color: transparent
+border-block-end-style: -2.92q
+border-block-end-style: both-edges stable
+border-block-end-style: groove
+border-block-end-style: hidden
+border-block-end-style: inset
+border-block-end-style: medium thick
+border-block-end-style: none
+border-block-end-style: outset
+border-block-end-style: red
+border-block-end-style: ridge
+border-block-end-style: solid
+border-block-end-width: 4.04vmin
+border-block-end-width: 4.88em
+border-block-end-width: 6.47vmax
+border-block-end-width: auto
+border-block-end-width: calc(4.26px)
+border-block-end-width: calc(8.57px)
+border-block-end-width: center
+border-block-end-width: medium
+border-block-end-width: none
+border-block-end-width: thick
+border-block-end: #123 4.14vmax
+border-block-end: 8.23vw
+border-block-end: border-box
+border-block-end: dashed
+border-block-end: double thin
+border-block-end: medium outset
+border-block-end: minmax( min-content , 8.32%)
+border-block-end: red thick
+border-block-end: rgb(1 2 3 / 40%) thin hidden
+border-block-end: table-caption
+border-block-end: thick rgb(1, 2, 3) solid
+border-block-end: url("b c.png")
+border-block-start-color: RebeccaPurple
+border-block-start-color: auto
+border-block-start-color: calc(4.26px)
+border-block-start-color: center
+border-block-start-color: currentcolor
+border-block-start-color: hsl(120deg, 50%, 50%)
+border-block-start-color: position weight style
+border-block-start-color: rgb(1 2 3 / 40%)
+border-block-start-color: rgb(1, 2, 3)
+border-block-start-color: transparent
+border-block-start-style: -2.92q
+border-block-start-style: both-edges stable
+border-block-start-style: groove
+border-block-start-style: hidden
+border-block-start-style: inset
+border-block-start-style: medium thick
+border-block-start-style: none
+border-block-start-style: outset
+border-block-start-style: red
+border-block-start-style: ridge
+border-block-start-style: solid
+border-block-start-width: 4.04vmin
+border-block-start-width: 4.88em
+border-block-start-width: 6.47vmax
+border-block-start-width: auto
+border-block-start-width: calc(4.26px)
+border-block-start-width: calc(8.57px)
+border-block-start-width: center
+border-block-start-width: medium
+border-block-start-width: none
+border-block-start-width: thick
+border-block-start: #123 4.14vmax
+border-block-start: 8.23vw
+border-block-start: border-box
+border-block-start: dashed
+border-block-start: double thin
+border-block-start: medium outset
+border-block-start: minmax( min-content , 8.32%)
+border-block-start: red thick
+border-block-start: rgb(1 2 3 / 40%) thin hidden
+border-block-start: table-caption
+border-block-start: thick rgb(1, 2, 3) solid
+border-block-start: url("b c.png")
+border-block-style: auto
+border-block-style: dashed inset
+border-block-style: dashed solid
+border-block-style: groove solid
+border-block-style: inset
+border-block-style: inset inset
+border-block-style: none
+border-block-style: ridge
+border-block-width: -5.25rem
+border-block-width: 0.22mm
+border-block-width: 4.88em
+border-block-width: 6.95em
+border-block-width: 7.92em 5.31vmin
+border-block-width: auto
+border-block-width: medium medium
+border-block-width: medium thick
+border-block-width: rgb(1 2 3 / 40%)
+border-block-width: thick thick
+border-block-width: thin thick
+border-block-width: thin thin
+border-block: #123 4.14vmax
+border-block: 8.23vw
+border-block: border-box
+border-block: dashed
+border-block: double thin
+border-block: medium outset
+border-block: minmax( min-content , 8.32%)
+border-block: red thick
+border-block: rgb(1 2 3 / 40%) thin hidden
+border-block: table-caption
+border-block: thick rgb(1, 2, 3) solid
+border-block: url("b c.png")
+border-bottom-color: RebeccaPurple
+border-bottom-color: auto
+border-bottom-color: calc(4.26px)
+border-bottom-color: center
+border-bottom-color: currentcolor
+border-bottom-color: hsl(120deg, 50%, 50%)
+border-bottom-color: position weight style
+border-bottom-color: rgb(1 2 3 / 40%)
+border-bottom-color: rgb(1, 2, 3)
+border-bottom-color: transparent
+border-bottom-left-radius: 0
+border-bottom-left-radius: 0 8.59px
+border-bottom-left-radius: 0.59em calc(7.48pc)
+border-bottom-left-radius: 4.3% calc(8.57%)
+border-bottom-left-radius: 7.36pc 6%
+border-bottom-left-radius: 7.94em
+border-bottom-left-radius: auto
+border-bottom-left-radius: calc(1.48em) calc(7.46%)
+border-bottom-left-radius: none
+border-bottom-right-radius: 0
+border-bottom-right-radius: 0 8.59px
+border-bottom-right-radius: 0.59em calc(7.48pc)
+border-bottom-right-radius: 4.3% calc(8.57%)
+border-bottom-right-radius: 7.36pc 6%
+border-bottom-right-radius: 7.94em
+border-bottom-right-radius: auto
+border-bottom-right-radius: calc(1.48em) calc(7.46%)
+border-bottom-right-radius: none
+border-bottom-style: -2.92q
+border-bottom-style: both-edges stable
+border-bottom-style: groove
+border-bottom-style: hidden
+border-bottom-style: inset
+border-bottom-style: medium thick
+border-bottom-style: none
+border-bottom-style: outset
+border-bottom-style: red
+border-bottom-style: ridge
+border-bottom-style: solid
+border-bottom-width: 4.04vmin
+border-bottom-width: 4.88em
+border-bottom-width: 6.47vmax
+border-bottom-width: auto
+border-bottom-width: calc(4.26px)
+border-bottom-width: calc(8.57px)
+border-bottom-width: center
+border-bottom-width: medium
+border-bottom-width: none
+border-bottom-width: thick
+border-bottom: #123 4.14vmax
+border-bottom: 8.23vw
+border-bottom: border-box
+border-bottom: dashed
+border-bottom: double thin
+border-bottom: medium outset
+border-bottom: minmax( min-content , 8.32%)
+border-bottom: red thick
+border-bottom: rgb(1 2 3 / 40%) thin hidden
+border-bottom: table-caption
+border-bottom: thick rgb(1, 2, 3) solid
+border-bottom: url("b c.png")
+border-collapse: 0
+border-collapse: auto
+border-collapse: auto auto auto
+border-collapse: collapse
+border-collapse: separate
+border-collapse: thick currentcolor dotted
+border-color: #123 RebeccaPurple currentcolor currentcolor
+border-color: 5.11rem 1.84pt / calc(4.88in) 6.95em 2.72pc 3.04%
+border-color: RebeccaPurple transparent
+border-color: auto
+border-color: currentcolor
+border-color: currentcolor hsl(120deg, 50%, 50%)
+border-color: hsl(120deg, 50%, 50%) RebeccaPurple
+border-color: left
+border-color: medium
+border-color: red #123
+border-color: rgb(1, 2, 3) RebeccaPurple rgb(1 2 3 / 40%) #123
+border-color: transparent rgb(1, 2, 3) rgb(1 2 3 / 40%) #123
+border-end-end-radius: 0
+border-end-end-radius: 0 8.59px
+border-end-end-radius: 0.59em calc(7.48pc)
+border-end-end-radius: 4.3% calc(8.57%)
+border-end-end-radius: 7.36pc 6%
+border-end-end-radius: 7.94em
+border-end-end-radius: auto
+border-end-end-radius: calc(1.48em) calc(7.46%)
+border-end-end-radius: none
+border-end-start-radius: 0
+border-end-start-radius: 0 8.59px
+border-end-start-radius: 0.59em calc(7.48pc)
+border-end-start-radius: 4.3% calc(8.57%)
+border-end-start-radius: 7.36pc 6%
+border-end-start-radius: 7.94em
+border-end-start-radius: auto
+border-end-start-radius: calc(1.48em) calc(7.46%)
+border-end-start-radius: none
+border-inline-color: RebeccaPurple
+border-inline-color: calc(4.26px)
+border-inline-color: currentcolor
+border-inline-color: none
+border-inline-color: red
+border-inline-color: rgb(1 2 3 / 40%) rgb(1, 2, 3)
+border-inline-color: rgb(1, 2, 3) RebeccaPurple
+border-inline-color: stroke
+border-inline-color: transparent
+border-inline-end-color: RebeccaPurple
+border-inline-end-color: auto
+border-inline-end-color: calc(4.26px)
+border-inline-end-color: center
+border-inline-end-color: currentcolor
+border-inline-end-color: hsl(120deg, 50%, 50%)
+border-inline-end-color: position weight style
+border-inline-end-color: rgb(1 2 3 / 40%)
+border-inline-end-color: rgb(1, 2, 3)
+border-inline-end-color: transparent
+border-inline-end-style: -2.92q
+border-inline-end-style: both-edges stable
+border-inline-end-style: groove
+border-inline-end-style: hidden
+border-inline-end-style: inset
+border-inline-end-style: medium thick
+border-inline-end-style: none
+border-inline-end-style: outset
+border-inline-end-style: red
+border-inline-end-style: ridge
+border-inline-end-style: solid
+border-inline-end-width: 4.04vmin
+border-inline-end-width: 4.88em
+border-inline-end-width: 6.47vmax
+border-inline-end-width: auto
+border-inline-end-width: calc(4.26px)
+border-inline-end-width: calc(8.57px)
+border-inline-end-width: center
+border-inline-end-width: medium
+border-inline-end-width: none
+border-inline-end-width: thick
+border-inline-end: #123 4.14vmax
+border-inline-end: 8.23vw
+border-inline-end: border-box
+border-inline-end: dashed
+border-inline-end: double thin
+border-inline-end: medium outset
+border-inline-end: minmax( min-content , 8.32%)
+border-inline-end: red thick
+border-inline-end: rgb(1 2 3 / 40%) thin hidden
+border-inline-end: table-caption
+border-inline-end: thick rgb(1, 2, 3) solid
+border-inline-end: url("b c.png")
+border-inline-start-color: RebeccaPurple
+border-inline-start-color: auto
+border-inline-start-color: calc(4.26px)
+border-inline-start-color: center
+border-inline-start-color: currentcolor
+border-inline-start-color: hsl(120deg, 50%, 50%)
+border-inline-start-color: position weight style
+border-inline-start-color: rgb(1 2 3 / 40%)
+border-inline-start-color: rgb(1, 2, 3)
+border-inline-start-color: transparent
+border-inline-start-style: -2.92q
+border-inline-start-style: both-edges stable
+border-inline-start-style: groove
+border-inline-start-style: hidden
+border-inline-start-style: inset
+border-inline-start-style: medium thick
+border-inline-start-style: none
+border-inline-start-style: outset
+border-inline-start-style: red
+border-inline-start-style: ridge
+border-inline-start-style: solid
+border-inline-start-width: 4.04vmin
+border-inline-start-width: 4.88em
+border-inline-start-width: 6.47vmax
+border-inline-start-width: auto
+border-inline-start-width: calc(4.26px)
+border-inline-start-width: calc(8.57px)
+border-inline-start-width: center
+border-inline-start-width: medium
+border-inline-start-width: none
+border-inline-start-width: thick
+border-inline-start: #123 4.14vmax
+border-inline-start: 8.23vw
+border-inline-start: border-box
+border-inline-start: dashed
+border-inline-start: double thin
+border-inline-start: medium outset
+border-inline-start: minmax( min-content , 8.32%)
+border-inline-start: red thick
+border-inline-start: rgb(1 2 3 / 40%) thin hidden
+border-inline-start: table-caption
+border-inline-start: thick rgb(1, 2, 3) solid
+border-inline-start: url("b c.png")
+border-inline-style: auto
+border-inline-style: dashed inset
+border-inline-style: dashed solid
+border-inline-style: groove solid
+border-inline-style: inset
+border-inline-style: inset inset
+border-inline-style: none
+border-inline-style: ridge
+border-inline-width: -5.25rem
+border-inline-width: 0.22mm
+border-inline-width: 4.88em
+border-inline-width: 6.95em
+border-inline-width: 7.92em 5.31vmin
+border-inline-width: auto
+border-inline-width: medium medium
+border-inline-width: medium thick
+border-inline-width: rgb(1 2 3 / 40%)
+border-inline-width: thick thick
+border-inline-width: thin thick
+border-inline-width: thin thin
+border-inline: #123 4.14vmax
+border-inline: 8.23vw
+border-inline: border-box
+border-inline: dashed
+border-inline: double thin
+border-inline: medium outset
+border-inline: minmax( min-content , 8.32%)
+border-inline: red thick
+border-inline: rgb(1 2 3 / 40%) thin hidden
+border-inline: table-caption
+border-inline: thick rgb(1, 2, 3) solid
+border-inline: url("b c.png")
+border-left-color: RebeccaPurple
+border-left-color: auto
+border-left-color: calc(4.26px)
+border-left-color: center
+border-left-color: currentcolor
+border-left-color: hsl(120deg, 50%, 50%)
+border-left-color: position weight style
+border-left-color: rgb(1 2 3 / 40%)
+border-left-color: rgb(1, 2, 3)
+border-left-color: transparent
+border-left-style: -2.92q
+border-left-style: both-edges stable
+border-left-style: groove
+border-left-style: hidden
+border-left-style: inset
+border-left-style: medium thick
+border-left-style: none
+border-left-style: outset
+border-left-style: red
+border-left-style: ridge
+border-left-style: solid
+border-left-width: 4.04vmin
+border-left-width: 4.88em
+border-left-width: 6.47vmax
+border-left-width: auto
+border-left-width: calc(4.26px)
+border-left-width: calc(8.57px)
+border-left-width: center
+border-left-width: medium
+border-left-width: none
+border-left-width: thick
+border-left: #123 4.14vmax
+border-left: 8.23vw
+border-left: border-box
+border-left: dashed
+border-left: double thin
+border-left: medium outset
+border-left: minmax( min-content , 8.32%)
+border-left: red thick
+border-left: rgb(1 2 3 / 40%) thin hidden
+border-left: table-caption
+border-left: thick rgb(1, 2, 3) solid
+border-left: url("b c.png")
+border-radius: -0.45cm
+border-radius: -1px
+border-radius: / 1px
+border-radius: 0 0
+border-radius: 0 8.59px calc(4vmax) 3.02vh
+border-radius: 0.22% calc(8.41vh) calc(3.97%) 3.47cm
+border-radius: 0.42%
+border-radius: 1px
+border-radius: 1px /
+border-radius: 1px / 2px
+border-radius: 1px / 2px / 3px
+border-radius: 1px 2px
+border-radius: 1px 2px / 3px 4px
+border-radius: 1px 2px 3px 4px
+border-radius: 1px 2px 3px 4px 5px
+border-radius: 2.42pc 1.87rem 8.99% calc(4.88in) / 5.28cm 0.25% 1.67q 4.01vw
+border-radius: 4.3% calc(8.57%) calc(2.67vh)
+border-radius: 50%
+border-radius: 8.39pc / calc(7.48pc) 7.86% 6.27vh
+border-radius: accumulate , add
+border-radius: calc(3.98vmin) 7.59vmin 7.36vh
+border-radius: calc(7.83rem) 3.32% 7.09vw 0.42pt / 5.8pt 1.73vw 8.3pc 0.66vmin
+border-radius: none
+border-right-color: RebeccaPurple
+border-right-color: auto
+border-right-color: calc(4.26px)
+border-right-color: center
+border-right-color: currentcolor
+border-right-color: hsl(120deg, 50%, 50%)
+border-right-color: position weight style
+border-right-color: rgb(1 2 3 / 40%)
+border-right-color: rgb(1, 2, 3)
+border-right-color: transparent
+border-right-style: -2.92q
+border-right-style: both-edges stable
+border-right-style: groove
+border-right-style: hidden
+border-right-style: inset
+border-right-style: medium thick
+border-right-style: none
+border-right-style: outset
+border-right-style: red
+border-right-style: ridge
+border-right-style: solid
+border-right-width: 4.04vmin
+border-right-width: 4.88em
+border-right-width: 6.47vmax
+border-right-width: auto
+border-right-width: calc(4.26px)
+border-right-width: calc(8.57px)
+border-right-width: center
+border-right-width: medium
+border-right-width: none
+border-right-width: thick
+border-right: #123 4.14vmax
+border-right: 8.23vw
+border-right: border-box
+border-right: dashed
+border-right: double thin
+border-right: medium outset
+border-right: minmax( min-content , 8.32%)
+border-right: red thick
+border-right: rgb(1 2 3 / 40%) thin hidden
+border-right: table-caption
+border-right: thick rgb(1, 2, 3) solid
+border-right: url("b c.png")
+border-spacing: -1px
+border-spacing: 0
+border-spacing: 1%
+border-spacing: 1px
+border-spacing: 1px 2px
+border-spacing: 1px 2px 3px
+border-spacing: 3.3px 0
+border-spacing: 6.47vmax
+border-spacing: 7.91vmax
+border-spacing: 8.39in 0
+border-spacing: auto
+border-spacing: calc(3.47pt) 4.32px
+border-spacing: calc(4.26px)
+border-spacing: calc(7.8cm)
+border-spacing: center
+border-spacing: none
+border-start-end-radius: 0
+border-start-end-radius: 0 8.59px
+border-start-end-radius: 0.59em calc(7.48pc)
+border-start-end-radius: 4.3% calc(8.57%)
+border-start-end-radius: 7.36pc 6%
+border-start-end-radius: 7.94em
+border-start-end-radius: auto
+border-start-end-radius: calc(1.48em) calc(7.46%)
+border-start-end-radius: none
+border-start-start-radius: 0
+border-start-start-radius: 0 8.59px
+border-start-start-radius: 0.59em calc(7.48pc)
+border-start-start-radius: 4.3% calc(8.57%)
+border-start-start-radius: 7.36pc 6%
+border-start-start-radius: 7.94em
+border-start-start-radius: auto
+border-start-start-radius: calc(1.48em) calc(7.46%)
+border-start-start-radius: none
+border-style: -3.55pc 0
+border-style: auto
+border-style: context-fill
+border-style: dashed inset solid inset
+border-style: dotted outset double
+border-style: double inset ridge
+border-style: groove solid inset double
+border-style: hidden
+border-style: none double
+border-style: solid
+border-style: solid dashed solid double
+border-top-color: #12
+border-top-color: #fff
+border-top-color: #ffff
+border-top-color: #fffff
+border-top-color: #ffffff
+border-top-color: #ffffff80
+border-top-color: #ggg
+border-top-color: 123
+border-top-color: RED
+border-top-color: RGB(1,2,3)
+border-top-color: RebeccaPurple
+border-top-color: auto
+border-top-color: calc(4.26px)
+border-top-color: center
+border-top-color: currentColor
+border-top-color: currentcolor
+border-top-color: gray
+border-top-color: grey
+border-top-color: hsl(-120,100%,50%)
+border-top-color: hsl(.5turn 50% 50% / 25%)
+border-top-color: hsl(0 0% 50%)
+border-top-color: hsl(120 100 50)
+border-top-color: hsl(120%,50%,50%)
+border-top-color: hsl(120,-50%,50%)
+border-top-color: hsl(120,100%,50%)
+border-top-color: hsl(120,100,50)
+border-top-color: hsl(120,150%,50%)
+border-top-color: hsl(120,50%,150%)
+border-top-color: hsl(120deg 100% 50%)
+border-top-color: hsl(120deg, 50%, 50%)
+border-top-color: hsl(200grad,50%,50%)
+border-top-color: hsl(3rad,50%,50%)
+border-top-color: hsl(480,100%,25%)
+border-top-color: hsl(calc(90deg + 30deg) 100% 50%)
+border-top-color: hsl(none 50% 50%)
+border-top-color: hsla(120,100%,50%,0.3)
+border-top-color: inherit
+border-top-color: lightgoldenrodyellow
+border-top-color: position weight style
+border-top-color: rebeccapurple
+border-top-color: red
+border-top-color: rgb()
+border-top-color: rgb(0 0 0 / calc(1/3))
+border-top-color: rgb(1 2 3 .5)
+border-top-color: rgb(1 2 3 / )
+border-top-color: rgb(1 2 3 / 40%)
+border-top-color: rgb(1 2 3/.5)
+border-top-color: rgb(1, 2, 3 / 4)
+border-top-color: rgb(1, 2, 3)
+border-top-color: rgb(1,2)
+border-top-color: rgb(1,2,3,)
+border-top-color: rgb(1,2,3,.5)
+border-top-color: rgb(1,2,3,50%)
+border-top-color: rgb(1.5,2.5,3.49)
+border-top-color: rgb(100% 0 0%)
+border-top-color: rgb(100%,0%,0%)
+border-top-color: rgb(100%,0,0%)
+border-top-color: rgb(127.5 127.49 0)
+border-top-color: rgb(1e2,0,0)
+border-top-color: rgb(255 0 0)
+border-top-color: rgb(255,0 0)
+border-top-color: rgb(255,0,0)
+border-top-color: rgb(300,-5,0)
+border-top-color: rgb(50% 50% 50%)
+border-top-color: rgb(calc(1 + 1), 0, 0)
+border-top-color: rgb(calc(50%) 0 0)
+border-top-color: rgb(none 0 0)
+border-top-color: rgb(none,0,0)
+border-top-color: rgba(1,2,3)
+border-top-color: rgba(1,2,3,-1)
+border-top-color: rgba(1,2,3,2)
+border-top-color: transparent
+border-top-left-radius: 0
+border-top-left-radius: 0 8.59px
+border-top-left-radius: 0.59em calc(7.48pc)
+border-top-left-radius: 4.3% calc(8.57%)
+border-top-left-radius: 7.36pc 6%
+border-top-left-radius: 7.94em
+border-top-left-radius: auto
+border-top-left-radius: calc(1.48em) calc(7.46%)
+border-top-left-radius: none
+border-top-right-radius: 0
+border-top-right-radius: 0 8.59px
+border-top-right-radius: 0.59em calc(7.48pc)
+border-top-right-radius: 4.3% calc(8.57%)
+border-top-right-radius: 7.36pc 6%
+border-top-right-radius: 7.94em
+border-top-right-radius: auto
+border-top-right-radius: calc(1.48em) calc(7.46%)
+border-top-right-radius: none
+border-top-style: -2.92q
+border-top-style: both-edges stable
+border-top-style: groove
+border-top-style: hidden
+border-top-style: inset
+border-top-style: medium thick
+border-top-style: none
+border-top-style: outset
+border-top-style: red
+border-top-style: ridge
+border-top-style: solid
+border-top-width: 4.04vmin
+border-top-width: 4.88em
+border-top-width: 6.47vmax
+border-top-width: auto
+border-top-width: calc(4.26px)
+border-top-width: calc(8.57px)
+border-top-width: center
+border-top-width: medium
+border-top-width: none
+border-top-width: thick
+border-top: #123 4.14vmax
+border-top: 8.23vw
+border-top: border-box
+border-top: dashed
+border-top: double thin
+border-top: medium outset
+border-top: minmax( min-content , 8.32%)
+border-top: red thick
+border-top: rgb(1 2 3 / 40%) thin hidden
+border-top: table-caption
+border-top: thick rgb(1, 2, 3) solid
+border-top: url("b c.png")
+border-width: #123
+border-width: 0 calc(5.95vmin) thick
+border-width: 2.38px 0.98cm thick thin
+border-width: auto-flow 4.65vmin / fit-content( 6.7cm) [ ] repeat( 3 , [ zeta ] minmax( min-content , 3.37fr) [ zeta eta ])
+border-width: calc(8.57px)
+border-width: medium medium 1.26vh
+border-width: medium thick thin
+border-width: thick
+border-width: thick 3.47cm thick
+border-width: thick medium thin
+border-width: thick thick thin calc(2.53vh)
+border-width: thin thick thin thick
+border: #123 4.14vmax
+border: 0
+border: 1px
+border: 1px 2px solid
+border: 1px solid
+border: 1px solid red
+border: 1px solid red blue
+border: 8.23vw
+border: border-box
+border: dashed
+border: double thin
+border: hidden
+border: medium outset
+border: minmax( min-content , 8.32%)
+border: none
+border: red
+border: red 1px solid
+border: red thick
+border: rgb(1 2 3 / 40%) thin hidden
+border: solid
+border: solid solid
+border: table-caption
+border: thick rgb(1, 2, 3) solid
+border: thin dotted #123
+border: url("b c.png")
+bottom: -0.4%
+bottom: 0
+bottom: 6.88em
+bottom: 8.17px
+bottom: auto
+bottom: calc(-6.98%)
+bottom: normal
+bottom: open
+bottom: thick currentcolor dotted
+bottom: url(a.png)
+box-decoration-break: 0
+box-decoration-break: auto
+box-decoration-break: auto auto auto
+box-decoration-break: clone
+box-decoration-break: slice
+box-decoration-break: thick currentcolor dotted
+box-shadow: #123 medium hidden
+box-shadow: 1.57cm
+box-shadow: 1px
+box-shadow: 1px 1px
+box-shadow: 1px 1px -1px
+box-shadow: 1px 1px 1px 1px 1px
+box-shadow: 1px 1px red
+box-shadow: 1px 1px, 2px 2px
+box-shadow: 1px red 1px
+box-shadow: 6.73rem 5.72pc inset RebeccaPurple , 0 2.76pc 7.92em , -5.33pt 8.98rem
+box-shadow: auto
+box-shadow: currentcolor 6.88em calc(6.6cm) 0.26in
+box-shadow: inset 1px 1px
+box-shadow: none
+box-shadow: none, 1px 1px
+box-shadow: red 1px 1px 1px 1px inset
+box-sizing: 0
+box-sizing: auto
+box-sizing: auto auto auto
+box-sizing: border-box
+box-sizing: content-box
+box-sizing: thick currentcolor dotted
+break-after: 0
+break-after: auto
+break-after: auto auto auto
+break-after: avoid-column
+break-after: avoid-page
+break-after: page
+break-after: right
+break-after: thick currentcolor dotted
+break-before: 0
+break-before: auto
+break-before: auto auto auto
+break-before: avoid-column
+break-before: avoid-page
+break-before: column
+break-before: page
+break-before: recto
+break-before: region
+break-before: right
+break-before: thick currentcolor dotted
+break-inside: 0
+break-inside: auto
+break-inside: auto auto auto
+break-inside: avoid
+break-inside: avoid-column
+break-inside: avoid-page
+break-inside: thick currentcolor dotted
+caption-side: 0
+caption-side: auto
+caption-side: auto auto auto
+caption-side: bottom
+caption-side: thick currentcolor dotted
+caption-side: top
+clear: 0
+clear: auto
+clear: auto auto auto
+clear: both
+clear: inline-end
+clear: left
+clear: none
+clear: thick currentcolor dotted
+clip-path: contain
+clip-path: ellipse( 0.5em 6.94% )
+clip-path: ellipse( at bottom calc(-6.77q) left calc(-3.65vh)) stroke-box
+clip-path: ellipse( farthest-side 0 at left 2.2pc top 7.19%) content-box
+clip-path: none
+clip-path: red
+clip-rule: 0
+clip-rule: auto
+clip-rule: auto auto auto
+clip-rule: evenodd
+clip-rule: nonzero
+clip-rule: thick currentcolor dotted
+clip: 1.57cm
+clip: auto
+clip: open
+clip: rect( 0 auto auto auto)
+clip: rect( auto , auto , 0 , 2.76pc)
+clip: rect( auto , auto , 0.75em , 3.94vmax)
+clip: rect(1%,2px,3px,4px)
+clip: rect(1px 2px 3px 4px)
+clip: rect(1px,2px 3px,4px)
+clip: rect(1px,2px,3px)
+clip: rect(1px,2px,3px,4px)
+clip: rect(auto,auto,auto,auto)
+clip: wavy from-font
+color: #12
+color: #fff
+color: #ffff
+color: #fffff
+color: #ffffff
+color: #ffffff80
+color: #ggg
+color: 123
+color: RED
+color: RGB(1,2,3)
+color: RebeccaPurple
+color: auto
+color: calc(4.26px)
+color: center
+color: currentColor
+color: currentcolor
+color: gray
+color: grey
+color: hsl(-120,100%,50%)
+color: hsl(.5turn 50% 50% / 25%)
+color: hsl(0 0% 50%)
+color: hsl(120 100 50)
+color: hsl(120%,50%,50%)
+color: hsl(120,-50%,50%)
+color: hsl(120,100%,50%)
+color: hsl(120,100,50)
+color: hsl(120,150%,50%)
+color: hsl(120,50%,150%)
+color: hsl(120deg 100% 50%)
+color: hsl(120deg, 50%, 50%)
+color: hsl(200grad,50%,50%)
+color: hsl(3rad,50%,50%)
+color: hsl(480,100%,25%)
+color: hsl(calc(90deg + 30deg) 100% 50%)
+color: hsl(none 50% 50%)
+color: hsla(120,100%,50%,0.3)
+color: inherit
+color: lightgoldenrodyellow
+color: position weight style
+color: rebeccapurple
+color: red
+color: rgb()
+color: rgb(0 0 0 / calc(1/3))
+color: rgb(1 2 3 .5)
+color: rgb(1 2 3 / )
+color: rgb(1 2 3 / 40%)
+color: rgb(1 2 3/.5)
+color: rgb(1, 2, 3 / 4)
+color: rgb(1, 2, 3)
+color: rgb(1,2)
+color: rgb(1,2,3,)
+color: rgb(1,2,3,.5)
+color: rgb(1,2,3,50%)
+color: rgb(1.5,2.5,3.49)
+color: rgb(100% 0 0%)
+color: rgb(100%,0%,0%)
+color: rgb(100%,0,0%)
+color: rgb(127.5 127.49 0)
+color: rgb(1e2,0,0)
+color: rgb(255 0 0)
+color: rgb(255,0 0)
+color: rgb(255,0,0)
+color: rgb(300,-5,0)
+color: rgb(50% 50% 50%)
+color: rgb(calc(1 + 1), 0, 0)
+color: rgb(calc(50%) 0 0)
+color: rgb(none 0 0)
+color: rgb(none,0,0)
+color: rgba(1,2,3)
+color: rgba(1,2,3,-1)
+color: rgba(1,2,3,2)
+color: transparent
+column-count: 0
+column-count: 2
+column-count: 4
+column-count: 5
+column-count: 8
+column-count: 9
+column-count: auto
+column-count: auto auto auto
+column-count: thick currentcolor dotted
+column-count: url(a.png)
+column-fill: 0
+column-fill: auto
+column-fill: auto auto auto
+column-fill: balance
+column-fill: thick currentcolor dotted
+column-gap: 0
+column-gap: 4.3%
+column-gap: 7.94em
+column-gap: 8.59px
+column-gap: calc(1.01%)
+column-gap: normal
+column-gap: open
+column-gap: thick currentcolor dotted
+column-gap: url(a.png)
+column-rule-color: RebeccaPurple
+column-rule-color: auto
+column-rule-color: calc(4.26px)
+column-rule-color: center
+column-rule-color: currentcolor
+column-rule-color: hsl(120deg, 50%, 50%)
+column-rule-color: position weight style
+column-rule-color: rgb(1 2 3 / 40%)
+column-rule-color: rgb(1, 2, 3)
+column-rule-color: transparent
+column-rule-style: -2.92q
+column-rule-style: both-edges stable
+column-rule-style: groove
+column-rule-style: hidden
+column-rule-style: inset
+column-rule-style: medium thick
+column-rule-style: none
+column-rule-style: outset
+column-rule-style: red
+column-rule-style: ridge
+column-rule-style: solid
+column-rule-width: 4.04vmin
+column-rule-width: 4.88em
+column-rule-width: 6.47vmax
+column-rule-width: auto
+column-rule-width: calc(4.26px)
+column-rule-width: calc(8.57px)
+column-rule-width: center
+column-rule-width: medium
+column-rule-width: none
+column-rule-width: thick
+column-rule: #123 4.14vmax
+column-rule: 8.23vw
+column-rule: border-box
+column-rule: dashed
+column-rule: double thin
+column-rule: medium outset
+column-rule: minmax( min-content , 8.32%)
+column-rule: red thick
+column-rule: rgb(1 2 3 / 40%) thin hidden
+column-rule: table-caption
+column-rule: thick rgb(1, 2, 3) solid
+column-rule: url("b c.png")
+column-span: 0
+column-span: all
+column-span: auto
+column-span: auto auto auto
+column-span: none
+column-span: thick currentcolor dotted
+column-width: -2.92q
+column-width: 0.38q
+column-width: 6.94vw
+column-width: auto
+column-width: both-edges stable
+column-width: calc(3.47pt)
+column-width: calc(4vmax)
+column-width: calc(7.8cm)
+column-width: infinite "" 5.81s forwards running -8.73ms steps( 5 ) , forwards 4.65 paused ease-out
+column-width: medium thick
+columns: -3.55pc 0
+columns: 10em
+columns: 10em 2
+columns: 10em auto
+columns: 2
+columns: 2 10em
+columns: 2 2
+columns: 2 auto
+columns: 6rem
+columns: 8
+columns: auto
+columns: auto 10em
+columns: auto 6
+columns: auto auto
+columns: calc(4.01vmax) 6
+columns: calc(8.41vh) auto
+columns: context-fill
+content: "a"
+content: "a" / "b"
+content: "a" none
+content: 7.6%
+content: counter()
+content: counter(a)
+content: counter(a, none)
+content: counters(a)
+content: counters(a,".")
+content: line-through overline
+content: miter
+content: none "a"
+content: normal
+content: open-quote
+content: repeat , repeat-x
+content: url(a)
+counter-increment: --dashed
+counter-increment: --dashed -4 --dashed
+counter-increment: --dashed éa zeta 1
+counter-increment: 1.57cm
+counter-increment: auto
+counter-increment: none
+counter-increment: open
+counter-increment: wavy from-font
+counter-increment: zeta 7 zeta -2 --dashed -6
+counter-reset: --dashed
+counter-reset: --dashed -4 --dashed
+counter-reset: --dashed éa zeta 1
+counter-reset: 1
+counter-reset: 1.57cm
+counter-reset: a
+counter-reset: a 1 b
+counter-reset: a 1.5
+counter-reset: a calc(1.4)
+counter-reset: a none
+counter-reset: auto
+counter-reset: inherit a
+counter-reset: none
+counter-reset: none 1
+counter-reset: open
+counter-reset: reversed(a)
+counter-reset: wavy from-font
+counter-reset: zeta 7 zeta -2 --dashed -6
+counter-set: --dashed
+counter-set: --dashed -4 --dashed
+counter-set: --dashed éa zeta 1
+counter-set: 1.57cm
+counter-set: auto
+counter-set: none
+counter-set: open
+counter-set: wavy from-font
+counter-set: zeta 7 zeta -2 --dashed -6
+cx: -5.85
+cx: 0
+cx: 0.75%
+cx: 3.33%
+cx: 7.78
+cx: 8.17%
+cx: 8.68
+cx: calc(-6.05em)
+cx: calc(6.6cm)
+cx: from-font overline underline blink line-through
+cx: none
+cy: -5.85
+cy: 0
+cy: 0.75%
+cy: 3.33%
+cy: 7.78
+cy: 8.17%
+cy: 8.68
+cy: calc(-6.05em)
+cy: calc(6.6cm)
+cy: from-font overline underline blink line-through
+cy: none
+d: none
+d: open
+d: thick currentcolor dotted
+d: url(a.png)
+direction: 0
+direction: auto
+direction: auto auto auto
+direction: ltr
+direction: rtl
+direction: thick currentcolor dotted
+display: auto
+display: block
+display: block block
+display: block flow
+display: block grid
+display: block list-item
+display: block table
+display: content-box
+display: contents
+display: flex
+display: flow
+display: flow-root
+display: inline
+display: inline flex
+display: inline flow-root
+display: inline table
+display: inline-flex
+display: list-item
+display: list-item block flow-root
+display: list-item flow-root
+display: none
+display: none block
+display: paused , paused
+display: span 2 / éa
+display: table
+display: table-caption
+display: table-cell
+display: table-column-group
+display: table-header-group
+display: table-row
+dominant-baseline: 0
+dominant-baseline: auto
+dominant-baseline: auto auto auto
+dominant-baseline: central
+dominant-baseline: hanging
+dominant-baseline: ideographic
+dominant-baseline: middle
+dominant-baseline: thick currentcolor dotted
+empty-cells: 0
+empty-cells: auto
+empty-cells: auto auto auto
+empty-cells: hide
+empty-cells: show
+empty-cells: thick currentcolor dotted
+fill-opacity: -0.92%
+fill-opacity: -2.92q
+fill-opacity: -5.85%
+fill-opacity: -8.24
+fill-opacity: 4.88
+fill-opacity: 6.88
+fill-opacity: both-edges stable
+fill-opacity: calc(2.9)
+fill-opacity: calc(6.6%)
+fill-opacity: calc(8.14)
+fill-opacity: medium thick
+fill-opacity: red
+fill-rule: 0
+fill-rule: auto
+fill-rule: auto auto auto
+fill-rule: evenodd
+fill-rule: nonzero
+fill-rule: thick currentcolor dotted
+fill: 3.33%
+fill: RebeccaPurple
+fill: context-fill
+fill: context-stroke
+fill: currentcolor
+fill: from-font overline underline blink line-through
+fill: none
+fill: red
+fill: url(#a)
+fill: url(#a) none
+fill: url(#a) red
+fill: url(#a) url(#b)
+fill: url(a.png)
+flex-basis: -2.92q
+flex-basis: alternate-reverse , normal , normal
+flex-basis: auto
+flex-basis: both-edges stable
+flex-basis: content
+flex-basis: max-content
+flex-basis: medium thick
+flex-direction: 0
+flex-direction: auto
+flex-direction: auto auto auto
+flex-direction: column
+flex-direction: column-reverse
+flex-direction: row
+flex-direction: row-reverse
+flex-direction: thick currentcolor dotted
+flex-flow: -5.25rem
+flex-flow: 6.95em
+flex-flow: auto
+flex-flow: column
+flex-flow: column-reverse
+flex-flow: rgb(1 2 3 / 40%)
+flex-flow: row
+flex-flow: row-reverse
+flex-flow: row-reverse wrap
+flex-flow: row-reverse wrap-reverse
+flex-flow: wrap-reverse column-reverse
+flex-flow: wrap-reverse row-reverse
+flex-grow: -2.92q
+flex-grow: 0.38
+flex-grow: 1.57
+flex-grow: 4.04
+flex-grow: 6.94
+flex-grow: 7.94
+flex-grow: both-edges stable
+flex-grow: calc(5.95)
+flex-grow: calc(7.8)
+flex-grow: calc(8.57)
+flex-grow: medium thick
+flex-grow: red
+flex-shrink: -2.92q
+flex-shrink: 0.38
+flex-shrink: 1.57
+flex-shrink: 4.04
+flex-shrink: 6.94
+flex-shrink: 7.94
+flex-shrink: both-edges stable
+flex-shrink: calc(5.95)
+flex-shrink: calc(7.8)
+flex-shrink: calc(8.57)
+flex-shrink: medium thick
+flex-shrink: red
+flex-wrap: 0
+flex-wrap: auto
+flex-wrap: auto auto auto
+flex-wrap: nowrap
+flex-wrap: thick currentcolor dotted
+flex-wrap: wrap
+flex-wrap: wrap-reverse
+flex: #123 medium hidden
+flex: -1
+flex: 0
+flex: 0 0 0
+flex: 0 auto
+flex: 1
+flex: 1 0 auto
+flex: 1 1
+flex: 1 1 0
+flex: 1 1 0px
+flex: 1 1 calc(0px)
+flex: 1 10px
+flex: 1 10px 2
+flex: 1 2 3
+flex: 10px
+flex: 10px 1 2
+flex: 2 2 10%
+flex: auto
+flex: auto 1
+flex: auto 7.91
+flex: calc(0.75) 7.34 0
+flex: calc(4) 3.02 0
+flex: center
+flex: content
+flex: initial
+flex: max-content 1
+flex: none
+flex: none 1
+flex: nonzero
+float: 0
+float: auto
+float: auto auto auto
+float: center
+float: inline-end
+float: inline-start
+float: left
+float: none
+float: right
+float: thick currentcolor dotted
+font-family: "Zeta 2"
+font-family: "a"
+font-family: "a" b
+font-family: 'a' , b
+font-family: -a
+font-family: 1a
+font-family: Zeta , serif
+font-family: Zeta Sans , "Zeta 2" , Zeta Sans
+font-family: \31 a
+font-family: a
+font-family: a 1
+font-family: a b
+font-family: a,
+font-family: a, inherit
+font-family: a, serif
+font-family: a,,b
+font-family: auto
+font-family: currentcolor
+font-family: default
+font-family: emoji
+font-family: fangsong
+font-family: fantasy , serif
+font-family: inherit
+font-family: math
+font-family: minmax( 5.28cm , 1.26fr) max-content
+font-family: sans-serif , cursive , Zeta Sans
+font-family: serif
+font-family: system-ui
+font-family: ui-rounded , "Zeta 2" , Zeta Sans
+font-feature-settings: "liga" off
+font-feature-settings: 'ss 1'
+font-feature-settings: 'ss 1' , "liga"
+font-feature-settings: normal
+font-feature-settings: open
+font-feature-settings: thick currentcolor dotted
+font-feature-settings: url(a.png)
+font-kerning: 0
+font-kerning: auto
+font-kerning: auto auto auto
+font-kerning: none
+font-kerning: normal
+font-kerning: thick currentcolor dotted
+font-size: -1px
+font-size: 0
+font-size: 1.5em
+font-size: 150%
+font-size: 1in
+font-size: 2rem
+font-size: 3.33%
+font-size: 5
+font-size: calc(-1px)
+font-size: calc(1em + 10%)
+font-size: from-font overline underline blink line-through
+font-size: large
+font-size: larger
+font-size: medium
+font-size: none
+font-size: smaller
+font-size: x-large
+font-size: x-small
+font-size: xxx-large
+font-style: 0
+font-style: auto auto auto
+font-style: italic
+font-style: italic 10deg
+font-style: normal
+font-style: oblique
+font-style: oblique -29.64deg
+font-style: oblique 0
+font-style: oblique 10deg
+font-style: oblique 91deg
+font-style: oblique calc(100deg)
+font-style: thick currentcolor dotted
+font-style: url(a.png)
+font-synthesis-position: 0
+font-synthesis-position: auto auto auto
+font-synthesis-position: thick currentcolor dotted
+font-synthesis-small-caps: 0
+font-synthesis-small-caps: auto
+font-synthesis-small-caps: auto auto auto
+font-synthesis-small-caps: none
+font-synthesis-small-caps: thick currentcolor dotted
+font-synthesis-style: 0
+font-synthesis-style: auto
+font-synthesis-style: auto auto auto
+font-synthesis-style: none
+font-synthesis-style: thick currentcolor dotted
+font-synthesis-weight: 0
+font-synthesis-weight: auto
+font-synthesis-weight: auto auto auto
+font-synthesis-weight: none
+font-synthesis-weight: thick currentcolor dotted
+font-synthesis: 5.11rem 1.84pt / calc(4.88in) 6.95em 2.72pc 3.04%
+font-synthesis: auto
+font-synthesis: left
+font-synthesis: medium
+font-variant-caps: 0
+font-variant-caps: all-petite-caps
+font-variant-caps: all-small-caps
+font-variant-caps: auto
+font-variant-caps: auto auto auto
+font-variant-caps: normal
+font-variant-caps: petite-caps
+font-variant-caps: thick currentcolor dotted
+font-variant-caps: titling-caps
+font-variant-caps: unicase
+font-variant-east-asian: 6.95em
+font-variant-east-asian: auto
+font-variant-east-asian: full-width ruby traditional
+font-variant-east-asian: hidden
+font-variant-east-asian: normal
+font-variant-east-asian: rgb(1 2 3 / 40%)
+font-variant-east-asian: ruby
+font-variant-east-asian: traditional ruby
+font-variant-ligatures: auto
+font-variant-ligatures: common-ligatures contextual
+font-variant-ligatures: content-box
+font-variant-ligatures: contextual historical-ligatures discretionary-ligatures common-ligatures
+font-variant-ligatures: none
+font-variant-ligatures: normal
+font-variant-ligatures: paused , paused
+font-variant-ligatures: span 2 / éa
+font-variant-numeric: #123 repeat-y fixed top 5.26% center / cover border-box
+font-variant-numeric: 2.38px 0.98cm thick thin
+font-variant-numeric: auto
+font-variant-numeric: diagonal-fractions slashed-zero tabular-nums ordinal oldstyle-nums
+font-variant-numeric: normal
+font-variant-numeric: oldstyle-nums
+font-variant-numeric: oldstyle-nums stacked-fractions proportional-nums
+font-variant-numeric: ordinal diagonal-fractions proportional-nums lining-nums
+font-variant-numeric: ridge
+font-variant-numeric: slashed-zero diagonal-fractions proportional-nums ordinal lining-nums
+font-variant-numeric: tabular-nums diagonal-fractions oldstyle-nums ordinal slashed-zero
+font-variant-position: 0
+font-variant-position: auto
+font-variant-position: auto auto auto
+font-variant-position: normal
+font-variant-position: sub
+font-variant-position: super
+font-variant-position: thick currentcolor dotted
+font-variant: #123 3.87px dotted
+font-variant: discretionary-ligatures stacked-fractions lining-nums full-width sub slashed-zero small-caps historical-ligatures traditional
+font-variant: full-width historical-ligatures sub ordinal diagonal-fractions slashed-zero lining-nums ruby
+font-variant: horizontal-tb
+font-variant: lining-nums oldstyle-nums
+font-variant: lining-nums tabular-nums
+font-variant: max-content
+font-variant: no-historical-ligatures lining-nums diagonal-fractions ruby slashed-zero proportional-nums
+font-variant: none
+font-variant: normal
+font-variant: ruby
+font-variant: slashed-zero ordinal
+font-variant: small-caps
+font-variant: small-caps normal
+font-variant: sub
+font-variant: super small-caps
+font-variant: titling-caps no-contextual jis04
+font-variation-settings: 0
+font-variation-settings: auto
+font-variation-settings: auto auto auto
+font-variation-settings: normal
+font-variation-settings: thick currentcolor dotted
+font-weight: 0
+font-weight: 1
+font-weight: 100
+font-weight: 1000
+font-weight: 1001
+font-weight: 449.57
+font-weight: 550.5
+font-weight: 747.25
+font-weight: 805.08
+font-weight: alternate-reverse , normal , normal
+font-weight: bold
+font-weight: bold 1
+font-weight: bolder
+font-weight: both-edges stable
+font-weight: calc(2000)
+font-weight: calc(400 + 100)
+font-weight: lighter
+font-weight: medium thick
+font-weight: none
+font-weight: normal
+font-width: 0
+font-width: auto
+font-width: auto auto auto
+font-width: thick currentcolor dotted
+font: 100 12px a
+font: 12px
+font: 12px / 2 a
+font: 12px a
+font: 12px a b, c
+font: 12px inherit
+font: 12px/-1 a
+font: 12px/normal a
+font: 6.27vh / calc(0.75) Zeta Sans
+font: 7.6%
+font: 75% 12px a
+font: a
+font: all-small-caps 12px a
+font: bold 1em sans-serif
+font: bold italic small-caps 12px a
+font: hidden visible
+font: inherit
+font: italic bold 12px/1.5 "x", serif
+font: italic italic 12px a
+font: large a
+font: menu 12px
+font: none
+font: normal 12px a
+font: normal normal normal normal 12px a
+font: normal normal normal normal normal 12px a
+font: oblique 10deg 12px a
+footnote-display: 0
+footnote-display: auto
+footnote-display: auto auto auto
+footnote-display: thick currentcolor dotted
+footnote-policy: 0
+footnote-policy: auto auto auto
+footnote-policy: thick currentcolor dotted
+gap: -1px
+gap: 1px
+gap: 1px 2%
+gap: 2.01em 1.65vw
+gap: 3.47%
+gap: 4.3rem
+gap: 8.59px 7.94em
+gap: auto
+gap: calc(-8.31vmin)
+gap: calc(5.95vmin)
+gap: middle
+gap: none
+gap: normal
+gap: normal calc(1.01%)
+gap: normal calc(1.31vmax)
+gap: normal normal
+gap: stroke-box
+grid-area: --dashed span / zeta / span 2
+grid-area: -6.8em
+grid-area: 0
+grid-area: 1 / 2 / 3 / 4
+grid-area: 1 / 2 / 3 / 4 / 5
+grid-area: 1 a
+grid-area: 8 / zeta span
+grid-area: a
+grid-area: a / 2
+grid-area: a / b
+grid-area: auto
+grid-area: auto / zeta / 4 / 9
+grid-area: auto / éa 1 span / auto / -2
+grid-area: pixelated
+grid-area: plaintext
+grid-area: rgb(1 2 3 / 40%)
+grid-area: span
+grid-area: span -1
+grid-area: span 0
+grid-area: span 2
+grid-area: span 8 / auto / -7 zeta
+grid-area: span a 2
+grid-area: éa / zeta 4 span
+grid-area: éa / éa
+grid-auto-columns: auto
+grid-auto-columns: contain
+grid-auto-columns: fit-content( 3.91%) fit-content( calc(3.87vh))
+grid-auto-columns: fit-content( 5.38%) fit-content( 7.86%)
+grid-auto-columns: fit-content( calc(4.26px)) auto
+grid-auto-columns: minmax( 0 , 1.75fr) minmax( max-content , min-content) 3.94em
+grid-auto-columns: minmax( 0.5em , 8.52fr) fit-content( 3.37%) fit-content( 0.62%)
+grid-auto-columns: minmax( 4.65vmin , max-content) minmax( auto , 3.31vw) auto
+grid-auto-columns: minmax( 8.39in , min-content) minmax( max-content , 4.32%) fit-content( 0.6%)
+grid-auto-columns: minmax( max-content , 3.04fr) 4.01vw
+grid-auto-columns: none
+grid-auto-columns: red
+grid-auto-flow: auto
+grid-auto-flow: column
+grid-auto-flow: currentcolor
+grid-auto-flow: dense
+grid-auto-flow: dense row
+grid-auto-flow: minmax( 5.28cm , 1.26fr) max-content
+grid-auto-flow: row
+grid-auto-flow: row dense
+grid-auto-rows: auto
+grid-auto-rows: contain
+grid-auto-rows: fit-content( 3.91%) fit-content( calc(3.87vh))
+grid-auto-rows: fit-content( 5.38%) fit-content( 7.86%)
+grid-auto-rows: fit-content( calc(4.26px)) auto
+grid-auto-rows: minmax( 0 , 1.75fr) minmax( max-content , min-content) 3.94em
+grid-auto-rows: minmax( 0.5em , 8.52fr) fit-content( 3.37%) fit-content( 0.62%)
+grid-auto-rows: minmax( 4.65vmin , max-content) minmax( auto , 3.31vw) auto
+grid-auto-rows: minmax( 8.39in , min-content) minmax( max-content , 4.32%) fit-content( 0.6%)
+grid-auto-rows: minmax( max-content , 3.04fr) 4.01vw
+grid-auto-rows: none
+grid-auto-rows: red
+grid-column-end: --dashed span
+grid-column-end: 5 span
+grid-column-end: 6 éa
+grid-column-end: 7.6%
+grid-column-end: auto
+grid-column-end: miter
+grid-column-end: repeat , repeat-x
+grid-column-end: éa
+grid-column-end: éa 2 span
+grid-column-end: éa 8 span
+grid-column-start: --dashed span
+grid-column-start: 5 span
+grid-column-start: 6 éa
+grid-column-start: 7.6%
+grid-column-start: auto
+grid-column-start: miter
+grid-column-start: repeat , repeat-x
+grid-column-start: éa
+grid-column-start: éa 2 span
+grid-column-start: éa 8 span
+grid-column: --dashed / auto
+grid-column: 4 zeta / --dashed
+grid-column: 8.31vh
+grid-column: auto / -8
+grid-column: auto / éa 1 span
+grid-column: groove medium
+grid-column: none
+grid-column: span --dashed 8
+grid-column: span 3 zeta / 2
+grid-column: span zeta / --dashed
+grid-column: éa 8 span
+grid-row-end: --dashed span
+grid-row-end: 5 span
+grid-row-end: 6 éa
+grid-row-end: 7.6%
+grid-row-end: auto
+grid-row-end: miter
+grid-row-end: repeat , repeat-x
+grid-row-end: éa
+grid-row-end: éa 2 span
+grid-row-end: éa 8 span
+grid-row-start: --dashed span
+grid-row-start: 5 span
+grid-row-start: 6 éa
+grid-row-start: 7.6%
+grid-row-start: auto
+grid-row-start: miter
+grid-row-start: repeat , repeat-x
+grid-row-start: éa
+grid-row-start: éa 2 span
+grid-row-start: éa 8 span
+grid-row: --dashed / auto
+grid-row: 4 zeta / --dashed
+grid-row: 8.31vh
+grid-row: auto / -8
+grid-row: auto / éa 1 span
+grid-row: groove medium
+grid-row: none
+grid-row: span --dashed 8
+grid-row: span 3 zeta / 2
+grid-row: span zeta / --dashed
+grid-row: éa 8 span
+grid-template-areas: 0
+grid-template-areas: auto auto auto
+grid-template-areas: none
+grid-template-areas: thick currentcolor dotted
+grid-template-areas: url(a.png)
+grid-template-columns: -1fr
+grid-template-columns: .5fr
+grid-template-columns: 100px calc(1fr)
+grid-template-columns: 1fr 2fr
+grid-template-columns: 5.23%
+grid-template-columns: [ ] minmax( 5.11rem , min-content) repeat( auto-fit , minmax( 2.72pc , auto) [ zeta ] minmax( calc(3.98vmin) , 6.84rem) [ ]) 4.65vmin [ zeta eta ] minmax( 4.46rem , 1.73fr) [ zeta eta ] 2.98% [ zeta ]
+grid-template-columns: [a] 1fr [b c]
+grid-template-columns: [a] [b] 1fr
+grid-template-columns: calc(1.02%)
+grid-template-columns: minmax( min-content , auto)
+grid-template-columns: minmax(1fr, 2fr)
+grid-template-columns: no-limit
+grid-template-columns: none
+grid-template-columns: none 1fr
+grid-template-columns: repeat( auto-fit , 1.71% [ ])
+grid-template-columns: repeat(0, 1fr)
+grid-template-columns: repeat(2, 1fr)
+grid-template-columns: repeat(2, repeat(2, 1fr))
+grid-template-columns: repeat(auto-fill, 100px)
+grid-template-columns: repeat(auto-fill, 1fr)
+grid-template-columns: repeat(auto-fill, minmax(100px, 1fr))
+grid-template-columns: repeat(auto-fill, minmax(1fr, 100px))
+grid-template-rows: 5.23%
+grid-template-rows: [ ] minmax( 5.11rem , min-content) repeat( auto-fit , minmax( 2.72pc , auto) [ zeta ] minmax( calc(3.98vmin) , 6.84rem) [ ]) 4.65vmin [ zeta eta ] minmax( 4.46rem , 1.73fr) [ zeta eta ] 2.98% [ zeta ]
+grid-template-rows: calc(1.02%)
+grid-template-rows: minmax( min-content , auto)
+grid-template-rows: no-limit
+grid-template-rows: none
+grid-template-rows: repeat( auto-fit , 1.71% [ ])
+grid-template: "a b" "c d"
+grid-template: "a" 1fr "b" 2fr / 1fr
+grid-template: 1fr
+grid-template: 1fr / 2fr
+grid-template: [ ] fit-content( 0) [ zeta eta ] fit-content( calc(1.48em)) repeat( 6 , [ zeta eta ] fit-content( 6rem) [ zeta ] auto minmax( 7.92% , 1.78pc) ) / none
+grid-template: [x] "a" [y] [z] "b" [w]
+grid-template: auto
+grid-template: block
+grid-template: max-content 8.13rem auto / 3.48pt repeat( 7 , [ zeta eta ] minmax( calc(7.25pt) , 7.03pt) [ zeta ]) repeat( auto-fill , [ zeta ] calc(5.64%) ) minmax( 5.97vw , 1.9pt) minmax( auto , 7.73em) [ zeta eta ]
+grid-template: none
+grid-template: none / 1fr
+grid-template: simplified
+grid-template: solid
+grid: [ ] fit-content( 0) [ zeta eta ] fit-content( calc(1.48em)) repeat( 6 , [ zeta eta ] fit-content( 6rem) [ zeta ] auto minmax( 7.92% , 1.78pc) ) / dense auto-flow
+grid: auto
+grid: auto / auto
+grid: inline
+grid: none
+grid: none / [ zeta ] repeat( auto-fill , minmax( 4.46% , max-content) )
+grid: none / auto-flow
+grid: url(a.png)
+height: auto
+height: inset
+height: markers
+height: max-content
+height: min-content
+height: none
+height: visible
+hyphenate-character: ""
+hyphenate-character: "a b"
+hyphenate-character: '\"'
+hyphenate-character: 0
+hyphenate-character: auto
+hyphenate-character: auto auto auto
+hyphenate-character: thick currentcolor dotted
+hyphenate-character: url(a.png)
+hyphenate-limit-chars: 3 9 4
+hyphenate-limit-chars: 5
+hyphenate-limit-chars: 5 1 7
+hyphenate-limit-chars: auto
+hyphenate-limit-chars: auto auto
+hyphenate-limit-chars: border-box
+hyphenate-limit-chars: infinite "" 5.81s forwards running -8.73ms steps( 5 ) , forwards 4.65 paused ease-out
+hyphenate-limit-chars: table-caption
+hyphenate-limit-chars: url("b c.png")
+hyphenate-limit-lines: auto auto auto
+hyphenate-limit-lines: thick currentcolor dotted
+hyphenate-limit-lines: url(a.png)
+hyphens: 0
+hyphens: all
+hyphens: auto
+hyphens: auto auto auto
+hyphens: manual
+hyphens: none
+hyphens: thick currentcolor dotted
+image-orientation: 0
+image-orientation: auto
+image-orientation: auto auto auto
+image-orientation: from-image
+image-orientation: none
+image-orientation: thick currentcolor dotted
+image-rendering: 0
+image-rendering: auto
+image-rendering: auto auto auto
+image-rendering: crisp-edges
+image-rendering: pixelated
+image-rendering: thick currentcolor dotted
+inline-size: auto
+inline-size: inset
+inline-size: markers
+inline-size: max-content
+inline-size: min-content
+inline-size: none
+inline-size: visible
+inset-block-end: -0.4%
+inset-block-end: 0
+inset-block-end: 6.88em
+inset-block-end: 8.17px
+inset-block-end: auto
+inset-block-end: calc(-6.98%)
+inset-block-end: normal
+inset-block-end: open
+inset-block-end: thick currentcolor dotted
+inset-block-end: url(a.png)
+inset-block-start: -0.4%
+inset-block-start: 0
+inset-block-start: 6.88em
+inset-block-start: 8.17px
+inset-block-start: auto
+inset-block-start: calc(-6.98%)
+inset-block-start: normal
+inset-block-start: open
+inset-block-start: thick currentcolor dotted
+inset-block-start: url(a.png)
+inset-block: -0.4rem
+inset-block: -2.06%
+inset-block: -4.98em -5.71vw
+inset-block: 8.17px 6.88em
+inset-block: auto auto
+inset-block: auto calc(-6.37vmax)
+inset-block: auto calc(-6.98%)
+inset-block: calc(-8.31vmin)
+inset-block: calc(2.89vmin)
+inset-block: middle
+inset-block: none
+inset-block: stroke-box
+inset-inline-end: -0.4%
+inset-inline-end: 0
+inset-inline-end: 6.88em
+inset-inline-end: 8.17px
+inset-inline-end: auto
+inset-inline-end: calc(-6.98%)
+inset-inline-end: normal
+inset-inline-end: open
+inset-inline-end: thick currentcolor dotted
+inset-inline-end: url(a.png)
+inset-inline-start: -0.4%
+inset-inline-start: 0
+inset-inline-start: 6.88em
+inset-inline-start: 8.17px
+inset-inline-start: auto
+inset-inline-start: calc(-6.98%)
+inset-inline-start: normal
+inset-inline-start: open
+inset-inline-start: thick currentcolor dotted
+inset-inline-start: url(a.png)
+inset-inline: -0.4rem
+inset-inline: -2.06%
+inset-inline: -4.98em -5.71vw
+inset-inline: 8.17px 6.88em
+inset-inline: auto auto
+inset-inline: auto calc(-6.37vmax)
+inset-inline: auto calc(-6.98%)
+inset-inline: calc(-8.31vmin)
+inset-inline: calc(2.89vmin)
+inset-inline: middle
+inset-inline: none
+inset-inline: stroke-box
+inset: -2.06%
+inset: -4.98em -5.71vw auto
+inset: 0
+inset: 1.22% auto
+inset: 6.95em
+inset: 8.17px 6.88em 0 -0.4%
+inset: auto
+inset: auto 1px
+inset: auto 7
+inset: auto auto
+inset: auto calc(-6.98%) auto calc(2.89vmin)
+inset: calc(-6.37vmax)
+inset: rgb(1 2 3 / 40%)
+isolation: 0
+isolation: auto
+isolation: auto auto auto
+isolation: isolate
+isolation: thick currentcolor dotted
+justify-content: 7.36pc 6%
+justify-content: max-content
+justify-content: none
+justify-content: normal
+justify-content: space-around
+justify-content: space-between
+justify-content: space-evenly
+justify-content: unsafe end
+justify-content: unsafe flex-end
+justify-content: visible
+justify-items: RebeccaPurple
+justify-items: auto
+justify-items: baseline
+justify-items: calc(4.26px)
+justify-items: center
+justify-items: left
+justify-items: left legacy
+justify-items: legacy
+justify-items: legacy center
+justify-items: legacy left
+justify-items: legacy right
+justify-items: none
+justify-items: normal
+justify-items: stretch
+justify-items: stroke
+justify-self: -2.92q
+justify-self: alternate-reverse , normal , normal
+justify-self: auto
+justify-self: baseline
+justify-self: both-edges stable
+justify-self: left
+justify-self: medium thick
+justify-self: normal
+justify-self: stretch
+left: -0.4%
+left: 0
+left: 6.88em
+left: 8.17px
+left: auto
+left: calc(-6.98%)
+left: normal
+left: open
+left: thick currentcolor dotted
+left: url(a.png)
+letter-spacing: -0.4%
+letter-spacing: 0
+letter-spacing: 10%
+letter-spacing: 1px
+letter-spacing: 6.88em
+letter-spacing: 8.17px
+letter-spacing: auto
+letter-spacing: calc(-6.98%)
+letter-spacing: normal
+letter-spacing: open
+letter-spacing: thick currentcolor dotted
+letter-spacing: url(a.png)
+line-break: 0
+line-break: anywhere
+line-break: auto
+line-break: auto auto auto
+line-break: loose
+line-break: normal
+line-break: strict
+line-break: thick currentcolor dotted
+line-clamp: 0
+line-clamp: auto auto auto
+line-clamp: thick currentcolor dotted
+line-clamp: url(a.png)
+line-height: -1
+line-height: 0
+line-height: 0.38
+line-height: 1.5
+line-height: 10px
+line-height: 150%
+line-height: 1in
+line-height: 2em
+line-height: 3.02
+line-height: 4.3
+line-height: calc(-1)
+line-height: calc(1 + 0.5)
+line-height: calc(5.95)
+line-height: calc(50% + 1px)
+line-height: inset
+line-height: markers
+line-height: none
+line-height: normal
+line-height: visible
+list-style-image: auto auto 1.4vmax
+list-style-image: content-box
+list-style-image: hidden visible
+list-style-image: none
+list-style-image: paused , paused
+list-style-image: radial-gradient( #123 calc(-1.04vmin) , rgb(1, 2, 3))
+list-style-image: url(a.png)
+list-style-position: 0
+list-style-position: auto
+list-style-position: auto auto auto
+list-style-position: inside
+list-style-position: outside
+list-style-position: thick currentcolor dotted
+list-style-type: ""
+list-style-type: '\"'
+list-style-type: --dashed
+list-style-type: 6.95em
+list-style-type: auto
+list-style-type: auto 7
+list-style-type: rgb(1 2 3 / 40%)
+list-style: "- "
+list-style: 4.47
+list-style: 8.31pc
+list-style: calc(6.32rem)
+list-style: disc square
+list-style: inside
+list-style: inside outside
+list-style: inside square url(a)
+list-style: none
+list-style: none inside
+list-style: none none
+list-style: none none none
+list-style: none square
+list-style: outside
+list-style: outside none
+list-style: square
+list-style: square none
+list-style: transparent red
+list-style: url(a) none
+list-style: url(a.png)
+margin-block-end: 0
+margin-block-end: 8.17%
+margin-block-end: auto
+margin-block-end: auto auto auto
+margin-block-end: calc(6.6cm)
+margin-block-end: normal
+margin-block-end: thick currentcolor dotted
+margin-block-end: url(a.png)
+margin-block-start: 0
+margin-block-start: 8.17%
+margin-block-start: auto
+margin-block-start: auto auto auto
+margin-block-start: calc(6.6cm)
+margin-block-start: normal
+margin-block-start: thick currentcolor dotted
+margin-block-start: url(a.png)
+margin-block: 4.45px 0
+margin-block: 6.95em
+margin-block: auto
+margin-block: auto 5.72pc
+margin-block: auto 6.85%
+margin-block: auto 8.17%
+margin-block: calc(-0.47%) 5.68px
+margin-block: calc(-6.05em)
+margin-block: calc(-6.77q) auto
+margin-block: ui-rounded , Zeta Sans
+margin-block: zeta -4
+margin-bottom: 0
+margin-bottom: 8.17%
+margin-bottom: auto
+margin-bottom: auto auto auto
+margin-bottom: calc(6.6cm)
+margin-bottom: normal
+margin-bottom: thick currentcolor dotted
+margin-bottom: url(a.png)
+margin-inline-end: 0
+margin-inline-end: 8.17%
+margin-inline-end: auto
+margin-inline-end: auto auto auto
+margin-inline-end: calc(6.6cm)
+margin-inline-end: normal
+margin-inline-end: thick currentcolor dotted
+margin-inline-end: url(a.png)
+margin-inline-start: 0
+margin-inline-start: 8.17%
+margin-inline-start: auto
+margin-inline-start: auto auto auto
+margin-inline-start: calc(6.6cm)
+margin-inline-start: normal
+margin-inline-start: thick currentcolor dotted
+margin-inline-start: url(a.png)
+margin-inline: 4.45px 0
+margin-inline: 6.95em
+margin-inline: auto
+margin-inline: auto 5.72pc
+margin-inline: auto 6.85%
+margin-inline: auto 8.17%
+margin-inline: calc(-0.47%) 5.68px
+margin-inline: calc(-6.05em)
+margin-inline: calc(-6.77q) auto
+margin-inline: ui-rounded , Zeta Sans
+margin-inline: zeta -4
+margin-left: +5px
+margin-left: -0
+margin-left: -webkit-fill-available
+margin-left: .5em
+margin-left: 0
+margin-left: 10dvh
+margin-left: 10svw
+margin-left: 10vb
+margin-left: 10vi
+margin-left: 1e1px
+margin-left: 5
+margin-left: 5 px
+margin-left: 5.
+margin-left: 5PX
+margin-left: 8.17%
+margin-left: CALC(1px)
+margin-left: abs(-5px)
+margin-left: auto
+margin-left: auto auto
+margin-left: auto auto auto
+margin-left: calc( 1px + 2px )
+margin-left: calc((1px + 2px) * 3)
+margin-left: calc((1px))
+margin-left: calc()
+margin-left: calc(+1px)
+margin-left: calc(- 1px)
+margin-left: calc(-10px / 0)
+margin-left: calc(-infinity * 1px)
+margin-left: calc(0)
+margin-left: calc(0px / 0)
+margin-left: calc(1)
+margin-left: calc(10% * 2 + 5px)
+margin-left: calc(100% - 10px)
+margin-left: calc(10px / 0)
+margin-left: calc(10px / 4)
+margin-left: calc(1Q)
+margin-left: calc(1deg)
+margin-left: calc(1e3px)
+margin-left: calc(1em / 1px * 1px)
+margin-left: calc(1px * (1px / 1px))
+margin-left: calc(1px + )
+margin-left: calc(1px + -2px)
+margin-left: calc(1px + 1%)
+margin-left: calc(1px + 1)
+margin-left: calc(1px + 2em)
+margin-left: calc(1px + 2px
+margin-left: calc(1px +2em)
+margin-left: calc(1px - (2px - 3px))
+margin-left: calc(1px - -2px)
+margin-left: calc(1px / 2px * 3px)
+margin-left: calc(1px / 2px)
+margin-left: calc(1px 2px)
+margin-left: calc(1px)
+margin-left: calc(1px*2+3px)
+margin-left: calc(1px+2em)
+margin-left: calc(1px,2px)
+margin-left: calc(1px/ 2)
+margin-left: calc(1px/2)
+margin-left: calc(2 * 3px)
+margin-left: calc(2 / (1 + 1) * 1px)
+margin-left: calc(2*3*1px)
+margin-left: calc(3px * 2)
+margin-left: calc(3px * 2px)
+margin-left: calc(50% + 50%)
+margin-left: calc(6 / 2px)
+margin-left: calc(6.6cm)
+margin-left: calc(6px/2/3)
+margin-left: calc(NaN * 1px)
+margin-left: calc(PI * 1px)
+margin-left: calc(asin(1) / 1deg * 1px)
+margin-left: calc(atan2(1,1) / 1deg * 1px)
+margin-left: calc(calc(1px) + 2px)
+margin-left: calc(cos(60deg) * 10px)
+margin-left: calc(e * 1px)
+margin-left: calc(exp(1) * 1px)
+margin-left: calc(infinity * 1px)
+margin-left: calc(log(10) * 1px)
+margin-left: calc(log(8, 2) * 1px)
+margin-left: calc(min(1px,2px) + max(1%,2%))
+margin-left: calc(pi * 1px)
+margin-left: calc(pow(2, 3) * 1px)
+margin-left: calc(sign(-5px) * 1px)
+margin-left: calc(sin(0.5) * 10px)
+margin-left: calc(sin(30deg) * 10px)
+margin-left: calc(sqrt(16) * 1px)
+margin-left: calc(tan(45deg) * 10px)
+margin-left: calc-size(auto, size)
+margin-left: clamp(10px, 5px, 1px)
+margin-left: clamp(10px, 5vw, 100px)
+margin-left: clamp(1px, 5px, none)
+margin-left: clamp(1px,2px)
+margin-left: clamp(none, 5px, 1px)
+margin-left: fit-content
+margin-left: hypot(3px, 4)
+margin-left: hypot(3px, 4px)
+margin-left: inherit
+margin-left: inherit 1px
+margin-left: initial
+margin-left: max(10px, 2em, 5vw)
+margin-left: max(1px, 2)
+margin-left: max(calc(1px + 1px), 1px + 2px)
+margin-left: max-content
+margin-left: min()
+margin-left: min(10px)
+margin-left: min(10px, 2em)
+margin-left: min(10px, 5%)
+margin-left: min(1px,,2px)
+margin-left: mod(-18px, 5px)
+margin-left: mod(18px, -5px)
+margin-left: mod(18px, 0px)
+margin-left: mod(18px, 5px)
+margin-left: normal
+margin-left: rem(-18px, 5px)
+margin-left: rem(140deg, -90deg)
+margin-left: rem(18px, -5px)
+margin-left: revert
+margin-left: revert-layer
+margin-left: round(-15px, 10px)
+margin-left: round(-25px, 10px)
+margin-left: round(1.5)
+margin-left: round(12px)
+margin-left: round(15px, 10px)
+margin-left: round(down, 19px, 10px)
+margin-left: round(nearest, 15px, 10px)
+margin-left: round(to-zero, -19px, 10px)
+margin-left: round(up, 11px, 10px)
+margin-left: round(up, 12px)
+margin-left: stretch
+margin-left: thick currentcolor dotted
+margin-left: unset
+margin-left: url(a.png)
+margin-right: 0
+margin-right: 8.17%
+margin-right: auto
+margin-right: auto auto auto
+margin-right: calc(6.6cm)
+margin-right: normal
+margin-right: thick currentcolor dotted
+margin-right: url(a.png)
+margin-top: 0
+margin-top: 8.17%
+margin-top: auto
+margin-top: auto auto auto
+margin-top: calc(6.6cm)
+margin-top: normal
+margin-top: thick currentcolor dotted
+margin-top: url(a.png)
+margin: -3.55pc 0
+margin: -5.25rem -1.12em 0
+margin: -5px 1%
+margin: -6.27%
+margin: 0 auto 1em
+margin: 1
+margin: 1px 2px 3px 4px 5px
+margin: 1px auto
+margin: 1px,2px
+margin: 1px/2px
+margin: 4.45px 0 auto calc(-6.05em)
+margin: auto
+margin: auto 6.85% -2.99% auto
+margin: auto 8.17% auto auto
+margin: auto auto auto auto
+margin: calc(-6.77q) auto auto auto
+margin: context-fill
+margin: none
+marker-end: 0
+marker-end: auto auto auto
+marker-end: none
+marker-end: thick currentcolor dotted
+marker-end: url("b c.png")
+marker-end: url(a.png)
+marker-mid: 0
+marker-mid: auto auto auto
+marker-mid: none
+marker-mid: thick currentcolor dotted
+marker-mid: url("b c.png")
+marker-mid: url(a.png)
+marker-start: 0
+marker-start: auto auto auto
+marker-start: none
+marker-start: thick currentcolor dotted
+marker-start: url("b c.png")
+marker-start: url(a.png)
+marker: 0.78%
+marker: none
+marker: normal
+marker: thick currentcolor dotted
+marker: url("b c.png")
+marker: url(a.png)
+mask-type: 0
+mask-type: alpha
+mask-type: auto
+mask-type: auto auto auto
+mask-type: luminance
+mask-type: thick currentcolor dotted
+max-block-size: inset
+max-block-size: markers
+max-block-size: max-content
+max-block-size: min-content
+max-block-size: none
+max-block-size: visible
+max-height: inset
+max-height: markers
+max-height: max-content
+max-height: min-content
+max-height: none
+max-height: visible
+max-inline-size: inset
+max-inline-size: markers
+max-inline-size: max-content
+max-inline-size: min-content
+max-inline-size: none
+max-inline-size: visible
+max-width: inset
+max-width: markers
+max-width: max-content
+max-width: min-content
+max-width: none
+max-width: visible
+min-block-size: auto
+min-block-size: inset
+min-block-size: markers
+min-block-size: max-content
+min-block-size: min-content
+min-block-size: none
+min-block-size: visible
+min-height: auto
+min-height: inset
+min-height: markers
+min-height: max-content
+min-height: min-content
+min-height: none
+min-height: visible
+min-inline-size: auto
+min-inline-size: inset
+min-inline-size: markers
+min-inline-size: max-content
+min-inline-size: min-content
+min-inline-size: none
+min-inline-size: visible
+min-width: auto
+min-width: inset
+min-width: markers
+min-width: max-content
+min-width: min-content
+min-width: none
+min-width: visible
+mix-blend-mode: -2.92q
+mix-blend-mode: both-edges stable
+mix-blend-mode: color
+mix-blend-mode: color-burn
+mix-blend-mode: difference
+mix-blend-mode: hue
+mix-blend-mode: luminosity
+mix-blend-mode: medium thick
+mix-blend-mode: normal
+mix-blend-mode: red
+mix-blend-mode: saturation
+mix-blend-mode: screen
+object-fit: 0
+object-fit: auto
+object-fit: auto auto auto
+object-fit: contain
+object-fit: cover
+object-fit: fill
+object-fit: none
+object-fit: scale-down
+object-fit: thick currentcolor dotted
+object-position: -3.55pc 0
+object-position: -7in 0
+object-position: 10px 20px
+object-position: auto
+object-position: bottom
+object-position: bottom 6.51% left 1.62vmin
+object-position: bottom left
+object-position: center center
+object-position: context-fill
+object-position: left
+object-position: left 10px top
+object-position: left 10px top 5px
+object-position: right
+object-position: right top
+object-position: top
+opacity: -0.92%
+opacity: -1
+opacity: -2.92q
+opacity: -5.85%
+opacity: -8.24
+opacity: 0.5
+opacity: 2
+opacity: 200%
+opacity: 4.88
+opacity: 50%
+opacity: 6.88
+opacity: both-edges stable
+opacity: calc(1/3)
+opacity: calc(2.9)
+opacity: calc(6.6%)
+opacity: calc(8.14)
+opacity: medium thick
+opacity: red
+order: -3
+order: 0
+order: 3
+order: 5
+order: 7
+order: 8
+order: auto
+order: calc(4.26px)
+order: center
+order: position weight style
+orphans: -1
+orphans: 0
+orphans: 1
+orphans: 2.0
+orphans: 4
+orphans: 5
+orphans: 6
+orphans: 7
+orphans: 8
+orphans: 9
+orphans: auto
+orphans: calc(-5)
+orphans: calc(0)
+orphans: calc(4.26px)
+orphans: center
+orphans: position weight style
+outline-color: #123
+outline-color: 0
+outline-color: RebeccaPurple
+outline-color: auto auto auto
+outline-color: currentcolor
+outline-color: rgb(1 2 3 / 40%)
+outline-color: rgb(1, 2, 3)
+outline-color: thick currentcolor dotted
+outline-color: url(a.png)
+outline-offset: -0.92vmin
+outline-offset: -2.4px
+outline-offset: -2.92q
+outline-offset: -5.85pc
+outline-offset: 0
+outline-offset: 5.49in
+outline-offset: 6.82vmax
+outline-offset: infinite "" 5.81s forwards running -8.73ms steps( 5 ) , forwards 4.65 paused ease-out
+outline-offset: medium thick
+outline-offset: url("b c.png")
+outline-style: 0
+outline-style: auto
+outline-style: auto auto auto
+outline-style: dashed
+outline-style: groove
+outline-style: inset
+outline-style: solid
+outline-style: thick currentcolor dotted
+outline-width: 4.04vmin
+outline-width: 4.88em
+outline-width: 6.47vmax
+outline-width: auto
+outline-width: calc(4.26px)
+outline-width: calc(8.57px)
+outline-width: center
+outline-width: medium
+outline-width: none
+outline-width: thick
+outline: 0
+outline: content-box
+outline: dashed
+outline: double thin transparent
+outline: groove
+outline: hidden visible
+outline: paused , paused
+overflow-block: 0
+overflow-block: auto
+overflow-block: auto auto auto
+overflow-block: clip
+overflow-block: hidden
+overflow-block: scroll
+overflow-block: thick currentcolor dotted
+overflow-block: visible
+overflow-inline: 0
+overflow-inline: auto
+overflow-inline: auto auto auto
+overflow-inline: clip
+overflow-inline: hidden
+overflow-inline: scroll
+overflow-inline: thick currentcolor dotted
+overflow-inline: visible
+overflow-wrap: 0
+overflow-wrap: anywhere
+overflow-wrap: auto
+overflow-wrap: auto auto auto
+overflow-wrap: break-word
+overflow-wrap: normal
+overflow-wrap: thick currentcolor dotted
+overflow-x: 0
+overflow-x: auto
+overflow-x: auto auto auto
+overflow-x: clip
+overflow-x: hidden
+overflow-x: scroll
+overflow-x: thick currentcolor dotted
+overflow-x: visible
+overflow-y: 0
+overflow-y: auto
+overflow-y: auto auto auto
+overflow-y: clip
+overflow-y: hidden
+overflow-y: scroll
+overflow-y: thick currentcolor dotted
+overflow-y: visible
+overflow: 7.36pc 6%
+overflow: auto
+overflow: auto clip
+overflow: clip
+overflow: hidden
+overflow: hidden hidden hidden
+overflow: max-content
+overflow: none
+overflow: scroll hidden
+overflow: visible
+overflow: visible hidden
+padding-block-end: 0
+padding-block-end: 3.33%
+padding-block-end: 4.3%
+padding-block-end: 4.32%
+padding-block-end: 4.88%
+padding-block-end: 7.94em
+padding-block-end: 8.59%
+padding-block-end: 8.68
+padding-block-end: calc(1.48%)
+padding-block-end: from-font overline underline blink line-through
+padding-block-end: none
+padding-block-start: 0
+padding-block-start: 3.33%
+padding-block-start: 4.3%
+padding-block-start: 4.32%
+padding-block-start: 4.88%
+padding-block-start: 7.94em
+padding-block-start: 8.59%
+padding-block-start: 8.68
+padding-block-start: calc(1.48%)
+padding-block-start: from-font overline underline blink line-through
+padding-block-start: none
+padding-block: 1.65vw calc(4.26%)
+padding-block: 4.3rem
+padding-block: 5.11%
+padding-block: 6.95em
+padding-block: 7.34%
+padding-block: 8.59px 7.94em
+padding-block: auto
+padding-block: auto 7
+padding-block: calc(1.01mm) 8.39pc
+padding-block: calc(3.97%) 3.47%
+padding-block: calc(7.48pc)
+padding-block: ui-rounded , Zeta Sans
+padding-bottom: 0
+padding-bottom: 3.33%
+padding-bottom: 4.3%
+padding-bottom: 4.32%
+padding-bottom: 4.88%
+padding-bottom: 7.94em
+padding-bottom: 8.59%
+padding-bottom: 8.68
+padding-bottom: calc(1.48%)
+padding-bottom: from-font overline underline blink line-through
+padding-bottom: none
+padding-inline-end: 0
+padding-inline-end: 3.33%
+padding-inline-end: 4.3%
+padding-inline-end: 4.32%
+padding-inline-end: 4.88%
+padding-inline-end: 7.94em
+padding-inline-end: 8.59%
+padding-inline-end: 8.68
+padding-inline-end: calc(1.48%)
+padding-inline-end: from-font overline underline blink line-through
+padding-inline-end: none
+padding-inline-start: 0
+padding-inline-start: 3.33%
+padding-inline-start: 4.3%
+padding-inline-start: 4.32%
+padding-inline-start: 4.88%
+padding-inline-start: 7.94em
+padding-inline-start: 8.59%
+padding-inline-start: 8.68
+padding-inline-start: calc(1.48%)
+padding-inline-start: from-font overline underline blink line-through
+padding-inline-start: none
+padding-inline: 1.65vw calc(4.26%)
+padding-inline: 4.3rem
+padding-inline: 5.11%
+padding-inline: 6.95em
+padding-inline: 7.34%
+padding-inline: 8.59px 7.94em
+padding-inline: auto
+padding-inline: auto 7
+padding-inline: calc(1.01mm) 8.39pc
+padding-inline: calc(3.97%) 3.47%
+padding-inline: calc(7.48pc)
+padding-inline: ui-rounded , Zeta Sans
+padding-left: 0
+padding-left: 3.33%
+padding-left: 4.3%
+padding-left: 4.32%
+padding-left: 4.88%
+padding-left: 7.94em
+padding-left: 8.59%
+padding-left: 8.68
+padding-left: calc(1.48%)
+padding-left: from-font overline underline blink line-through
+padding-left: none
+padding-right: 0
+padding-right: 3.33%
+padding-right: 4.3%
+padding-right: 4.32%
+padding-right: 4.88%
+padding-right: 7.94em
+padding-right: 8.59%
+padding-right: 8.68
+padding-right: calc(1.48%)
+padding-right: from-font overline underline blink line-through
+padding-right: none
+padding-top: 0
+padding-top: 3.33%
+padding-top: 4.3%
+padding-top: 4.32%
+padding-top: 4.88%
+padding-top: 7.94em
+padding-top: 8.59%
+padding-top: 8.68
+padding-top: calc(1.48%)
+padding-top: from-font overline underline blink line-through
+padding-top: none
+padding: -1px
+padding: 1%
+padding: 1px 2px
+padding: 2.59in 7.36vh 1.58mm
+padding: 4.14vmax 6.34cm
+padding: 5.16px 5.28cm 5.67em 8.35in
+padding: 6% 0 7.34px
+padding: 7.09vw
+padding: 7.6%
+padding: 8.59px 7.94em 0 4.3%
+padding: auto
+padding: calc(-1px)
+padding: calc(1.01mm) 8.39pc 5.38% 7.86rem
+padding: calc(3.97%) 3.47% 5.11rem 7.75rem
+padding: miter
+padding: repeat , repeat-x
+page-break-after: 0
+page-break-after: always
+page-break-after: auto
+page-break-after: auto auto auto
+page-break-after: avoid
+page-break-after: left
+page-break-after: right
+page-break-after: thick currentcolor dotted
+page-break-before: 0
+page-break-before: always
+page-break-before: auto
+page-break-before: auto auto auto
+page-break-before: avoid
+page-break-before: left
+page-break-before: page
+page-break-before: recto
+page-break-before: right
+page-break-before: thick currentcolor dotted
+page-break-inside: 0
+page-break-inside: auto
+page-break-inside: auto auto auto
+page-break-inside: avoid
+page-break-inside: thick currentcolor dotted
+page: --dashed
+page: 0
+page: auto
+page: auto auto auto
+page: thick currentcolor dotted
+page: url(a.png)
+page: zeta
+page: éa
+paint-order: fill
+paint-order: inset
+paint-order: markers
+paint-order: none
+paint-order: normal
+paint-order: stroke
+paint-order: visible
+place-content: 6.95em
+place-content: auto
+place-content: baseline
+place-content: center
+place-content: center left
+place-content: center normal
+place-content: end space-around
+place-content: hidden
+place-content: left
+place-content: rgb(1 2 3 / 40%)
+place-content: safe start safe left
+place-content: space-around
+place-content: space-between
+place-content: stretch
+place-items: 6.95em
+place-items: auto
+place-items: baseline
+place-items: baseline center legacy
+place-items: center
+place-items: center start
+place-items: flex-end legacy
+place-items: legacy
+place-items: normal
+place-items: normal baseline
+place-items: normal left
+place-items: normal normal
+place-items: stretch
+place-items: stretch legacy
+place-items: ui-rounded , Zeta Sans
+place-items: unsafe center
+place-items: zeta -4
+place-self: 1.57cm
+place-self: auto
+place-self: auto baseline
+place-self: baseline stretch
+place-self: end
+place-self: none
+place-self: safe self-end normal
+place-self: safe self-end stretch
+place-self: wavy from-font
+position: -webkit-sticky
+position: absolute
+position: fixed
+position: inset
+position: markers
+position: none
+position: normal , reverse
+position: relative
+position: static
+position: sticky
+print-color-adjust: 0
+print-color-adjust: auto
+print-color-adjust: auto auto auto
+print-color-adjust: economy
+print-color-adjust: exact
+print-color-adjust: thick currentcolor dotted
+quotes: "a b" "a b" '\"' "" "a b" ""
+quotes: "a"
+quotes: "a" "b"
+quotes: "a" "b" "c"
+quotes: '\"' "" '\"' "a b" "a b" '\"'
+quotes: RebeccaPurple
+quotes: auto
+quotes: calc(4.26px)
+quotes: none
+quotes: stroke
+r: 0
+r: 1.57
+r: 3.33%
+r: 4.88%
+r: 8.39
+r: 8.59%
+r: 8.68
+r: calc(1.48em)
+r: calc(7.8cm)
+r: from-font overline underline blink line-through
+r: none
+right: -0.4%
+right: 0
+right: 6.88em
+right: 8.17px
+right: auto
+right: calc(-6.98%)
+right: normal
+right: open
+right: thick currentcolor dotted
+right: url(a.png)
+row-gap: 0
+row-gap: 4.3%
+row-gap: 7.94em
+row-gap: 8.59px
+row-gap: calc(1.01%)
+row-gap: normal
+row-gap: open
+row-gap: thick currentcolor dotted
+row-gap: url(a.png)
+rx: 0.38
+rx: alternate-reverse , normal , normal
+rx: auto
+rx: both-edges stable
+rx: calc(4)
+rx: calc(5.95)
+rx: medium thick
+rx: none
+ry: 0.38
+ry: alternate-reverse , normal , normal
+ry: auto
+ry: both-edges stable
+ry: calc(4)
+ry: calc(5.95)
+ry: medium thick
+ry: none
+stop-color: RebeccaPurple
+stop-color: auto
+stop-color: calc(4.26px)
+stop-color: center
+stop-color: currentcolor
+stop-color: hsl(120deg, 50%, 50%)
+stop-color: position weight style
+stop-color: rgb(1 2 3 / 40%)
+stop-color: rgb(1, 2, 3)
+stop-color: transparent
+stop-opacity: -0.92%
+stop-opacity: -2.92q
+stop-opacity: -5.85%
+stop-opacity: -8.24
+stop-opacity: 4.88
+stop-opacity: 6.88
+stop-opacity: both-edges stable
+stop-opacity: calc(2.9)
+stop-opacity: calc(6.6%)
+stop-opacity: calc(8.14)
+stop-opacity: medium thick
+stop-opacity: red
+string-set: 0
+string-set: 6.39pc hidden
+string-set: 8
+string-set: auto
+stroke-dasharray: -1
+stroke-dasharray: 1
+stroke-dasharray: 1 , 6.72px
+stroke-dasharray: 1 2
+stroke-dasharray: 1 2,3
+stroke-dasharray: 1,,2
+stroke-dasharray: 1,2
+stroke-dasharray: 8.59%
+stroke-dasharray: auto
+stroke-dasharray: calc(1.48em)
+stroke-dasharray: center
+stroke-dasharray: isolate-override
+stroke-dasharray: none
+stroke-dashoffset: -5.85
+stroke-dashoffset: 0
+stroke-dashoffset: 0.75%
+stroke-dashoffset: 3.33%
+stroke-dashoffset: 7.78
+stroke-dashoffset: 8.17%
+stroke-dashoffset: 8.68
+stroke-dashoffset: calc(-6.05em)
+stroke-dashoffset: calc(6.6cm)
+stroke-dashoffset: from-font overline underline blink line-through
+stroke-dashoffset: none
+stroke-linecap: 0
+stroke-linecap: auto
+stroke-linecap: auto auto auto
+stroke-linecap: butt
+stroke-linecap: round
+stroke-linecap: square
+stroke-linecap: thick currentcolor dotted
+stroke-linejoin: 0
+stroke-linejoin: auto
+stroke-linejoin: auto auto auto
+stroke-linejoin: bevel
+stroke-linejoin: miter
+stroke-linejoin: round
+stroke-linejoin: thick currentcolor dotted
+stroke-miterlimit: -2.92q
+stroke-miterlimit: 1.34
+stroke-miterlimit: 2.4
+stroke-miterlimit: 4.59
+stroke-miterlimit: 7.17
+stroke-miterlimit: 8.06
+stroke-miterlimit: both-edges stable
+stroke-miterlimit: calc(6.29)
+stroke-miterlimit: calc(7.93)
+stroke-miterlimit: calc(8.62)
+stroke-miterlimit: medium thick
+stroke-miterlimit: red
+stroke-opacity: -0.92%
+stroke-opacity: -2.92q
+stroke-opacity: -5.85%
+stroke-opacity: -8.24
+stroke-opacity: 4.88
+stroke-opacity: 6.88
+stroke-opacity: both-edges stable
+stroke-opacity: calc(2.9)
+stroke-opacity: calc(6.6%)
+stroke-opacity: calc(8.14)
+stroke-opacity: medium thick
+stroke-opacity: red
+stroke-width: 0
+stroke-width: 1.57
+stroke-width: 3.33%
+stroke-width: 4.88%
+stroke-width: 8.39
+stroke-width: 8.59%
+stroke-width: 8.68
+stroke-width: calc(1.48em)
+stroke-width: calc(7.8cm)
+stroke-width: from-font overline underline blink line-through
+stroke-width: none
+stroke: 3.33%
+stroke: RebeccaPurple
+stroke: context-fill
+stroke: context-stroke
+stroke: from-font overline underline blink line-through
+stroke: none
+stroke: url(a.png)
+tab-size: -1
+tab-size: -2.92q
+tab-size: 0
+tab-size: 0.38
+tab-size: 10%
+tab-size: 1em
+tab-size: 4
+tab-size: 4.5
+tab-size: 6.94vw
+tab-size: 7.91vmax
+tab-size: calc(0.78)
+tab-size: calc(3.47pt)
+tab-size: calc(4vmax)
+tab-size: calc(5.95)
+tab-size: calc(7.8cm)
+tab-size: infinite "" 5.81s forwards running -8.73ms steps( 5 ) , forwards 4.65 paused ease-out
+tab-size: medium thick
+tab-size: url("b c.png")
+tab: x
+table-layout: 0
+table-layout: auto
+table-layout: auto auto auto
+table-layout: fixed
+table-layout: thick currentcolor dotted
+text-align-last: 0
+text-align-last: auto
+text-align-last: auto auto auto
+text-align-last: center
+text-align-last: end
+text-align-last: justify
+text-align-last: left
+text-align-last: thick currentcolor dotted
+text-align: -webkit-center
+text-align: -webkit-right
+text-align: 0
+text-align: auto
+text-align: auto auto auto
+text-align: center
+text-align: end
+text-align: justify
+text-align: justify-all
+text-align: left
+text-align: middle
+text-align: right
+text-align: start
+text-align: thick currentcolor dotted
+text-anchor: 0
+text-anchor: auto
+text-anchor: auto auto auto
+text-anchor: end
+text-anchor: middle
+text-anchor: start
+text-anchor: thick currentcolor dotted
+text-decoration-color: RebeccaPurple
+text-decoration-color: auto
+text-decoration-color: calc(4.26px)
+text-decoration-color: center
+text-decoration-color: currentcolor
+text-decoration-color: hsl(120deg, 50%, 50%)
+text-decoration-color: position weight style
+text-decoration-color: rgb(1 2 3 / 40%)
+text-decoration-color: rgb(1, 2, 3)
+text-decoration-color: transparent
+text-decoration-line: 5.11rem 1.84pt / calc(4.88in) 6.95em 2.72pc 3.04%
+text-decoration-line: auto
+text-decoration-line: blink underline line-through
+text-decoration-line: left
+text-decoration-line: medium
+text-decoration-line: none
+text-decoration-line: underline overline
+text-decoration-style: 0
+text-decoration-style: auto
+text-decoration-style: auto auto auto
+text-decoration-style: dashed
+text-decoration-style: dotted
+text-decoration-style: double
+text-decoration-style: solid
+text-decoration-style: thick currentcolor dotted
+text-decoration-style: wavy
+text-decoration-thickness: -7in
+text-decoration-thickness: 0
+text-decoration-thickness: auto
+text-decoration-thickness: auto auto auto
+text-decoration-thickness: from-font
+text-decoration-thickness: thick currentcolor dotted
+text-decoration-thickness: url(a.png)
+text-decoration: #12345678 solid none auto
+text-decoration: 0
+text-decoration: auto
+text-decoration: calc(1.92cm) 4.7pt
+text-decoration: currentcolor
+text-decoration: dashed overline
+text-decoration: dotted
+text-decoration: from-font underline
+text-decoration: groove medium
+text-decoration: hsl(120deg, 50%, 50%) wavy none
+text-decoration: line-through wavy
+text-decoration: none
+text-decoration: none thin
+text-decoration: none underline
+text-decoration: red
+text-decoration: rgb(1 2 3 / 40%) rgb(1 2 3 / 40%) #123
+text-decoration: solid currentcolor -8.68vw
+text-decoration: underline
+text-decoration: underline dotted red 2px
+text-decoration: underline overline
+text-decoration: underline underline
+text-indent: -2.06cm
+text-indent: -5.71vw each-line
+text-indent: 10%
+text-indent: 1em
+text-indent: 1em hanging
+text-indent: 4.45px
+text-indent: 6.95em
+text-indent: auto
+text-indent: auto 7
+text-indent: calc(-6.05em) each-line
+text-indent: each-line -5.25rem
+text-indent: each-line -8.56% hanging
+text-indent: each-line hanging 1.76%
+text-indent: hanging
+text-indent: hanging 1em each-line
+text-indent: hanging 8.17px
+text-justify: 0
+text-justify: auto
+text-justify: auto auto auto
+text-justify: inter-character
+text-justify: inter-word
+text-justify: none
+text-justify: thick currentcolor dotted
+text-overflow: RebeccaPurple
+text-overflow: calc(4.26px)
+text-overflow: clip
+text-overflow: ellipsis
+text-overflow: none
+text-overflow: stroke
+text-shadow: -6.36vh 7.45vw 6rem , 5.68px calc(7.82vh) , 7.16pt -4.16pc 1.87rem
+text-shadow: 4.91em 1.57cm , 4.59vw 1.61rem , 7.66vw -7.97in 1.58mm
+text-shadow: auto
+text-shadow: calc(-0.99vmax) 5.49in 0
+text-shadow: calc(-3.65vh) -7.81em
+text-shadow: contain
+text-shadow: hsl(120deg, 50%, 50%) 0 7.81pc 4.46rem , #123 -1.56vmin -7.69vmin 0.5em , RebeccaPurple -8.64mm 2.97q
+text-shadow: none
+text-shadow: red
+text-transform: auto
+text-transform: calc(4.26px)
+text-transform: center
+text-transform: lowercase
+text-transform: none
+text-transform: position weight style
+text-transform: uppercase
+text-underline-offset: -0.4%
+text-underline-offset: 0
+text-underline-offset: 6.88em
+text-underline-offset: 8.17px
+text-underline-offset: auto
+text-underline-offset: calc(-6.98%)
+text-underline-offset: normal
+text-underline-offset: open
+text-underline-offset: thick currentcolor dotted
+text-underline-offset: url(a.png)
+text-underline-position: auto
+text-underline-position: from-font right
+text-underline-position: left
+text-underline-position: minmax( min-content , 3.33%) minmax( 3.94em , min-content) fit-content( 0.25mm)
+text-underline-position: none
+text-underline-position: right
+text-underline-position: right from-font
+text-wrap-mode: 0
+text-wrap-mode: auto
+text-wrap-mode: auto auto auto
+text-wrap-mode: nowrap
+text-wrap-mode: thick currentcolor dotted
+text-wrap-mode: wrap
+text-wrap-style: 0
+text-wrap-style: auto
+text-wrap-style: auto auto auto
+text-wrap-style: balance
+text-wrap-style: pretty
+text-wrap-style: stable
+text-wrap-style: thick currentcolor dotted
+text-wrap: -5.25rem
+text-wrap: 6.95em
+text-wrap: auto
+text-wrap: nowrap
+text-wrap: pretty nowrap
+text-wrap: pretty wrap
+text-wrap: rgb(1 2 3 / 40%)
+text-wrap: wrap
+text-wrap: wrap balance
+text-wrap: wrap pretty
+top: -0.4%
+top: 0
+top: 6.88em
+top: 8.17px
+top: auto
+top: calc(-6.98%)
+top: normal
+top: open
+top: thick currentcolor dotted
+top: url(a.png)
+transform-box: 0
+transform-box: auto
+transform-box: auto auto auto
+transform-box: border-box
+transform-box: content-box
+transform-box: fill-box
+transform-box: stroke-box
+transform-box: thick currentcolor dotted
+transform-box: view-box
+transform-origin: auto
+transform-origin: auto 7
+transform-origin: bottom right -7.45em
+transform-origin: calc(-3.65vh) top 7.78pc
+transform-origin: center bottom
+transform-origin: left bottom -5.71vw
+transform-origin: left calc(0.77in) 4.91em
+transform-origin: left center
+transform-origin: right top
+transform-origin: stretch
+transform-origin: top
+transform: inset
+transform: matrix(1,0,0,1,0)
+transform: max-content
+transform: none
+transform: rotate(1deg),scale(2)
+transform: rotate(45)
+transform: visible
+unicode-bidi: 0
+unicode-bidi: auto
+unicode-bidi: auto auto auto
+unicode-bidi: bidi-override
+unicode-bidi: isolate
+unicode-bidi: normal
+unicode-bidi: plaintext
+unicode-bidi: thick currentcolor dotted
+unicode-range: x
+vector-effect: 0
+vector-effect: auto
+vector-effect: auto auto auto
+vector-effect: non-scaling-stroke
+vector-effect: none
+vector-effect: thick currentcolor dotted
+vertical-align: -50%
+vertical-align: 0
+vertical-align: 10
+vertical-align: 10px
+vertical-align: auto
+vertical-align: auto auto auto
+vertical-align: baseline
+vertical-align: bottom
+vertical-align: first
+vertical-align: middle
+vertical-align: sub
+vertical-align: text-bottom
+vertical-align: text-top
+vertical-align: thick currentcolor dotted
+vertical-align: top
+visibility: 0
+visibility: auto
+visibility: auto auto auto
+visibility: collapse
+visibility: hidden
+visibility: none
+visibility: thick currentcolor dotted
+visibility: visible
+white-space-collapse: 0
+white-space-collapse: auto
+white-space-collapse: auto auto auto
+white-space-collapse: break-spaces
+white-space-collapse: collapse
+white-space-collapse: preserve
+white-space-collapse: preserve-breaks
+white-space-collapse: thick currentcolor dotted
+white-space: auto
+white-space: break-spaces
+white-space: break-spaces wrap
+white-space: center
+white-space: collapse wrap
+white-space: isolate-override
+white-space: normal
+white-space: normal wrap
+white-space: nowrap
+white-space: pre
+white-space: pre-line
+white-space: pre-wrap
+white-space: preserve nowrap
+white-space: wrap
+widows: 4
+widows: 5
+widows: 6
+widows: 7
+widows: 8
+widows: 9
+widows: auto
+widows: calc(4.26px)
+widows: center
+widows: position weight style
+width: +5px
+width: -0
+width: .5em
+width: 0
+width: 10dvh
+width: 10svw
+width: 10vb
+width: 10vi
+width: 1e1px
+width: 5
+width: 5 px
+width: 5.
+width: 5PX
+width: CALC(1px)
+width: abs(-5px)
+width: auto
+width: auto auto
+width: calc( 1px + 2px )
+width: calc((1px + 2px) * 3)
+width: calc((1px))
+width: calc()
+width: calc(+1px)
+width: calc(- 1px)
+width: calc(-10px / 0)
+width: calc(-infinity * 1px)
+width: calc(0)
+width: calc(0px / 0)
+width: calc(1)
+width: calc(10% * 2 + 5px)
+width: calc(100% - 10px)
+width: calc(10px / 0)
+width: calc(10px / 4)
+width: calc(1Q)
+width: calc(1deg)
+width: calc(1e3px)
+width: calc(1em / 1px * 1px)
+width: calc(1px * (1px / 1px))
+width: calc(1px + )
+width: calc(1px + -2px)
+width: calc(1px + 1%)
+width: calc(1px + 1)
+width: calc(1px + 2em)
+width: calc(1px + 2px
+width: calc(1px +2em)
+width: calc(1px - (2px - 3px))
+width: calc(1px - -2px)
+width: calc(1px / 2px * 3px)
+width: calc(1px / 2px)
+width: calc(1px 2px)
+width: calc(1px)
+width: calc(1px*2+3px)
+width: calc(1px+2em)
+width: calc(1px,2px)
+width: calc(1px/ 2)
+width: calc(1px/2)
+width: calc(2 * 3px)
+width: calc(2 / (1 + 1) * 1px)
+width: calc(2*3*1px)
+width: calc(3px * 2)
+width: calc(3px * 2px)
+width: calc(50% + 50%)
+width: calc(6 / 2px)
+width: calc(6px/2/3)
+width: calc(NaN * 1px)
+width: calc(PI * 1px)
+width: calc(asin(1) / 1deg * 1px)
+width: calc(atan2(1,1) / 1deg * 1px)
+width: calc(calc(1px) + 2px)
+width: calc(cos(60deg) * 10px)
+width: calc(e * 1px)
+width: calc(exp(1) * 1px)
+width: calc(infinity * 1px)
+width: calc(log(10) * 1px)
+width: calc(log(8, 2) * 1px)
+width: calc(min(1px,2px) + max(1%,2%))
+width: calc(pi * 1px)
+width: calc(pow(2, 3) * 1px)
+width: calc(sign(-5px) * 1px)
+width: calc(sin(0.5) * 10px)
+width: calc(sin(30deg) * 10px)
+width: calc(sqrt(16) * 1px)
+width: calc(tan(45deg) * 10px)
+width: clamp(10px, 5px, 1px)
+width: clamp(10px, 5vw, 100px)
+width: clamp(1px, 5px, none)
+width: clamp(1px,2px)
+width: clamp(none, 5px, 1px)
+width: fit-content
+width: hypot(3px, 4)
+width: hypot(3px, 4px)
+width: inherit
+width: inherit 1px
+width: initial
+width: inset
+width: markers
+width: max(10px, 2em, 5vw)
+width: max(1px, 2)
+width: max(calc(1px + 1px), 1px + 2px)
+width: max-content
+width: min()
+width: min(10px)
+width: min(10px, 2em)
+width: min(10px, 5%)
+width: min(1px,,2px)
+width: min-content
+width: mod(-18px, 5px)
+width: mod(18px, -5px)
+width: mod(18px, 0px)
+width: mod(18px, 5px)
+width: none
+width: rem(-18px, 5px)
+width: rem(140deg, -90deg)
+width: rem(18px, -5px)
+width: revert
+width: revert-layer
+width: round(-15px, 10px)
+width: round(-25px, 10px)
+width: round(1.5)
+width: round(12px)
+width: round(15px, 10px)
+width: round(down, 19px, 10px)
+width: round(nearest, 15px, 10px)
+width: round(to-zero, -19px, 10px)
+width: round(up, 11px, 10px)
+width: round(up, 12px)
+width: unset
+width: visible
+word-break: 0
+word-break: auto
+word-break: auto auto auto
+word-break: break-all
+word-break: break-word
+word-break: keep-all
+word-break: normal
+word-break: thick currentcolor dotted
+word-spacing: -0.4%
+word-spacing: 0
+word-spacing: 10%
+word-spacing: 1px
+word-spacing: 6.88em
+word-spacing: 8.17px
+word-spacing: calc(-6.98%)
+word-spacing: normal
+word-spacing: open
+word-spacing: thick currentcolor dotted
+word-spacing: url(a.png)
+writing-mode: 0
+writing-mode: auto
+writing-mode: auto auto auto
+writing-mode: horizontal-tb
+writing-mode: thick currentcolor dotted
+x: -5.85
+x: 0
+x: 0.75%
+x: 3.33%
+x: 7.78
+x: 8.17%
+x: 8.68
+x: calc(-6.05em)
+x: calc(6.6cm)
+x: from-font overline underline blink line-through
+x: none
+y: -5.85
+y: 0
+y: 0.75%
+y: 3.33%
+y: 7.78
+y: 8.17%
+y: 8.68
+y: calc(-6.05em)
+y: calc(6.6cm)
+y: from-font overline underline blink line-through
+y: none
+z-index: +1
+z-index: -1
+z-index: -3
+z-index: -7
+z-index: 0
+z-index: 1
+z-index: 1.5
+z-index: 1e1
+z-index: 6
+z-index: 9
+z-index: 99999999999
+z-index: auto
+z-index: auto auto auto
+z-index: calc(1.5)
+z-index: calc(2.4)
+z-index: thick currentcolor dotted
+z-index: url(a.png)
+--a:red;color:var(--a)
+--a: ;color:var(--a)
+--a:;color:var(--a) red
+color:green;color:var(--none)
+color:var(--none,blue)
+color:var(--none,)
+margin-left:3px;margin-left:var(--none)
+--a:var(--b);--b:var(--a);color:var(--a,blue)
+--a:var(--a);color:var(--a,blue)
+--a:var(--b,green);--b:var(--a);color:var(--a,blue)
+--a:var(--x,var(--b));--b:var(--a);--x:red;color:var(--a,blue)
+--a:var(--x,var(--a));--x:red;color:var(--a,blue)
+--a:var(--x,var(--a));color:var(--a,blue)
+--c:var(--a);--a:var(--b);--b:var(--a);color:var(--c,blue)
+--c:var(--a,lime);--a:var(--b);--b:var(--a);color:var(--c,blue)
+--a:initial;color:var(--a,blue)
+--a:inherit;color:var(--a,blue)
+--a:var(--none,initial);color:var(--a,blue)
+color:var(--none,inherit)
+margin-left:var(--none,inherit)
+margin:var(--none,1px inherit)
+--a:1px;margin:var(--a) 2px var(--a)
+--a:1;margin:var(--a)px
+--a:10px;width:calc(var(--a) * 2)
+--a:10px 20px;padding:var(--a)
+--a:solid;border:1px var(--a) red
+--a:foo;border:1px var(--a) red
+--a:foo;border:1px solid red;border:var(--a)
+font:var(--none,italic 12px/2 serif)
+--A:red;--a:blue;color:var(--A)
+--a:red;color:VAR(--a)
+color:var(--p)
+--p:lime;color:var(--p)
+--a:var(--p);--p:lime;color:var(--a)
+--a:unset;color:var(--a)
+--a:var(--none);color:var(--a,fuchsia)
+--a:"x";content:var(--a)
+--a:{x};color:red;color:var(--a)
+--a:red!important;--a:blue;color:var(--a)
+--\61:red;color:var(--a)
+--a:rgb(1,2,;color:red
+--a:a;font-family:var(--a) b
+--a:1,2;font-family:x,var(--a)
+--a:url(x);background:var(--a)
+--a:-;margin-left:calc(5px var(--a) 2px)
+--a:0;flex:var(--a) var(--a) auto
+color:var(a)
+color:var(--a b)
+color:var()
+color:var(--none, var(--p))
+color:var(--none, var(--none2, teal))
+all:var(--none,initial)
+all:var(--none,unset)
+--a:initial;all:var(--a,initial)
+direction:rtl;margin-inline-start:5px
+direction:rtl;margin-left:1px;margin-inline-end:5px
+direction:rtl;margin-inline-end:5px;margin-left:1px
+--d:rtl;direction:var(--d);padding-inline:1px 2px
+margin-inline:var(--none,1px 2px)
+--l:2em;width:var(--l)
+--l:2em;font-size:40px;width:var(--l)
+--l:2em;font-size:var(--l);width:var(--l)
+--l:3em;font-size:var(--l)
+--l:bogus;width:var(--l)
+--l:var(--none);width:var(--l)
+--n:3em;width:var(--n)
+width:var(--n)
+width:var(--l)
+--l:10%;width:var(--l)
+--i:calc(1 + 1);z-index:var(--i)
+--i:1.5;z-index:var(--i)
+--l:calc(1px + 1em);width:var(--l)
+--l:var(--k);--k:1lh;line-height:2;width:var(--l)
+--k:1lh;line-height:var(--k);height:var(--k)
+--l:initial;width:var(--l)
+--l:inherit;width:var(--l)
+--l:unset;width:var(--l)
+--n:unset;width:var(--n)
+--l:1px;--l2:var(--l);width:var(--l2)
+--l:var(--l);width:var(--l)
+--l:var(--m);--m:var(--l);width:var(--l,7px)
+--c2:currentcolor;color:red;background-color:var(--c2)
+--a:var(--b) var(--b);--b:1px;margin:var(--a)
+--a:calc(;width:5px
+--a:1px;border-width:var(--a);border-style:solid
+border-style:solid;border:var(--none,2px)
+margin:1px;margin-top:var(--bad);margin-top:var(--none,5px)
+font-size:var(--none,2em);margin-left:1em
+--a:var(--a,1px);width:var(--a,9px)
+--a:var(--b, 1px);--b:var(--c);--c:var(--b);width:var(--a,9px)
+--a:/**/red/**/;color:var(--a)
+--a:red;color:var(--a,)
+--a:red;color:var(--a,!)
+--a:;width:var(--a,5px)
+--a:;width:calc(1px + 2px var(--a))
+margin:initial;margin:var(--p)
+color: accentcolor
+color: accentcolortext
+color: activetext
+color: buttonborder
+color: buttonface
+color: buttontext
+color: canvas
+color: canvastext
+color: field
+color: fieldtext
+color: graytext
+color: highlight
+color: highlighttext
+color: linktext
+color: mark
+color: marktext
+color: selecteditem
+color: selecteditemtext
+color: visitedtext
+color: activeborder
+color: activecaption
+color: appworkspace
+color: background
+color: buttonhighlight
+color: buttonshadow
+color: captiontext
+color: inactiveborder
+color: inactivecaption
+color: inactivecaptiontext
+color: infobackground
+color: infotext
+color: menu
+color: menutext
+color: scrollbar
+color: threeddarkshadow
+color: threedface
+color: threedhighlight
+color: threedlightshadow
+color: threedshadow
+color: window
+color: windowframe
+color: windowtext
+border: solid WindowText 1.0pt

@@ -15,11 +15,12 @@ and set where no ordinary document comes near.
 | `MaxBoxDepth` | 512 | How deep elements are nested, `html` being the first level and `body` the second | The elements too deep are laid out side by side, under the last allowed | `limit.box-depth` |
 | `MaxPages` | 100,000 | The pages of a document | What comes after the last page is left out | `limit.pages` |
 | `MaxSelectorMatchingSteps` | 50,000,000 | [What matching the selectors takes](api/AdCodicem.Pdf.Html.PdfRenderLimits.md#AdCodicem_Pdf_Html_PdfRenderLimits_MaxSelectorMatchingSteps) of a document's stylesheets: `:has()` asks for the most | Selectors with a combinator or others in them match nothing from there on, and none does past twice as many steps | `limit.selector-cost` |
+| `MaxCustomPropertyExpansion` | 65,536 | The CSS of one value once its `var()` are replaced, in tokens, and [64 times that](api/AdCodicem.Pdf.Html.PdfRenderLimits.md#AdCodicem_Pdf_Html_PdfRenderLimits_MaxCustomPropertyExpansion) for all the elements of a document | The property has no value, as when it is not valid | `limit.custom-property-expansion` |
 
 A limit reached is a warning of the report, whose message names the property that lifts it. With `PdfRenderOptions.ThrowOnLimit`, it is a
 [`PdfLimitExceededException`](api/AdCodicem.Pdf.Diagnostics.PdfLimitExceededException.md) instead, which ends the render.
 
-Stylesheets are not applied yet, the HTML engine being in progress: nothing reaches `MaxSelectorMatchingSteps` until they are.
+Stylesheets are not applied yet, the HTML engine being in progress: nothing reaches `MaxSelectorMatchingSteps` nor `MaxCustomPropertyExpansion` until they are.
 
 `PdfRenderLimits.Unbounded` lifts them all, for documents the application trusts.
 

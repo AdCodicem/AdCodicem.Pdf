@@ -31,7 +31,7 @@ public sealed class ChromiumRefereeContainer(RefereeOutput output) : RefereeCont
         [Python, "-I", "-c", "from playwright.sync_api import sync_playwright as s; p = s().start(); b = p.chromium.launch(); print('Chromium', b.version); b.close(); p.stop()"];
 
     /// <summary>Runs the referee script's command over a file of questions.</summary>
-    /// <param name="command">The script's command: <c>select</c>.</param>
+    /// <param name="command">The script's command: <c>select</c> or <c>compute</c>.</param>
     /// <param name="questions">The file, mapped.</param>
     public Task<(long? ExitCode, string Stdout, string Stderr)> RunScriptAsync(string command, string questions) =>
         RunAsync(Python, "-I", $"{ScriptsMount}/chromium_referee.py", command, questions);

@@ -33,6 +33,8 @@ repos:
         args: [--allow-multiple-documents]
       - id: detect-private-key
       - id: end-of-file-fixer
+        # The stylesheets and test data taken from others stay as they were taken: SOURCE, beside each, holds its SHA-256.
+        exclude: ^tests/corpus/sources/third-party/
       - id: mixed-line-ending
         args: [--fix=no]
       - id: trailing-whitespace

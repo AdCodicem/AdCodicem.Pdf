@@ -12,6 +12,9 @@ internal sealed class CssTokenList : IDisposable
     /// <summary>The least the array has; it doubles from there, and a token has a character or more.</summary>
     private const int InitialCapacity = 256;
 
+    /// <summary>The most characters a name that CSS itself has: none is as long.</summary>
+    internal const int NameLength = 64;
+
     private readonly string _text;
     private CssToken[] _tokens;
 
@@ -95,6 +98,40 @@ internal sealed class CssTokenList : IDisposable
         ArrayPool<char>.Shared.Return(rented);
 
         return value;
+    }
+
+    /// <summary>Gives the characters of a token's value without a string, for a name that is looked up.</summary>
+    /// <param name="token">The token.</param>
+    /// <param name="buffer">Where an escaped name is decoded, <see cref="NameLength"/> long.</param>
+    /// <param name="name">Its characters.</param>
+    /// <returns>Whether it may be a name that CSS has: one that is escaped and longer than the buffer is none, and empty.</returns>
+    internal bool TryDecode(in CssToken token, Span<char> buffer, out ReadOnlySpan<char> name)
+    {
+        name = RawValueOf(token);
+
+        if (!IsEncoded(token))
+        {
+            return true;
+        }
+
+        // An escape is never shorter than what it writes: a longer text may still be a short name, six digits and a space for each letter.
+        var decoder = Decoder(token);
+        var length = 0;
+
+        while (decoder.TryRead(out var rune))
+        {
+            if (!rune.TryEncodeToUtf16(buffer[length..], out var written))
+            {
+                name = default;
+                return false;
+            }
+
+            length += written;
+        }
+
+        name = buffer[..length];
+
+        return true;
     }
 
     /// <summary>Gives whether the value of a token is a text, case included.</summary>

@@ -29,6 +29,9 @@ internal ref struct CssComponentValues
     /// <summary>Gets the index of the next value's first token.</summary>
     internal readonly int Position => _position;
 
+    /// <summary>Gets the index past the last token.</summary>
+    internal readonly int End => _end;
+
     /// <summary>Gets the first token of the next value, which must be there.</summary>
     internal readonly ref readonly CssToken Current => ref Tokens[_position];
 

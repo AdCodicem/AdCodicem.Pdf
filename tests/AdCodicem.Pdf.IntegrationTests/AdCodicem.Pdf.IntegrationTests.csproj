@@ -41,4 +41,9 @@
     <Compile Include="../AdCodicem.Pdf.Tests/Fonts/FontFile.cs;../AdCodicem.Pdf.Tests/Fonts/FaceFile.cs" LinkBase="Fonts" />
   </ItemGroup>
 
+  <!-- What computes a style from declarations alone, which the unit tests and the referee share. -->
+  <ItemGroup>
+    <Compile Include="../AdCodicem.Pdf.Html.Tests/Style/StyleBench.cs;../AdCodicem.Pdf.Html.Tests/Css/CssFindings.cs" LinkBase="Style" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,111 @@
+using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
+
+namespace AdCodicem.Pdf.Html.Style;
+
+/// <summary>Takes the measures of fonts from those an application registered. One for a document, which keeps what it has measured.</summary>
+/// <param name="fonts">The fonts.</param>
+internal sealed class RegisteredFontMeasures(IPdfFontRegistry fonts) : IFontMeasures
+{
+    /// <summary>The size a character is measured at, in points: the larger, the less of a width is lost when it is rounded.</summary>
+    private const double Size = 1000;
+
+    /// <summary>How many fonts are kept at most, each with all the families it asks for: more than a document has, unless each element has its own.</summary>
+    internal const int MostKept = 1024;
+
+    /// <summary>How many families are asked for at most, the first of the list: more than any stylesheet names, for the list is read again for each font.</summary>
+    internal const int MostFamilies = 64;
+
+    /// <summary>How long the name of a family may be to be asked for: more than any font's.</summary>
+    private const int LongestName = 256;
+
+    private readonly Dictionary<PdfFamilyTextFont, FontRatios> _ratios = [];
+
+    /// <inheritdoc/>
+    public FontRatios RatiosOf(FontGroup font)
+    {
+        var asked = ToTextFont(font);
+
+        if (!_ratios.TryGetValue(asked, out var ratios))
+        {
+            if (_ratios.Count == MostKept)
+            {
+                _ratios.Clear();
+            }
+
+            _ratios.Add(asked, ratios = Measure(asked));
+        }
+
+        return ratios;
+    }
+
+    /// <summary>Gives the font to ask the registry for.</summary>
+    /// <param name="font">What the style says of it.</param>
+    /// <returns>The font, of <see cref="MostFamilies"/> at most.</returns>
+    internal static PdfFamilyTextFont ToTextFont(FontGroup font)
+    {
+        ReadOnlySpan<StyleValue> names = font.FontFamily is ListValue { Separator: ListSeparator.Comma } list ? list.Items : [font.FontFamily];
+        List<PdfFontFamily> families = [];
+
+        foreach (var name in names[..Math.Min(names.Length, MostFamilies)])
+        {
+            if (FamilyOf(name) is { } family)
+            {
+                families.Add(family);
+            }
+        }
+
+        if (families.Count == 0)
+        {
+            families.Add(PdfFontFamily.Serif);
+        }
+
+        return new PdfFamilyTextFont([.. families])
+        {
+            Weight = (PdfFontWeight)(int)Math.Round(font.FontWeight),
+
+            // None is of no width: the narrowest one is asked for.
+            Width = font.FontWidth > 0 ? (PdfFontWidth)font.FontWidth : PdfFontWidth.UltraCondensed,
+            Slope = font.FontStyle switch
+            {
+                KeywordValue { Keyword: Keyword.Italic } => PdfFontSlope.Italic,
+                KeywordValue { Keyword: Keyword.Oblique } => PdfFontSlope.Oblique,
+                KeywordValue => PdfFontSlope.Upright,
+                ListValue { Items: [_, AngleValue { Degrees: 0 }] } => PdfFontSlope.Upright,
+                _ => PdfFontSlope.Oblique,
+            },
+        };
+    }
+
+    /// <summary>Gives the family a name is, null for one no font can have, or a generic one nothing registered stands for.</summary>
+    private static PdfFontFamily? FamilyOf(StyleValue name) => name switch
+    {
+        KeywordValue { Keyword: Keyword.Serif or Keyword.UiSerif } => PdfFontFamily.Serif,
+        KeywordValue { Keyword: Keyword.SansSerif or Keyword.SystemUi or Keyword.UiSansSerif or Keyword.UiRounded } => PdfFontFamily.SansSerif,
+        KeywordValue { Keyword: Keyword.Monospace or Keyword.UiMonospace } => PdfFontFamily.Monospace,
+        IdentValue { Name: { Length: <= LongestName } text } when PdfFontFamily.TryCreate(text, out var family) => family,
+        StringValue { Text: var text } when PdfFontFamily.TryCreate(text, out var family) => family,
+        _ => null,
+    };
+
+    private FontRatios Measure(PdfFamilyTextFont font)
+    {
+        // The first font that has a space is the one units are of (CSS Fonts 4, section 5.3).
+        var face = fonts.Resolve(" ", font)[0].Face;
+        double unitsPerEm = face.UnitsPerEm;
+        var style = new PdfTextStyle { Font = font, Size = (PdfLength)Size };
+
+        return new FontRatios(
+            Positive(face.XHeight / unitsPerEm, FontRatios.Assumed.XHeight),
+            WidthOf("0", FontRatios.Assumed.ZeroWidth),
+            Positive(face.CapHeight / unitsPerEm, Positive(face.Ascender / unitsPerEm, FontRatios.Assumed.CapHeight)),
+            WidthOf("\u6C34", FontRatios.Assumed.IdeographWidth),
+            Positive((face.Ascender - face.Descender + face.LineGap) / unitsPerEm, FontRatios.Assumed.LineHeight));
+
+        double WidthOf(string character, double assumed) =>
+            fonts.Resolve(character, font)[0].IsMissing ? assumed : Positive(fonts.Measure(character, style) / Size, assumed);
+    }
+
+    private static double Positive(double? measure, double assumed) => measure is > 0 and < double.PositiveInfinity ? measure.Value : assumed;
+}

@@ -270,6 +270,7 @@ will.
 | `limit.nodes` | The document, or one of its sections, has more elements and attributes than `PdfRenderLimits.MaxNodes` allows; what comes after is not read. Warning, at its start ([`LimitNodes`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitNodes)) |
 | `limit.box-depth` | Elements are nested deeper than `PdfRenderLimits.MaxBoxDepth` allows; those deeper are laid out side by side. Warning, at the first of them ([`LimitBoxDepth`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitBoxDepth)) |
 | `limit.pages` | The document has more pages than `PdfRenderLimits.MaxPages` allows; what comes after the last is left out. Warning, at the element the next page would have started in ([`LimitPages`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitPages)) |
+| `limit.custom-property-expansion` | A value has more CSS than `PdfRenderLimits.MaxCustomPropertyExpansion` allows once its `var()` are replaced, or the document has no more for it; its property has its inherited or initial value. Warning ([`LimitCustomPropertyExpansion`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitCustomPropertyExpansion)) |
 
 ### Codes a stylesheet reports
 
@@ -281,6 +282,10 @@ reported at the line and the column of the source it starts at. No public operat
 | `css.syntax-error` | A rule or a declaration does not read as one, or a `style` attribute has a rule: it was dropped, and what is around it applies. Information ([`CssSyntaxError`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssSyntaxError)) |
 | `css.selector-unsupported` | A selector asks for what the engine does not support: it matches nothing, or takes with it its rule, or its place alone in an `:is()` or a `:where()`. Warning ([`CssSelectorUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssSelectorUnsupported)) |
 | `limit.selector-cost` | Matching the selectors of a document took more steps than `PdfRenderLimits.MaxSelectorMatchingSteps` allows: some rules do not apply to the elements left. Warning, once ([`LimitSelectorCost`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitSelectorCost)) |
+| `css.property-unsupported` | A declaration sets a property the engine does not have; it has no effect. Warning ([`CssPropertyUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssPropertyUnsupported)) |
+| `css.value-unsupported` | A declaration gives a property a value it does not take; it has no effect. Warning ([`CssValueUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssValueUnsupported)) |
+| `css.invalid-at-computed-value-time` | A `var()` has no value, or one its property does not take, or a registered custom property does not take its value: the property is inherited, or has its initial value. Information ([`CssInvalidAtComputedValueTime`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssInvalidAtComputedValueTime)) |
+| `css.custom-property-cycle` | A custom property depends on itself, and has no value. Warning ([`CssCustomPropertyCycle`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssCustomPropertyCycle)) |
 
 ### Codes a save reports
 

@@ -18,6 +18,7 @@
     <Project Path="tools/AdCodicem.Pdf.Arlington/AdCodicem.Pdf.Arlington.csproj" />
     <Project Path="tools/AdCodicem.Pdf.Gs1Dictionary/AdCodicem.Pdf.Gs1Dictionary.csproj" />
     <Project Path="tools/AdCodicem.Pdf.StandardFonts/AdCodicem.Pdf.StandardFonts.csproj" />
+    <Project Path="tools/AdCodicem.Pdf.CssProperties/AdCodicem.Pdf.CssProperties.csproj" />
     <Project Path="tools/AdCodicem.Pdf.UnicodeTables/AdCodicem.Pdf.UnicodeTables.csproj" />
   </Folder>
   <Folder Name="/samples/">

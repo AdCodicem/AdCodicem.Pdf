@@ -10,12 +10,23 @@ public sealed class ChromiumReferee(ChromiumRefereeContainer container, RefereeO
     /// <returns>For each page and each of its selectors, the places among all the elements of those it matches, or null where Chromium refuses it.</returns>
     public async Task<IReadOnlyList<IReadOnlyList<int[]?>>> SelectAsync(IReadOnlyList<ChromiumSelection> questions)
     {
+        return await AskAsync<IReadOnlyList<ChromiumSelection>, int[]?[][]>("select", questions).ConfigureAwait(false);
+    }
+
+    /// <summary>Has Chromium compute the style of the element of pages whose <c>id</c> is <c>subject</c>, in one run.</summary>
+    /// <param name="questions">The pages, each with the declarations the element has in turn.</param>
+    /// <returns>For each page and each text of declarations, what the properties it changes compute to, or null where Chromium takes no declaration of it.</returns>
+    public async Task<IReadOnlyList<IReadOnlyList<Dictionary<string, string>?>>> ComputeAsync(IReadOnlyList<ChromiumComputation> questions) =>
+        await AskAsync<IReadOnlyList<ChromiumComputation>, Dictionary<string, string>?[][]>("compute", questions).ConfigureAwait(false);
+
+    private async Task<TAnswer> AskAsync<TQuestion, TAnswer>(string command, TQuestion questions)
+    {
         var path = output.PathOf($"chromium-{Guid.NewGuid():N}.json");
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(questions, JsonSerializerOptions.Web), TestContext.Current.CancellationToken).ConfigureAwait(false);
-        var (exitCode, stdout, stderr) = await container.RunScriptAsync("select", container.Map(path)).ConfigureAwait(false);
+        var (exitCode, stdout, stderr) = await container.RunScriptAsync(command, container.Map(path)).ConfigureAwait(false);
 
         return exitCode == 0
-            ? JsonSerializer.Deserialize<int[]?[][]>(stdout, JsonSerializerOptions.Web)!
+            ? JsonSerializer.Deserialize<TAnswer>(stdout, JsonSerializerOptions.Web)!
             : throw new InvalidOperationException($"Chromium could not answer:\n{stderr}");
     }
 }

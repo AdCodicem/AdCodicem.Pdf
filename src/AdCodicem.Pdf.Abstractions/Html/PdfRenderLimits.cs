@@ -22,6 +22,7 @@ public sealed record PdfRenderLimits
         MaxBoxDepth = int.MaxValue,
         MaxPages = int.MaxValue,
         MaxSelectorMatchingSteps = int.MaxValue,
+        MaxCustomPropertyExpansion = int.MaxValue,
     };
 
     /// <summary>
@@ -107,6 +108,27 @@ public sealed record PdfRenderLimits
             field = value;
         }
     } = 50_000_000;
+
+    /// <summary>
+    /// Gets how much CSS a value may have once its <c>var()</c> are replaced, in tokens, a long text counting as several; 65,536 by default. A longer one is not
+    /// valid: its property has its inherited or initial value, and <see cref="Diagnostics.PdfDiagnosticCode.LimitCustomPropertyExpansion"/> is reported.
+    /// </summary>
+    /// <remarks>
+    /// Custom properties that each name the one before twice double at every step: thirty short lines ask for a billion tokens. All the elements of a document
+    /// have 64 times the limit together for the values that are made for each of them, those of 32 tokens or fewer not counted: what <c>var()</c> are replaced
+    /// by, the custom properties an element does not share, those registered with a type, and lists in units of the font. A value that is one <c>var()</c> alone
+    /// is not made again, and may be as long as what it names.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxCustomPropertyExpansion
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxCustomPropertyExpansion));
+            field = value;
+        }
+    } = 65_536;
 
     /// <summary>Gives a builder that starts from <see cref="Default"/>.</summary>
     /// <returns>The builder.</returns>

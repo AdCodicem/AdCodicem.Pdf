@@ -7,7 +7,7 @@ namespace AdCodicem.Pdf.Html.Tests.Css;
 /// <summary>
 /// Simon Sapin's css-parsing-tests (CC0), at the commit its <c>SOURCE</c> names, held whole. It follows the candidate recommendation of 2021-12-24; where the
 /// editor's draft of 2026-12-30 says otherwise, the draft wins, and the answer it gives is listed here with the section that says so.
-/// Its <c>color_*.json</c> files test CSS Color, which comes with the values.
+/// Its <c>color_*.json</c> files are held by <see cref="Style.CssColorConformanceTests"/>.
 /// </summary>
 public class CssSyntaxConformanceTests
 {
@@ -80,7 +80,7 @@ public class CssSyntaxConformanceTests
         var differing = new List<string>();
         var departed = new HashSet<(string, string)>();
 
-        Directory.GetFiles(folder, "*.json").Select(Path.GetFileName).Should().BeEquivalentTo(Files.Keys, "every file is run");
+        Directory.GetFiles(folder, "*.json").Select(Path.GetFileName).Where(name => !name!.StartsWith("color_", StringComparison.Ordinal)).Should().BeEquivalentTo(Files.Keys, "every file is run");
 
         foreach (var (file, parse) in Files)
         {
