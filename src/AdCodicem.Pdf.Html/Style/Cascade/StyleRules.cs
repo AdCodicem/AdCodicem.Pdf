@@ -17,14 +17,16 @@ internal sealed class StyleRules
     /// <summary>Gets ready to match rules.</summary>
     /// <param name="table">The rules.</param>
     /// <param name="tree">The elements.</param>
-    /// <param name="maxSteps">How many steps matching them may take (<see cref="PdfRenderLimits.MaxSelectorMatchingSteps"/>).</param>
-    /// <param name="report">Receives that these were taken.</param>
-    internal StyleRules(StyleRuleTable table, ElementTree tree, int maxSteps, ICssReport report)
+    /// <param name="steps">The steps matching them may take.</param>
+    internal StyleRules(StyleRuleTable table, ElementTree tree, CssSteps steps)
     {
         _table = table;
-        _matcher = new CssSelectorMatcher(tree, table.Selectors, maxSteps, report);
+        _matcher = new CssSelectorMatcher(tree, table.Selectors, steps);
         _last = new int[table.GroupCount * Parts];
     }
+
+    /// <inheritdoc cref="CssSelectorMatcher.TryReport"/>
+    internal bool TryReport() => _matcher.TryReport();
 
     /// <summary>Gets a rule.</summary>
     /// <param name="index">Its index, in order of appearance.</param>

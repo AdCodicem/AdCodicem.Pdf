@@ -70,7 +70,7 @@ internal sealed class TokenTemplate
     /// <param name="scope">The custom properties.</param>
     /// <param name="part">Where to look from, zero first; where it is, when there is one.</param>
     /// <returns>Its name; null where none is left.</returns>
-    internal string? NextUnknown(CustomPropertyScope scope, ref int part)
+    internal CustomPropertyName? NextUnknown(CustomPropertyScope scope, ref int part)
     {
         while (part < _parts.Length)
         {
@@ -174,7 +174,7 @@ internal sealed class TokenTemplate
     /// <param name="Name">The variable; null for a text.</param>
     /// <param name="HasFallback">Whether the parts that follow, to <paramref name="Next"/>, are what there is where the variable has no value.</param>
     /// <param name="Next">The index of the part after the variable and its fallback.</param>
-    private readonly record struct Part(int Start, int Length, int Weight, string? Name = null, bool HasFallback = false, int Next = 0);
+    private readonly record struct Part(int Start, int Length, int Weight, CustomPropertyName? Name = null, bool HasFallback = false, int Next = 0);
 
     /// <summary>Makes a template from tokens.</summary>
     private sealed class Builder(CssTokenList tokens, int position, int end)

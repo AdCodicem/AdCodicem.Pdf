@@ -88,6 +88,6 @@ public class CascadeBenchmarks
 
     private sealed class AssumedMeasures : IFontMeasures
     {
-        public FontRatios RatiosOf(FontGroup font) => FontRatios.Assumed;
+        public FontRatios RatiosOf(FontGroup font, CssSteps steps) => FontRatios.Assumed;
     }
 }

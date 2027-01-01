@@ -97,13 +97,18 @@ public sealed record PdfRenderLimits
     } = 100_000;
 
     /// <summary>
-    /// Gets how many steps matching the selectors of the stylesheets with the elements of a document, or of each section of one, may take; 50,000,000 by default. Past it, a selector
+    /// Gets how many steps matching the selectors of the stylesheets with the elements of a document, or of each section of one, and making the styles of these, may take; 50,000,000 by default. Past it, a selector
     /// with a combinator or with others in it (<c>:has()</c>, <c>:is()</c>, <c>:not()</c>, <c>:nth-child(… of …)</c>, <c>&amp;</c> in a nested rule) matches nothing, and
-    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitSelectorCost"/> is reported; once as many more were taken, no selector matches.
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitSelectorCost"/> is reported; once as many more were taken, no selector matches
+    /// any more. The element this happens at keeps the rules found for it. From there on a <c>style</c> attribute
+    /// that goes back in the cascade (<c>revert</c>, <c>revert-layer</c>) finds nothing, a custom property registered as not inherited is, and a unit of a font not
+    /// measured yet has the usual proportions.
     /// </summary>
     /// <remarks>
     /// A step is an element read beside the one a selector is for, or a selector of a list tried: <c>:has()</c> asks for the most. Trying a rule on an element
-    /// takes an eighth of one or more, and looking for a text in a long attribute more, by their lengths. At <see cref="int.MaxValue"/> it bounds nothing.
+    /// takes an eighth of one or more, and looking for a text in a long attribute more, by their lengths. A rule that matches takes one more, and a style that no
+    /// other element has takes its own: an eighth or more for each rule and declaration it is made from, more for a variable, for what <c>revert</c> passes over, and for a font to measure.
+    /// At <see cref="int.MaxValue"/> it bounds nothing.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxSelectorMatchingSteps

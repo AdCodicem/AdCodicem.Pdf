@@ -22,10 +22,13 @@ internal sealed class CustomPropertyScope : ICustomProperties
     /// <summary>What a map may hold, at the most, to be made before what it holds is known to be had: a name that several levels have is counted for each.</summary>
     private const int ShortMap = 8 * StyleEnvironment.ShortWeight;
 
+    /// <summary>What looking for a property in one map costs, in the units of <see cref="CssSteps"/>.</summary>
+    private const int LookedFor = 2 * CssSteps.Trial;
+
     private const string Invalid = "A custom property has its initial or inherited value: its registered syntax does not take the one declared.";
     private const string TooMany = "Custom properties have no value: a document has more of them, element after element, than the limit.";
 
-    private readonly Dictionary<string, Node> _nodes = new(StringComparer.Ordinal);
+    private readonly Dictionary<CustomPropertyName, Node> _nodes = [];
     private readonly List<Node> _order = [];
     private readonly Stack<Node> _path = [];
     private readonly Stack<Node> _component = [];
@@ -47,18 +50,18 @@ internal sealed class CustomPropertyScope : ICustomProperties
     internal bool DependsOnElement { get; private set; }
 
     /// <inheritdoc/>
-    public CustomPropertyValue? Find(string name) => _nodes.TryGetValue(name, out var node) ? node.Value : _parent.Find(name);
+    public CustomPropertyValue? Find(CustomPropertyName name) => _nodes.TryGetValue(name, out var node) ? node.Value : _parent.Find(name);
 
     /// <summary>Gives whether the value of a property is known, or known to be none.</summary>
     /// <param name="name">Its name.</param>
     /// <returns>Whether it is.</returns>
-    internal bool IsKnown(string name) => !_nodes.TryGetValue(name, out var node) || node.State == NodeState.Known;
+    internal bool IsKnown(CustomPropertyName name) => !_nodes.TryGetValue(name, out var node) || node.State == NodeState.Known;
 
     /// <summary>Starts with an element.</summary>
     /// <param name="parent">The custom properties of its parent.</param>
     internal void Start(CustomPropertyMap parent)
     {
-        _nodes.Clear();
+        _nodes.Empty();
         _order.Clear();
         _parent = parent;
         _index = 0;
@@ -127,6 +130,7 @@ internal sealed class CustomPropertyScope : ICustomProperties
         while (_asking.TryPop(out var asking))
         {
             var part = 0;
+            _environment.SpendVisit(asking);
 
             // What the document has no more to spend on has no value, whatever it waits for.
             while (_environment.CanSpend(asking.PartCount) && asking.NextUnknown(this, ref part) is { } name)
@@ -146,7 +150,7 @@ internal sealed class CustomPropertyScope : ICustomProperties
     /// <returns>The map.</returns>
     internal CustomPropertyMap ToMap()
     {
-        Dictionary<string, CustomPropertyValue?> own = new(StringComparer.Ordinal);
+        Dictionary<CustomPropertyName, CustomPropertyValue?> own = [];
 
         foreach (var node in _order)
         {
@@ -159,6 +163,9 @@ internal sealed class CustomPropertyScope : ICustomProperties
 
         var notInherited = _environment.NotInherited;
         var place = _order is [.., var last] ? last.Declaration.Place : (CssPlace?)null;
+
+        // Each is looked for in the maps one after the other.
+        _environment.Steps.TrySpendOwn(((long)_order.Count + notInherited.Length) * (1 + _parent.Levels) * LookedFor);
 
         // To look for one that is registered is less than to keep a token.
         var lookups = notInherited.Length / LookupsForToken;
@@ -248,6 +255,7 @@ internal sealed class CustomPropertyScope : ICustomProperties
     private void Open(Node node)
     {
         node.State = NodeState.Open;
+        _environment.SpendVisit(node.Template!);
         node.Index = node.Lowest = _index++;
 
         // What the document has no more to spend on will have no value: what it needs is not looked for.
@@ -318,6 +326,9 @@ internal sealed class CustomPropertyScope : ICustomProperties
         }
 
         var source = value.Base ?? node.Declaration.Place.Source.Name;
+
+        // Read by its syntax, computed, and written again for what it is used in.
+        _environment.Steps.TrySpendOwn((long)(StyleEnvironment.ReadTokens + value.Weight) * StyleEnvironment.ReadSteps * CssSteps.Step);
 
         using var tokens = CssTokenList.Read(value.Text);
         _reader.Start(new CssComponentValues(tokens, 0, tokens.Count), source);

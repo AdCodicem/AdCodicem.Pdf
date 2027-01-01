@@ -350,6 +350,30 @@ public class DocumentStylesTests
         new DocumentBench($"{Doctype}{Body}").ValueOf("x", "color").Should().Be("rgb(0, 0, 255)");
     }
 
+    /// <summary>An element under way keeps the rules it was found to match: none matches the next.</summary>
+    [Fact]
+    public void An_element_the_steps_end_at_keeps_what_it_was_given()
+    {
+        var options = PdfRenderOptions.Default with { Limits = PdfRenderLimits.Default with { MaxSelectorMatchingSteps = 300 } };
+        var bench = new DocumentBench($"{Doctype}<style>p {{ width: 1px; {string.Concat(Enumerable.Range(0, 1_000).Select(index => $"--v{index}: 1;"))} }}</style><p id=x></p><p id=y style='height: 1px'></p>", options);
+
+        bench.ValueOf("x", "width").Should().Be("1px");
+        bench.ValueOf("y", "width").Should().Be("auto");
+        bench.ValueOf("y", "height").Should().Be("1px");
+        bench.Findings.All.Should().ContainSingle(one => one.Code == PdfDiagnosticCode.LimitSelectorCost).Which.Source.Should().Be("document");
+    }
+
+    /// <summary>With no selector to name, the element is.</summary>
+    [Fact]
+    public void Steps_that_style_attributes_alone_take_end_at_an_element()
+    {
+        var options = PdfRenderOptions.Default with { Limits = PdfRenderLimits.Default with { MaxSelectorMatchingSteps = 300 } };
+        var bench = new DocumentBench($"{Doctype}<p><p id=x style='width: 1px; {string.Concat(Enumerable.Range(0, 1_000).Select(index => $"--v{index}: 1;"))}'></p><p id=y style='width: 1px'></p>", options);
+
+        bench.ValueOf("y", "width").Should().Be("1px");
+        bench.Findings.All.Should().ContainSingle().Which.Source.Should().Be($"element {bench.IndexOf("#x")}");
+    }
+
     [Fact]
     public void A_finding_goes_to_the_report_of_the_render_with_its_place()
     {

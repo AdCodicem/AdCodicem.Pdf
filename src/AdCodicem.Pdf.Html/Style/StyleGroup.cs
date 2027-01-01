@@ -47,7 +47,7 @@ internal sealed class StyleGroup : IEquatable<StyleGroup>
     internal int IntegerAt(int slot) => (int)((NumberValue)_values[slot]).Number;
 
     /// <inheritdoc/>
-    public bool Equals(StyleGroup? other) => ReferenceEquals(this, other) || (other is not null && _hash == other._hash && _values.AsSpan().SequenceEqual(other._values));
+    public bool Equals(StyleGroup? other) => ReferenceEquals(this, other) || (other is not null && _hash == other._hash && StyleValue.AreEqual(_values, other._values));
 
     /// <inheritdoc/>
     public override bool Equals(object? obj) => Equals(obj as StyleGroup);

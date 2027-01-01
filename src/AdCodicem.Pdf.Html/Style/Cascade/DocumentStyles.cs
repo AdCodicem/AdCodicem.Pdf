@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Css;
@@ -11,7 +12,11 @@ namespace AdCodicem.Pdf.Html.Style;
 /// <remarks>The layout asks for an element's style when it comes to it, its parent's being known, and once: nothing of the element is kept here.</remarks>
 internal sealed class DocumentStyles
 {
+    /// <summary>What a rule gathered costs in the units of <see cref="CssSteps"/>, beside what it is compared with to be put in order.</summary>
+    private const int Gathered = CssSteps.Step / 4;
+
     private readonly ElementTree _tree;
+    private readonly CssSteps _steps;
     private readonly StyleResolver _resolver;
     private readonly PresentationalHints _hints;
     private readonly StyleAttributes _attributes;
@@ -28,6 +33,7 @@ internal sealed class DocumentStyles
     private readonly List<CssMatch>[] _matches;
     private readonly List<MatchedRule>[] _rules;
     private readonly List<int> _numbers = [];
+    private readonly List<int> _keys = [];
     private readonly List<CascadedDeclaration> _declarations = [];
     private readonly Comparison<MatchedRule>[] _orders;
 
@@ -46,6 +52,7 @@ internal sealed class DocumentStyles
         ElementTree tree, DocumentRules rules, StyleAttributes attributes, Func<int, CssSource> locate, string source, StyleEnvironment environment, StylePage page)
     {
         _tree = tree;
+        _steps = environment.Steps;
         _attributes = attributes;
         _locate = locate;
         _hints = new PresentationalHints(tree, source);
@@ -58,8 +65,8 @@ internal sealed class DocumentStyles
         // What the engine's own rules take is not counted.
         _authors = rules.Origins.Count - 1;
         _origins = [.. rules.Origins.Select((table, origin) => origin < _authors
-            ? new StyleRules(table, tree, int.MaxValue, SilentCssReport.Instance)
-            : new StyleRules(table, tree, environment.Limits.MaxSelectorMatchingSteps, environment.Findings))];
+            ? new StyleRules(table, tree, new CssSteps(int.MaxValue, SilentCssReport.Instance))
+            : new StyleRules(table, tree, environment.Steps))];
         _matches = Array.ConvertAll(_origins, _ => new List<CssMatch>());
         _rules = Array.ConvertAll(_origins, _ => new List<MatchedRule>());
         _orders = [.. _origins.Select((origin, index) => index == _authors - 1 ? (Comparison<MatchedRule>)CompareHints : (left, right) => Compare(origin, left, right))];
@@ -81,7 +88,7 @@ internal sealed class DocumentStyles
             _origins[origin].Match(element, matches);
 
             // In one order whatever the element, for a style is found again by them.
-            CollectionsMarshal.AsSpan(matches).Sort(static (left, right) => left.Rule.CompareTo(right.Rule));
+            Order(matches);
 
             foreach (ref readonly var match in CollectionsMarshal.AsSpan(matches))
             {
@@ -127,6 +134,12 @@ internal sealed class DocumentStyles
             }
         }
 
+        if (!_origins[_authors].TryReport())
+        {
+            var place = _locate(element);
+            _steps.Report(place, place.Line, place.Column);
+        }
+
         return new ElementStyle(style, found);
     }
 
@@ -161,6 +174,25 @@ internal sealed class DocumentStyles
 
     private static DeclarationBlock BlockOf(PropertyId property, StyleValue value) =>
         DeclarationBlock.Of([new PropertyDeclaration(property, value, IsImportant: false)]);
+
+    /// <summary>Puts matches in the order of their rules, by numbers alone: a stylesheet may have half a million that match.</summary>
+    private void Order(List<CssMatch> matches)
+    {
+        var found = CollectionsMarshal.AsSpan(matches);
+        var isOrdered = true;
+        _keys.Clear();
+
+        foreach (ref readonly var match in found)
+        {
+            isOrdered &= _keys.Count == 0 || _keys[^1] <= match.Rule;
+            _keys.Add(match.Rule);
+        }
+
+        if (!isOrdered)
+        {
+            CollectionsMarshal.AsSpan(_keys).Sort(found);
+        }
+    }
 
     private static int CompareHints(MatchedRule left, MatchedRule right) => left.Rule.CompareTo(right.Rule);
 
@@ -250,7 +282,27 @@ internal sealed class DocumentStyles
             }
         }
 
-        CollectionsMarshal.AsSpan(rules).Sort(_orders[origin]);
+        var gathered = CollectionsMarshal.AsSpan(rules);
+        var order = _orders[origin];
+        var isOrdered = true;
+
+        // Most often they are, the stylesheets being written from what is general to what is not.
+        for (var index = 1; index < gathered.Length && isOrdered; index++)
+        {
+            isOrdered = order(gathered[index - 1], gathered[index]) <= 0;
+        }
+
+        if (origin == _authors)
+        {
+            // Each is compared with as many as the number of them has bits.
+            var compared = isOrdered ? 1 : BitOperations.Log2((uint)gathered.Length) + 1;
+            _steps.TrySpendOwn((long)gathered.Length * (Gathered + (compared * CssSteps.Trial)));
+        }
+
+        if (!isOrdered)
+        {
+            gathered.Sort(order);
+        }
     }
 
     /// <summary>Adds the important declarations of the document's rules, those of the first layer last.</summary>

@@ -6,5 +6,5 @@ internal interface ICustomProperties
     /// <summary>Finds the value of one.</summary>
     /// <param name="name">Its name, hyphens included.</param>
     /// <returns>The value; null where it has none, which CSS Custom Properties 1 calls the guaranteed-invalid value.</returns>
-    CustomPropertyValue? Find(string name);
+    CustomPropertyValue? Find(CustomPropertyName name);
 }

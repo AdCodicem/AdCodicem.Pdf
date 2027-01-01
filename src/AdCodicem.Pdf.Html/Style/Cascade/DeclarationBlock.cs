@@ -31,7 +31,7 @@ internal sealed class DeclarationBlock
     {
         Span<bool> properties = stackalloc bool[PropertyTable.Count];
         properties.Clear();
-        HashSet<string>? names = null;
+        HashSet<CustomPropertyName>? names = null;
         List<StyleDeclaration> kept = [];
         var hasAll = false;
 
@@ -48,7 +48,7 @@ internal sealed class DeclarationBlock
             {
                 PropertyDeclaration { Property: var property } => !(hasAll && PropertyTable.IsInAll(property)) && !properties[(int)property],
                 AllDeclaration => !hasAll,
-                CustomDeclaration { Name: var name } => (names ??= new HashSet<string>(StringComparer.Ordinal)).Add(name),
+                CustomDeclaration { Name: var name } => (names ??= []).Add(name),
             };
 
             if (!counts)

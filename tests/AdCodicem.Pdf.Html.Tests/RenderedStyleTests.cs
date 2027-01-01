@@ -133,12 +133,12 @@ public class RenderedStyleTests
     [Fact]
     public async Task A_document_and_each_section_have_their_own_steps_to_match_selectors_with()
     {
-        var items = string.Concat(Enumerable.Repeat("<i></i>", 40));
-        var source = HtmlSource.FromSections($"{Doctype}<style>p b {{ font-size: 40px }} i ~ u {{ top: 0 }}</style>", Enumerable.Repeat($"<p>{items}<u></u><b>a</b></p>", 8));
+        var items = string.Concat(Enumerable.Repeat("<i></i>", 400));
+        var source = HtmlSource.FromSections($"{Doctype}<style>p b {{ font-size: 40px }} i.a ~ u {{ top: 0 }}</style>", Enumerable.Repeat($"<p>{items}<u></u><b>a</b></p>", 8));
         static Action<PdfRenderOptionsBuilder> Cap(int steps) => options => options.Limit(limits => limits.CapSelectorMatchingSteps(steps));
 
-        var enough = await Rendered.Of(source, Cap(200));
-        var few = await Rendered.Of(source, Cap(1));
+        var enough = await Rendered.Of(source, Cap(1_000));
+        var few = await Rendered.Of(source, Cap(100));
 
         enough.Result.Report.IsEmpty.Should().BeTrue();
         Sizes(enough).Should().Equal(Enumerable.Repeat(30d, 8));

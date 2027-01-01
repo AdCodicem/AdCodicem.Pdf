@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Html.Css;
 
 namespace AdCodicem.Pdf.Html.Style;
 
@@ -17,24 +18,34 @@ internal sealed class RegisteredFontMeasures(IPdfFontRegistry fonts) : IFontMeas
     /// <summary>How many families are asked for at most, the first of the list: more than any stylesheet names, for the list is read again for each font.</summary>
     internal const int MostFamilies = 64;
 
+    /// <summary>What measuring a font costs, in steps, for each of the families asked for.</summary>
+    private const int Measured = 32;
+
     /// <summary>How long the name of a family may be to be asked for: more than any font's.</summary>
     private const int LongestName = 256;
 
-    private readonly Dictionary<PdfFamilyTextFont, FontRatios> _ratios = [];
+    private readonly Dictionary<AskedFont, FontRatios> _ratios = [];
 
     /// <inheritdoc/>
-    public FontRatios RatiosOf(FontGroup font)
+    public FontRatios RatiosOf(FontGroup font, CssSteps steps)
     {
-        var asked = ToTextFont(font);
+        // By the families as the style has them: they may be many, and their names long.
+        var asked = new AskedFont(font.FontFamily, WeightOf(font), WidthOf(font), SlopeOf(font));
 
         if (!_ratios.TryGetValue(asked, out var ratios))
         {
+            // A document may have a font for each element.
+            if (!steps.TrySpendOwn((long)Measured * (1 + Math.Min(font.FontFamily.Weight, MostFamilies)) * CssSteps.Step))
+            {
+                return FontRatios.Assumed;
+            }
+
             if (_ratios.Count == MostKept)
             {
                 _ratios.Clear();
             }
 
-            _ratios.Add(asked, ratios = Measure(asked));
+            _ratios.Add(asked, ratios = Measure(ToTextFont(font)));
         }
 
         return ratios;
@@ -63,20 +74,25 @@ internal sealed class RegisteredFontMeasures(IPdfFontRegistry fonts) : IFontMeas
 
         return new PdfFamilyTextFont([.. families])
         {
-            Weight = (PdfFontWeight)(int)Math.Round(font.FontWeight),
-
-            // None is of no width: the narrowest one is asked for.
-            Width = font.FontWidth > 0 ? (PdfFontWidth)font.FontWidth : PdfFontWidth.UltraCondensed,
-            Slope = font.FontStyle switch
-            {
-                KeywordValue { Keyword: Keyword.Italic } => PdfFontSlope.Italic,
-                KeywordValue { Keyword: Keyword.Oblique } => PdfFontSlope.Oblique,
-                KeywordValue => PdfFontSlope.Upright,
-                ListValue { Items: [_, AngleValue { Degrees: 0 }] } => PdfFontSlope.Upright,
-                _ => PdfFontSlope.Oblique,
-            },
+            Weight = WeightOf(font),
+            Width = WidthOf(font),
+            Slope = SlopeOf(font),
         };
     }
+
+    private static PdfFontWeight WeightOf(FontGroup font) => (PdfFontWeight)(int)Math.Round(font.FontWeight);
+
+    /// <summary>None is of no width: the narrowest one is asked for.</summary>
+    private static PdfFontWidth WidthOf(FontGroup font) => font.FontWidth > 0 ? (PdfFontWidth)font.FontWidth : PdfFontWidth.UltraCondensed;
+
+    private static PdfFontSlope SlopeOf(FontGroup font) => font.FontStyle switch
+    {
+        KeywordValue { Keyword: Keyword.Italic } => PdfFontSlope.Italic,
+        KeywordValue { Keyword: Keyword.Oblique } => PdfFontSlope.Oblique,
+        KeywordValue => PdfFontSlope.Upright,
+        ListValue { Items: [_, AngleValue { Degrees: 0 }] } => PdfFontSlope.Upright,
+        _ => PdfFontSlope.Oblique,
+    };
 
     /// <summary>Gives the family a name is, null for one no font can have, or a generic one nothing registered stands for.</summary>
     private static PdfFontFamily? FamilyOf(StyleValue name) => name switch
@@ -113,4 +129,14 @@ internal sealed class RegisteredFontMeasures(IPdfFontRegistry fonts) : IFontMeas
     }
 
     private static double Positive(double? measure, double assumed) => measure is > 0 and < double.PositiveInfinity ? measure.Value : assumed;
+
+    /// <summary>What a font is asked for by, its families as a style has them.</summary>
+    private readonly record struct AskedFont(StyleValue Family, PdfFontWeight Weight, PdfFontWidth Width, PdfFontSlope Slope)
+    {
+        /// <inheritdoc/>
+        public bool Equals(AskedFont other) => Weight == other.Weight && Width == other.Width && Slope == other.Slope && StyleValue.AreEqual(Family, other.Family);
+
+        /// <inheritdoc/>
+        public override int GetHashCode() => HashCode.Combine(Family, Weight, Width, Slope);
+    }
 }

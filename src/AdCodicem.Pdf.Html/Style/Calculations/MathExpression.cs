@@ -223,20 +223,6 @@ internal sealed class MathExpression : IEquatable<MathExpression>
         };
     }
 
-    /// <summary>Adds the expression to a hash.</summary>
-    /// <param name="hash">The hash.</param>
-    internal void AddTo(ref HashCode hash)
-    {
-        foreach (ref readonly var step in _steps.AsSpan())
-        {
-            var bits = BitConverter.DoubleToInt64Bits(step.Number);
-            hash.Add(((int)step.Operation << 8) | (int)step.Unit);
-            hash.Add(step.Count);
-            hash.Add((int)bits);
-            hash.Add((int)(bits >> 32));
-        }
-    }
-
     /// <inheritdoc/>
     public bool Equals(MathExpression? other) => other is not null && _steps.AsSpan().SequenceEqual(other._steps);
 
@@ -247,7 +233,15 @@ internal sealed class MathExpression : IEquatable<MathExpression>
     public override int GetHashCode()
     {
         var hash = default(HashCode);
-        AddTo(ref hash);
+
+        foreach (ref readonly var step in _steps.AsSpan())
+        {
+            var bits = BitConverter.DoubleToInt64Bits(step.Number);
+            hash.Add(((int)step.Operation << 8) | (int)step.Unit);
+            hash.Add(step.Count);
+            hash.Add((int)bits);
+            hash.Add((int)(bits >> 32));
+        }
 
         return hash.ToHashCode();
     }
