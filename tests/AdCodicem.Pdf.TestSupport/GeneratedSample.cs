@@ -33,18 +33,21 @@ public static class GeneratedSample
     /// <param name="options">How it is written.</param>
     /// <param name="more">The line.</param>
     /// <param name="reversed">Whether the fonts are registered in the other order.</param>
-    public static (byte[] File, PdfOperationReport Report) Generate(PdfGenerationOptions options, string? more = null, bool reversed = false)
+    /// <param name="changed">What one of the lines drawn with the registry is changed to, from the line and its height; none is changed where it is not given.</param>
+    public static (byte[] File, PdfOperationReport Report) Generate(PdfGenerationOptions options, string? more = null, bool reversed = false, Func<string, double, (string Line, double Y)>? changed = null)
     {
         var fonts = Register(reversed);
         var style = PdfTextStyle.CreateBuilder().InFamily((PdfFontFamily)"Latin").OfSize(12).Build();
         using var file = new MemoryStream();
         var document = new PdfGenerator(options, fonts).Begin(file);
         var page = document.AddPage(PdfPageSize.A4);
-        var y = 760;
+        var y = 760.0;
 
         foreach (var line in Drawn)
         {
-            page.DrawText(line, 72, y -= 30, style);
+            y -= 30;
+            var (drawn, at) = changed?.Invoke(line, y) ?? (line, y);
+            page.DrawText(drawn, 72, at, style);
         }
 
         var run = new ShapedRuns().Runs.Single(run => run.Text == Shaped);

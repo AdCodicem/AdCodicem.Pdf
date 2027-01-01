@@ -298,7 +298,7 @@ jobs:
         *.AttachmentRefereeTests *.ClassificationRefereeTests *.CorpusAnnotationTests *.CorpusFlatteningTests *.CorpusFontTests *.CorpusLinkTests *.CorpusOverlayTests
         *.EmbeddedFontRefereeTests *.FontSubsetRefereeTests *.FreeTypeRefereeTests *.MuPdfRenderRefereeTests *.PageGeometryRefereeTests *.PngPageRefereeTests
         *.PillowRefereeTests *.PyHankoRefereeTests *.PyHankoStampRefereeTests *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.PyMuPdfUpdateRefereeTests
-        *.RevisionRefereeTests *.ShapedRunRefereeTests *.SignedPartRefereeTests *.TiffPageRefereeTests *.WebFontRefereeTests *.WriteGuardRefereeTests
+        *.RevisionRefereeTests *.ShapedRunRefereeTests *.SignedPartRefereeTests *.TiffPageRefereeTests *.VisualRefereeTests *.VisualReferenceTests *.WebFontRefereeTests *.WriteGuardRefereeTests
       # Every class of VeraPdfCollection, held in the same way.
       VERAPDF_CLASSES: >-
         *.AnnotationRemovalVeraPdfRefereeTests *.AnnotationVeraPdfRefereeTests *.ConformanceClaimRefereeTests *.ExhibitVeraPdfRefereeTests *.ImpositionVeraPdfRefereeTests *.OutlineVeraPdfRefereeTests *.OverlayVeraPdfRefereeTests
@@ -307,6 +307,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # A pull request's merge commit and the commits it joins, for what it changes of tests/visual.
+          fetch-depth: 2
           persist-credentials: false
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -323,6 +325,16 @@ jobs:
           docker pull verapdf/cli:v1.30.4@sha256:63368707c56282f201d51c04b6697e0f25ba80fae48a855955cecb31512f2d88
           docker pull eclipse-temurin:21-jdk-alpine@sha256:c07bb82e004a166b5d3d63b84ad70e2e822f228505e2e0c0b8dfdc2890d22f13
 
+      # The documents whose approved pages the change writes: VisualReferenceTests reports them, which a reviewer looks at,
+      # though they match (tests/visual/APPROVALS.md).
+      - name: Name the references the change writes
+        id: visual
+        if: matrix.shard == 'python'
+        run: |
+          set -euo pipefail
+          git diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- 'tests/visual/*.png' > "$RUNNER_TEMP/visual.txt"
+          echo "documents=$(cut -d/ -f3 "$RUNNER_TEMP/visual.txt" | sort -u | paste -sd, -)" >> "$GITHUB_OUTPUT"
+
       # These run the independent referees — qpdf, poppler, MuPDF, pikepdf, pyHanko, veraPDF — inside containers, so
       # the same versions answer here and on a developer's machine (docs/corpus.md, The referees). Docker is present on
       # GitHub runners, so a referee that fails to start fails the run here (ADR 27); where Docker is absent, as in a
@@ -332,6 +344,7 @@ jobs:
         timeout-minutes: 20
         env:
           ADCODICEM_REFEREE_REQUIRED: "true"
+          ADCODICEM_VISUAL_REPORT: ${{ steps.visual.outputs.documents }}
           SHARD: ${{ matrix.shard }}
         run: |
           option=--filter-class
@@ -345,6 +358,16 @@ jobs:
           filters=()
           for class in "${classes[@]}"; do filters+=("$option" "$class"); done
           dotnet test --project tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj -c Release -- "${filters[@]}"
+
+      # Our page, the one approved, where they differ, and Chromium's and LibreOffice's: for a page that fails, and for the
+      # references the change writes. A run without either has nothing to keep.
+      - name: Keep the visual reports
+        if: ${{ !cancelled() && matrix.shard == 'python' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-report
+          path: artifacts/visual/
+          if-no-files-found: ignore
 
   docs:
     name: Documentation site
