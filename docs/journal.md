@@ -7,6 +7,29 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-01 — M12 opens: the contract of the renderer, the text of a document on pages, CSS read and its selectors matched ([#1517] to [#1519])
+
+- **The frame of the API was settled before any code** (ADR 77), in three calls of questions, and three more once the contract existed: what a sub-milestone adds is asked when it
+  opens, rather than all at once for a year of work.
+- **The length of a document bounds nothing by itself.** HTML copies the elements left open in each block that follows, so that 60 KB ask for two million: elements and attributes are
+  counted as the parser makes them (`MaxNodes`). A fragment cannot be counted from outside AngleSharp, so a section is read as a document of its own.
+- **Two blockers were in the parser and not in our code**, and no test of ours had their shape: the `srcdoc` of an `iframe` read as a document, twice at each level; and the whole text
+  searched again after each `<meta>`. The first is left out as it is parsed; the second asked for AngleSharp 1.11.4, published a week before.
+- **The parser counts lines and columns in 16 bits**: past 65,535 a finding was placed elsewhere, which a page minified in one line reaches. The place is computed from the index, and
+  only once a finding asks for it.
+- **A finding that is not kept still counts**: a report full of ignored scripts hid that a limit had cut the document.
+- **A reference image is the most severe of the thresholds proposed**: 2 of 255 a channel, where 24 had been written before anything was measured. The same renderer on the same
+  machine gives the same pixels; what the harness proves is that a page has not changed, not that it is right.
+- **The elements of AngleSharp do more than hold what was read**: made, they resolve their address, whose every `@` starts it again, and a choice looks through its options at each one
+  more. Each of two reviews found such a costly element where the one before had one fixed; the third answer was to make none of them. A tag at a time, the list would never have ended.
+- **A script of mine ran the tests of the build before when the build failed**, so that two commits were said to pass and did not compile. It stops there now; what says that a check
+  passed has to fail when the check did not run.
+- **Hostile selectors got round the first guard three ways**: it counted walks alone. Everything read is counted now. Past the guard, what is asked of an element alone goes on, so that a
+  document keeps its simple rules ([#1519]).
+- **Unknown is not false**: a list with `:host` or `:valid` keeps its other selectors, but `:not(:valid)` must not match everything, which a fix of the first review had it do.
+- **Chromium decided where the text left a doubt**, and contradicted two reviewers. A mutant held equivalent was not, and showed that what `:has()` remembers stopped too early.
+- **A resolution and a media type are value objects wherever they are met**, which changes two members of M06 and M07. A media type of a file that is none is reported and read as absent.
+
 ## 2027-01-01 — M11: what its review found is paid, and the milestone closed
 
 - **Six sessions beside the assembly** paid what the review filed and the debts of the slices, landed as four groups: the verbs that take an option back ([#1499], [#1500]), the
@@ -7698,6 +7721,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1492]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1492
 [#1493]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1493
 [#1499]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1499
+[#1517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1517
+[#1519]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1519
 [#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
 [#1502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1502
 [#1509]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1509

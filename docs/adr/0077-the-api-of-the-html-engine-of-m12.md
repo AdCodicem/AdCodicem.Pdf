@@ -76,13 +76,14 @@ PdfRenderResult result = await renderer.RenderAsync(HtmlSource.FromFile("invoice
 `PdfRenderReport` whose `Findings` each have a severity, a code of `PdfDiagnosticCode`, a message, an `HtmlLocation` — the document or the stylesheet, the
 line and the column — and a count: what is found again at the same place is counted, not repeated.
 
-**Three values with a rule are value objects**, wherever they are met:
+**Values with a rule are value objects**, wherever they are met; the last was added when the contract was reviewed:
 
 | Type | Over | Rule | Also taken by |
 |---|---|---|---|
-| `PdfResolution` | `double` | Points per inch, above 0 | The pages made of images (M07) |
-| `PdfMediaType` | `string` | `type/subtype` | Attachments (M06): a malformed one in a file is reported, and read as absent |
+| `PdfResolution` | `double` | Dots per inch, above 0 and a million at most | The pages made of images (M07) |
+| `PdfMediaType` | `string` | `type/subtype`, with no parameter | Attachments (M06): a malformed one in a file is reported, and read as absent |
 | `HtmlResourceOrigin` | `string` | A scheme, a host and a port, no path | |
+| `HtmlResourceAddress` | `string` | An absolute URL, or an address relative to a place: not blank, not rooted, never above where it starts | A resolver, which can rely on it |
 
 **What our CSS adds starts with `-adcp-`**, and our attributes with `data-adcp-`: the prefix of what we write in a PDF, `ADCP`. `@supports` answers for
 them, and the engine ignores an unknown one as CSS asks, and reports it. It replaces the `-adc-` of the milestone files.
@@ -97,15 +98,25 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
 - `PdfRenderFinding` has `Severity`, `Code`, `Message`, `Location` and `Count`; `HtmlLocation` has `Source`, `Line` and `Column`, the source being the path of a file, `document`, `head`,
   `section 3`, or the address of a stylesheet. The stage of progress is `PdfProgressStage.LayingOut`.
 - `limit.pages`, `html.script-ignored`, `attachment.media-type-ignored` and `css.syntax-error`.
-- The guards of the document: `MaxDocumentLength`, 32 M characters or bytes of a document or of each of its sections, what comes after being left out. Of its CSS: `MaxImportDepth`, 8,
-  `limit.import-depth`; `MaxCustomPropertyExpansion`, 65,536, `limit.custom-property-expansion`; `MaxSelectorMatchingSteps`, 50 million, `limit.selector-cost`.
+- The guards of the document, or of each of its sections, what comes after being left out: `MaxDocumentLength`, 32 M characters or bytes, and `MaxNodes`, 1,000,000 elements and attributes,
+  `limit.nodes`, which the length does not bound. Of its CSS: `MaxImportDepth`, 8,
+  `limit.import-depth`; `MaxCustomPropertyExpansion`, 65,536, `limit.custom-property-expansion`; `MaxSelectorMatchingSteps`, 50 million, `limit.selector-cost`;
+  `MaxTotalStylesheetLength`, 8,388,608 characters, `limit.stylesheet-total-length`: each stylesheet counts as often as it is named or imported, and one that goes past is left out whole. A file of
+  200 KB named a thousand times took 4.2 GB within every other guard; the largest framework measured, Tailwind 2 with its dark variants, has 6.1 million.
+  Of its resources, those past a guard being left out whole: `MaxResourceCount`, 1,024; `MaxResourceLength`, 32 MB; `MaxTotalResourceLength`, 512 MB: a report of three hundred photographs needs
+  no setting, and what a document can ask for is the application's own.
+- `css.selector-unsupported`, `css.property-unsupported`, `css.value-unsupported`, `css.at-rule-unsupported`, `css.invalid-at-computed-value-time`, `css.custom-property-cycle`,
+  `resource.refused`, `resource.not-found` and `resource.failed`, each constant named as its code.
+- `HtmlResourceAddress` has `IsAbsolute` and `Names`, the names of the path of a relative one, decoded and held to its rule, which a resolver joins to a folder; an absolute one has none.
 - `AddPdfRenderer` draws with the Liberation fonts where the application registered none.
+- `PdfRenderOptions.FindingCapacity` and `HtmlResourceOptions.Places`; `HtmlStylesheet.FromText` and `FromFile`; what the cases hold, `Html`, `Css`, `Path`, `Open`, `Encoding`, `Head`, `Sections`, `Prefix`,
+  `Resolver`, `Reason` and `Length`; `PdfRenderReport.Empty`, `IsEmpty` and `WriteTo`; `PdfRenderLimits.Unbounded`; the section `Renderer` of the configuration.
 
 ## Added here
 
 Not asked one by one; the maintainer accepted them with this record.
 
-1. `HtmlResourceRequest` has the `Address` — relative where no place is named yet, `..` above the root dropped as a browser does —, the `Kind`
+1. `HtmlResourceRequest` has the `Address`, an `HtmlResourceAddress` — relative where no place is named yet, `..` above the root dropped as a browser does —, the `Kind`
    (`Stylesheet`, `Image`, `Font`, `Attachment`) and the `Location` that asks.
 2. A place that answers *missing* lets the next one answer; *refused* and *failed* end the search.
 3. `HtmlResourceContent` holds a stream the engine closes, and optionally its `PdfMediaType`; `FromBytes` takes bytes already in memory. The engine bounds
@@ -114,7 +125,8 @@ Not asked one by one; the maintainer accepted them with this record.
 5. `KeepMargins` has a second form with the four sides, in CSS's order, kept as a `PdfPageMargins`.
 6. An `HtmlStream` and an `HtmlFile` are read in the encoding the HTML Standard finds; `FromStream` takes one that overrides it.
 7. The output is left open, and written by asynchronous writes alone. A render canceled or refused halfway leaves what was written.
-8. `PdfRenderReport` has `Contains(code)`, `Count(code)`, `SuppressedCount` and `ToJson()`, as the report of an operation has. An unsupported feature is a
+8. `PdfRenderReport` has `Contains(code)`, `Count(code)`, `SuppressedCount` and `ToJson()`, as the report of an operation has; the first two answer for the findings not kept too, as a
+   validation's do. An unsupported feature is a
    finding like another, not a list apart.
 9. `PdfOperationReport` is not given: a render changes no document.
 10. The engine's tests are a project of their own, `tests/AdCodicem.Pdf.Html.Tests`, so that the core's need no native library.
