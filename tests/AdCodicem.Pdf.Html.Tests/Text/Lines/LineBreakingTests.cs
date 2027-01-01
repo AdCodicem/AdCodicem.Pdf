@@ -66,6 +66,7 @@ public sealed class LineBreakingTests
     [Theory]
     [InlineData("width: 26px", "foo&shy;l next", "foo-l|next")]
     [InlineData("width: 24px", "foo&shy;bar", "foo-|bar")]
+    [InlineData("width: 26px", "foo&shy;i&shy;i&shy;bar", "foo-|i-i-|bar")]
     [InlineData("width: 24px", "foo&shy;l&shy;bar", "foo-|l-|bar")]
     [InlineData("width: 22px", "a foo&shy;l next", "a|foo-|l|next")]
     public void A_hyphen_needs_no_room_where_the_word_is_whole(string style, string text, string lines) => LineBench.Break($"<div style=\"{style}\">{text}</div>").Replace('\u2010', '-').Replace('\u00AD', '-').Should().Be(lines);
