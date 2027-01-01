@@ -13,6 +13,11 @@ cascade <questions.json>  the questions are [{"html": ..., "properties": [...]}]
                           are not those of boxes, and for each element the places among them of its own style, of that of its ::before
                           and of that of its ::after, or null where it has none
 
+layout <pages.json>       the pages are texts of HTML; the answer is for each of them the border box, as getBoundingClientRect() gives it
+                          on a page of 800 by 1000 CSS pixels under print emulation, of each element in the body that has one and is not in
+                          a line, in order: {"name": its id or its tag, "box": [left, top, width, height]}. Lines are 1.25 times as high as
+                          the font is large, and end where the text says, where the page does not say otherwise
+
 Nothing is fetched: every request is aborted, and the scripts of a page do not run.
 """
 
@@ -83,6 +88,19 @@ CASCADE = """properties => {
 }"""
 
 
+LAYOUT = """() => {
+    const style = document.createElement('style');
+    style.textContent = 'html { line-height: 1.25; white-space: nowrap }';
+    document.head.prepend(style);
+    return [...document.body.querySelectorAll('*')]
+        .filter(element => !['none', 'contents', 'inline'].includes(getComputedStyle(element).display) && element.getClientRects().length)
+        .map(element => {
+            const box = element.getBoundingClientRect();
+            return { name: element.id || element.localName, box: [box.left + scrollX, box.top + scrollY, box.width, box.height] };
+        });
+}"""
+
+
 def select(browser, questions):
     context = browser.new_context(java_script_enabled=False, offline=True)
     context.route("**/*", lambda route: route.abort())
@@ -126,9 +144,23 @@ def cascade(browser, questions):
     return answers
 
 
+def layout(browser, pages):
+    context = browser.new_context(java_script_enabled=False, offline=True, viewport={"width": 800, "height": 1000})
+    context.route("**/*", lambda route: route.abort())
+    page = context.new_page()
+    page.emulate_media(media="print")
+    answers = []
+
+    for html in pages:
+        page.set_content(html)
+        answers.append(page.evaluate(LAYOUT))
+
+    return answers
+
+
 def main():
     command, path = sys.argv[1:]
-    actions = {"select": select, "compute": compute, "cascade": cascade}
+    actions = {"select": select, "compute": compute, "cascade": cascade, "layout": layout}
 
     with open(path, encoding="utf-8") as file:
         questions = json.load(file)

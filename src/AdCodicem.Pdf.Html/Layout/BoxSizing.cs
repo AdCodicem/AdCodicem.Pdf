@@ -1,0 +1,201 @@
+using System.Diagnostics.CodeAnalysis;
+using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Style;
+
+namespace AdCodicem.Pdf.Html.Layout;
+
+/// <summary>Reads the sizes a style asks for, all of them given with the border and the padding in (CSS 2.2, sections 8 and 10; CSS Sizing 3 and 4).</summary>
+internal readonly struct BoxSizing
+{
+    private readonly Box _box;
+
+    /// <summary>What a share of the width is of; null where the width is asked for before it is known.</summary>
+    private readonly LayoutUnit? _width;
+
+    private readonly LayoutUnit? _height;
+
+    /// <summary>Reads the border and the padding of a box.</summary>
+    /// <param name="box">The box.</param>
+    /// <param name="width">What a share of the width is of, and one of the padding and of the margins on every side; null where it is not known.</param>
+    /// <param name="height">What a share of the height is of; null where it is not known.</param>
+    internal BoxSizing(Box box, LayoutUnit? width, LayoutUnit? height)
+    {
+        (_box, _width, _height) = (box, width, height);
+        var (border, sides) = (box.Style.Border, box.Style.Box);
+        Border = new BoxEdges(LayoutUnit.Of(border.BorderTopWidth), LayoutUnit.Of(border.BorderRightWidth), LayoutUnit.Of(border.BorderBottomWidth), LayoutUnit.Of(border.BorderLeftWidth));
+        Padding = new BoxEdges(EdgeOf(sides.PaddingTop), EdgeOf(sides.PaddingRight), EdgeOf(sides.PaddingBottom), EdgeOf(sides.PaddingLeft));
+        Margins = new BoxEdges(EdgeOf(sides.MarginTop), EdgeOf(sides.MarginRight), EdgeOf(sides.MarginBottom), EdgeOf(sides.MarginLeft));
+    }
+
+    /// <summary>Gets the border.</summary>
+    internal BoxEdges Border { get; }
+
+    /// <summary>Gets the padding.</summary>
+    internal BoxEdges Padding { get; }
+
+    /// <summary>Gets the margins, those that are <c>auto</c> being none.</summary>
+    internal BoxEdges Margins { get; }
+
+    /// <summary>Gets the border and the padding.</summary>
+    internal BoxEdges Edges => Border + Padding;
+
+    /// <summary>Gets whether what goes out of the box is there to be seen or cut, rather than scrolled to: its least size is then that of what it holds (CSS Sizing 4, section 5.1).</summary>
+    private bool KeepsContent => _box.Style.Box.OverflowX is Keyword.Visible or Keyword.Clip;
+
+    /// <summary>Gives the width of the box.</summary>
+    /// <param name="stretched">The width that takes all there is, the margins aside.</param>
+    /// <param name="fits">Whether the box takes the width of what it holds rather than all there is, where nothing else is asked for.</param>
+    /// <param name="boxes">Gives the widths of what it holds.</param>
+    /// <returns>The width.</returns>
+    internal LayoutUnit WidthIn(LayoutUnit stretched, bool fits, BlockLayout boxes)
+    {
+        var edges = Edges.Across;
+        var width = WidthOf(_box.Style.Box.Width, stretched, boxes);
+        var least = WidthOf(_box.Style.Box.MinWidth, stretched, boxes);
+        var most = WidthOf(_box.Style.Box.MaxWidth, stretched, boxes) ?? LayoutUnit.Max;
+
+        // A width that a height makes leaves room for what is there, as one that is asked for does not (CSS Sizing 4, section 5.1).
+        if (LengthOf(_box.Style.Box.Width, _width) is null && HeightOf(_box.Style.Box.Height) is { } height && TryGetRatio(out var ratio))
+        {
+            width ??= ratio.WidthFrom(Held(height), Edges);
+            least = KeepsContent && _box.Style.Box.MinWidth is KeywordValue { Keyword: Keyword.Auto } ? LayoutUnit.Shorter(boxes.SizesOf(_box).Least + edges, most) : least;
+        }
+
+        width ??= fits ? SizesOf(boxes).Fit(stretched - edges) + edges : Transferred(stretched);
+
+        return LayoutUnit.Longer(edges, LayoutUnit.Longer(least ?? LayoutUnit.Zero, LayoutUnit.Shorter(width.Value, most)));
+    }
+
+    /// <summary>Gives the widths the box takes in what is around it, from those of what it holds: its margins are in.</summary>
+    /// <param name="boxes">Gives the widths of what it holds.</param>
+    /// <returns>The widths.</returns>
+    internal IntrinsicSizes ContributionOf(BlockLayout boxes)
+    {
+        var margins = Margins.Across;
+
+        return new IntrinsicSizes(
+            LayoutUnit.Longer(WidthIn(LayoutUnit.Zero, fits: true, boxes) + margins, LayoutUnit.Zero),
+            LayoutUnit.Longer(WidthIn(LayoutUnit.Max, fits: true, boxes) + margins, LayoutUnit.Zero));
+    }
+
+    /// <summary>Gives the height of the box where what it holds has no part in it.</summary>
+    /// <param name="width">The width of the box.</param>
+    /// <returns>The height, which shares of what is in the box are of; null where what it holds makes it.</returns>
+    internal LayoutUnit? HeightFor(LayoutUnit width)
+    {
+        var height = HeightOf(_box.Style.Box.Height) ?? (TryGetRatio(out var ratio) ? ratio.HeightFrom(width, Edges) : null);
+
+        return height is { } found ? Held(found) : null;
+    }
+
+    /// <summary>Gives the height of the box, once it is known what is in it takes.</summary>
+    /// <param name="given">What <see cref="HeightFor"/> gave.</param>
+    /// <param name="content">The height of what it holds, the border and the padding in.</param>
+    /// <returns>The height.</returns>
+    internal LayoutUnit HeightWith(LayoutUnit? given, LayoutUnit content)
+    {
+        if (given is not { } height)
+        {
+            return Held(content);
+        }
+
+        // A height that comes of the width alone leaves room for what is there (CSS Sizing 4, section 5.1).
+        return HeightOf(_box.Style.Box.Height) is null && KeepsContent && _box.Style.Box.MinHeight is KeywordValue { Keyword: Keyword.Auto }
+            ? Held(LayoutUnit.Longer(height, content))
+            : height;
+    }
+
+    /// <summary>Gives a height held between the least and the most.</summary>
+    private LayoutUnit Held(LayoutUnit height)
+    {
+        height = HeightOf(_box.Style.Box.MaxHeight) is { } most ? LayoutUnit.Shorter(height, most) : height;
+        height = HeightOf(_box.Style.Box.MinHeight) is { } least ? LayoutUnit.Longer(height, least) : height;
+
+        return LayoutUnit.Longer(height, Edges.Down);
+    }
+
+    /// <summary>Gives the widths of the content: where a height and a ratio make it, no other is asked of what it holds (CSS Sizing 4, section 5).</summary>
+    private IntrinsicSizes SizesOf(BlockLayout boxes)
+    {
+        var edges = Edges.Across;
+
+        if (HeightOf(_box.Style.Box.Height) is { } height && TryGetRatio(out var ratio))
+        {
+            var width = ratio.WidthFrom(Held(height), Edges) - edges;
+
+            return new IntrinsicSizes(width, width);
+        }
+
+        var (least, most) = boxes.SizesOf(_box);
+
+        return new IntrinsicSizes(Transferred(least + edges) - edges, Transferred(most + edges) - edges);
+    }
+
+    /// <summary>Gives a width held to what the least and the most of the height come to by the ratio, where there is one (CSS Sizing 4, section 5.2).</summary>
+    private LayoutUnit Transferred(LayoutUnit width)
+    {
+        if (!TryGetRatio(out var ratio))
+        {
+            return width;
+        }
+
+        width = HeightOf(_box.Style.Box.MaxHeight) is { } most ? LayoutUnit.Shorter(width, ratio.WidthFrom(most, Edges)) : width;
+
+        return HeightOf(_box.Style.Box.MinHeight) is { } least ? LayoutUnit.Longer(width, ratio.WidthFrom(least, Edges)) : width;
+    }
+
+    private LayoutUnit? WidthOf(StyleValue value, LayoutUnit stretched, BlockLayout boxes) => value switch
+    {
+        KeywordValue { Keyword: Keyword.MinContent } => SizesOf(boxes).Least + Edges.Across,
+        KeywordValue { Keyword: Keyword.MaxContent } => SizesOf(boxes).Most + Edges.Across,
+        KeywordValue { Keyword: Keyword.FitContent } => SizesOf(boxes).Fit(stretched - Edges.Across) + Edges.Across,
+        FunctionValue { Name: Keyword.FitContent } most => LengthOf(most.Arguments, _width) is { } length ? SizesOf(boxes).Fit(length) + Edges.Across : null,
+        _ => WithEdges(LengthOf(value, _width), Edges.Across),
+    };
+
+    /// <summary>Gives a height, null where it is what the content makes it: <c>auto</c>, a keyword that says so, a share of one that is not known.</summary>
+    private LayoutUnit? HeightOf(StyleValue value) => WithEdges(LengthOf(value, _height), Edges.Down);
+
+    private LayoutUnit? WithEdges(LayoutUnit? length, LayoutUnit edges) =>
+        length is { } given && _box.Style.Box.BoxSizing == Keyword.ContentBox ? LayoutUnit.Longer(given, LayoutUnit.Zero) + edges : length;
+
+    private LayoutUnit EdgeOf(StyleValue value) => LengthOf(value, _width) ?? LayoutUnit.Zero;
+
+    private static LayoutUnit? LengthOf(StyleValue value, LayoutUnit? whole) => value switch
+    {
+        LengthValue length => LayoutUnit.Of(length.Pixels),
+        PercentageValue share when whole is { } of => LayoutUnit.Of(of.Pixels * share.Percent / 100),
+        MathValue sum when whole is { } of => LayoutUnit.Of(sum.PixelsOf(of.Pixels)),
+        _ => null,
+    };
+
+    /// <summary>Gives the ratio of the box, where it has one that is not degenerate (CSS Sizing 4, section 4).</summary>
+    private bool TryGetRatio([NotNullWhen(true)] out Ratio? ratio)
+    {
+        var value = _box.Style.Box.AspectRatio;
+        var isOfContent = _box.Style.Box.BoxSizing == Keyword.ContentBox;
+
+        if (value is ListValue { Separator: ListSeparator.Space, Items: [KeywordValue, var numbers] })
+        {
+            (value, isOfContent) = (numbers, true);
+        }
+
+        var number = value is ListValue { Items: [NumberValue across, NumberValue down] } ? across.Number / down.Number : 0;
+
+        ratio = double.IsFinite(number) && number > 0 ? new Ratio(number, isOfContent) : null;
+
+        return ratio is not null;
+    }
+
+    /// <summary>What a width is to a height.</summary>
+    /// <param name="Number">The ratio.</param>
+    /// <param name="IsOfContent">Whether it is that of the content, rather than that of the border.</param>
+    private sealed record Ratio(double Number, bool IsOfContent)
+    {
+        public LayoutUnit WidthFrom(LayoutUnit height, BoxEdges edges) =>
+            IsOfContent ? LayoutUnit.Of((height - edges.Down).Pixels * Number) + edges.Across : LayoutUnit.Of(height.Pixels * Number);
+
+        public LayoutUnit HeightFrom(LayoutUnit width, BoxEdges edges) =>
+            IsOfContent ? LayoutUnit.Of((width - edges.Across).Pixels / Number) + edges.Down : LayoutUnit.Of(width.Pixels / Number);
+    }
+}

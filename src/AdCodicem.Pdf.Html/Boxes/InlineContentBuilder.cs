@@ -1,0 +1,207 @@
+using System.Buffers;
+using System.Text;
+using AdCodicem.Pdf.Html.Style;
+
+namespace AdCodicem.Pdf.Html.Boxes;
+
+/// <summary>Gathers what is put in lines together, and processes its white space as it comes (CSS Text 3, section 4.1.1). Used for one content after the other.</summary>
+internal sealed class InlineContentBuilder
+{
+    private const char LineFeed = '\n';
+    private const char ZeroWidthSpace = '\u200B';
+
+    private static readonly SearchValues<char> Spaces = SearchValues.Create(" \t\n");
+
+    private readonly StringBuilder _text = new();
+    private List<InlineItem> _items = [];
+    private InlineLevel? _around;
+
+    /// <summary>The boxes open here.</summary>
+    private InlineLevel? _open;
+
+    /// <summary>Where the last text is among the items.</summary>
+    private int _lastText;
+
+    /// <summary>Whether a space that collapses would be lost: one comes before it, or it starts a line.</summary>
+    private bool _isSpaced = true;
+
+    /// <summary>Whether the last character is a space a line feed came to, which a zero width space after it takes away (CSS Text 3, section 4.1.3).</summary>
+    private bool _isFeed;
+
+    /// <summary>Gets whether nothing was gathered: what there was is white space that is lost.</summary>
+    internal bool IsEmpty => _items.Count == 0;
+
+    /// <summary>Starts an inline box.</summary>
+    /// <param name="box">The box.</param>
+    internal void Start(InlineBox box)
+    {
+        Add(new InlineStart(box));
+        _open = new InlineLevel(box, _open);
+    }
+
+    /// <summary>Ends the innermost inline box.</summary>
+    internal void End()
+    {
+        Add(new InlineEnd(_open!.Box));
+        _open = _open.Outer;
+    }
+
+    /// <summary>Adds a box that is in the line as a character is.</summary>
+    /// <param name="box">The box.</param>
+    internal void Add(Box box)
+    {
+        Add(new InlineAtomic(_text.Length, box));
+        _text.Append(InlineContent.Object);
+        (_isSpaced, _isFeed) = (false, false);
+    }
+
+    /// <summary>Ends the line.</summary>
+    /// <param name="style">The style of what ends it.</param>
+    /// <param name="source">What ends it.</param>
+    internal void Break(ComputedStyle style, BoxSource source)
+    {
+        var start = _text.Length;
+        _text.Append(LineFeed);
+        (_isSpaced, _isFeed) = (true, false);
+        AddText(start, style, source);
+    }
+
+    /// <summary>Adds a text.</summary>
+    /// <param name="text">The text, as it is in the document.</param>
+    /// <param name="style">The style of what it is in.</param>
+    /// <param name="source">What it is in.</param>
+    internal void Add(ReadOnlySpan<char> text, ComputedStyle style, BoxSource source)
+    {
+        if (text.IsEmpty)
+        {
+            return;
+        }
+
+        var start = _text.Length;
+
+        switch (style.Text.WhiteSpaceCollapse)
+        {
+            case Keyword.Preserve or Keyword.BreakSpaces:
+                _text.Append(text);
+                (_isSpaced, _isFeed) = (text[^1] == LineFeed, false);
+                break;
+
+            case Keyword.PreserveSpaces:
+                _text.Append(text).Replace('\t', ' ', start, text.Length).Replace(LineFeed, ' ', start, text.Length);
+                (_isSpaced, _isFeed) = (false, false);
+                break;
+
+            default:
+                start = Collapse(text, start, keepsFeeds: style.Text.WhiteSpaceCollapse == Keyword.PreserveBreaks);
+                break;
+        }
+
+        AddText(start, style, source);
+    }
+
+    /// <summary>Gives what was gathered, and starts again with what comes after it.</summary>
+    /// <param name="style">The style of the block it is in.</param>
+    /// <returns>The content.</returns>
+    internal InlineContent Finish(ComputedStyle style)
+    {
+        var content = new InlineContent(style, _text.ToString(), _items, _around);
+        _text.Clear();
+        (_items, _isSpaced, _isFeed) = ([], true, false);
+
+        return content;
+    }
+
+    /// <summary>Adds a text whose white space collapses.</summary>
+    /// <returns>Where it starts, which is a character before where it was to start where it took the last space away.</returns>
+    private int Collapse(ReadOnlySpan<char> text, int start, bool keepsFeeds)
+    {
+        while (!text.IsEmpty)
+        {
+            var length = text.IndexOfAny(Spaces);
+
+            if (length != 0)
+            {
+                length = length < 0 ? text.Length : length;
+
+                if (_isFeed && text[0] == ZeroWidthSpace)
+                {
+                    start = Math.Min(start, TakeSpace());
+                }
+
+                _text.Append(text[..length]);
+                (_isSpaced, _isFeed) = (false, false);
+                text = text[length..];
+                continue;
+            }
+
+            length = text.IndexOfAnyExcept(Spaces);
+            length = length < 0 ? text.Length : length;
+            var feeds = text[..length].Count(LineFeed);
+            text = text[length..];
+
+            if (feeds > 0 && keepsFeeds)
+            {
+                if (_isSpaced && EndsWith(' '))
+                {
+                    start = Math.Min(start, TakeSpace());
+                }
+
+                _text.Append(LineFeed, feeds);
+                (_isSpaced, _isFeed) = (true, false);
+            }
+            else if (_isSpaced)
+            {
+                _isFeed |= feeds > 0 && EndsWith(' ');
+            }
+            else if (feeds == 0 || !EndsWith(ZeroWidthSpace))
+            {
+                _text.Append(' ');
+                (_isSpaced, _isFeed) = (true, feeds > 0);
+            }
+        }
+
+        return start;
+    }
+
+    private bool EndsWith(char character) => _text.Length > 0 && _text[^1] == character;
+
+    /// <summary>Takes the last space away, which may be that of a text already added.</summary>
+    /// <returns>The length of the text without it.</returns>
+    private int TakeSpace()
+    {
+        var length = --_text.Length;
+
+        if (_items.Count > _lastText && _items[_lastText] is InlineText last && last.Start + last.Length > length)
+        {
+            if (last.Length == 1)
+            {
+                _items.RemoveAt(_lastText);
+            }
+            else
+            {
+                _items[_lastText] = last with { Length = last.Length - 1 };
+            }
+        }
+
+        return length;
+    }
+
+    private void AddText(int start, ComputedStyle style, BoxSource source)
+    {
+        if (_text.Length > start)
+        {
+            Add(new InlineText(start, _text.Length - start, style, source));
+            _lastText = _items.Count - 1;
+        }
+    }
+
+    private void Add(InlineItem item)
+    {
+        if (_items.Count == 0)
+        {
+            _around = _open;
+        }
+
+        _items.Add(item);
+    }
+}
