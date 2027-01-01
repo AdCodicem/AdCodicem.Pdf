@@ -2,6 +2,7 @@ using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.DependencyInjection;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Html;
 using AdCodicem.Pdf.Repair;
 using AdCodicem.Pdf.Validation;
 using Microsoft.Extensions.Configuration;
@@ -66,6 +67,9 @@ public static class PdfServiceCollectionExtensions
     /// <summary>The section that sets the font registry's options.</summary>
     private const string FontsSection = "Fonts";
 
+    /// <summary>The section that sets the options of the renderer, which the package <c>AdCodicem.Pdf.Html</c> registers.</summary>
+    private const string RendererSection = "Renderer";
+
     /// <summary>
     /// Registers every service of the library: <see cref="IPdfReader"/>, <see cref="IPdfValidator"/>,
     /// <see cref="IPdfRepairer"/>, <see cref="IPdfAssembler"/>, <see cref="IPdfSplitter"/>, <see cref="IPdfImposer"/>,
@@ -107,7 +111,8 @@ public static class PdfServiceCollectionExtensions
     /// section <see cref="PdfUnpackOptions"/>, its <c>Generator</c> section <see cref="PdfGenerationOptions"/>, its
     /// <c>Stamper</c> section <see cref="PdfStampOptions"/>, its <c>Annotator</c> section <see cref="PdfAnnotatorOptions"/> and its <c>Fonts</c>
     /// section <see cref="PdfFontRegistryOptions"/>, as the method of
-    /// each service says. A section missing leaves its options as they were, and one of these eleven that holds a value
+    /// each service says; its <c>Renderer</c> section sets <see cref="PdfRenderOptions"/>, for the renderer the package <c>AdCodicem.Pdf.Html</c> registers.
+    /// A section missing leaves its options as they were, and one of these twelve that holds a value
     /// rather than keys is an error; a section of another name is left to the packages that extend the library, so a
     /// misspelled section name is not reported.
     /// </param>
@@ -143,6 +148,7 @@ public static class PdfServiceCollectionExtensions
         services.AddPdfStamper(configuration.GetSection(StamperSection));
         services.AddPdfAnnotator(configuration.GetSection(AnnotatorSection));
         services.AddPdfFontRegistry(configuration.GetSection(FontsSection));
+        PdfServiceRegistration.AddStep<PdfRenderOptions>(services, options => PdfOptionsBinder.Bind(configuration.GetSection(RendererSection), options));
         configure?.Invoke(new PdfServicesBuilder(services));
         return services;
     }

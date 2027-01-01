@@ -1,0 +1,21 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text;
+
+namespace AdCodicem.Pdf.Html;
+
+/// <summary>A document that is a stream: a case of <see cref="HtmlSource"/>.</summary>
+[SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "The case of a source that is a stream, beside HtmlText, HtmlFile and HtmlSections.")]
+public sealed record HtmlStream : HtmlSource
+{
+    internal HtmlStream(Func<Stream> openStream, Encoding? encoding)
+    {
+        ArgumentNullException.ThrowIfNull(openStream);
+        (Open, Encoding) = (openStream, encoding);
+    }
+
+    /// <summary>Gets what opens the document, called once for each time it is laid out.</summary>
+    public Func<Stream> Open { get; }
+
+    /// <summary>Gets the encoding the document is read in, whatever it says of itself; null for the one it says, found as browsers do.</summary>
+    public Encoding? Encoding { get; }
+}

@@ -179,7 +179,7 @@ public sealed class PdfOperationReport
         foreach (var (diagnostic, part) in _diagnostics)
         {
             writer.WriteStartObject();
-            writer.WriteString("severity", Severity(diagnostic.Severity));
+            writer.WriteString("severity", PdfDiagnosticSeverityJson.NameOf(diagnostic.Severity));
             writer.WriteString("code", diagnostic.Code.Value);
 
             if (part is { } index)
@@ -216,13 +216,4 @@ public sealed class PdfOperationReport
 
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
-
-    private static string Severity(PdfDiagnosticSeverity severity) => severity switch
-    {
-        PdfDiagnosticSeverity.Information => "information",
-        PdfDiagnosticSeverity.Repair => "repair",
-        PdfDiagnosticSeverity.Warning => "warning",
-        PdfDiagnosticSeverity.ConformanceLoss => "conformanceLoss",
-        _ => throw new ArgumentOutOfRangeException(nameof(severity), severity, "The severity is not one of PdfDiagnosticSeverity's."),
-    };
 }

@@ -100,7 +100,7 @@ internal static class PdfServiceRegistration
     /// Registers the factory of the options. <paramref name="validate"/> is written by the caller, over the options' own type,
     /// as <see cref="PdfOptionsFactory{TOptions}"/> says.
     /// </summary>
-    private static void AddFactory<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TOptions>(
+    public static void AddFactory<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] TOptions>(
         IServiceCollection services,
         TOptions defaults,
         Func<IValidateOptions<TOptions>, string, TOptions, ValidateOptionsResult> validate)

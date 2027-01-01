@@ -900,6 +900,13 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LimitCharstringOperations = Known(PdfDiagnosticCodes.LimitCharstringOperations);
 
     /// <summary>
+    /// An HTML document has more pages than <see cref="Html.PdfRenderLimits.MaxPages"/>: what comes after the last is left out. Warning, once, at the element
+    /// the next page would have started with.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitPages = Known(PdfDiagnosticCodes.LimitPages);
+
+    /// <summary>
     /// A full rewrite removed the catalog's <c>/Version</c>, which named a version lower than the one the header it wrote
     /// names — a reader takes the later of the two (ISO 32000-1, 7.7.2), and a lower one only misleads a tool that reads the
     /// catalog alone (#240) —, or a later one ISO 32000 does not define, which the save read as the version it wrote
@@ -1292,6 +1299,13 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode TextStandardFontNotEmbedded = Known(PdfDiagnosticCodes.TextStandardFontNotEmbedded);
+
+    /// <summary>
+    /// An HTML document has a script, which the engine never runs: a <c>script</c> element but for one that holds data, an attribute of an event such as
+    /// <c>onclick</c>, or a <c>javascript:</c> address. What the script would have drawn is missing. Information, once for each element.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode HtmlScriptIgnored = Known(PdfDiagnosticCodes.HtmlScriptIgnored);
 
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);

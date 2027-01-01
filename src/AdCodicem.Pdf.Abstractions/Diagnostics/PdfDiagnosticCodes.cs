@@ -67,6 +67,7 @@ internal static class PdfDiagnosticCodes
     internal const string LimitResourceSearch = "limit.resource-search";
     internal const string LimitFontLength = "limit.font-length";
     internal const string LimitCharstringOperations = "limit.charstring-operations";
+    internal const string LimitPages = "limit.pages";
     internal const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
     internal const string WriteVersionRaised = "write.version-raised";
     internal const string WriteVersionUnknown = "write.version-unknown";
@@ -108,4 +109,5 @@ internal static class PdfDiagnosticCodes
     internal const string TextShapingRequired = "text.shaping-required";
     internal const string TextStyleSynthesized = "text.style-synthesized";
     internal const string TextStandardFontNotEmbedded = "text.standard-font-not-embedded";
+    internal const string HtmlScriptIgnored = "html.script-ignored";
 }

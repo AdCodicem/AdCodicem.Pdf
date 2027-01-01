@@ -1,0 +1,121 @@
+using System.Buffers;
+using System.Text;
+using System.Text.Json;
+using AdCodicem.Pdf.Diagnostics;
+
+namespace AdCodicem.Pdf.Html;
+
+/// <summary>What a render found in a document that the PDF does not show as it asks, and what is worth knowing of it.</summary>
+/// <remarks>
+/// Immutable; the findings keep the order they were met in, which is the same for the same inputs. What is found again at the same place is counted
+/// (<see cref="PdfRenderFinding.Count"/>), not repeated. <see cref="WriteTo"/> gives it as JSON, in a shape stable from the first stable release.
+/// </remarks>
+public sealed class PdfRenderReport
+{
+    /// <summary>A report with no finding.</summary>
+    public static readonly PdfRenderReport Empty = new([]);
+
+    /// <summary>Initializes a report: what a render returns, and what a caller's test builds for the substitute of a renderer to return.</summary>
+    /// <param name="findings">The findings, which are copied in their order.</param>
+    /// <param name="suppressedCount">The findings met past <see cref="PdfRenderOptions.FindingCapacity"/>, and not kept.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="findings"/> is null, or holds a null finding.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="suppressedCount"/> is negative.</exception>
+    public PdfRenderReport(IEnumerable<PdfRenderFinding> findings, int suppressedCount = 0)
+    {
+        ArgumentNullException.ThrowIfNull(findings);
+        ArgumentOutOfRangeException.ThrowIfNegative(suppressedCount);
+        PdfRenderFinding[] copied = [.. findings];
+
+        foreach (var finding in copied)
+        {
+            ArgumentNullException.ThrowIfNull(finding, nameof(findings));
+        }
+
+        Findings = Array.AsReadOnly(copied);
+        SuppressedCount = suppressedCount;
+    }
+
+    /// <summary>Gets the findings, in the order they were met.</summary>
+    public IReadOnlyList<PdfRenderFinding> Findings { get; }
+
+    /// <summary>Gets how many findings were met past <see cref="PdfRenderOptions.FindingCapacity"/>, and not kept.</summary>
+    public int SuppressedCount { get; }
+
+    /// <summary>Gets a value indicating whether there is no finding, kept or not.</summary>
+    public bool IsEmpty => Findings.Count == 0 && SuppressedCount == 0;
+
+    /// <summary>Counts how many times what <paramref name="code"/> names was found, among the findings kept.</summary>
+    /// <param name="code">A code of <see cref="PdfDiagnosticCode"/>.</param>
+    /// <returns>The sum of the counts of the findings that carry it.</returns>
+    public long Count(PdfDiagnosticCode code)
+    {
+        var count = 0L;
+
+        foreach (var finding in Findings)
+        {
+            if (finding.Code == code)
+            {
+                count += finding.Count;
+            }
+        }
+
+        return count;
+    }
+
+    /// <summary>Determines whether a finding kept carries <paramref name="code"/>.</summary>
+    /// <param name="code">A code of <see cref="PdfDiagnosticCode"/>.</param>
+    /// <returns>Whether one does.</returns>
+    public bool Contains(PdfDiagnosticCode code) => Count(code) > 0;
+
+    /// <summary>
+    /// Writes the report into <paramref name="writer"/> as one JSON object: <c>findings</c>, each with its <c>severity</c> (<c>information</c>,
+    /// <c>repair</c>, <c>warning</c>, <c>conformanceLoss</c>), its <c>code</c>, its <c>source</c>, <c>line</c> and <c>column</c> where it has a place, its
+    /// <c>count</c> and its <c>message</c>; then <c>suppressed</c>, <see cref="SuppressedCount"/>.
+    /// </summary>
+    /// <param name="writer">The writer, where a value may stand: at its start, or after a property's name.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="writer"/> is null.</exception>
+    /// <exception cref="ArgumentException">A message or a source holds a lone surrogate, which JSON cannot carry: one a caller built, the library's quoting none.</exception>
+    public void WriteTo(Utf8JsonWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteStartObject();
+        writer.WriteStartArray("findings");
+
+        foreach (var finding in Findings)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("severity", PdfDiagnosticSeverityJson.NameOf(finding.Severity));
+            writer.WriteString("code", finding.Code.Value);
+
+            if (finding.Location is { } location)
+            {
+                writer.WriteString("source", location.Source);
+                writer.WriteNumber("line", location.Line);
+                writer.WriteNumber("column", location.Column);
+            }
+
+            writer.WriteNumber("count", finding.Count);
+            writer.WriteString("message", finding.Message);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
+        writer.WriteNumber("suppressed", SuppressedCount);
+        writer.WriteEndObject();
+    }
+
+    /// <summary>Gives the report as JSON, as <see cref="WriteTo"/> writes it, unindented.</summary>
+    /// <returns>The JSON text.</returns>
+    /// <exception cref="ArgumentException">As <see cref="WriteTo"/> says.</exception>
+    public string ToJson()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            WriteTo(writer);
+        }
+
+        return Encoding.UTF8.GetString(buffer.WrittenSpan);
+    }
+}
