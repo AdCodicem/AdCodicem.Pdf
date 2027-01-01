@@ -19,7 +19,7 @@ public class FuzzingHtmlTests
     }.Select(Encoding.UTF8.GetBytes)];
 
     public static TheoryData<string> Sources =>
-        [.. Directory.EnumerateFiles(Root, "*.html").Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
+        [.. Directory.EnumerateFiles(Root, "*.html").Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal), Path.Combine("third-party", "tailwindcss", "invoice.html")];
 
     private static string Root => Path.Combine(Corpus.Root, "sources");
 

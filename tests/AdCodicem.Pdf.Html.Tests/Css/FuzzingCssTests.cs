@@ -14,28 +14,50 @@ public class FuzzingCssTests
     public static TheoryData<string> Sources =>
         [.. Directory.EnumerateFiles(Root, "*.html").Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
 
+    /// <summary>Gets those and the frameworks: the document each is matched with, beside it.</summary>
+    public static TheoryData<string, string> Stylesheets
+    {
+        get
+        {
+            var all = new TheoryData<string, string>
+            {
+                { Path.Combine("third-party", "tailwindcss", "invoice.css"), Path.Combine("third-party", "tailwindcss", "invoice.html") },
+                { Path.Combine("third-party", "bootstrap", "bootstrap.css"), "report-fr.html" },
+                { Path.Combine("third-party", "normalize.css", "normalize.css"), Path.Combine("third-party", "tailwindcss", "invoice.html") },
+            };
+
+            foreach (var source in Sources)
+            {
+                all.Add(source, source);
+            }
+
+            return all;
+        }
+    }
+
     private static string Root => Path.Combine(Corpus.Root, "sources");
 
     [Theory]
-    [MemberData(nameof(Sources))]
-    public void Fuzzed_stylesheets_are_read_to_their_end(string source)
+    [MemberData(nameof(Stylesheets))]
+    public void Fuzzed_stylesheets_are_read_to_their_end(string source, string html)
     {
-        var original = Encoding.UTF8.GetBytes(StyleOf(File.ReadAllText(Path.Combine(Root, source))));
+        var text = File.ReadAllText(Path.Combine(Root, source));
+        var original = Encoding.UTF8.GetBytes(source == html ? StyleOf(text) : text);
         original.Should().NotBeEmpty();
 
-        var document = new HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(Root, source)));
+        var document = new HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(Root, html)));
 
         foreach (var seed in Campaign.Seeds)
         {
             var mutant = Mutation.Of(original, Breaks, new Random(seed));
             var allocated = GC.GetAllocatedBytesForCurrentThread();
             var used = ThreadCpuTime.Used;
-            var text = CssEncoding.Decode(mutant);
+            var decoded = CssEncoding.Decode(mutant);
 
             foreach (var parse in new[] { CssParser.ParseStylesheet, CssParser.ParseDeclarations })
             {
                 var report = new CssFindings();
-                using var tree = parse(text, new CssSource(source), report);
+                using var tree = parse(decoded, new CssSource(source), report);
 
                 for (var index = 0; index < tree.Count; index++)
                 {
