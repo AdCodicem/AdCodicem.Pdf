@@ -32,17 +32,31 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
     picture IN OUT...  draws the first page of each IN into the OUT after it, a pixel a point
     painted PATH PAGE...  for each of the pages, counted from 0, the share of the square of 40 points in the lower left corner of the
                        page as it is shown that is painted magenta
+    visual LIST        for each document of LIST, a JSON array, its pages drawn at DPI and held to the references approved for them, under the
+                       regression threshold (SHARE, REGION): what is wrong, a sentence a page, none where all match. An entry gives the
+                       "document", the "approved" images in the order of the pages, the "other" documents to show beside it, as a label and
+                       a path each, or null for none, and where to write, as what the names begin with: "pages", the pages as references,
+                       and "report", the pages side by side; null writes the first nowhere, and "always" asks for the second where
+                       nothing is wrong too
 """
 
 import collections
+import contextlib
+import itertools
 import json
 import re
 import sys
 
 import numpy
 import pymupdf
+from PIL import Image, ImageDraw
 
 DPI, FAR = 150, 24
+
+# The regression threshold: a page matches its reference when no more than SHARE of its pixels differ, a channel by more than SHADE, and no
+# region of touching ones holds more than REGION. The reference is our own page drawn by this same MuPDF, so an unchanged page differs by
+# none. A period of 6 points that went leaves a region of 4, and the palest shade a table's rows are told apart by is 5 from white.
+SHADE, SHARE, REGION = 2, 0.0001, 3
 
 pymupdf.TOOLS.mupdf_display_errors(False)
 pymupdf.TOOLS.mupdf_display_warnings(False)
@@ -374,6 +388,96 @@ def painted_on(page):
     return float(((drawn[:, :, 0] > 200) & (drawn[:, :, 1] < 60) & (drawn[:, :, 2] > 200)).mean())
 
 
+def visual(entry):
+    """Holds the pages of a document to the images approved for them."""
+    faults = []
+
+    with pymupdf.open(entry["document"]) as document, contextlib.ExitStack() as opened:
+        others = [(label, opened.enter_context(pymupdf.open(path)) if path else None) for label, path in entry["other"]]
+
+        for number, (page, approved) in enumerate(itertools.zip_longest(document, entry["approved"]), start=1):
+            drawn = drawing(page, DPI / 72, True) if page else None
+            reference = reference_of(approved) if approved else None
+            fault, differs = against(drawn, reference)
+
+            if fault:
+                faults.append(f"page {number}: {fault}")
+
+            if drawn is not None and entry["pages"]:
+                save_reference(drawn, f"{entry['pages']}{number:03}.png")
+
+            if fault or entry["always"]:
+                beside = [(label, drawing(other[number - 1], DPI / 72, True) if other and number <= len(other) else None) for label, other in others]
+                side_by_side([("ours", drawn), ("approved", reference), ("difference", differs), *beside]).save(f"{entry['report']}{number:03}.png")
+
+    return faults
+
+
+def against(drawn, reference):
+    """Gives what is wrong between a page and its reference, and a picture of where they differ: what both show in light gray, the rest in red."""
+    if drawn is None:
+        return "approved, and the document has no such page", None
+
+    if reference is None:
+        return "no reference is approved for it", None
+
+    if drawn.shape != reference.shape:
+        return "{} by {} pixels, where the reference is {} by {}".format(*drawn.shape[1::-1], *reference.shape[1::-1]), None
+
+    differs = numpy.abs(drawn - reference).max(axis=2) > SHADE
+    share = float(differs.mean())
+    picture = numpy.repeat(192 + drawn.min(axis=2, keepdims=True) // 4, 3, axis=2)
+    picture[differs] = (255, 0, 0)
+
+    # Counted only among the few pixels left by the share: a page drawn anew has a million of them.
+    if share > SHARE:
+        return f"{share:.4%} of its pixels differ", picture
+
+    region = largest_region(differs)
+    return f"{region} pixels that touch one another differ" if region > REGION else None, picture
+
+
+def reference_of(path):
+    with Image.open(path) as image:
+        return numpy.asarray(image.convert("RGB")).astype(numpy.int16)
+
+
+def save_reference(drawn, path):
+    """Writes a page as the smallest PNG that loses none of its colors: in gray, in a palette of the 256 it has at most, or as it is."""
+    pixels = drawn.astype(numpy.uint8)
+
+    if (pixels == pixels[:, :, :1]).all():
+        image = Image.fromarray(pixels[:, :, 0])
+    else:
+        packed = pixels.astype(numpy.uint32) @ numpy.array([1 << 16, 1 << 8, 1], numpy.uint32)
+        colors, places = numpy.unique(packed, return_inverse=True)
+
+        if len(colors) <= 256:
+            image = Image.fromarray(places.reshape(packed.shape).astype(numpy.uint8), "P")
+            image.putpalette([int(color) >> shift & 255 for color in colors for shift in (16, 8, 0)])
+        else:
+            image = Image.fromarray(pixels)
+
+    image.save(path, optimize=True)
+
+
+def side_by_side(columns, above=24, between=8):
+    """Draws the pages from left to right, each under its name; one there is none of leaves its place, and says so."""
+    sizes = [pixels.shape[1::-1] for _, pixels in columns if pixels is not None]
+    width, height = (max(axis) for axis in zip(*sizes))
+    sheet = Image.new("RGB", ((width + between) * len(columns) - between, height + above), (96, 96, 96))
+    pen = ImageDraw.Draw(sheet)
+
+    for place, (label, pixels) in enumerate(columns):
+        left = place * (width + between)
+        pen.text((left + 4, 6), label if pixels is not None else f"{label}: none", fill=(255, 255, 255))
+
+        if pixels is not None:
+            sheet.paste(Image.fromarray(pixels.astype(numpy.uint8)), (left, above))
+
+    return sheet
+
+
 def main(arguments):
     command, paths = arguments[0], arguments[1:]
 
@@ -403,6 +507,9 @@ def main(arguments):
     elif command == "flattened":
         with open(paths[0], encoding="utf-8") as lines:
             answer = [flattened(line) for line in lines.read().splitlines()]
+    elif command == "visual":
+        with open(paths[0], encoding="utf-8") as entries:
+            answer = [visual(entry) for entry in json.load(entries)]
     else:
         raise SystemExit(f"unknown command: {command}")
 

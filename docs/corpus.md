@@ -482,7 +482,7 @@ file, their license texts beside them and their origin in a `NOTICE` of their ow
 - `tests/fonts/` — test faces (M08, M30);
 - `tests/pki/` — the fictitious test PKI, as a Certomancer configuration (M26);
 - `tests/trusted-lists/` — the pinned trusted-list snapshot, if its reuse terms and size allow (M27);
-- `tests/visual/` — approved reference images, M12's and, under `rendering/`, M25's.
+- `tests/visual/` — approved reference images, M12's and, under `rendering/`, M25's; its `APPROVALS.md` says how a page is approved and why each was.
 
 **Test fonts.** M08's test fonts live in `tests/fonts/`, each under the SIL Open Font License or a license as free,
 with its license text beside it. A CJK face is subsetted by fontTools to the ideographs the tests use and a margin,
@@ -502,7 +502,7 @@ set, as in CI, a referee that cannot start fails it.
 | Container | Tools | Pinned by | Helpers |
 |---|---|---|---|
 | `RefereeContainer` | qpdf; poppler's `pdfinfo`, `pdftotext`, `pdffonts`, `pdftoppm` and `pdfsig` (NSS, an empty database, `-nocert`); MuPDF's `mutool` | Alpine 3.21's packages, a stable branch | `PopplerReferee`, `PdfsigReferee`, `MutoolReferee`, and `RunAsync` for qpdf |
-| `PythonRefereeContainer` | pikepdf, pyHanko, Pillow, PyMuPDF, which reads and draws pages and compares the drawings with NumPy; pypdfium2, which draws pages with PDFium; poppler, which renders the pages Pillow compares | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee`, `PillowReferee` |
+| `PythonRefereeContainer` | pikepdf, pyHanko, Pillow, PyMuPDF, which reads and draws pages and compares the drawings with NumPy; pypdfium2, which draws pages with PDFium; poppler, which renders the pages Pillow compares | `Referees/requirements.txt`: every package at an exact version, built wheels only, over Alpine 3.21's Python | `PikepdfReferee`, `PyHankoReferee`, `PillowReferee`, and `VisualReferee`, which holds pages to the images approved for them |
 | `BarcodeRefereeContainer` | zxing-cpp and zbar, which read the codes of a page; segno, which makes SEPA codes; poppler's `pdftoppm` and MuPDF's `mutool`, which render it | The `python` image, by tag and digest, zxing-cpp being built for glibc alone; `Referees/barcodes/requirements.txt` at exact versions, built wheels only; Debian's packages, a stable branch | `BarcodeReferee` |
 | `SwissQrBillRefereeContainer` | SwissQRBill, which reads and checks the text of a Swiss QR code | A JDK's image, `eclipse-temurin`, by tag and digest; the library at an exact version from Maven Central | `SwissQrBillReferee` |
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
