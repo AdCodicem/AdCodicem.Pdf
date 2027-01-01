@@ -302,6 +302,15 @@ on one line, with one space before each attribute and no other, quotes around it
 | `css.invalid-at-computed-value-time` | A `var()` has no value, or one its property does not take, or a registered custom property does not take its value: the property is inherited, or has its initial value. Information ([`CssInvalidAtComputedValueTime`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssInvalidAtComputedValueTime)) |
 | `css.custom-property-cycle` | A custom property depends on itself, and has no value. Warning ([`CssCustomPropertyCycle`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssCustomPropertyCycle)) |
 
+### Codes the pagination reports
+
+Where the pages of an HTML document end against what it asks. Nothing reports them yet: the HTML engine is in progress.
+
+| Code | Raised when |
+|---|---|
+| `layout.break-rule-relaxed` | A page ends where `break-before`, `break-after` or `break-inside` asks that none does, or leaves fewer lines than `orphans` or `widows` asks for, since no other place on it was left. Information, at the element it ends before, or in ([`LayoutBreakRuleRelaxed`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LayoutBreakRuleRelaxed)) |
+| `layout.monolithic-overflow` | An element that is not to be cut is higher than a page: an image, a block of a given height that hides or scrolls what goes out of it, or a line. It is cut where each page ends. Warning, once, at the element ([`LayoutMonolithicOverflow`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LayoutMonolithicOverflow)) |
+
 ### Codes a save reports
 
 A save reports in its own diagnostics, `PdfSaveResult.Diagnostics`, never in the document's: what it changed of the

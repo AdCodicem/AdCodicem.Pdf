@@ -9,6 +9,10 @@ lays out. Those of block layout and of collapsing margins are here, which have n
 Those of counters, of lists and of quotation marks are with the page each is compared with, which has the same text: that is what they are held to. Left out are
 those with a script, with an image, or whose text is another for what this engine leaves to later or does otherwise (GeneratedTextTests).
 
+Those of pagination are with the page each is compared with. They are those of css-break, css-page and CSS2/pagination with no float, no positioned box,
+no table, no image and no script, whose pages are those of the reference here. Some of css-break print on columns rather than on pages, all compared with one
+green square: each column is laid out as a page is (PagedDocumentTests).
+
 SHA-256:
     5fac07febb0e2a97fb0d7b0def149ec08b642e1ba4b9c345283ab1cbd2af6570  LICENSE
     734f4a28f272df122e2393a00d465866991a4eebf375831982f4097b27749c7c  css/CSS2/margin-padding-clear/margin-backgrounds-001.xht
@@ -897,3 +901,99 @@ SHA-256:
     78b3620d458e995a9f062a0b7dbd54aa4ea8e6ca71fa53f335be8281ff2ad301  css/css-pseudo/marker-content-023.html
     0832b378724fe21f6f38637a7fbb472ccf5945bfe8a020e1df70cb1e8f835a19  css/css-pseudo/marker-list-style-position-ref-001.html
     2c411b0f250f760d8297b7a1251bd70af95f0e1a77271e70b23fdd6780b3533f  css/css-pseudo/marker-list-style-position.html
+    06e620cba44c7b40b0c9d258c79c448f0e229775f3afb9d1166212f14ea27771  css/CSS2/pagination/block-page-break-inside-avoid-1-print.html
+    50aaac3532332de2401ebfc737b889adbcede75850515017be24e0b434ad414e  css/CSS2/pagination/block-page-break-inside-avoid-10-print.html
+    493d55fd315064e99ead599708e29a64dbea1f1d9cd9f8e179d29bf58ddd6e2b  css/CSS2/pagination/block-page-break-inside-avoid-12-print.html
+    33046cb344653e6fbcceeb2ab9e0dd06b9455563931f16d19ca40e3102c51bab  css/CSS2/pagination/block-page-break-inside-avoid-13-print.html
+    234e17a2ea596d8fa8b84945cf11a6c5596da17e48c83d1934f4251f9502b8d3  css/CSS2/pagination/block-page-break-inside-avoid-14-print-ref.html
+    7a5914c63ab43227a0ed41efbf0debf464b6cf00085bfd9006082c23923944a9  css/CSS2/pagination/block-page-break-inside-avoid-14-print.html
+    72695f4ec5f3fb5f9e3f9f53b6383a1f71d10429c7d64a473de1ba0e8167f7af  css/CSS2/pagination/block-page-break-inside-avoid-15-print-ref.html
+    c3a7a8c73e84d81d8c103b67d19c60bfb10d7fc4e02dbb4b40e4834c7c8a8c7b  css/CSS2/pagination/block-page-break-inside-avoid-15-print.html
+    fa22488455f57adb0bf50c070e69267b4fd6d2b874468c5194c799b46a59392e  css/CSS2/pagination/block-page-break-inside-avoid-2-print.html
+    3d586a6df8be969f517169281b5f4f023ad863b46f6b2842c2f853c23d33286d  css/CSS2/pagination/block-page-break-inside-avoid-3-print.html
+    e48613ff9da0f17a24fd2fa10186ebfbc6115ad0c10b29f781ea539d4b08c3a6  css/CSS2/pagination/block-page-break-inside-avoid-4-print.html
+    1ab231158c2ed4d1b144668b0069537d13d8f97c5605f856a2f7bbe41bef72f0  css/CSS2/pagination/block-page-break-inside-avoid-5-print.html
+    19d21ba71af1b394317820583ced8986bd16d23d23d92e90267c65b7279e35c2  css/CSS2/pagination/block-page-break-inside-avoid-6-print.html
+    15a8bcc349eac219734cab3fcad8eb3d0d84d95112de2a9c640235f938e15593  css/CSS2/pagination/block-page-break-inside-avoid-7-print.html
+    320458f514be32d00ffd63acf83b668adbc1416a37a15a11b9932e092b5d5537  css/CSS2/pagination/block-page-break-inside-avoid-8-print-ref.html
+    6eac742161d47b04241126dbb44d4ab8136ee781500ac5eceac67629b3bea1eb  css/CSS2/pagination/block-page-break-inside-avoid-8-print.html
+    8d02524a869b4c581c7cb3292b616c4b3f112d7a18aa9be7ca408d2a1bc7bb18  css/CSS2/pagination/block-page-break-inside-avoid-9-print.html
+    5a255408a3a4afbb2fdd2308a48d219399fded6b8b929b8629c2252f7b031672  css/CSS2/pagination/block-page-break-inside-avoid-print-ref.html
+    27c35255048083db3b196e701d8dc7fe983924ad563d2825e24ac775c7cd97ad  css/CSS2/pagination/inline-page-break-inside-avoid-1-print-ref.html
+    1cebc113587938ad2188e4e3ebb9e050f357180f123f2108987de8292f57742c  css/CSS2/pagination/inline-page-break-inside-avoid-1-print.html
+    30c57e5a5bf04d5ea662cc82eae8eb9011d87b48365780bb868ffbd31c8f5108  css/css-break/avoid-border-break.html
+    af3f49eb2fee3c4e648c57462b44dbc1c5f82769e980a545ca83a33ee43e8882  css/css-break/block-in-inline-014.html
+    50695cfb5727dc3a21ecf83d141c0d2be3a3030cb3653fbf89e7c8cc4d94cd37  css/css-break/block-in-inline-015-print-ref.html
+    57813a376c607b4aea63c39af14a64b45afc83ea8d664cc953425173d8a948d8  css/css-break/block-in-inline-015-print.html
+    574ab2de4d803f95ae6bb5ef86be3f680072983fe0a828b50b44845be2b13184  css/css-break/box-decoration-break-clone-008.html
+    8aea8dcb8e4caafb36095881d6ba6ab95eb9e4b70b12b8aef7ef8526c18950c4  css/css-break/break-after-empty-block-after-margin-001.html
+    c3aaa7684be7b4f150912f7b1a282628ac62f741fa60b8931a6569cf57f6f357  css/css-break/break-between-avoid-000.html
+    174c88f6fbdde1de9c43ef85bb6f9f7fd92b746912033340b5749fb00991e4c6  css/css-break/break-between-avoid-001.html
+    885ca7d89893eaad7e99d9b3c49d544bb866b5832b7fe8104eb75e8e4430b5a8  css/css-break/break-between-avoid-003.html
+    32872585dd06d994e741c64f2ae245b91867ddc39892a611512930f4a10010d0  css/css-break/break-between-avoid-005.html
+    fb3b64d09ed38e181e9e00d67f74fe63c1344cc584933b3e95b90f7dd2cbb46d  css/css-break/break-between-avoid-006.html
+    1bfd4a8266b5708b08eac9b228faf7a533231e3b435bbde0e8f39fd96a998b3c  css/css-break/break-between-avoid-009.html
+    ba0c77e4c305e424e0f2603d50b1f7e84b6a94f9f32688efa0a4a2f1898b4c17  css/css-break/break-between-force-000.html
+    a93b883fbe3c403631c0be9c8339db16fb4c6b901a0de9a4f3208e0031259674  css/css-break/break-between-force-001.html
+    0c642f1741d2777fd7b8ace461d4445e91ed1551849d22f02739232c58116580  css/css-break/break-between-force-002.html
+    56661e74d23f94389b806d85295cc9ca79d2ee092ce78e03ba2b22e7eca8832b  css/css-break/break-inside-avoid-trailing-empty-block-001.html
+    cbe9bb6999a59799d58857a9de4971ba98860767537e3cd87242c60cd6978084  css/css-break/forced-break-at-fragmentainer-start-000.html
+    4cbb7be267789182a62dff34960b22e0d2269e2893f3080b8c3349d8487ba531  css/css-break/forced-break-at-fragmentainer-start-001.html
+    282d7f91323f3493ace7a0f866c93b2542f8b0e8d6f58ad9fa80fc3cbff023b9  css/css-break/overflow-clip-003.html
+    770b6c39171ba767b02a8a2cbbf195b1431b38c869d670b1b22253f83764d910  css/css-break/overflow-clip-004.html
+    ea89bbc2dab70e53743679b5d70817a8617cffaf2b73b4425dbfccae55f39719  css/css-break/overflow-clip-008.html
+    98eb6cc8de4e275ce0f1b73ec86690258278e2410275aa7bd4fb6d63eee46372  css/css-break/overflowed-block-with-no-room-after-000.html
+    8f2f838765781dc68d22e5f02bd3847c2a5876e6aed7f6f13fb64f9801422efa  css/css-break/overflowed-block-with-no-room-after-001.html
+    f32b91cd9a159abfe7c46f8c941066760e591e0a8ba8cce2df835f5b2a1884e0  css/css-break/root-margin-001-print-ref.html
+    03082da64fc9aa45f9662748e767b2de084d600faff8316cf8776a15af7b4534  css/css-break/root-margin-001-print.html
+    c642e59111a236dfa5d5f39edbb5e5a2ae7be09eb403b732379a604a358d16b5  css/css-break/tall-break-inside-avoid-at-start.html
+    6a0852ffa0b58d6cacd82a5e0c3fa8dffafc87db9ef24dd92ca1ba2e8fd548cf  css/css-break/trailing-child-margin-000.html
+    f3ba42ff49c4b2a60d70e39faec88e552b574943762c4191d43f492b93789f2e  css/css-break/trailing-child-margin-001.html
+    71990309dee6d673ce16e692cb3672e1a07ac8b09ddb182f05ab01710bf21445  css/css-break/trailing-margin-before-empty-block-001-print-ref.html
+    2bd0e86cd0129b308b25adfb76363dbe88f5d753dcf8d22ec3bf368ebb747f46  css/css-break/trailing-margin-before-empty-block-001-print.html
+    c59d36c777123f9a4b166263878db1dcdc323d872e2cb4a50ce638dbfcc21e7c  css/css-break/trailing-margin-before-empty-block-002-print-ref.html
+    2fc9328ab65ba180bbab0bcc7e21d7054d5c47e3190296159c780dc5d283b21d  css/css-break/trailing-margin-before-empty-block-002-print.html
+    7997dcb11ab8787082695319cdd4d479782f420e7481eee467da650cd54b3580  css/css-break/zero-height-page-break-001-print-ref.html
+    59496b1f40a1d1baef09eef131617dcd9b5683ff1c422377e6e31292b8fe3235  css/css-break/zero-height-page-break-001-print.html
+    95fb3cf42286019e0f9ab1be8809a137a16029fbd3272df9c52e8796445a80b8  css/css-page/basic-pagination-001-print-ref.html
+    f10447cfce6be40db8e53c70d48194187f00456fbc9b04979b8a51f3b004c50d  css/css-page/basic-pagination-001-print.html
+    c8ec33cf28ba2375dc12a21b3e60b144fd748b2d4b7b88f44b1dd64f97a19359  css/css-page/basic-pagination-002-print-ref.html
+    a76832fbbb343211e9451b191af3aff1f907245b6aafa2201444648ed9763d45  css/css-page/basic-pagination-002-print.html
+    cde88a7d7754e724c8c36788498137c111572393ba036c127c3e2a1e73518df9  css/css-page/basic-pagination-003-print-ref.html
+    e48a2089b05d42676bbf1241d5c438ba2747acb49b34983e11eac2246f6f6cd2  css/css-page/basic-pagination-003-print.html
+    95fb3cf42286019e0f9ab1be8809a137a16029fbd3272df9c52e8796445a80b8  css/css-page/basic-pagination-004-print-ref.html
+    7d3effda8b31c5bdb8753c63af3a00dd1464cbcba485c5a9319372782cc34c41  css/css-page/basic-pagination-004-print.html
+    466c4d8a8a8dc9cba964e7b4a3ac1511e181de0f55b0008f1db39a1f56a0ee67  css/css-page/basic-pagination-005-print.html
+    9ff93ec931251b9d4ec5b09c7c6e63d661e111edc09018058f11b250fc7ce254  css/css-page/page-name-001-print.html
+    e4c405bd29bc9ee9009861c8ddf655f96809fb3cf781499f45a0912fd0a1ad20  css/css-page/page-name-001-ref.html
+    5fec43e658897014e20f02a1a7b5c48d7425b69389c09ed47390716e0add522d  css/css-page/page-name-002-print-ref.html
+    ae1a1fbd082d62c03e9ef8f94088a452bde486f3770d62bc5e1aff7be5c1692d  css/css-page/page-name-002-print.html
+    92e3d70f19c86d4a8b2560280e7254d668780d815808eb617773e05d0fb7a95a  css/css-page/page-name-and-break-001-print.html
+    8c60428fada50237788f16ee35ce04e01a02f0ca7d1f2a5cd3d2481c20537ef2  css/css-page/page-name-and-break-002-print.html
+    645a5e896c499b4af8f8da324412e6b28e66d44f961b25e407f1e700d1009f96  css/css-page/page-name-and-break-003-print.html
+    74952fcb8941c7d777322824aca09ee03eadaab78439e6326c1c048a79acc746  css/css-page/page-name-and-break-004-print.html
+    64b09068bfbddee763d797f722f9ebb5a0cfa6d81c987d6922b6f60cd9941dd1  css/css-page/page-name-and-break-print-ref.html
+    4c84a9c6fd9a6bdd69cbbcd3b3c501194bb403fbb071548bfdd373f34a19a8b9  css/css-page/page-name-display-none-child-print-ref.html
+    9cd8aefa08a2b32996f50e0a06e95d896e1a539294b61a15579fa0c177b0a4ed  css/css-page/page-name-display-none-child-print.html
+    ba076cd9afe172cfd19f3429176d56fb755e98d197e062f7c68f680fe632f97c  css/css-page/page-name-margin-001-print-ref.html
+    7ee3aa52695c26d28bb2d5d006ac5dee32e52ffc2d7c22dbcf2e4f31a17da60f  css/css-page/page-name-margin-001-print.html
+    4cb4cc684c2493ccc368f2e0eef21b2ead81eaf9ba6f39804962a56e23e06590  css/css-page/page-name-margin-002-print-ref.html
+    ccd90ceb252a9575328b6c0590cf584ac0ebc0304c0562a8981bbbdeba0c0cf2  css/css-page/page-name-margin-002-print.html
+    b900714c7b3f14a8e6660840223a7337cfbf149a6a82d1a76d61b9cde078dcf8  css/css-page/page-name-propagated-001-print-ref.html
+    5fcf88efebf2708d0a5e2996a34e526bccf77280dc396b8518eebee04a7b36ac  css/css-page/page-name-propagated-001-print.html
+    a69c8d77ff73439dadfb1222c4aedc370be21e0ad43b26563aaef24034114399  css/css-page/page-name-propagated-002-print-ref.html
+    949d5a6f06733ce2cd6ebf20a8e927d2d7e90658da717fbf96a3b5a705c227fa  css/css-page/page-name-propagated-002-print.html
+    a46aea88dcb806bf0d34de30f1247313397e0337acaa80806f04052030f21ee0  css/css-page/page-name-propagated-007-print-ref.html
+    576d6b27ba9e39f5c5dde0371edcf650c486904bae76a725d2d76aa2a8ea8371  css/css-page/page-name-propagated-007-print.html
+    332455e1d7fee26faa92934d0e1de1e1deb8270ba060bba8203e6ba6411f144f  css/css-page/page-name-propagated-008-print-ref.html
+    f5efaf9c52b993bb782a2eb1a027d520778bbac929d4dcaad1c3974f2a7ee18f  css/css-page/page-name-propagated-008-print.html
+    6fcff22611c83bf004372149205dbc499bc831f06b5315a87ccc1c02ff9b2d35  css/css-page/page-name-propagated-009-print-ref.html
+    2c158e523d17b1e710466b81aa38c29f79e87286209c4ca194e3b89584f1ba5a  css/css-page/page-name-propagated-009-print.html
+    d5a56a511be93465e644879134081936aaea2da1eb8b314c4f8a3ee91a795843  css/css-page/page-name-siblings-001-print.html
+    c555df4fa696e72e126f4114672e3cc88909fab0fb372b0a5227980fedceb950  css/css-page/page-name-siblings-002-print.html
+    546692406cc7c67b76e93553632b803b50b81d3311039c2159e0b78550e2def6  css/css-page/page-name-siblings-003-print.html
+    00fe421856b2df7539b75e31e3b9ca8cde0d8fcbc7eaaf8b7758c58d3e362c20  css/css-page/page-name-siblings-004-print.html
+    c3a880f03f10d7b544a2eabc1132b9460144e79039277412c3187f239710bbec  css/css-page/page-name-siblings-005-print.html
+    938ecf13862cb06c0d5e78be07498db5b7e29c41c8e0e4a8c6b1a6ee0ed16308  css/css-page/page-name-siblings-print-ref.html
+    16374b3cb3d9ecd468a0a6bd73977b8613a71623c556a556cb15b555dedfe95b  css/reference/ref-filled-green-100px-square-only.html
+    b7d98bb3f8b7b70e8f76f0b7e99566bc09ca5e5cbae1cef571d7843be87da4f0  css/reference/ref-filled-green-100px-square.xht

@@ -13,6 +13,15 @@ internal sealed class PlainLines : IInlineLayout
     /// <summary>Gets how many contents were measured.</summary>
     public int Measured { get; private set; }
 
+    /// <summary>Gets whether <see cref="Letters"/> is filled.</summary>
+    public bool KeepsLetters { get; init; }
+
+    /// <summary>Gets the letters of each line made, with where each is from the left of the line.</summary>
+    public Dictionary<LineFragment, List<(char Letter, LayoutUnit Left)>> Letters { get; } = [];
+
+    /// <summary>Gets how many lines were made.</summary>
+    public int LaidOut { get; private set; }
+
     public IntrinsicSizes Measure(InlineContent content, LayoutUnit? height, BlockLayout boxes)
     {
         Measured++;
@@ -47,12 +56,11 @@ internal sealed class PlainLines : IInlineLayout
         return new IntrinsicSizes(least, most);
     }
 
-    public IReadOnlyList<PlacedFragment> LayOut(InlineContent content, in ContainingBlock around, BlockLayout boxes)
+    public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, BlockLayout boxes)
     {
-        List<PlacedFragment> lines = [];
         var top = LayoutUnit.Zero;
 
-        foreach (var line in LinesOf(content))
+        foreach (var line in LinesOf(content).Skip(from.Lines))
         {
             List<PlacedFragment> inside = [];
             var left = LayoutUnit.Zero;
@@ -65,7 +73,9 @@ internal sealed class PlainLines : IInlineLayout
 
             var baseline = LayoutUnit.Of((height.Pixels / 2) + (content.Style.Font.FontSize * 0.3375));
 
-            foreach (var (_, size, box) in line)
+            List<(char, LayoutUnit)> letters = [];
+
+            foreach (var (letter, size, box) in line)
             {
                 var width = size;
 
@@ -76,14 +86,28 @@ internal sealed class PlainLines : IInlineLayout
                     height = LayoutUnit.Longer(height, high);
                 }
 
+                if (box is null)
+                {
+                    letters.Add((letter, left));
+                }
+
                 left += width;
             }
 
-            lines.Add(new PlacedFragment(LayoutUnit.Zero, top, new LineFragment(around.Width, height, inside, baseline)));
+            LaidOut++;
+            from = new InlinePlace(from.Text + line.Count + 1, from.Lines + 1);
+
+            var made = new LineFragment(around.Width, height, inside, baseline, from);
+
+            if (KeepsLetters)
+            {
+                Letters.Add(made, letters);
+            }
+
+            yield return new PlacedLine(LayoutUnit.Zero, top, made);
+
             top += height;
         }
-
-        return lines;
     }
 
     /// <summary>Gives what each line has: letters and boxes. A content with neither has no line.</summary>

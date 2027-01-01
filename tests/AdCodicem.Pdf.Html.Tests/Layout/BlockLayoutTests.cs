@@ -275,7 +275,7 @@ public class BlockLayoutTests
 
         public IntrinsicSizes Measure(InlineContent content, LayoutUnit? height, BlockLayout boxes) => default;
 
-        public IReadOnlyList<PlacedFragment> LayOut(InlineContent content, in ContainingBlock around, BlockLayout boxes)
+        public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, BlockLayout boxes)
         {
             LaidOut++;
 
@@ -304,11 +304,11 @@ public class BlockLayoutTests
             return _lines.Measure(content, height, boxes);
         }
 
-        public IReadOnlyList<PlacedFragment> LayOut(InlineContent content, in ContainingBlock around, BlockLayout boxes)
+        public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, BlockLayout boxes)
         {
             Threads.Add(Environment.CurrentManagedThreadId);
 
-            return _lines.LayOut(content, around, boxes);
+            return _lines.LayOut(content, from, around, boxes);
         }
     }
 

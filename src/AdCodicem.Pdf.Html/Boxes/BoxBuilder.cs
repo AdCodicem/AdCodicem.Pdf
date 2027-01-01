@@ -23,8 +23,16 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     /// <summary>What gathers lines, used again once the block it was for has ended.</summary>
     private readonly Stack<InlineContentBuilder> _spare = [];
 
+    private readonly List<Box> _fixed = [];
+
     private Box? _root;
     private int _walked;
+
+    /// <summary>
+    /// Gets the boxes that stay at one place of each page (<c>position: fixed</c>), in the order of the document. They are in no flow: a page before the element
+    /// shows them as one after it does (CSS 2.2, section 9.6.1), so they are known before any page is laid out.
+    /// </summary>
+    internal IReadOnlyList<Box> Fixed => _fixed;
 
     /// <summary>Makes the box of an element, and of all that is in it.</summary>
     /// <param name="root">The element, the root of a document.</param>
@@ -32,6 +40,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     internal Box? Build(IElement root)
     {
         _root = null;
+        _fixed.Clear();
         Open(root);
 
         while (_levels.TryPeek(out var level))
@@ -91,7 +100,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             // One that is asked to have no box of its own has nothing else to show (CSS Display 3, section 2.5).
             if (style.Box.Display != Keyword.Contents)
             {
-                Place(new ReplacedBox(style, source), around?.Block, isInLine: IsInLine(style.Box.Display));
+                Place(new ReplacedBox(style, source), around?.Block, isInLine: IsInLine(style.Box.Display), _fixed.Count);
             }
 
             return;
@@ -102,7 +111,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             Keyword.Contents => new ContentsLevel(source, style, around!),
             Keyword.Inline => new InlineBoxLevel(source, style, around!),
-            _ => new BlockLevel(source, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder()),
+            _ => new BlockLevel(source, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder()) { FixedBefore = _fixed.Count },
         };
 
         if (level is InlineBoxLevel)
@@ -132,17 +141,21 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             case BlockLevel block:
                 var content = Finish(block);
                 _spare.Push(block.Lines);
-                Place(new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker), block.Outer?.Block, block.IsInLine);
+                Place(new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker), block.Outer?.Block, block.IsInLine, block.FixedBefore);
                 break;
         }
     }
 
-    /// <summary>Puts a box in the block it is in, in its lines or after what comes before.</summary>
-    private void Place(Box box, BlockLevel? around, bool isInLine)
+    /// <summary>Puts a box in the block it is in, in its lines or after what comes before. One that is fixed goes in none, and before those within it.</summary>
+    private void Place(Box box, BlockLevel? around, bool isInLine, int fixedBefore)
     {
         if (around is null)
         {
             _root = box;
+        }
+        else if (box.Style.Box.Position is KeywordValue { Keyword: Keyword.Fixed })
+        {
+            _fixed.Insert(fixedBefore, box);
         }
         else if (isInLine)
         {
@@ -220,7 +233,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 var content = ContentOf(own, style);
                 _spare.Push(own);
                 var isClipped = Overflows(style);
-                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker), level.Block, IsInLine(style.Box.Display));
+                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker), level.Block, IsInLine(style.Box.Display), _fixed.Count);
                 break;
         }
     }
@@ -373,6 +386,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         /// <summary>Gets whether it is in a line of the block around it.</summary>
         public bool IsInLine { get; } = isInLine;
+
+        /// <summary>Gets how many fixed boxes come before it in the document.</summary>
+        public int FixedBefore { get; init; }
 
         /// <summary>Gets what gathers the lines under way.</summary>
         public InlineContentBuilder Lines { get; } = lines;

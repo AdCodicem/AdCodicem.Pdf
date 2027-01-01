@@ -1420,6 +1420,20 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode CssAtRuleUnsupported = Known(PdfDiagnosticCodes.CssAtRuleUnsupported);
 
     /// <summary>
+    /// A page of an HTML document ends where <c>break-before</c>, <c>break-after</c> or <c>break-inside</c> asks that none does, or leaves fewer lines than
+    /// <c>orphans</c> or <c>widows</c> asks for: no other place on the page was left. Information, at the element the page ends before, or in.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LayoutBreakRuleRelaxed = Known(PdfDiagnosticCodes.LayoutBreakRuleRelaxed);
+
+    /// <summary>
+    /// An element that is not to be cut is higher than a page: an image, a block of a given height that hides or scrolls what goes out of it, or a line. It is
+    /// cut where each page ends. Warning, once, at the element.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LayoutMonolithicOverflow = Known(PdfDiagnosticCodes.LayoutMonolithicOverflow);
+
+    /// <summary>
     /// A selector of a stylesheet asks for what this engine does not support. One of these it reads all the same, and it alone matches nothing: a shadow tree (<c>:host</c>,
     /// <c>::part()</c>, <c>::slotted()</c>), a custom state (<c>:state()</c>), what a control holds or is made of (<c>:valid</c>,
     /// <c>:in-range</c>, <c>::file-selector-button</c>). Any other — a column of a table (<c>||</c>,

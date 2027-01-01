@@ -5,7 +5,10 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="isOpen">Whether the margins of its first blocks go out of it: nothing is above them.</param>
 internal struct BlockFlow(BoxEdges edges, bool isOpen)
 {
-    private readonly List<PlacedFragment> _children = [];
+    private List<PlacedFragment> _children = [];
+
+    /// <summary>How many of them are in it: a copy of the flow is what it was, and the list goes on.</summary>
+    private int _count;
 
     /// <summary>Where the last block ends, from the top of the content.</summary>
     private LayoutUnit _end;
@@ -17,7 +20,13 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
     private LayoutUnit _least;
 
     /// <summary>Gets what is in the block, so far.</summary>
-    internal readonly IReadOnlyList<PlacedFragment> Children => _children;
+    internal readonly IReadOnlyList<PlacedFragment> Children => _count == _children.Count ? _children : _children.GetRange(0, _count);
+
+    /// <summary>Gets how many there are.</summary>
+    internal readonly int Count => _count;
+
+    /// <summary>Gets where the last block ends, or what is beside them all, from the top of the content: no margin is in it.</summary>
+    internal readonly LayoutUnit End => LayoutUnit.Longer(_end, _least);
 
     /// <summary>Gets where the first line is, from the top of the block; null where there is none.</summary>
     internal FirstLine? FirstLine { get; private set; }
@@ -46,7 +55,7 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
             _end += _pending.Sum;
         }
 
-        _children.Add(new PlacedFragment(edges.Left + block.Left, edges.Top + _end, block.Fragment));
+        Put(new PlacedFragment(edges.Left + block.Left, edges.Top + _end, block.Fragment));
         FirstLine ??= block.Fragment.FirstLine?.Down(edges.Top + _end);
 
         if (!block.IsPassedThrough)
@@ -65,17 +74,29 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
         }
     }
 
-    /// <summary>Puts lines in the block, which has nothing else.</summary>
-    /// <param name="lines">The lines, from the top of the content.</param>
-    internal void Add(IReadOnlyList<PlacedFragment> lines)
+    /// <summary>Puts a line in the block, which has nothing else.</summary>
+    /// <param name="line">The line, from the top of the content.</param>
+    internal void Add(in PlacedLine line)
     {
-        foreach (var (left, top, line) in lines)
-        {
-            _children.Add(new PlacedFragment(edges.Left + left, edges.Top + top, line));
-            FirstLine ??= line.FirstLine?.Down(edges.Top + top);
-            (_end, IsOpen) = (LayoutUnit.Longer(_end, top + line.Height), false);
-        }
+        Put(new PlacedFragment(edges.Left + line.Left, edges.Top + line.Top, line.Line));
+        FirstLine ??= line.Line.FirstLine?.Down(edges.Top + line.Top);
+        (_end, IsOpen) = (LayoutUnit.Longer(_end, line.Top + line.Line.Height), false);
     }
+
+    /// <summary>Gives the block as it was after some of its lines, those on this page, of which it has more.</summary>
+    /// <param name="count">How many, one at least.</param>
+    /// <returns>The block.</returns>
+    internal readonly BlockFlow UpTo(int count)
+    {
+        var last = _children[count - 1];
+
+        return this with { _count = count, _end = last.Top + last.Fragment.Height - edges.Top };
+    }
+
+    /// <summary>Gives where the line after one starts.</summary>
+    /// <param name="count">How many lines there are to that one, it included.</param>
+    /// <returns>The place.</returns>
+    internal readonly InlinePlace PlaceAfter(int count) => ((LineFragment)_children[count - 1].Fragment).Next;
 
     /// <summary>
     /// Puts the marker of a list item beside what is in the block, which is all there: it stands on the first line there is. Where it is higher than that line, and
@@ -83,26 +104,19 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
     /// </summary>
     /// <param name="marker">The marker.</param>
     /// <param name="left">Where its left edge is, from that of the border of the block.</param>
-    internal void AddMarker(Fragment marker, LayoutUnit left)
+    /// <returns>How far down it moves all.</returns>
+    internal LayoutUnit AddMarker(Fragment marker, LayoutUnit left)
     {
         // It has a line: one that says nothing is not made.
         var rise = marker.FirstLine?.Baseline ?? LayoutUnit.Zero;
         var top = edges.Top;
+        var moved = LayoutUnit.Zero;
 
         if (FirstLine is { } line)
         {
             top = line.Baseline - rise;
-            var down = LayoutUnit.Shorter(edges.Top - top, rise - (line.Baseline - line.Top));
-
-            if (down > LayoutUnit.Zero)
-            {
-                for (var index = 0; index < _children.Count; index++)
-                {
-                    _children[index] = _children[index] with { Top = _children[index].Top + down };
-                }
-
-                (top, _end, FirstLine) = (top + down, _end + down, line.Down(down));
-            }
+            moved = LayoutUnit.Longer(DownFor(rise, line.Baseline - line.Top, line.Top - edges.Top), LayoutUnit.Zero);
+            (top, _end, FirstLine) = (top + moved, _end + moved, line.Down(moved));
         }
         else
         {
@@ -110,8 +124,36 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
             (_least, FirstLine) = (marker.Height, new FirstLine(top, top + rise));
         }
 
-        _children.Insert(0, new PlacedFragment(left, top, marker));
-        IsOpen = false;
+        // A list of its own: a copy of the flow may still need the other.
+        List<PlacedFragment> children = new(_count + 1) { new PlacedFragment(left, top, marker) };
+
+        foreach (var child in Children)
+        {
+            children.Add(child with { Top = child.Top + moved });
+        }
+
+        (_children, _count, IsOpen) = (children, children.Count, false);
+
+        return moved;
+    }
+
+    /// <summary>Gives how far down a marker moves the first line it stands on.</summary>
+    /// <param name="rise">How high the marker is above its baseline.</param>
+    /// <param name="ascent">How high the line is.</param>
+    /// <param name="above">What is between the top of the content and the line.</param>
+    /// <returns>How far; less than nothing where there is room for it.</returns>
+    internal static LayoutUnit DownFor(LayoutUnit rise, LayoutUnit ascent, LayoutUnit above) => rise - ascent - LayoutUnit.Longer(above, LayoutUnit.Zero);
+
+    private void Put(in PlacedFragment child)
+    {
+        if (_count < _children.Count)
+        {
+            // Another copy of the flow has more in the list.
+            _children = _children.GetRange(0, _count);
+        }
+
+        _children.Add(child);
+        _count++;
     }
 
     /// <summary>Gives the height of the content.</summary>
