@@ -18,7 +18,7 @@ public sealed class PdfResolutionContract : ValueObjectContract<PdfResolution, d
         [0, -0.0, -1, Math.BitIncrement(1e6), double.MaxValue, double.NaN, double.PositiveInfinity, double.NegativeInfinity];
 }
 
-/// <summary>A resolution, in points per inch (ADR 77).</summary>
+/// <summary>A resolution, in dots per inch (ADR 77).</summary>
 public class PdfResolutionTests
 {
     [Fact]
@@ -31,5 +31,5 @@ public class PdfResolutionTests
 
     [Fact]
     public void A_resolution_refused_says_what_one_is() =>
-        FluentActions.Invoking(() => (PdfResolution)0).Should().Throw<ValueObjectException>().WithMessage("*points per inch above 0*");
+        FluentActions.Invoking(() => (PdfResolution)0).Should().Throw<ValueObjectException>().WithMessage("*dots per inch above 0*");
 }

@@ -5168,7 +5168,7 @@ namespace AdCodicem.Pdf.Documents
         public string File { get; }
     }
     public sealed record PdfRemovedBox : AdCodicem.Pdf.Documents.PdfBoxChange, System.IEquatable<AdCodicem.Pdf.Documents.PdfRemovedBox> { }
-    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<double>(Description="A resolution in points per inch: above 0, and a million at most.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
+    [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<double>(Description="A resolution in dots per inch: above 0, and a million at most.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfResolution.ValueTypeConverter))]
     [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfResolution.ValueJsonConverter))]
     public readonly struct PdfResolution : AdCodicem.ValueObjects.IValueObject, AdCodicem.ValueObjects.IValueObjectMaximum<double>, AdCodicem.ValueObjects.IValueObjectValidator<double>, AdCodicem.ValueObjects.IValueObject<double>, AdCodicem.ValueObjects.IValueObject<AdCodicem.Pdf.Documents.PdfResolution, double>, System.IComparable, System.IComparable<AdCodicem.Pdf.Documents.PdfResolution>, System.IEquatable<AdCodicem.Pdf.Documents.PdfResolution>, System.IFormattable, System.IParsable<AdCodicem.Pdf.Documents.PdfResolution>, System.ISpanFormattable, System.ISpanParsable<AdCodicem.Pdf.Documents.PdfResolution>

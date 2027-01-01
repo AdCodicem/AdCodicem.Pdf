@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -16,7 +17,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// judge, and is skipped.
 /// </remarks>
 [Collection(PythonRefereeCollection.Name)]
-public class AttachmentRefereeTests(PythonRefereeContainer referee, RefereeOutput output)
+public partial class AttachmentRefereeTests(PythonRefereeContainer referee, RefereeOutput output)
 {
     [Fact]
     public async Task Every_attachment_is_listed_and_read_as_pikepdf_lists_and_reads_it()
@@ -114,8 +115,14 @@ public class AttachmentRefereeTests(PythonRefereeContainer referee, RefereeOutpu
         return null;
     }
 
-    /// <summary>Gives the <c>/Subtype</c> pikepdf reads where it is a media type: the library reads another as none, and reports it.</summary>
-    private static string? MediaType(string? subtype) => subtype is not null && PdfMediaType.TryCreate(subtype, out _) ? subtype : null;
+    /// <summary>
+    /// Gives the <c>/Subtype</c> pikepdf reads where RFC 6838, 4.2, takes it for a media type: the library reads another as none, and
+    /// reports it. The form is written here on its own rather than asked of the library, which would judge itself.
+    /// </summary>
+    private static string? MediaType(string? subtype) => subtype is not null && MediaTypeForm().IsMatch(subtype) ? subtype : null;
+
+    [GeneratedRegex(@"\A[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}\z", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex MediaTypeForm();
 
     private static string? Text(JsonElement value) =>
         value.ValueKind == JsonValueKind.Null ? null : value.GetInt32().ToString(CultureInfo.InvariantCulture);

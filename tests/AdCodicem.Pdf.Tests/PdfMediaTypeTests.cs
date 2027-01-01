@@ -36,6 +36,9 @@ public class PdfMediaTypeTests
     }
 
     [Fact]
+    public void A_schema_is_given_the_length_of_the_longest_media_type() => PdfMediaType.Schema.MaxLength.Should().Be(255);
+
+    [Fact]
     public void A_media_type_refused_says_what_one_is() =>
         FluentActions.Invoking(() => (PdfMediaType)"xml").Should().Throw<ValueObjectException>().WithMessage("*a type and a subtype separated by a slash*such as text/xml*");
 }

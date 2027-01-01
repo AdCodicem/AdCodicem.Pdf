@@ -2,8 +2,8 @@ using System.Collections;
 using System.Globalization;
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Diagnostics;
-using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Metadata;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -1584,7 +1584,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 IsAssociated = associated,
                 FileName = name ?? string.Empty,
                 Description = specification.GetRaw(Desc).AsString()?.ToText(),
-                MimeType = stream is null ? null : MediaType(stream, ContentId(specification) ?? (value as PdfReference)?.Id ?? place.Holder, name),
+                MimeType = stream is null ? null : MediaType(stream, ContentId(specification) ?? place.Holder, specification),
                 Size = parameters.GetRaw(PdfName.Size).AsInteger() is >= 0 and var size ? size : null,
                 CreationDate = DateOf(parameters, CreationDate),
                 ModificationDate = DateOf(parameters, ModDate),
@@ -1602,7 +1602,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
         }
 
         /// <summary>Reads the media type of an embedded file, and reports, once for the file <paramref name="id"/> knows, one that is none.</summary>
-        private PdfMediaType? MediaType(PdfStream stream, PdfObjectId id, string? file)
+        private PdfMediaType? MediaType(PdfStream stream, PdfObjectId id, PdfDictionary specification)
         {
             var subtype = stream.Dictionary.GetRaw(PdfName.Subtype).Resolved();
 
@@ -1623,7 +1623,7 @@ public sealed class PdfAttachmentCollection : IPdfAttachmentCollection
                 _document.Diagnostics.Record(
                     PdfDiagnosticSeverity.Warning,
                     PdfDiagnosticCode.AttachmentMediaTypeIgnored,
-                    $"The embedded file of {file ?? "an attachment"} has {(name is null ? "a /Subtype that is no name" : $"the /Subtype {FileQuote.Name(name)}")}, which is no media type: it reads as having none.");
+                    $"The file {NameOf(specification)} has {(name is null ? "a /Subtype that is no name" : $"the /Subtype {FileQuote.Name(name)}")}, which is no media type: it reads as having none.");
             }
 
             return null;

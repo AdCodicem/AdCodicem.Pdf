@@ -254,10 +254,10 @@ public sealed class AttachmentTests
     [InlineData("", null, null)]
     [InlineData("/Subtype null", null, null)]
     [InlineData("/Subtype 99 0 R", null, null)]
-    [InlineData("/Subtype /xml", null, "*a.xml has the /Subtype /xml, which is no media type*")]
-    [InlineData("/Subtype /text#2Fxml;#20charset=utf-8", null, "*a.xml has the /Subtype /text#2Fxml;#20charset=utf-8, which is no media type*")]
-    [InlineData("/Subtype /", null, "*a.xml has the /Subtype /, which is no media type*")]
-    [InlineData("/Subtype (text/xml)", null, "*a.xml has a /Subtype that is no name, which is no media type*")]
+    [InlineData("/Subtype /xml", null, "The file a.xml has the /Subtype /xml, which is no media type*")]
+    [InlineData("/Subtype /text#2Fxml;#20charset=utf-8", null, "The file a.xml has the /Subtype /text#2Fxml;#20charset=utf-8, which is no media type*")]
+    [InlineData("/Subtype /", null, "The file a.xml has the /Subtype /, which is no media type*")]
+    [InlineData("/Subtype (text/xml)", null, "The file a.xml has a /Subtype that is no name, which is no media type*")]
     public void A_media_type_is_read_as_the_file_writes_it_and_one_that_is_none_is_read_as_absent_and_reported_once(string subtype, string? read, string? message)
     {
         // Two file specifications name one file, and the document lists them again once it is edited.
@@ -280,10 +280,10 @@ public sealed class AttachmentTests
     }
 
     [Fact]
-    public void A_media_type_that_is_none_is_reported_for_each_file_and_its_quote_is_bounded()
+    public void A_media_type_that_is_none_is_reported_for_each_file_and_what_it_quotes_is_bounded()
     {
         using var document = Open(
-            "<< /Type /Catalog /Pages 2 0 R /AF [<< /Type /Filespec /EF << /F 4 0 R >> >> << /Type /Filespec /F (b.txt) /EF << /F 5 0 R >> >>] >>",
+            $"<< /Type /Catalog /Pages 2 0 R /AF [<< /Type /Filespec /EF << /F 4 0 R >> >> << /Type /Filespec /F ({new string('b', 100_000)}) /EF << /F 5 0 R >> >>] >>",
             Pages,
             Page,
             Data($"/Subtype /{new string('x', 100_000)}", "data"),
@@ -293,9 +293,10 @@ public sealed class AttachmentTests
 
         var reports = document.Diagnostics.Where(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentMediaTypeIgnored).Select(report => report.Message).ToList();
         reports.Should().HaveCount(2);
-        reports[0].Should().StartWith("The embedded file of an attachment has the /Subtype /xxx").And.Contain("of 100000 bytes");
+        reports[0].Should().StartWith("The file without a name has the /Subtype /xxx").And.Contain("of 100000 bytes");
         reports[0].Length.Should().BeLessThan(400);
-        reports[1].Should().Contain("b.txt");
+        reports[1].Should().StartWith("The file bbb").And.Contain("b… has the /Subtype /y");
+        reports[1].Length.Should().BeLessThan(400);
     }
 
     [Fact]
