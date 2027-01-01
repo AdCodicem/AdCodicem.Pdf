@@ -7,6 +7,23 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-01 — M12.2: fonts chosen and shaped, counters, markers and quotes ([#1536], [#1543])
+
+- **HarfBuzz is in `AdCodicem.Pdf.Html`, and nowhere else.** A text and its styles give runs of glyphs: the fonts CSS asks for, another for the cluster one lacks, the features of CSS, letter and
+  word spacing, and the capitals, the bold and the oblique a face has not. What was shaped once is kept, within bounds.
+- **Most of the work was hostile fonts.** HarfBuzz checks where a table leads, not how long it takes, and nothing stops a call: a few kilobytes held it for hours. The work is counted twice, from the
+  tables before the call and by HarfBuzz's own messages during it, and the limit is for a character, four times what the heaviest real font asks for.
+- **Seven reviews each found work nothing counted**, and the agent that checked the equivalent mutants one more: the version 1.2 of `GSUB`, which went round every limit. The threat model says that some
+  may remain.
+- **A survey of 331 real fonts after each change was worth as much as the reviews**: it caught a fix that took their tables from ten Noto fonts.
+- **An exemption for light fonts, made for speed, was itself a hole.** Without it, Arabic that is not kept yet takes three times as long, and French as long as before.
+- **Counters, `@counter-style`, markers and quotes are in the tree of boxes**; the numbers of pages keep a place, for the slices that know the pages. All that is written for them is charged to
+  `MaxDocumentLength`: the reviews had found three ways to have it for nothing.
+- **Boxes within each other measured each other again at every level**, which is quadratic: a box is measured eight times at most.
+- **345 documents of the W3C's tests say what their references do**, and Chromium has the blocks of lists where the engine puts them.
+- **The CI refused what nothing here had**: a file packed twice, and a test past its five seconds. The packages are now made before a push, as the CI makes them. The test measured something else
+  than it said: its rules gave `<style>` a display, and five million characters of stylesheet were laid out as text. Its budget stayed.
+
 ## 2027-01-01 — M12: the cascade on the page, the CSS supported published, and boxes laid out ([#1520], [#1523], [#1535])
 
 - **The styles of a document now show on its pages**: fonts, sizes, and what is not displayed. Colors are computed and not drawn, since white text on a background not drawn yet would vanish.
@@ -7782,6 +7799,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1520]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1520
 [#1523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1523
 [#1535]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1535
+[#1536]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1536
+[#1543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1543
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
 [#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
 [#1502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1502
