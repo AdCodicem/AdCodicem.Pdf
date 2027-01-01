@@ -1388,8 +1388,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <c>::part()</c>, <c>::slotted()</c>), a custom state (<c>:state()</c>), what a control holds or is made of (<c>:valid</c>,
     /// <c>:in-range</c>, <c>::file-selector-button</c>). Any other — a column of a table (<c>||</c>,
     /// <c>:nth-col()</c>), a name it does not know, a <c>:not()</c> with what a
-    /// control holds anywhere in it, or selectors within each other deeper than it reads — takes with it the whole list it is
-    /// in, and so the rule, like one that does not read at all, but in <c>:is()</c> and <c>:where()</c>, where it alone is dropped. Warning.
+    /// control holds anywhere in it, or selectors, or rules, within each other deeper than it reads — takes with it the whole list it is
+    /// in, and so the rule and those nested in it, like one that does not read at all, but in <c>:is()</c> and <c>:where()</c>, where it alone is dropped. Warning.
     /// </summary>
     /// <remarks>
     /// What is on screen alone, such as <c>:hover</c>, <c>:focus</c>, <c>::selection</c>, <c>::backdrop</c> or a <c>::-webkit-</c> pseudo-element, is

@@ -60,7 +60,8 @@ public class FuzzingCssTests
         var selectors = new CssSelectors(names);
         var parser = new CssSelectorParser(selectors, new CssNamespaces(), report);
         var index = new CssRuleIndex(selectors, elements);
-        var list = new List<int>();
+        var nested = new CssNestedSelectors(parser);
+        var around = new Stack<(CssRuleSelectors Rule, int End)>();
         var pages = new List<CssPageSelector>();
 
         for (var rule = 0; rule < tree.Count; rule++)
@@ -74,9 +75,20 @@ public class FuzzingCssTests
 
             CssPageSelectorParser.TryParse(tree, values, report, pages);
 
-            if (parser.TryParse(tree, values, list))
+            while (around.TryPeek(out var last) && last.End <= rule)
             {
-                list.ForEach(selector => index.Add(selector, rule));
+                around.Pop();
+            }
+
+            var asked = new CssRuleSelectors(tree, rule, around.TryPeek(out var parent) ? parent.Rule : null);
+            around.Push((asked, tree[rule].End));
+
+            if (nested.TryRead(asked, out var list))
+            {
+                foreach (var selector in selectors.ListAt(list.Selectors))
+                {
+                    index.Add(selector, rule);
+                }
             }
         }
 

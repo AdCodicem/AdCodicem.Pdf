@@ -16,7 +16,7 @@ namespace AdCodicem.Pdf.Html.Css;
 internal sealed class CssSelectorParser
 {
     /// <summary>
-    /// How many lists may be within each other: <c>:not(:is(a))</c> is two. Any more is read by no engine alike and is not written by hand
+    /// How many lists may be within each other: <c>:not(:is(a))</c> is two, and a rule nested in another is one more, <c>&amp;</c> being a list. Any more is read by no engine alike and is not written by hand
     /// nor by a tool; matching them one within the other would take the stack.
     /// </summary>
     internal const int MostNested = 32;
@@ -39,8 +39,13 @@ internal sealed class CssSelectorParser
     private string _fault = NotSelector;
     private bool _isUnsupported;
     private int _nested;
+    private int _deepest;
+    private CssSelectorList? _around;
     private bool _isInHas;
     private int _negations;
+
+    /// <summary>Whether something was read that is not said and that <c>@supports</c> does not take: an empty place in a list, a name of WebKit's.</summary>
+    private bool _isDoubtful;
 
     /// <summary>Whether what does not read is a state in <c>:not()</c> no one knows, which no list within it may drop.</summary>
     private bool _isUnknown;
@@ -65,20 +70,97 @@ internal sealed class CssSelectorParser
     /// <returns>Whether it is a list of selectors.</returns>
     internal bool TryParse(CssSyntaxTree tree, CssComponentValues values, List<int> list)
     {
-        _tree = tree;
-        _isUnknown = false;
         list.Clear();
+
+        if (!TryParse(tree, values, around: null, out var read))
+        {
+            return false;
+        }
+
+        list.AddRange(_selectors.ListAt(read.Selectors));
+
+        return true;
+    }
+
+    /// <summary>Parses the list of a style rule that may be nested in another (CSS Nesting 1, section 3).</summary>
+    /// <param name="tree">The stylesheet.</param>
+    /// <param name="values">The list: a part of the stylesheet's tokens, of which there is one at least.</param>
+    /// <param name="around">The list of the rule around it, which <c>&amp;</c> stands for; null where there is none, and <c>&amp;</c> is the root.</param>
+    /// <param name="list">The selectors read.</param>
+    /// <returns>Whether it is a list of selectors.</returns>
+    internal bool TryParse(CssSyntaxTree tree, CssComponentValues values, CssSelectorList? around, out CssSelectorList list)
+    {
+        _tree = tree;
+        _around = around;
+        _deepest = 0;
+        _isUnknown = false;
         var start = values.Position;
 
-        if (TryReadList(ref values, CssListKind.Rule, out var read, out _))
+        if (TryReadList(ref values, around is null ? CssListKind.Rule : CssListKind.Nested, out var read, out var greatest))
         {
-            list.AddRange(_selectors.ListAt(read));
+            list = ListOf(read, greatest);
             return true;
         }
+
+        list = default;
 
         Report(start);
 
         return false;
+    }
+
+    /// <summary>
+    /// Gives whether a selector is supported, every part of it, as <c>@supports</c> asks (CSS Conditional Rules 4, section 2.1): one that reads, with nothing
+    /// said of it, dropped by <c>:is()</c> or matching nothing for want of support, no empty place in a list, and no <c>::-webkit-</c> pseudo-element: none is known here.
+    /// </summary>
+    /// <param name="values">What is between the parentheses of <c>selector()</c>.</param>
+    /// <param name="namespaces">The namespaces declared.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool Supports(CssComponentValues values, CssNamespaces namespaces)
+    {
+        if (values.IsEmpty)
+        {
+            return false;
+        }
+
+        // Its own text, in which what it is made of is numbered apart from the selectors that are matched.
+        var tokens = values.Tokens;
+        using var tree = new CssSyntaxTree(tokens.Text[values.Current.Start..tokens[values.End - 1].End], new CssSource(nameof(Supports)));
+        var fault = new AnyFault();
+        List<int> list = [];
+
+        var parser = new CssSelectorParser(new CssSelectors(new CssNames()), namespaces, fault);
+
+        return parser.TryParse(tree, new CssComponentValues(tree.Tokens, 0, tree.Tokens.Count), list)
+            && list.Count == 1
+            && !fault.IsSaid
+            && !parser._isDoubtful;
+    }
+
+    /// <summary>Gives a list read with what the rules nested in its own ask of it.</summary>
+    private CssSelectorList ListOf((int Start, int Count) read, CssSpecificity greatest)
+    {
+        var first = _list.Count;
+        var specificity = default(CssSpecificity);
+
+        foreach (var index in _selectors.ListAt(read))
+        {
+            ref readonly var selector = ref _selectors[index];
+
+            if (selector.PseudoElement == CssPseudoElement.None)
+            {
+                _list.Add(index);
+                specificity = selector.Specificity.CompareTo(specificity) > 0 ? selector.Specificity : specificity;
+            }
+        }
+
+        var elements = CollectionsMarshal.AsSpan(_list)[first..];
+        var list = elements.Length == read.Count
+            ? new CssSelectorList(read, read, greatest, _deepest)
+            : new CssSelectorList(read, _selectors.AddList(elements), specificity, _deepest);
+        _list.RemoveRange(first, _list.Count - first);
+
+        return list;
     }
 
     /// <summary>Reads a list to the end of the values, and gives the specificity of its most specific.</summary>
@@ -118,6 +200,10 @@ internal sealed class CssSelectorParser
                 {
                     Report(start);
                 }
+                else
+                {
+                    _isDoubtful = true;
+                }
             }
 
             if (values.IsEmpty)
@@ -147,6 +233,7 @@ internal sealed class CssSelectorParser
         {
             var compounds = CollectionsMarshal.AsSpan(_compounds)[firstCompound..];
             var (line, column) = _tree.PositionOf(_tree.Tokens[start]);
+            var (ancestors, marks) = MarksOf(compounds);
             index = _selectors.Add(new CssSelector
             {
                 Start = _selectors.Add(compounds),
@@ -154,7 +241,9 @@ internal sealed class CssSelectorParser
                 Specificity = specificity,
                 PseudoElement = pseudoElement,
                 Memory = kind == CssListKind.Relative ? _selectors.AddMemory() : -1,
-                Ancestors = AncestorsOf(compounds),
+                Ancestors = ancestors,
+                Marks = marks,
+                Key = KeyOf(compounds[^1]),
                 Position = (_tree.Source, line, column),
             });
         }
@@ -180,7 +269,20 @@ internal sealed class CssSelectorParser
         start = values.Position;
         var combinator = CssCombinator.Descendant;
 
-        if (kind == CssListKind.Relative && TryReadCombinator(ref values, out combinator))
+        var hasCombinator = kind is CssListKind.Relative or CssListKind.Nested && TryReadCombinator(ref values, out combinator);
+
+        if (kind == CssListKind.Nested && (hasCombinator || !HasNesting(values)))
+        {
+            // It is relative to the rule around it (CSS Nesting 1, section 3.1).
+            if (!TryAddAround(ref specificity))
+            {
+                return false;
+            }
+
+            AddCompound(CssCombinator.Descendant, firstSimple);
+        }
+
+        if (hasCombinator)
         {
             values.PassWhiteSpace();
         }
@@ -254,30 +356,97 @@ internal sealed class CssSelectorParser
         _simples.RemoveRange(firstSimple, simples.Length);
     }
 
-    /// <summary>Gives the marks of the types, ids and classes the ancestors of the element matched must have.</summary>
-    private CssAncestors AncestorsOf(ReadOnlySpan<CssCompoundSelector> compounds)
+    /// <summary>Gives the marks of the types, ids and classes the ancestors of the element matched must have, and those of what is in that element.</summary>
+    private (CssAncestors Ancestors, CssAncestors Marks) MarksOf(ReadOnlySpan<CssCompoundSelector> compounds)
     {
         var ancestors = default(CssAncestors);
 
-        for (var i = compounds.Length - 1; i > 0; i--)
+        for (var i = 0; i < compounds.Length - 1; i++)
         {
             // What a sibling of the element is in, the element is in: only the compounds read as siblings are not ancestors.
-            if (compounds[i].Combinator is not (CssCombinator.Descendant or CssCombinator.Child))
+            ancestors |= MarksOf(compounds[i], isIn: compounds[i + 1].Combinator is CssCombinator.Descendant or CssCombinator.Child);
+        }
+
+        return (ancestors | MarksOf(compounds[^1], isIn: false), ancestors | MarksOf(compounds[^1], isIn: true));
+    }
+
+    /// <summary>Gives the marks around an element a compound matches, or around one in it.</summary>
+    private CssAncestors MarksOf(in CssCompoundSelector compound, bool isIn)
+    {
+        var marks = default(CssAncestors);
+
+        foreach (ref readonly var simple in _selectors.SimplesOf(compound))
+        {
+            if (simple.Kind == CssSimpleKind.Is && simple.ListCount == 1)
             {
-                continue;
+                ref readonly var only = ref _selectors[_selectors.ListOf(simple)[0]];
+                marks |= isIn ? only.Marks : only.Ancestors;
             }
 
-            foreach (ref readonly var simple in _selectors.SimplesOf(compounds[i - 1]))
+            // A name with capitals is another one on an element of HTML or in quirks mode: it is left to the walk.
+            else if (isIn && simple.Kind is CssSimpleKind.Type or CssSimpleKind.Id or CssSimpleKind.Class && simple.Name == simple.LowercaseName)
             {
-                // A name with capitals is another one on an element of HTML or in quirks mode: it is left to the walk.
-                if (simple.Kind is CssSimpleKind.Type or CssSimpleKind.Id or CssSimpleKind.Class && simple.Name == simple.LowercaseName)
+                marks = marks.With(simple.Kind, simple.Name);
+            }
+        }
+
+        return marks;
+    }
+
+    private CssSimpleSelector KeyOf(in CssCompoundSelector compound)
+    {
+        var key = CssSimpleSelector.Never;
+
+        foreach (ref readonly var simple in _selectors.SimplesOf(compound))
+        {
+            var other = simple.Kind == CssSimpleKind.Is && simple.ListCount == 1 ? _selectors[_selectors.ListOf(simple)[0]].Key : simple;
+            key = other.Rarity > key.Rarity ? other : key;
+        }
+
+        return key;
+    }
+
+    /// <summary>Gives whether a selector has <c>&amp;</c>, before the comma after it, in a list within it or not.</summary>
+    private static bool HasNesting(CssComponentValues values)
+    {
+        while (!values.IsEmpty && values.Kind != CssTokenKind.Comma)
+        {
+            var start = values.Position;
+            values.Pass();
+
+            for (var index = start; index < values.Position; index++)
+            {
+                if (values.Tokens[index] is { Kind: CssTokenKind.Delim } token && token.IsDelim('&'))
                 {
-                    ancestors = ancestors.With(simple.Kind, simple.Name);
+                    return true;
                 }
             }
         }
 
-        return ancestors;
+        return false;
+    }
+
+    /// <summary>Adds what <c>&amp;</c> is: the list of the rule around, as <c>:is()</c> would have it, or the root, which then weighs nothing (CSS Nesting 1, section 4).</summary>
+    private bool TryAddAround(ref CssSpecificity specificity)
+    {
+        if (_around is not { } around)
+        {
+            _simples.Add(CssSimpleSelector.Of(CssSimpleKind.Root));
+            return true;
+        }
+
+        var depth = _nested + 1 + around.Depth;
+
+        if (depth > MostNested)
+        {
+            return Unsupported(TooNested);
+        }
+
+        _deepest = Math.Max(_deepest, depth);
+        _simples.Add(CssSimpleSelector.With(CssSimpleKind.Is, around.Elements));
+        specificity += around.Specificity;
+
+        return true;
     }
 
     private static bool TryReadCombinator(ref CssComponentValues values, out CssCombinator combinator)
@@ -352,6 +521,14 @@ internal sealed class CssSelectorParser
 
                     AddNamed(CssSimpleKind.Class, values.Current);
                     specificity += CssSpecificity.Class;
+                    values.Pass();
+                    break;
+                case CssTokenKind.Delim when pseudoElement == CssPseudoElement.None && values.Current.IsDelim('&'):
+                    if (!TryAddAround(ref specificity))
+                    {
+                        return false;
+                    }
+
                     values.Pass();
                     break;
                 case CssTokenKind.OpenBracket when pseudoElement == CssPseudoElement.None:
@@ -622,7 +799,7 @@ internal sealed class CssSelectorParser
             specificity += CssSpecificity.Type;
 
             // What one matches is no element: none is in a list but a rule's.
-            return (kind == CssListKind.Rule && HasArguments(isFunction, arguments))
+            return (kind is CssListKind.Rule or CssListKind.Nested && HasArguments(isFunction, arguments))
                 ? TryAddPseudoElement(name, isFunction, position, ref pseudoElement)
                 : Invalid();
         }
@@ -707,7 +884,10 @@ internal sealed class CssSelectorParser
             }
 
             // A name of WebKit's is one every engine reads and matches nothing with (appendix B).
-            if (IsNeverElement(name, isFunction) || (!isFunction && name.StartsWith("-webkit-")))
+            var isOfWebKit = !isFunction && name.StartsWith("-webkit-");
+            _isDoubtful |= isOfWebKit;
+
+            if (isOfWebKit || IsNeverElement(name, isFunction))
             {
                 return AddNever(out pseudoElement);
             }
@@ -909,6 +1089,7 @@ internal sealed class CssSelectorParser
         }
 
         _nested++;
+        _deepest = Math.Max(_deepest, _nested);
         var isRead = TryReadList(ref values, kind, out list, out greatest);
         _nested--;
 
@@ -1030,5 +1211,13 @@ internal sealed class CssSelectorParser
         {
             _report.Report(PdfDiagnosticSeverity.Information, PdfDiagnosticCode.CssSyntaxError, _fault, _tree.Source, line, column);
         }
+    }
+
+    /// <summary>Keeps whether anything was said.</summary>
+    private sealed class AnyFault : ICssReport
+    {
+        internal bool IsSaid { get; private set; }
+
+        public void Report(PdfDiagnosticSeverity severity, PdfDiagnosticCode code, string message, CssSource source, int line, int column) => IsSaid = true;
     }
 }

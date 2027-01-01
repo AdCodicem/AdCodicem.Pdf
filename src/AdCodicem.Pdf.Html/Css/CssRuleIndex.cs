@@ -22,29 +22,9 @@ internal sealed class CssRuleIndex(CssSelectors selectors, ElementTree tree)
     /// <param name="rule">The rule, which a match gives back.</param>
     internal void Add(int selector, int rule)
     {
-        var compound = selectors.CompoundsOf(selectors[selector])[^1];
-        var key = default(CssSimpleSelector);
-        var rank = 0;
+        var key = selectors[selector].Key;
 
-        foreach (ref readonly var simple in selectors.SimplesOf(compound))
-        {
-            // An attribute is under its name where that is its name on any element.
-            var other = simple.Kind switch
-            {
-                CssSimpleKind.Id => 4,
-                CssSimpleKind.Class => 3,
-                CssSimpleKind.Type => 2,
-                CssSimpleKind.Attribute when simple.Namespace == CssNames.None && simple.Name == simple.LowercaseName => 1,
-                _ => 0,
-            };
-
-            if (other > rank)
-            {
-                (key, rank) = (simple, other);
-            }
-        }
-
-        switch (rank)
+        switch (key.Rarity)
         {
             case 4:
                 Add(ref _ids, key, selector, rule);

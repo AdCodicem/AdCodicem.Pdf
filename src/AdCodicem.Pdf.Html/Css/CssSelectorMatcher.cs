@@ -42,6 +42,7 @@ internal sealed class CssSelectorMatcher
     private readonly int[]?[] _places;
     private readonly long _least;
     private long _units;
+    private bool _isInHas;
 
     /// <summary>Makes a matcher for a document and the selectors of its stylesheets, all parsed.</summary>
     /// <param name="tree">The document.</param>
@@ -56,7 +57,7 @@ internal sealed class CssSelectorMatcher
         _least = -_units;
         _report = report;
         _seen = new sbyte[]?[selectors.MemoryCount];
-        _places = new int[]?[selectors.MemoryCount];
+        _places = new int[]?[2 * selectors.MemoryCount];
     }
 
     /// <summary>Gets whether nothing matches any more: the steps were all taken, and as many again.</summary>
@@ -277,14 +278,17 @@ internal sealed class CssSelectorMatcher
             return false;
         }
 
-        if (_places[simple.Value] is not { } places)
+        // A :has() in the list is not the same within another, nor then the places.
+        ref var kept = ref _places[(2 * simple.Value) + (_isInHas ? 1 : 0)];
+
+        if (kept is not { } places)
         {
             if (!Spend((long)_tree.Count * Step))
             {
                 return false;
             }
 
-            places = _places[simple.Value] = new int[_tree.Count];
+            places = kept = new int[_tree.Count];
         }
 
         if (places[index] == 0)
@@ -386,8 +390,17 @@ internal sealed class CssSelectorMatcher
         return false;
     }
 
+    /// <summary>
+    /// Gives whether <c>:has()</c> is true of an element. None is within another: it is not written, and where <c>&amp;</c> brings one it is true of nothing,
+    /// as browsers have it.
+    /// </summary>
     private bool Has(in CssSimpleSelector simple, int element)
     {
+        if (_isInHas)
+        {
+            return false;
+        }
+
         foreach (var index in _selectors.ListOf(simple))
         {
             if (!Spend(Step))
@@ -420,7 +433,10 @@ internal sealed class CssSelectorMatcher
 
         if (seen[anchor] == Unknown)
         {
-            Remember(selector, seen, anchor, Find(selector, seen, anchor));
+            _isInHas = true;
+            var found = Find(selector, seen, anchor);
+            _isInHas = false;
+            Remember(selector, seen, anchor, found);
         }
 
         return seen[anchor] == Yes;

@@ -94,7 +94,7 @@ public sealed record PdfRenderLimits
 
     /// <summary>
     /// Gets how many steps matching the selectors of the stylesheets with the elements of a document may take; 50,000,000 by default. Past it, a selector
-    /// with a combinator or with others in it (<c>:has()</c>, <c>:is()</c>, <c>:not()</c>, <c>:nth-child(… of …)</c>) matches nothing, and
+    /// with a combinator or with others in it (<c>:has()</c>, <c>:is()</c>, <c>:not()</c>, <c>:nth-child(… of …)</c>, <c>&amp;</c> in a nested rule) matches nothing, and
     /// <see cref="Diagnostics.PdfDiagnosticCode.LimitSelectorCost"/> is reported; once as many more were taken, no selector matches.
     /// </summary>
     /// <remarks>

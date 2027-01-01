@@ -1,7 +1,8 @@
 """Says what Chromium makes of pages, for the tests that compare the HTML engine with it (ChromiumReferee.cs).
 
 select <questions.json>   the questions are [{"html": ..., "selectors": [...]}]; the answer, on standard output, is for each page
-                          and each selector the places among all the elements of those querySelectorAll() returns, or null where it refuses it
+                          and each selector the places among all the elements of those querySelectorAll() returns, or null where it refuses it;
+                          "a { b" is the selector b of a rule nested in a rule for a
 
 compute <questions.json>  the questions are [{"html": ..., "declarations": [...], "properties": [...]}]; the answer is for each page and
                           each text of declarations, set as the style of the element whose id is "subject", what the properties it
@@ -17,7 +18,20 @@ from playwright.sync_api import sync_playwright
 
 SELECT = """selectors => {
     const places = new Map([...document.querySelectorAll('*')].map((element, place) => [element, place]));
+    const sheet = new CSSStyleSheet();
+    document.adoptedStyleSheets = [sheet];
+    CSS.registerProperty({ name: '--nested', syntax: '*', inherits: false });
+    const nested = (outer, inner) => {
+        sheet.replaceSync(`${outer} { ${inner} { --nested: 1 } }`);
+        return sheet.cssRules[0].cssRules[0] instanceof CSSStyleRule
+            ? [...places.keys()].filter(element => getComputedStyle(element).getPropertyValue('--nested')).map(element => places.get(element))
+            : null;
+    };
     return selectors.map(selector => {
+        if (selector.includes(' { ')) {
+            return nested(...selector.split(' { '));
+        }
+
         try {
             return [...document.querySelectorAll(selector)].map(element => places.get(element));
         } catch {
