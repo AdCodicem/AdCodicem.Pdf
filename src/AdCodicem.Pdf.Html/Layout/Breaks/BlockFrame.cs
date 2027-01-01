@@ -45,6 +45,10 @@ internal sealed class BlockFrame
     private LayoutUnit _clonedTop;
     private LayoutUnit _clonedBottom;
 
+    /// <summary>What it puts above on the pages after the one it starts on, and what the blocks around do.</summary>
+    private LayoutUnit _clonedAfter;
+    private readonly LayoutUnit _repeatedAfter;
+
     /// <summary>Whether the place before the block, or before those that start where it does, is taken note of.</summary>
     private bool _hasArrived;
 
@@ -55,6 +59,7 @@ internal sealed class BlockFrame
     {
         (Box, Page, _parent, _around, _index, _from, _at, _above, _end) = (box, page, parent, around, index, from, at, above, end);
         _repeated = parent is null ? LayoutUnit.Zero : parent._repeated + parent._clonedTop;
+        _repeatedAfter = parent is null ? LayoutUnit.Zero : parent._repeatedAfter + parent._clonedAfter;
         _isCut = from is null ? isCut : page is { IsForced: false };
         Avoided = (parent?.Avoided ?? 0) + (box.Style.Page.BreakInside is Keyword.Avoid or Keyword.AvoidPage ? 1 : 0);
         _page = BoxOpening.NameOf(box) ?? parent?._page ?? string.Empty;
@@ -73,7 +78,7 @@ internal sealed class BlockFrame
     internal ChildReader? Children { get; }
 
     /// <summary>Gets the height there is for lines on a page that has nothing else of the block, nor of those around.</summary>
-    internal LayoutUnit RoomForLines => _end - _clonedBottom - _clonedTop - _repeated;
+    internal LayoutUnit RoomForLines => _end - _clonedBottom - _clonedAfter - _repeatedAfter;
 
     /// <summary>Gets the border and the padding, those that are above what it holds here.</summary>
     internal BoxEdges Edges { get; private set; }
@@ -99,7 +104,7 @@ internal sealed class BlockFrame
     internal bool IsWhole(in BoxSizing sizing) =>
         Page is not null
         && _parent is not null
-        && (BoxOpening.IsWhole(Box) || (Box is BlockBox { IsClipped: true } && Box.Style.Box.OverflowY != Keyword.Visible && sizing.MostHeight <= _end - _repeated));
+        && (BoxOpening.IsWhole(Box) || (_from is null && Box is BlockBox { IsClipped: true } && Box.Style.Box.OverflowY != Keyword.Visible && sizing.MostHeight <= _end - _repeated));
 
     /// <summary>Gets how many blocks ask that no page ends here: itself, and those around.</summary>
     internal int Avoided { get; }
@@ -164,7 +169,7 @@ internal sealed class BlockFrame
         // Those of each page are let go where no page has room for them and for something between (section 4.4).
         if (Box.Style.Border.BoxDecorationBreak == Keyword.Clone && edges.Down + LayoutUnit.Pixel <= _end - _repeated)
         {
-            (_clonedTop, _clonedBottom) = (_from is null ? LayoutUnit.Zero : edges.Top, edges.Bottom);
+            (_clonedTop, _clonedBottom, _clonedAfter) = (_from is null ? LayoutUnit.Zero : edges.Top, edges.Bottom, edges.Top);
         }
 
         var isCloned = Box.Style.Border.BoxDecorationBreak == Keyword.Clone;
@@ -208,7 +213,14 @@ internal sealed class BlockFrame
     internal BlockResult PlaceWhole(BlockResult whole)
     {
         var page = Page!;
-        whole = whole with { Ending = BoxOpening.Applies(Box) ? new BoxEnding(BreakValues.Of(Box.Style.Page.BreakAfter, page.IsRightToLeft), _page) : new BoxEnding(BreakValue.Auto, _page) };
+
+        // Of the name its first block asks for, as the place above it is.
+        whole = whole with
+        {
+            Ending = new BoxEnding(
+                BoxOpening.Applies(Box) ? BreakValues.Of(Box.Style.Page.BreakAfter, page.IsRightToLeft) : BreakValue.Auto,
+                BoxOpening.Of(Box, page.IsRightToLeft).Page ?? _page),
+        };
         var top = _at + (_isCut ? LayoutUnit.Zero : _above.With(whole.Before).Sum);
         Arrive(top);
 

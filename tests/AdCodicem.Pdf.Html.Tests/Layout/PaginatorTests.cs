@@ -72,6 +72,13 @@ public sealed class PaginatorTests
     [InlineData("<div id=z style='height: 53px'></div><div id=a style='white-space: pre; padding: 24px 0; box-decoration-break: clone'>1\n2\n3</div>", "z 0 53 | a 0 100 | a 0 68")]
     public void Padding_and_borders_are_cut_where_the_page_ends_or_go_around_each_part(string body, string pages) => PageBench.Say(body).Should().Be(pages);
 
+    /// <summary>A page that has room for more than the one a block starts on has what is left of it, and no more.</summary>
+    [Fact]
+    public void A_block_cut_to_a_height_goes_on_where_it_stopped_on_a_page_that_is_higher() =>
+        new PageBench { HeightOf = page => page.Number == 1 ? 60 : 100 }
+            .SayAll("<div id=z>x</div><div id=a style='max-height: 80px; overflow: hidden'><div id=b style='height: 30px'></div><div id=c style='height: 30px'></div><div id=d style='height: 40px'></div></div><div id=e>x</div>")
+            .Should().Be("z 0 20, a 20 40, b 20 30, c 50 10 | a 0 40, c 0 20, d 20 40, e 40 20");
+
     [Theory]
     [InlineData("height: 150px", "1 10 10 1 | 1 10 10 1")]
     [InlineData("min-height: 150px", "1 10 10 1 | 1 10 10 1")]
@@ -102,6 +109,8 @@ public sealed class PaginatorTests
     [InlineData("<div style='height: 99px'><div id=z style='height: 50px'></div><div id=a style='height: calc(50% + 11px); overflow: auto'></div></div>", "z 0 50 | a 0 60.5")]
     [InlineData("<div id=z style='height: 50px'></div><div id=a style='width: 60px; aspect-ratio: 1; overflow: hidden'></div>", "z 0 50 | a 0 60")]
     [InlineData("<div id=z>x</div><div id=a style='max-height: 25px; overflow: hidden; white-space: pre'>1\n2\n3\n4\n5\n6\n7\n8</div><div id=c>x</div>", "z 0 20, a 20 25, c 45 20")]
+    [InlineData("<div id=z>x</div><div id=a style='width: 50px; aspect-ratio: 1; overflow: clip; white-space: pre'>1\n2\n3\n4\n5\n6</div>", "z 0 20, a 20 80 | a 0 40")]
+    [InlineData("<div id=a style='max-height: 50px; overflow: hidden'><div id=b style='page: q; height: 30px'></div></div><div id=c>x</div>", "a 0 30, b 0 30 | c 0 20")]
     [InlineData("<div id=a style='max-height: 125px; overflow: hidden'><div id=b style='height: 60px'></div><div id=c style='height: 60px'></div></div>", "a 0 100, b 0 60, c 60 40 | a 0 20, c 0 20")]
     public void What_is_cut_to_its_height_goes_whole_on_a_page(string body, string pages) => PageBench.Say(body).Should().Be(pages);
 
@@ -128,6 +137,7 @@ public sealed class PaginatorTests
     [InlineData("<div id=a style='line-height: 250px'>x</div><div id=b>x</div>", "a 0 100 | a 0 100 | a 0 50, b 50 20", "a")]
     [InlineData("<div id=a><img style='height: 200px; width: 9px'><br>x</div>", "a 0 100 | a 0 100 | a 0 20", "a")]
     [InlineData("<div id=a style='white-space: pre'><img style='height: 190px; width: 9px'>\n2\n3</div>", "a 0 100 | a 0 100 | a 0 40", "a")]
+    [InlineData("<div id=z style='padding: 20px 0; box-decoration-break: clone'><img id=a style='display: block; height: 70px; width: 9px'></div>", "z 0 100, a 20 70 | z 0 50, a -40 70", "a")]
     [InlineData("<div id=z style='margin: 8px'><img id=a style='display: block; height: 250px; width: 9px'></div>", "z 8 92, a 8 250 | z 0 100, a -92 250 | z 0 58, a -192 250", "a")]
     public void What_no_page_has_room_for_is_cut_and_said_once(string body, string pages, string element)
     {
