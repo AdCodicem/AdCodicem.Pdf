@@ -9,7 +9,8 @@ Accepted on 2026-09-26, by the maintainer, before any of the HTML engine is writ
 default, to every resource an HTML document can name. Begun by M12.1 — the resolver seam and the policy for
 `data:`, declared directories, embedded resources and confined `file:` paths, which `@import` and
 `<link rel=stylesheet>` need before anything else — and completed by M12.5 with the network; M12.6 and M18 use
-it.
+it. [ADR 77](0077-the-api-of-the-html-engine-of-m12.md) names its API — `IHtmlResourceResolver`, places allowed in order — and has a relative address
+looked for in the allowed places.
 
 ## Context
 

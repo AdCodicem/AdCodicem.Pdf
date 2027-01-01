@@ -1,0 +1,126 @@
+# 77. The API of the HTML engine of M12
+
+Date: 2027-01-01
+
+## Status
+
+Accepted on 2027-01-01 by the maintainer, once its text was read. The shape and most names come from the maintainer's answers of that day, when M12 opened;
+what this record adds to them is listed under *Added here*. It holds the frame every sub-milestone shares, and is completed as each opens, with the names that are its own. To be
+implemented by M12's slices. Builds on [ADR 8](0008-facade-immutable-options-dependency-injection.md) (the facade),
+[ADR 38](0038-the-html-engine-loads-resources-deny-by-default.md) (resources), [ADR 39](0039-forward-references-late-filled-xobjects-and-two-bounded-passes.md)
+(forward references), [ADR 64](0064-every-service-is-an-interface-and-an-implementation.md) (services),
+[ADR 65](0065-a-value-with-a-rule-of-its-own-is-a-value-object.md) (value objects), [ADR 69](0069-every-options-type-has-a-fluent-builder.md) (fluent
+builders), [ADR 70](0070-an-invalid-state-is-not-written.md) (an invalid state is not written) and
+[ADR 72](0072-the-text-font-and-generation-api-of-m08.md) (fonts and generation).
+
+## Context
+
+M12's milestone file was written before ADR 64 to 76. It drew `PdfRenderer.Create(options)`, a source with a base address, options that repeat the
+generation's, resources under names an application is likely to have too, and a result that carries a `PdfDiagnostics`, whose positions are bytes of a
+PDF. M13 to M18, M29 and M31 build on what it ships, and its slices run in parallel sessions: the frame is settled first.
+
+## Decision
+
+**Rendering is a service, asynchronous only.**
+
+```csharp
+IPdfRenderer renderer = new PdfRenderer(fonts, o => o
+    .LoadResources(r => r.AllowFolder("templates")));
+
+PdfRenderResult result = await renderer.RenderAsync(HtmlSource.FromFile("invoice.html"), output);
+```
+
+- `IPdfRenderer`, its source, options, resources and result are in `AdCodicem.Pdf.Abstractions`, namespace `AdCodicem.Pdf.Html`: what asks for a PDF
+  depends on no native library. `PdfRenderer`, with AngleSharp, HarfBuzz and later Skia, is in `AdCodicem.Pdf.Html`, which also has `AddPdfRenderer` and
+  `ConfigureRenderer`.
+- There is no synchronous form: a resource may come from a network or from the caller's own resolver, and would block the thread.
+- The font registry is optional, as a generator's is.
+
+**The source is a closed record**, `HtmlSource`:
+
+| Made with | Case | |
+|---|---|---|
+| `FromText(html)` | `HtmlText` | |
+| `FromFile(path)` | `HtmlFile` | Allows nothing but the file itself |
+| `FromStream(() => stream)` | `HtmlStream` | Opened once per layout pass |
+| `FromSections(head, sections)` | `HtmlSections` | An `IEnumerable<string>` or an `IAsyncEnumerable<string>`; the source whose memory does not grow with the document |
+
+**Resources are allowed by place, and asked for in the order the places were given.**
+
+| Verb of `HtmlResourceOptionsBuilder` | Allows |
+|---|---|
+| `AllowFolder(path)` | The files under a folder |
+| `AllowEmbedded(assembly, prefix)` | The resources of an assembly whose names start so |
+| `AllowOrigin(origin)` (M12.5) | A site |
+| `AskResolver(resolver)` | What the caller's `IHtmlResourceResolver` answers |
+
+- `data:` addresses are always allowed. `RefuseResources`, the default, allows nothing else.
+- **A relative address is looked for in the allowed places, in their order.** No base address is asked for. A document's own folder is a place like another:
+  giving the file does not allow it, so that a name put in a template cannot attach the settings file beside it.
+- `IHtmlResourceResolver.ResolveAsync(HtmlResourceRequest, CancellationToken)` gives an `HtmlResourceAnswer`, a union of `HtmlResourceContent`,
+  `HtmlResourceRefused`, `HtmlResourceMissing` and `HtmlResourceFailed`.
+
+**The options are their own, and take the generation's whole.** `PdfRenderOptions`; `*` marks the default.
+
+| | Verbs |
+|---|---|
+| Resources | `LoadResources(r => …)` / `RefuseResources`* |
+| Styles | `AddStylesheet(css)`, `AddStylesheetFile(path)`: before the document's own |
+| Page | `OnPagesOf(size)`, A4*; `KeepMargins(length)`, 2 cm* on each side. The document's `@page` wins |
+| Media queries | `AssumeResolution(resolution)`, 300* |
+| The file written | `GenerateWith(g => …)`: the `PdfGenerationOptions` of M08, not repeated |
+| Report | `KeepFindings(count)` |
+| Limits | `Limit(l => …)` / `WithoutLimits`; `ReportLimits`* / `ThrowOnLimit`. `PdfRenderLimits` has a `Cap…` per guard: `CapPages`, `CapBoxDepth`, `CapResourceCount`, … |
+
+**The result says where in the HTML.** `PdfRenderResult` has `PageCount`, `LayoutPasses`, `Resources` — what was asked for and what came — and `Report`, a
+`PdfRenderReport` whose `Findings` each have a severity, a code of `PdfDiagnosticCode`, a message, an `HtmlLocation` — the document or the stylesheet, the
+line and the column — and a count: what is found again at the same place is counted, not repeated.
+
+**Three values with a rule are value objects**, wherever they are met:
+
+| Type | Over | Rule | Also taken by |
+|---|---|---|---|
+| `PdfResolution` | `double` | Points per inch, above 0 | The pages made of images (M07) |
+| `PdfMediaType` | `string` | `type/subtype` | Attachments (M06): a malformed one in a file is reported, and read as absent |
+| `HtmlResourceOrigin` | `string` | A scheme, a host and a port, no path | |
+
+**What our CSS adds starts with `-adcp-`**, and our attributes with `data-adcp-`: the prefix of what we write in a PDF, `ADCP`. `@supports` answers for
+them, and the engine ignores an unknown one as CSS asks, and reports it. It replaces the `-adc-` of the milestone files.
+
+**Each sub-milestone opens with its own names.** What M12.2 to M12.7 add — hyphenation, page counters, batches, parts of an assembly, stamps, the options of
+Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, and recorded here.
+
+## Added here
+
+Not asked one by one; the maintainer accepted them with this record.
+
+1. `HtmlResourceRequest` has the `Address` — relative where no place is named yet, `..` above the root dropped as a browser does —, the `Kind`
+   (`Stylesheet`, `Image`, `Font`, `Attachment`) and the `Location` that asks.
+2. A place that answers *missing* lets the next one answer; *refused* and *failed* end the search.
+3. `HtmlResourceContent` holds a stream the engine closes, and optionally its `PdfMediaType`; `FromBytes` takes bytes already in memory. The engine bounds
+   what it reads, whoever gives it.
+4. A `<base href>` is honored: relative, it is a folder of the allowed places; absolute, its origin must be allowed.
+5. `KeepMargins` has a second form with the four sides, in CSS's order, kept as a `PdfPageMargins`.
+6. An `HtmlStream` and an `HtmlFile` are read in the encoding the HTML Standard finds; `FromStream` takes one that overrides it.
+7. The output is left open, and written by asynchronous writes alone. A render canceled or refused halfway leaves what was written.
+8. `PdfRenderReport` has `Contains(code)`, `Count(code)`, `SuppressedCount` and `ToJson()`, as the report of an operation has. An unsupported feature is a
+   finding like another, not a list apart.
+9. `PdfOperationReport` is not given: a render changes no document.
+10. The engine's tests are a project of their own, `tests/AdCodicem.Pdf.Html.Tests`, so that the core's need no native library.
+
+## Rejected alternatives
+
+- **The contract in `AdCodicem.Pdf.Html`**: a project that only asks for a PDF would carry the native libraries. **A package of contracts for HTML alone**: one
+  more to publish, for what ADR 64 already has a place for.
+- **A synchronous `Render` beside `RenderAsync`**: a web server's thread blocked by the first download.
+- **The folder of a file allowed by giving the file**: fewer lines for a first try, and every file beside a template readable by what is put in it.
+- **A base address with each source**, as browsers have: asked at each call, and the folder still to allow.
+- **The generation's verbs repeated on the render's options**: two places to change at each new option.
+- **`PdfOperationReport` for the result**: it places an entry by page and by object, and the line of HTML would be in the message alone.
+- **Names without the prefix**, `ResourceRequest`, `ResourceAnswer`: an application is likely to have them.
+
+## Consequences
+
+- M12's file, and those of M13, M17, M18 and M31, are brought to these names and to `-adcp-`.
+- `PdfImagePageOptions.FallbackResolution` and `PdfAttachment.MimeType` change type; no stable release has shipped them (ADR 30).
+- A template whose images are beside it needs one line, `AllowFolder`, which the first page of the documentation shows.
