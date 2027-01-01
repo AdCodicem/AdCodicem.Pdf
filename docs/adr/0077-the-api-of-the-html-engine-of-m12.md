@@ -98,7 +98,7 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
 - `PdfRenderFinding` has `Severity`, `Code`, `Message`, `Location` and `Count`; `HtmlLocation` has `Source`, `Line` and `Column`, the source being the path of a file, `document`, `head`,
   `section 3`, or the address of a stylesheet. The stage of progress is `PdfProgressStage.LayingOut`.
 - `limit.pages`, `html.script-ignored`, `attachment.media-type-ignored` and `css.syntax-error`.
-- The guards of the document, or of each of its sections, what comes after being left out: `MaxDocumentLength`, 32 M characters or bytes, and `MaxNodes`, 1,000,000 elements and attributes,
+- The guards of the document, or of each of its sections, what comes after being left out: `MaxDocumentLength`, 32 M characters or bytes, and `MaxNodes`, 1,000,000 elements and attributes, and as many comments,
   `limit.nodes`, which the length does not bound. Of its CSS: `MaxImportDepth`, 8,
   `limit.import-depth`; `MaxCustomPropertyExpansion`, 65,536, `limit.custom-property-expansion`; `MaxSelectorMatchingSteps`, 50 million, `limit.selector-cost`;
   `MaxSelectorDepth`, 32, `limit.selector-depth`: how deep selectors and rules nest, what is deeper being left out;

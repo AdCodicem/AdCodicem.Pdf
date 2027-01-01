@@ -7,6 +7,23 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-01 — M12: the cascade on the page, the CSS supported published, and boxes laid out ([#1520], [#1523], [#1535])
+
+- **The styles of a document now show on its pages**: fonts, sizes, and what is not displayed. Colors are computed and not drawn, since white text on a background not drawn yet would vanish.
+- **What is matched has to be paid for after it is matched, too.** The guard on selectors counted how rules are matched, and nothing of what the cascade does with those that match: 615,000 rules
+  over 100,000 paragraphs took 232 s. The reviews of the cascade had not seen it; a measure of a whole document at its limits did, and is made for each part before it lands.
+- **That fix took seven reviews.** Each found work of the same kind that nothing counted: equal values of a megabyte compared for every element, variables in a circle, names without end, fonts
+  measured again. What is long is now hashed and compared once, and the rest is taken from the steps of the selectors, by the time it takes.
+- **CSS support is published from the table the engine runs on.** The reviews found the page wrong more often than the code: what it says is read is now proved by values that have to be refused, and
+  what it says is applied by rendering each feature with it and without.
+- **Blocks were written against Chromium, and random documents found what fixtures had not**: of 36,000, some showed two faults of ours, and the rest one behavior of Chromium that CSS 2.2 does not
+  have, which is not followed and is named in the test.
+- **A stylesheet given back kept its text**, 14 MB for 7 million characters: the task that had loaded it, completed, was still on the stack. Only the code coverage of CI showed it, and a
+  memory dump gave its path.
+- **Each table of names is held by a test to all of its names**, and to each of them with one letter wrong: a name taken out would otherwise fail nothing.
+- **The groups of pages are those of GCPM 3**, each element with `page` and a forced break, and not a run of pages of one name, as the milestone had it: two chapters one after the other would have
+  had one first page.
+
 ## 2027-01-01 — M12.2: where lines may end, two directions, and hyphenation, before any layout ([#1537], [#1538], [#1539])
 
 - **Unicode's own test files are vendored and run whole**: 861,948 cases of two directions, 1,093 of clusters, 16,672 of line breaks. Where CSS departs from UAX #14, the test counts each departure, so
@@ -7762,6 +7779,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1537]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1537
 [#1538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1538
 [#1539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1539
+[#1520]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1520
+[#1523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1523
+[#1535]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1535
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
 [#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
 [#1502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1502
