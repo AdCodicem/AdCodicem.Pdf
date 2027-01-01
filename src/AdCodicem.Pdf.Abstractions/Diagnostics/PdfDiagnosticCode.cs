@@ -1351,11 +1351,18 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode TextShapingRequired = Known(PdfDiagnosticCodes.TextShapingRequired);
 
     /// <summary>
-    /// A bold or an oblique was imitated: of the fonts registered, the one nearest to what a style asks for that has the characters is
-    /// neither, and its letters are drawn thicker, or slanted. Information, once for each font and each of the two.
+    /// What a style asks for was imitated: of the fonts registered, the one nearest to it that has the characters is no bold or no oblique, and
+    /// its letters are drawn thicker, or slanted; or, in a page drawn from HTML, it has no small capitals, or lacks a superior or an inferior
+    /// character, and those it has are drawn smaller. Information, once for each font and each of the four.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode TextStyleSynthesized = Known(PdfDiagnosticCodes.TextStyleSynthesized);
+
+    /// <summary>
+    /// The tables of layout of a font draw nothing for a text that shows: in a page drawn from HTML, that text is drawn without them, and so without ligatures, kerning or letters that join. Warning, once for each font.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode TextLayoutTablesIgnored = Known(PdfDiagnosticCodes.TextLayoutTablesIgnored);
 
     /// <summary>
     /// A document was drawn with one of the 14 standard fonts, which is not embedded: its letters are those of the reader's own font.
@@ -1433,6 +1440,13 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitSelectorCost = Known(PdfDiagnosticCodes.LimitSelectorCost);
+
+    /// <summary>
+    /// The tables of layout of a font asked for more work than the guard allows, <see cref="Html.PdfRenderLimits.MaxShapingStepsPerCharacter"/>, which the message names: texts are drawn without what they give, ligatures, kerning and
+    /// letters that join, or with marks that are not placed. Warning, once for each font.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitShapingCost = Known(PdfDiagnosticCodes.LimitShapingCost);
 
     /// <summary>
     /// A declaration sets a property the engine does not have, and has no effect. Warning, at the declaration.

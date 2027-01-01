@@ -15,6 +15,9 @@ public static class TestFonts
     /// <summary>A sample of Noto Sans CJK: CFF outlines keyed by CID, two characters past the first plane, variation sequences.</summary>
     public const string NotoSansCjk = "NotoSansCJKjp-Sample.otf";
 
+    /// <summary>The letters, the marks and the digits of Arabic in Noto Sans Arabic: they join, and some make a ligature.</summary>
+    public const string NotoSansArabic = "NotoSansArabic-Sample.ttf";
+
     /// <summary>STIX as its project publishes it: CFF outlines keyed by name, letters past the first plane.</summary>
     public const string Stix = "STIX-Regular.otf";
 

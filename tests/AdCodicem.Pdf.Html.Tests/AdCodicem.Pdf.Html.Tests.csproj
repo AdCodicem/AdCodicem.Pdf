@@ -27,6 +27,9 @@
   <!-- A bound on time is on the thread's own, as in the core's suite. -->
   <ItemGroup>
     <Compile Include="../AdCodicem.Pdf.Tests/ThreadCpuTime.cs" Link="ThreadCpuTime.cs" />
+    <Compile Include="../AdCodicem.Pdf.Tests/Fonts/CffFile.cs" Link="Fonts/CffFile.cs" />
+    <Compile Include="../AdCodicem.Pdf.Tests/Fonts/FaceFile.cs" Link="Fonts/FaceFile.cs" />
+    <Compile Include="../AdCodicem.Pdf.Tests/Fonts/FontFile.cs" Link="Fonts/FontFile.cs" />
   </ItemGroup>
 
   <ItemGroup>

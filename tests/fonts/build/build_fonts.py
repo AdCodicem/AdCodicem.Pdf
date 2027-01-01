@@ -6,7 +6,7 @@
     python build_fonts.py fonts tests/fonts
 
 Two files are the packages' own, copied as they are. The others are subsets and a collection fontTools makes of them, which
-the license allows of a font without a reserved name: neither Noto Sans nor Noto Sans CJK has one, and STIX, whose license
+the license allows of a font without a reserved name: none of the Noto fonts has one, and STIX, whose license
 asks a changed font to change its name, is left as it is. The same inputs give the same bytes.
 """
 
@@ -18,11 +18,15 @@ from fontTools import subset
 from fontTools.ttLib import TTCollection, TTFont
 
 NOTO = "usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"
+ARABIC_FONT = "usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"
 STIX = "usr/share/fonts/opentype/stix-word/STIX-Regular.otf"
 CJK = "usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 
 LATIN = [*range(0x20, 0x7F), *range(0xA0, 0x180), *range(0x2010, 0x2023), 0x2026, 0x202F, 0x2039, 0x203A, 0x20AC, 0x2116, 0x2122]
 CYRILLIC = [0x20, *range(0x400, 0x460)]
+
+# The letters, the marks and the digits of Arabic itself, the comma, and what joins or parts two letters.
+ARABIC = [0x20, 0x60C, *range(0x621, 0x653), *range(0x660, 0x66A), 0x200C, 0x200D]
 
 # The ideographs of the sample M08 draws and of the first lines of the thousand characters, kana, and two characters of
 # the supplementary planes. U+845B and U+8FBB have forms variation selectors choose.
@@ -30,7 +34,7 @@ IDEOGRAPHS = "東京都渋谷区請求書契約書合計金額日本語中文漢
 CJK_CHARACTERS = [*map(ord, IDEOGRAPHS), *range(0x20, 0x7F), *range(0x3000, 0x3100), 0x20BB7, 0x2000B, *range(0xE0100, 0xE0104)]
 
 
-def subsetted(source, characters, number=-1):
+def subsetted(source, characters, number=-1, features=("liga", "ccmp", "mark", "kern")):
     font = TTFont(source, fontNumber=number, recalcTimestamp=False)
     options = subset.Options()
     options.hinting = True
@@ -38,7 +42,7 @@ def subsetted(source, characters, number=-1):
     options.name_languages = ["*"]
     options.name_legacy = True
     options.notdef_outline = True
-    options.layout_features = ["liga", "ccmp", "mark", "kern"]
+    options.layout_features = list(features)
     options.drop_tables += ["BASE", "VORG", "vhea", "vmtx"]
     options.legacy_cmap = True
     options.symbol_cmap = True
@@ -56,6 +60,8 @@ def main(packages, output):
 
     latin, cyrillic = subsetted(find(NOTO), LATIN), subsetted(find(NOTO), CYRILLIC)
     latin.save(into("NotoSans-Latin.ttf"))
+    arabic = ("ccmp", "isol", "init", "medi", "fina", "rlig", "liga", "mark", "mkmk", "kern")
+    subsetted(find(ARABIC_FONT), ARABIC, features=arabic).save(into("NotoSansArabic-Sample.ttf"))
     subsetted(find(CJK), CJK_CHARACTERS, number=0).save(into("NotoSansCJKjp-Sample.otf"))
 
     collection = TTCollection()

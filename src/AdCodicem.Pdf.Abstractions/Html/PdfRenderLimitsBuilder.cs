@@ -64,6 +64,16 @@ public sealed class PdfRenderLimitsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxShapingStepsPerCharacter"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxShapingStepsPerCharacter"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapShapingStepsPerCharacter(int limit)
+    {
+        _options = _options with { MaxShapingStepsPerCharacter = limit };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfRenderLimits.MaxCustomPropertyExpansion"/>.</summary>
     /// <param name="limit">The limit, above zero.</param>
     /// <returns>This builder, to chain another call.</returns>

@@ -333,8 +333,15 @@ internal sealed class PdfFontProgram
     /// Gives the smallest rectangle around the outline of <paramref name="glyph"/>, in units of the face: as its data states it, or as its
     /// charstring draws it; null for one without outline, or whose outline cannot be read.
     /// </summary>
-    public PdfRectangle? BoxOf(int glyph)
+    public PdfRectangle? BoxOf(int glyph) => BoxOf(glyph, out _);
+
+    /// <inheritdoc cref="BoxOf(int)"/>
+    /// <param name="glyph">The glyph.</param>
+    /// <param name="operations">How many operators were run to find it: none where the font's data states it.</param>
+    public PdfRectangle? BoxOf(int glyph, out int operations)
     {
+        operations = 0;
+
         if ((uint)glyph >= (uint)GlyphCount)
         {
             return null;
@@ -342,7 +349,10 @@ internal sealed class PdfFontProgram
 
         if (Outlines is CffFont cff)
         {
-            return RunCharstring(cff, glyph).Box;
+            var drawn = RunCharstring(cff, glyph);
+            operations = _charstrings!.Operations;
+
+            return drawn.Box;
         }
 
         var data = Outlines is GlyfTable glyphs ? glyphs.HeaderOf(glyph).Span : default;
@@ -764,7 +774,7 @@ internal sealed class PdfFontProgram
         {
             var record = new FontTableRecord(directory.UInt32At(at), directory.UInt32At(at + 4), directory.UInt32At(at + 8), directory.UInt32At(at + 12));
 
-            // Only the tables the library reads are kept, the first of a tag. An empty one is as good as none, but for glyf: a font whose
+            // Only the tables the library reads, or hands to what shapes a text, are kept, the first of a tag. An empty one is as good as none, but for glyf: a font whose
             // glyphs are all blank has it so.
             if ((record.Length > 0 || record.Tag == FontTag.Glyf) && IsKnown(record.Tag) && !tables.Exists(table => table.Tag == record.Tag))
             {
@@ -776,8 +786,8 @@ internal sealed class PdfFontProgram
     }
 
     /// <summary>Tells whether the library reads, or tells the presence of, a table: what bounds the directory it keeps, whatever a font lists.</summary>
-    private static bool IsKnown(uint tag) => tag is FontTag.Cff or FontTag.Cff2 or FontTag.Cmap or FontTag.Cvt or FontTag.Fpgm or FontTag.Fvar or FontTag.Glyf or FontTag.Head or FontTag.Hhea
-        or FontTag.Hmtx or FontTag.Loca or FontTag.Maxp or FontTag.Name or FontTag.Os2 or FontTag.Post or FontTag.Prep;
+    private static bool IsKnown(uint tag) => tag is FontTag.Cff or FontTag.Cff2 or FontTag.Cmap or FontTag.Cvt or FontTag.Fpgm or FontTag.Fvar or FontTag.Gdef or FontTag.Glyf or FontTag.Gpos
+        or FontTag.Gsub or FontTag.Head or FontTag.Hhea or FontTag.Hmtx or FontTag.Kern or FontTag.Loca or FontTag.Maxp or FontTag.Name or FontTag.Os2 or FontTag.Post or FontTag.Prep;
 
     /// <summary>Says which of the font's outlines the library does not draw as the font has them.</summary>
     private void ReportOutlines()

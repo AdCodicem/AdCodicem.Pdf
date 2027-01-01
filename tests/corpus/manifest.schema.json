@@ -842,6 +842,7 @@
               "css.syntax-error",
               "css.selector-unsupported",
               "limit.selector-cost",
+              "limit.shaping-cost",
               "css.property-unsupported",
               "css.value-unsupported",
               "css.invalid-at-computed-value-time",
@@ -852,7 +853,8 @@
               "resource.type-mismatch",
               "css.at-rule-unsupported",
               "limit.selector-depth",
-              "text.style-synthesized"
+              "text.style-synthesized",
+              "text.layout-tables-ignored"
             ]
           },
           "uniqueItems": true

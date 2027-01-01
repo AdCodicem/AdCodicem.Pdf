@@ -20,6 +20,9 @@
   <ItemGroup>
     <!-- HTML parsing, and nothing else of it: the CSS engine is ours (docs/architecture.md, 4). -->
     <PackageReference Include="AngleSharp" />
+    <!-- Shaping, with the native library of each platform (ADR 5, ADR 43). -->
+    <PackageReference Include="HarfBuzzSharp" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
   </ItemGroup>
 
   <ItemGroup>

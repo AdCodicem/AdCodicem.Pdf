@@ -24,7 +24,7 @@ the next preview.
 
 - **No browser, no native PDF engine, no external process.** The core has no native dependency and one
   managed one, the 95 KB of contracts its value objects call, and the HTML engine is our own, written in C#: there is no headless browser to ship, start
-  and patch. It will use SkiaSharp and HarfBuzzSharp for images and text shaping; everything that needs a
+  and patch. It uses HarfBuzzSharp for text shaping and will use SkiaSharp for images; everything that needs a
   dependency lives in a satellite package you add knowingly.
 - **Memory follows what you read, not the size of the file.** Opening a document reads its index and its
   catalog, and decodes no page content: indexing a thousand-page document costs about 210 µs and 83 KB, and
@@ -207,7 +207,7 @@ the end of the page.
 
 On AdCodicem.Pdf's column:
 
-- Managed core: no native binary, browser or external process: The core has no native dependency, and one managed package of 95 KB, the contracts of its value objects. The HTML engine (M12) will use SkiaSharp and HarfBuzzSharp, native libraries, for images and text shaping, and the rasterizer (M25) Skia (ADR 43).
+- Managed core: no native binary, browser or external process: The core has no native dependency, and one managed package of 95 KB, the contracts of its value objects. The HTML engine (M12) uses HarfBuzzSharp, a native library, for text shaping, and will use SkiaSharp, another, for images, and the rasterizer (M25) Skia (ADR 43).
 - Native AOT, documented: The core is written for Native AOT and trimming (invariant 1); verifying it on every corpus document is M23's.
 - Opens damaged files by rebuilding the index: Every repair is reported as a structured diagnostic; since M05, a repair writes a sound file, conservatively or as a rebuild, with a report of what was changed and what was lost.
 - Validation of received signatures: Since M04, without cryptography: what each signature covers and permits, and the changes made after it classified.

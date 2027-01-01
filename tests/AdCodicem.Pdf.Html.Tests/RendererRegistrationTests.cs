@@ -54,6 +54,7 @@ public class RendererRegistrationTests
             ["Renderer:Limits:MaxTotalStylesheetLength"] = "15",
             ["Renderer:Limits:MaxCustomPropertyExpansion"] = "16",
             ["Renderer:Limits:MaxSelectorDepth"] = "17",
+            ["Renderer:Limits:MaxShapingStepsPerCharacter"] = "18",
         }).Build();
         using var alone = new ServiceCollection().AddPdfRenderer(configuration.GetSection("Renderer")).BuildServiceProvider();
         using var beside = new ServiceCollection().AddAdCodicemPdf(configuration).AddPdfRenderer().BuildServiceProvider();
@@ -78,6 +79,7 @@ public class RendererRegistrationTests
                 MaxTotalStylesheetLength = 15,
                 MaxCustomPropertyExpansion = 16,
                 MaxSelectorDepth = 17,
+                MaxShapingStepsPerCharacter = 18,
             });
         }
     }

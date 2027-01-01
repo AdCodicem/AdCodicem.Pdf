@@ -24,7 +24,7 @@ the next preview.
 
 - **No browser, no native PDF engine, no external process.** The core has no native dependency and one
   managed one, the 95 KB of contracts its value objects call, and the HTML engine is our own, written in C#: there is no headless browser to ship, start
-  and patch. It will use SkiaSharp and HarfBuzzSharp for images and text shaping; everything that needs a
+  and patch. It uses HarfBuzzSharp for text shaping and will use SkiaSharp for images; everything that needs a
   dependency lives in a satellite package you add knowingly.
 - **Memory follows what you read, not the size of the file.** Opening a document reads its index and its
   catalog, and decodes no page content: indexing a thousand-page document costs about 210 µs and 83 KB, and

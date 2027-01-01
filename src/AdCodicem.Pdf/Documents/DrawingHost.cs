@@ -236,14 +236,24 @@ internal abstract class DrawingHost(PdfGenerationOptions options, IFontProgramSo
             Inform(PdfDiagnosticCode.TextFallbackUsed, $"The font {name} draws {face.Fallback}, which no font the style asks for has.");
         }
 
-        if (face.IsThickened)
+        if (face.Imitations.HasFlag(GlyphImitations.Bold))
         {
             Inform(PdfDiagnosticCode.TextStyleSynthesized, $"The font {name} is drawn bolder than it is, for a style that asks for a bold it is not.");
         }
 
-        if (face.IsLeaned)
+        if (face.Imitations.HasFlag(GlyphImitations.Oblique))
         {
             Inform(PdfDiagnosticCode.TextStyleSynthesized, $"The font {name} is drawn slanted, for a style that asks for an italic or an oblique it is not.");
+        }
+
+        if (face.Imitations.HasFlag(GlyphImitations.SmallCapitals))
+        {
+            Inform(PdfDiagnosticCode.TextStyleSynthesized, $"The font {name} has no small capitals: its capitals are drawn smaller, for a style that asks for some.");
+        }
+
+        if (face.Imitations.HasFlag(GlyphImitations.Position))
+        {
+            Inform(PdfDiagnosticCode.TextStyleSynthesized, $"The font {name} lacks a superior or an inferior character: those it has are drawn smaller and moved, for a style that asks for one.");
         }
 
         void Inform(PdfDiagnosticCode code, string message) => _diagnostics.Add(PdfDiagnosticSeverity.Information, code, message);

@@ -10,7 +10,7 @@ public class UnicodeTablesGeneratorTests
     {
         var files = Generator.Generate(Generator.FindRepository(AppContext.BaseDirectory));
 
-        files.Should().HaveCount(7);
+        files.Should().HaveCount(8);
 
         foreach (var (path, text) in files)
         {

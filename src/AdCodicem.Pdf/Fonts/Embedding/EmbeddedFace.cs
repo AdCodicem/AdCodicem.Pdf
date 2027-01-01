@@ -20,11 +20,8 @@ internal sealed class EmbeddedFace(PdfFontFace face, OpenedFont opened) : IDispo
     /// <summary>Gets the characters drawn with this face for want of one the style asks for.</summary>
     public MissingCharacters Fallback { get; } = new();
 
-    /// <summary>Gets or sets a value indicating whether a bold was imitated with it.</summary>
-    public bool IsThickened { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether an oblique was.</summary>
-    public bool IsLeaned { get; set; }
+    /// <summary>Gets or sets what was imitated with it.</summary>
+    public GlyphImitations Imitations { get; set; }
 
     /// <summary>Gets a value indicating whether its file can no longer be read to its end: what was drawn with it can no longer be written.</summary>
     public bool IsLost => !opened.Program.IsSourceWhole;

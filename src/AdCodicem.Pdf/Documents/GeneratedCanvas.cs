@@ -130,7 +130,16 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
     }
 
     /// <inheritdoc/>
-    public void DrawGlyphs(PdfGlyphRun run, double x, double y, PdfTextStyle style)
+    public void DrawGlyphs(PdfGlyphRun run, double x, double y, PdfTextStyle style) => DrawGlyphs(run, x, y, style, GlyphImitations.None);
+
+    /// <summary>Draws a run of glyphs, imitating what its face lacks.</summary>
+    /// <param name="run">The run.</param>
+    /// <param name="x">Where it starts.</param>
+    /// <param name="y">Its baseline.</param>
+    /// <param name="style">How it looks; its font is that of the run.</param>
+    /// <param name="imitations">What of the style the face lacks: a bold and an oblique are drawn here, and every one is reported.</param>
+    /// <param name="isFallback">Whether the style asks for another font, which lacks its characters: that is reported too.</param>
+    internal void DrawGlyphs(PdfGlyphRun run, double x, double y, PdfTextStyle style, GlyphImitations imitations, bool isFallback = false)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(style);
@@ -141,7 +150,7 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
 
         try
         {
-            DrawRun(run, x, y, style);
+            DrawRun(run, x, y, style, imitations, isFallback);
         }
         catch (PdfFontFormatException)
         {
@@ -150,7 +159,7 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
         }
     }
 
-    private void DrawRun(PdfGlyphRun run, double x, double y, PdfTextStyle style)
+    private void DrawRun(PdfGlyphRun run, double x, double y, PdfTextStyle style, GlyphImitations imitations, bool isFallback)
     {
         var face = _document.FaceOf(run.Face);
 
@@ -169,7 +178,17 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
 
         try
         {
-            _document.Glyphs.Draw(Writer, _document, face, run, x, y, style, _inherits || _shared);
+            _document.Glyphs.Draw(Writer, _document, face, run, x, y, style, imitations, _inherits || _shared);
+
+            if (isFallback)
+            {
+                // The spaces among them, every font has.
+                foreach (var word in run.Text.AsSpan().SplitAny(' ', '\u00A0'))
+                {
+                    face.Fallback.Add(run.Text.AsSpan(word));
+                }
+            }
+
             Writer.Restore();
         }
         catch

@@ -51,7 +51,7 @@ jobs:
         *.PageInsertPikepdfRefereeTests *.PageTreeRefereeTests *.PngPageRefereeTests
         *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests *.PikepdfStampRefereeTests *.PillowRefereeTests *.PyHankoRefereeTests *.PyHankoStampRefereeTests
         *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.PyMuPdfUpdateRefereeTests *.PyphenRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests
-        *.ShapedRunRefereeTests
+        *.ShapedRunRefereeTests *.ShapedTextRefereeTests
         *.SignedPartRefereeTests *.SplitPikepdfRefereeTests *.StructurePikepdfRefereeTests *.TiffPageRefereeTests *.VisualRefereeTests *.VisualReferenceTests *.WebFontRefereeTests *.WriteGuardRefereeTests
       # The remote corpus is kept between runs in the Actions cache, encrypted with this key (ADR 32, #204).
       # GitHub lets a pull request's run restore what its base branch cached, a fork's included, and a fork's

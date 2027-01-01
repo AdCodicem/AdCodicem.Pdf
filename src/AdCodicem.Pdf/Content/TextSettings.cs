@@ -9,6 +9,9 @@ internal static class TextSettings
     /// <summary>What an outline, and the edge of a box, is wide: this part of the size.</summary>
     internal const double OutlineRatio = 1 / 30d;
 
+    /// <summary>How much an imitated oblique leans: the tangent of 14 degrees, as CSS has it.</summary>
+    internal const double Lean = 0.2493;
+
     /// <summary>Sets the color, the font and the text state of <paramref name="style"/>.</summary>
     /// <param name="content">The content.</param>
     /// <param name="font">What names the font in it.</param>
@@ -62,6 +65,22 @@ internal static class TextSettings
         if (shared)
         {
             content.SetTextRise(0);
+        }
+    }
+
+    /// <summary>Starts or ends a bold the face lacks: its letters are stroked as well as filled, or their outline is twice as wide.</summary>
+    /// <param name="content">The content, whose stroking color and line width are those <see cref="Set"/> gives a text that strokes.</param>
+    /// <param name="style">How the text looks, which shows.</param>
+    /// <param name="isBold">Whether it starts.</param>
+    public static void SetBold(PdfContentWriter content, PdfTextStyle style, bool isBold)
+    {
+        if (style.Painting == PdfTextPainting.Outlined)
+        {
+            content.SetLineWidth(style.Size * OutlineRatio * (isBold ? 2 : 1));
+        }
+        else
+        {
+            content.SetTextRenderingMode(isBold ? PdfTextRenderingMode.FillAndStroke : PdfTextRenderingMode.Fill);
         }
     }
 }
