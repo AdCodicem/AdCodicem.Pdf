@@ -1,11 +1,14 @@
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Hyphenation;
 
 namespace AdCodicem.Pdf.Html;
 
 /// <summary>How HTML documents are rendered. Immutable, and safe to share.</summary>
 /// <remarks>
 /// <para>What a document says of its own pages and styles wins over what is said here.</para>
-/// <para>In progress: <see cref="Resources"/>, <see cref="Stylesheets"/> and <see cref="Resolution"/> are not read yet, and nothing reports it.</para>
+/// <para>
+/// In progress: <see cref="Resources"/>, <see cref="Stylesheets"/>, <see cref="Resolution"/> and <see cref="Hyphenator"/> are not read yet, and nothing reports it.
+/// </para>
 /// </remarks>
 public sealed record PdfRenderOptions
 {
@@ -59,6 +62,12 @@ public sealed record PdfRenderOptions
         get;
         init => field = value.Value > 0 ? value : throw new ArgumentException("The value is the default one, which is no resolution.", nameof(Resolution));
     } = (PdfResolution)300;
+
+    /// <summary>
+    /// Gets what cuts the words of the text a document asks it for, by <c>hyphens: auto</c>; null by default, where the options name none. Such a text is then cut at
+    /// its soft hyphens alone. <see cref="PdfRenderOptionsBuilder.HyphenateNothing"/> names one that cuts no word.
+    /// </summary>
+    public IPdfHyphenator? Hyphenator { get; init; }
 
     /// <summary>Gets how the PDF is written; <see cref="PdfGenerationOptions.Default"/> by default.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>

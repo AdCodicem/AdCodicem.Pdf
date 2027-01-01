@@ -93,6 +93,7 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderOptions.CreateBuilder().KeepMargins(-1), "margin");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderOptions.CreateBuilder().KeepMargins(0, 0, double.NaN, 0), "bottom");
         Refuses<ArgumentException>(() => PdfRenderOptions.CreateBuilder().AssumeResolution(default), "Resolution");
+        Refuses<ArgumentNullException>(() => PdfRenderOptions.CreateBuilder().HyphenateWith(null!), "hyphenator");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderOptions.CreateBuilder().KeepFindings(-1), "FindingCapacity");
         Refuses<ArgumentException>(() => PdfRenderOptions.CreateBuilder().AddStylesheetFile(string.Empty), "path");
         Refuses<ArgumentException>(() => _ = new PdfRenderOptions { Stylesheets = [null!] }, "Stylesheets");
