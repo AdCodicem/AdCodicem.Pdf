@@ -127,6 +127,23 @@ public sealed partial class PdfDocument
         Annotations.Placed(before);
     }
 
+    /// <summary>Takes the marks put on the pages whose objects are <paramref name="removed"/>, which the document no longer lists, out of its structure.</summary>
+    /// <exception cref="PdfLimitExceededException">A limit was reached, and the document was opened to throw on one: their elements stay, empty.</exception>
+    internal void TakeMarksOutOfStructure(ReadOnlySpan<PdfObjectId> removed)
+    {
+        var put = AnnotationsOf(removed.ToArray().Select(static page => page.Number), id: null);
+
+        try
+        {
+            MarkAnnotations.TakeOutOfStructure(this, [.. put.Select(static pair => pair.Annotation)]);
+        }
+        catch (PdfLimitExceededException)
+        {
+            // Refused again where the caller asked for it.
+            _reader.Guard.Reach(PdfLimit.ContentCheck, "The document's structure holds more than may be read to take the marks of pages removed out of it: their elements stay, empty.", 0);
+        }
+    }
+
     /// <summary>
     /// Forgets the marks put on the pages whose objects are <paramref name="removed"/>, which the document no longer lists, and lets go of what only they
     /// brought (<see cref="Unmark"/>).

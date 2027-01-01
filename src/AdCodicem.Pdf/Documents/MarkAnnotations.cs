@@ -91,7 +91,7 @@ internal sealed class MarkAnnotations
         }
 
         HashSet<PdfObjectId> removed = [.. annotations.Select(static taken => taken.Annotation)];
-        document.TakeOutOfStructure(removed, () => TakeOutOfStructure(document, removed));
+        TakeOutOfStructure(document, removed);
         HashSet<PdfObjectId> pages = [.. annotations.Select(static taken => taken.Page)];
 
         foreach (var id in pages)
@@ -147,8 +147,16 @@ internal sealed class MarkAnnotations
         }
     }
 
-    /// <summary>Takes annotations out of the document's structure; nothing where that fails.</summary>
-    private static void TakeOutOfStructure(PdfDocument document, HashSet<PdfObjectId> removed)
+    /// <summary>Takes annotations that marks are out of the document's structure; nothing where that fails.</summary>
+    public static void TakeOutOfStructure(PdfDocument document, HashSet<PdfObjectId> removed)
+    {
+        if (removed.Count > 0)
+        {
+            document.TakeOutOfStructure(removed, () => PruneStructure(document, removed));
+        }
+    }
+
+    private static void PruneStructure(PdfDocument document, HashSet<PdfObjectId> removed)
     {
         if (AnnotationTag.Holds(document))
         {
