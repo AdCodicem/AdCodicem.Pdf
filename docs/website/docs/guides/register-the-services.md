@@ -29,7 +29,7 @@ public sealed class UploadChecker(IPdfReader reader, IPdfValidator validator)
 
 ## Register every service
 
-One call registers the ten services with their default options:
+One call registers every service of the core with its default options:
 
 ```csharp
 builder.Services.AddAdCodicemPdf();
@@ -62,12 +62,20 @@ builder.Services.AddPdfRepairer(repairer => repairer.Rebuild());
 builder.Services.AddPdfReader();
 ```
 
+`IPdfRenderer`, which [renders HTML](html-to-pdf.md), is in a package of its own, `AdCodicem.Pdf.Html`, and is registered by its own method, beside the
+others or alone. It draws with the fonts registered, or with the Liberation ones where none is:
+
+```csharp
+builder.Services.AddAdCodicemPdf(builder.Configuration.GetSection("AdCodicem:Pdf"));
+builder.Services.AddPdfRenderer(renderer => renderer.OnPagesOf(PdfPageSize.Letter));
+```
+
 Options given whole replace every option set before them, by a configuration section or a callback too; a callback
 changes what it names, and a registration without options keeps them all.
 
 ## Set the options in appsettings.json
 
-Give the section that holds the options. Its `Reader`, `Validator`, `Repairer`, `Assembler`, `Splitter`, `Imposer`, `Unpacker`, `Generator`, `Stamper`, `Annotator` and `Fonts` sections set each service's
+Give the section that holds the options. Its `Reader`, `Validator`, `Repairer`, `Assembler`, `Splitter`, `Imposer`, `Unpacker`, `Generator`, `Stamper`, `Annotator`, `Renderer` and `Fonts` sections set each service's
 options, under the names of their properties; a section you leave out keeps its defaults. The `Assembler` section sets the
 options that describe an application's policy — the reader's options its parts are opened under, and what becomes of
 signed and certified parts, colliding fields and the structure —; those that describe the documents it makes, such as the
@@ -77,7 +85,7 @@ and the save options are set in code. The assembler opens its parts under its ow
 the `Reader` section's: give the limits in both where both read untrusted files. The `Unpacker` section names every option of
 the unpacker: `ScratchStorage` is the path of a directory, and `AssemblyOptions` a section with the keys of `Assembler`,
 which the unpacker does not read. The `Generator` section sets the version written, the language, the compression and what becomes of a missing
-character; what a document says of itself is set in code. The `Stamper` section sets `Conformance`, to `RefuseConformanceLoss` or `RemoveBrokenClaims`, and `ReplacesMarks`; the `Annotator` section, `Conformance` alone. The `Fonts` section sets `EmbedRestrictedFonts` and `Limits`; the fonts are [registered in code](registering-fonts.md).
+character; what a document says of itself is set in code. The `Stamper` section sets `Conformance`, to `RefuseConformanceLoss` or `RemoveBrokenClaims`, and `ReplacesMarks`; the `Annotator` section, `Conformance` alone. The `Renderer` section sets `Resolution`, `Generation`, whose keys are those of `Generator`, `FindingCapacity`, `Limits` and `ThrowOnLimit`; the pages, the stylesheets and where resources come from are set in code. The `Fonts` section sets `EmbedRestrictedFonts` and `Limits`; the fonts are [registered in code](registering-fonts.md).
 
 ```json
 {
@@ -97,13 +105,13 @@ character; what a document says of itself is set in code. The `Stamper` section 
 builder.Services.AddAdCodicemPdf(builder.Configuration.GetSection("AdCodicem:Pdf"));
 ```
 
-`AddPdfReader`, `AddPdfValidator`, `AddPdfRepairer`, `AddPdfAssembler`, `AddPdfSplitter`, `AddPdfImposer`, `AddPdfUnpacker`, `AddPdfFontRegistry`, `AddPdfGenerator`, `AddPdfStamper` and `AddPdfAnnotator` take one service's section the same way. A callback given with
+`AddPdfReader`, `AddPdfValidator`, `AddPdfRepairer`, `AddPdfAssembler`, `AddPdfSplitter`, `AddPdfImposer`, `AddPdfUnpacker`, `AddPdfFontRegistry`, `AddPdfGenerator`, `AddPdfStamper`, `AddPdfAnnotator` and `AddPdfRenderer` take one service's section the same way. A callback given with
 the section applies after it, so code can still adjust what the configuration set.
 
-Inside the `Reader`, `Validator`, `Repairer`, `Assembler`, `Splitter`, `Imposer`, `Unpacker`, `Fonts`, `Generator`, `Stamper` and `Annotator` sections, a misspelled key is an error, not a key silently ignored:
+Inside the `Reader`, `Validator`, `Repairer`, `Assembler`, `Splitter`, `Imposer`, `Unpacker`, `Fonts`, `Generator`, `Stamper`, `Annotator` and `Renderer` sections, a misspelled key is an error, not a key silently ignored:
 resolving the service throws an `InvalidOperationException` that names the key's path and the keys the options have.
 So does a value of the wrong kind, or one the option refuses. A section of another name is left to the packages that
-extend the library, so check the spelling of those ten: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)
+extend the library, so check the spelling of those twelve: a misspelled one leaves its service's options as they were. The [`PdfServiceCollectionExtensions`](../reference/api/Microsoft.Extensions.DependencyInjection.PdfServiceCollectionExtensions.md)
 reference lists the keys of each section.
 
 ## Check the options at startup

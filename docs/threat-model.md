@@ -98,12 +98,13 @@ Where a byte from outside the caller's code enters today:
 | Image files | `PdfAssemblyPart.FromImage`, `IPdfPageCollection.InsertImage` | The headers of a JPEG, JPEG 2000, TIFF or PNG file, a TIFF file's directories among them, read by the library's own parsers; its coded data copied, never decoded, but for the TIFF and PNG images that must be encoded otherwise, whose samples are decoded a row at a time ([*Pages and assembly*](#pages-and-assembly)) |
 | What a document derives | `IPdfDocument.Pages` and its `PdfPage`s, `IPdfPageCollection.Labels`, `IPdfDocument.Attachments` and `PdfAttachment.OpenRead` | Values the file chose — inherited boxes, rotations, labels, file names and descriptions, an embedded file's bytes — handed to the caller's code ([*Pages and assembly*](#pages-and-assembly)) |
 | Messages | `PdfDiagnostic.Message` and `ToString`, `PdfValidationFinding.Message` and `ToString`; the `ToString` of the objects a document hands out — `PdfName`, `PdfDictionary`, `PdfStream`, `PdfString`, `PdfReal` | Text that quotes names and keywords from the file, escaped and cut; a string's text, escaped and cut; a real's shortest decimal |
+| HTML | `IPdfRenderer.RenderAsync`, from a text, a file, a stream or sections | A document, a template filled with what others typed among them ([*HTML*](#html)) |
 | The text of a code, and the text that asks for one | `SwissQrBill.FromPayload`, `CheckPayload`; `Gs1Data.Parse`, `Check`, `ParseLabel`; `BarcodeSpecification.Parse`, `Check` | What a scanner read in a code anyone may have drawn; GS1 data and a specification a user typed ([*Barcodes*](#barcodes)) |
 | Font programs | `PdfFontProgram.Open`, internal: `adpdf fonts` alone opens those a document embeds ([M08]), and `PdfFontRegistry` the font files, the folders and the bytes its caller gives | The bytes of a font a document embeds or a caller gives: its directory, metrics, names and character maps ([*Font programs*](#font-programs)) |
 | A save's metadata | `PdfDocument.Save`, in PDF 2.0 output or when the change set touches `/Info` or the metadata stream | The catalog's XMP packet, decoded under the stream guards and parsed as XML with no document type, no resolver and no entity ([*Rewriting a document*](#rewriting-a-document)); values carried between it and `/Info`, escaped one way and encoded through `PdfString.FromText` the other |
 | The validator | `PdfValidator.Validate` | The same document, plus bytes the validator reads itself: the file's tail, each entry's header read as a load reads it, object stream headers, and each member whose bytes hold `stream`, parsed as a load parses it |
 
-Every surface still to come adds a boundary of its own: HTML, CSS and template data, the resource loader, the pixels of an image, content streams, XML other than XMP, encryption, signatures and the network, DOCX packages and e-mail.
+Every surface still to come adds a boundary of its own: CSS, the resource loader, the pixels of an image, content streams, XML other than XMP, encryption, signatures and the network, DOCX packages and e-mail.
 *Surfaces still to come* lists each one.
 
 ## Defenses every surface shares
@@ -1265,6 +1266,22 @@ stream guards, or from a file the caller names; either is hostile.
 | Fonts that each make much memory of few bytes, measured in turn | What the fonts measured last hold is 32 MB together, or one font's (`FontMeasuresCache`), and a web font is held for its character map and its advances alone (`DecodedFontSource`) | `FontRegistryTests`, `FontRegistryMemoryTests` | No |
 | A subset many times the size of its font, or long to make: glyphs or subroutines that share their bytes, a long glyph drawn for texts without number, thousands of glyphs that each call the same endless subroutine or are composed of it | A glyph runs and is copied once however many texts it stands for: the others are a composite of it past 4,096 bytes, or 1 MB in all (`TrueTypeSubsetWriter`), or call it as a subroutine (`CffSubsetWriter.Share`). What a CFF subset copies is counted against the font's length and 1 MB, and what it writes besides against `MaxFontLength` (`CffSubsetWriter.Allowance`), where a glyph written whole stops too. What its glyphs run together is counted against the font's length and 1 KB for each of `MaxCharstringOperations` (`CffSubroutineUse.Run`). 65,535 glyphs at most, the format's own (`FontSubsetter`) | `FontSubsetterTests`, `CffSubsetTests` | Yes |
 | A font that does not hold together made a failure of the document | `PdfFontFormatException` for a source that holds no font, reports for the rest | `FontPropertyTests` | Yes |
+
+## HTML
+
+M12 is opening it, a part at a time; what is not written yet is in *Surfaces still to come*. An HTML document is often a template filled with what others typed, so all of it is hostile.
+
+- **No script is run**, and none can be: the engine has nothing that would. AngleSharp is built with scripting off, so the content of a `noscript` is the document's (`DocumentReader`).
+- **Nothing a document names is opened or fetched**: no address is followed yet, a stylesheet's or an image's among them.
+- **The nodes are walked without recursion** (`ContentWalk`), so that elements nested as deep as one wishes take no stack: HTML's parser bounds no depth. What a shown element does to its text, whether
+  it is bold or how large it is, is kept within what a page can hold (`TextLook`).
+- **Pages are bounded** by `PdfRenderLimits.MaxPages`, checked before a page is added (`PageFlow`): what comes after is left out and reported. A document in sections stops being read there.
+- **The findings kept are bounded** by `PdfRenderOptions.FindingCapacity`, and say nothing of what the document holds: a place, never a quote (`RenderFindings`, `ScriptFinder`).
+- **Cancellation is seen** once for each page and every 4,096 nodes (`RenderOperation`).
+
+Open until M12.1 closes: the length of a document given whole, which its caller holds already, and the work the parser does for it, which no option bounds.
+
+`PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these.
 
 ## The command line
 

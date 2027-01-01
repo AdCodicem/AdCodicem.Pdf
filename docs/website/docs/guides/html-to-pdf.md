@@ -1,0 +1,86 @@
+---
+title: Render HTML as PDF
+description: Turn an HTML text, file or stream into a PDF, render a long document section by section, choose its pages and its fonts, and read what was drawn otherwise than written.
+---
+
+# Render HTML as PDF
+
+:::warning In progress
+
+The engine is being built, and its previews follow it. Today it lays out the **text** of a document, in lines that fill its pages, with the fonts and the sizes HTML
+gives headings, emphasis and code. Styles, images, tables, lists and links are **not drawn yet**, and the stylesheets and the resources the options name are not
+read yet. The [roadmap](/project/roadmap) says what comes when.
+
+:::
+
+Install `AdCodicem.Pdf.Html`, then give `PdfRenderer` the HTML and a stream:
+
+```csharp
+using AdCodicem.Pdf.Html;
+
+var renderer = new PdfRenderer();
+
+await using var output = File.Create("invoice.pdf");
+var result = await renderer.RenderAsync(HtmlSource.FromText("<h1>Invoice 42</h1><p>Total: €1,200.00</p>"), output);
+```
+
+There is no browser behind it and no other process. One renderer serves every thread: keep it, or [register it](register-the-services.md#register-one-service).
+
+The stream is written as the pages are made, with asynchronous writes alone, so an HTTP response can be given; it is left open. A render that fails or is canceled leaves in it
+what was written so far, which is no PDF: discard it.
+
+## Give the document another way
+
+```csharp
+HtmlSource.FromFile("invoice.html");
+HtmlSource.FromStream(() => blob.OpenRead());
+HtmlSource.FromStream(() => blob.OpenRead(), Encoding.Latin1);
+```
+
+A file or a stream is read in the encoding it says, in a byte order mark or a `<meta charset>`; name one where you know better.
+
+A document too long to hold in memory is given in sections, each made, laid out and let go before the next:
+
+```csharp
+var source = HtmlSource.FromSections("<html lang=\"en\"><title>Ledger</title>", entries.Select(entry => $"<p>{WebUtility.HtmlEncode(entry.Label)}</p>"));
+```
+
+Encode what you put in a template, as here: it is HTML like any other, and what a person typed can hold markup.
+
+## Choose the pages
+
+```csharp
+var renderer = new PdfRenderer(options => options
+    .OnPagesOf(PdfPageSize.Letter)
+    .KeepMargins(72));
+```
+
+Pages are A4 with margins of 2 cm unless you say otherwise.
+
+## Choose the fonts
+
+[Register fonts](registering-fonts.md) and give the registry to the renderer. Say which of them stand for the families HTML falls back to, `serif` above all, which a document that names
+none is drawn with:
+
+```csharp
+var fonts = new PdfFontRegistry(fonts => fonts.AddFolder("fonts").UseForSerif((PdfFontFamily)"Source Serif 4"));
+var renderer = new PdfRenderer(fonts);
+```
+
+Given none, it draws with the Liberation fonts.
+
+## Read what was found
+
+```csharp
+foreach (var finding in result.Report.Findings)
+{
+    Console.WriteLine(finding);
+}
+```
+
+A document that asks for what the engine does not do is rendered without it, and the report says what and where. `result.PageCount` is how many pages it has. [Diagnostics](../reference/diagnostics.md#codes-a-render-reports)
+lists the codes; `result.Report.ToJson()` keeps the report whole.
+
+Scripts are never run, and each is reported: give the renderer the HTML as it is once your page is made.
+
+A document longer than [the limits](../reference/render-limits.md) allow is cut and reported; ask for an exception with `ThrowOnLimit()` where half a document is worse than none.

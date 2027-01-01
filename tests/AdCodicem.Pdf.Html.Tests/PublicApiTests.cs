@@ -1,5 +1,3 @@
-using System.Reflection;
-
 namespace AdCodicem.Pdf.Html.Tests;
 
 /// <summary>
@@ -10,5 +8,5 @@ public class PublicApiTests
 {
     [Fact]
     public void The_public_api_of_the_package_is_its_baseline() =>
-        PublicApiBaseline.Hold("AdCodicem.Pdf.Html", Assembly.Load("AdCodicem.Pdf.Html"));
+        PublicApiBaseline.Hold("AdCodicem.Pdf.Html", typeof(PdfRenderer).Assembly);
 }

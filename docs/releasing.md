@@ -29,7 +29,7 @@ prefix; the font set's package followed on 2026-09-27, unclaimed that day too.
 | `AdCodicem.Pdf.Docx` | DOCX to HTML | M31 |
 
 The first packages shipped on **2026-09-19**: `AdCodicem.Pdf` `0.1.1-preview.10` and following, previews from
-`main`. The thirteen other identifiers are still unclaimed, and ship with the milestones above.
+`main`. The other identifiers are still unclaimed, and ship with the milestones above.
 
 **The `AdCodicem.*` prefix is reserved** on nuget.org: by 2026-09-26 its search API marks `AdCodicem.Pdf` as
 verified. Nobody else can publish under the name, and every package under it shows a verified owner — on
