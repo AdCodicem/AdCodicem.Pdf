@@ -25,9 +25,11 @@ covers, what it allows after it and what later revisions changed, without any cr
 document written sound, with what was changed and what was lost — and a document's pages — turned, removed, moved and
 extracted — and assembly — several documents made one, with their bookmarks, labels, forms, layers, attachments and
 structure, and a report of whatever could not be carried — and generation — a new document made page by page, its text drawn with the
-standard fonts or with registered ones, embedded and cut down to what is shown — are built and tested, and the command-line tool,
+standard fonts or with registered ones, embedded and cut down to what is shown — and annotations — comments, stamps and links listed, added, removed or
+drawn into their pages — and layers — read, added, removed or flattened — are built and tested, and the command-line tool,
 [`adpdf`](reference/tool/index.md), describes, validates, repairs, merges and collates files, makes them of images, draws barcodes and QR-bills, lists
-their fonts, stamps and numbers their pages, brings them to a size or lays them on sheets, and edits their pages, bookmarks and attachments, from a shell; the HTML engine is ahead, and any minor version may still change the API. The
+their fonts, stamps and numbers their pages, brings them to a size or lays them on sheets, edits their pages, bookmarks and attachments, lists, adds, removes and flattens their
+annotations, and lists and removes their layers, from a shell; the HTML engine is ahead, and any minor version may still change the API. The
 [roadmap](/project/roadmap) says what exists and what does not, and [status](/project/status) says where the work
 actually stands today.
 
@@ -106,7 +108,7 @@ satellite brings the PDF/A and PDF/UA profiles.
 | Package | Contents | Available |
 |---|---|---|
 | `AdCodicem.Pdf.Abstractions` | The core's contracts: the service interfaces, the object model, the options, the reports and the diagnostics | Published, with `AdCodicem.Pdf` |
-| `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, assembly, fonts, logical structure, security, extraction, redaction | Published — each preview carries what `main` held the week it was made: the reader, validation, saving, revisions and signatures, repair, pages, assembly, generation and fonts so far |
+| `AdCodicem.Pdf` | Object model, lazy reader, validation, streaming writer, revisions, pages, assembly, fonts, logical structure, security, extraction, redaction | Published — each preview carries what `main` held the week it was made: the reader, validation, saving, revisions and signatures, repair, pages, assembly, generation, fonts, annotations and layers so far |
 | `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf` | Published since M06: Native AOT for Linux x64 (glibc and musl), Windows x64 and macOS Arm64, framework-dependent elsewhere; its executables are attached to every release since #1036 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | Published, from M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Published, from M10: [QR Code, Data Matrix, PDF417, Code 128, EAN, UPC, GS1 data in three of them, the SEPA credit transfer and the Swiss QR-bill](reference/barcodes.md) so far |

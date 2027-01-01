@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>The icon a note is shown as, its <c>/Name</c> (ISO 32000-2, 12.5.6.4, table 175): the name, without its slash.</summary>
 /// <remarks>
-/// The named values are those the standard lists. A file may write another name, which reads as itself.
+/// The named values are those the standard lists. A file may write another name, which reads as itself. One longer than 127 bytes, the longest ISO 32000-1
+/// has a reader take, reads as <see cref="Note"/>.
 /// </remarks>
 [ValueObject<string>(MaxLength = 127, ExplicitConversionFromValue = true, Description = "The icon a note is shown as, such as Comment.")]
 public readonly partial struct PdfNoteIcon : IValueObjectValidator<string>

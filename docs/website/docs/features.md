@@ -83,7 +83,7 @@ the next preview.
 | Watermarks, stamps, headers, footers, overlay, N-up and imposition on existing documents | ✅ Available |
 | Exhibit stamps ("Pièce n° 12") and Bates numbering, tagged as artifacts so accessible files stay so | ✅ Available |
 | Vector barcodes and payment codes: QR, Data Matrix, PDF417, Code 128, GS1-128, EAN, UPC, SEPA QR, Swiss QR-bill | ✅ Available |
-| Annotations with generated appearances, selective flattening, and optional content (layers) | 📅 Planned — M11 |
+| Annotations with generated appearances, selective flattening, and optional content (layers) | ✅ Available |
 | Legal case files: a piece model, the inventory of exhibits, court-portal presets, e-mail to PDF | 📅 Planned — M18 |
 
 ### HTML to PDF

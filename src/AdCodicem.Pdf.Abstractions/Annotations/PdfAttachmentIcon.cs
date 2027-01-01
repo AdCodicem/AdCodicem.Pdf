@@ -6,7 +6,8 @@ namespace AdCodicem.Pdf.Annotations;
 /// <summary>The icon a file pinned on a page is shown as, its <c>/Name</c> (ISO 32000-2, 12.5.6.15, table 187): the name, without its slash.</summary>
 /// <remarks>
 /// The named values are those viewers use. The two a table of ISO 32000-1 prints otherwise, <c>GraphPushPin</c> and <c>PaperclipTag</c>, read as the icons
-/// they are: a push pin and a paper clip. A file may write another name, which reads as itself.
+/// they are: a push pin and a paper clip. A file may write another name, which reads as itself. One longer than 127 bytes, the longest
+/// ISO 32000-1 has a reader take, reads as <see cref="PushPin"/>.
 /// </remarks>
 [ValueObject<string>(MaxLength = 127, ExplicitConversionFromValue = true, Description = "The icon a file pinned on a page is shown as, such as Paperclip.")]
 public readonly partial struct PdfAttachmentIcon : IValueObjectNormalizer<string>, IValueObjectValidator<string>

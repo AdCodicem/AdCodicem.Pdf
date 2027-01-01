@@ -31,13 +31,14 @@ The layer's text, images, drawings and annotations are taken out of every page. 
 
 ## Check that nothing was left
 
-A damaged page is left as it is, and its layer with it. The report says so:
+A damaged page is left as it is, and its layer with it. A form field in the layer stays in the form with its value, hidden. The report says both:
 
 ```csharp
 foreach (var entry in result.Report.Entries.Where(entry =>
-    entry.Code == PdfOperationCode.LayerContentUnreadable || entry.Code == PdfOperationCode.LayerInlineImageGuessed))
+    entry.Code == PdfOperationCode.LayerContentUnreadable || entry.Code == PdfOperationCode.LayerInlineImageGuessed
+    || entry.Code == PdfOperationCode.LayerFieldHidden))
 {
-    Console.WriteLine($"Page {entry.PageIndex}: {entry.Message}");
+    Console.WriteLine($"Page {(int)entry.PageIndex! + 1}: {entry.Message}");
 }
 ```
 
@@ -45,7 +46,8 @@ The other entries are listed in the [report codes](../reference/annotation-and-l
 
 If what you remove must not be found again, do not save an
 [incremental update](save-a-document.md): it keeps the whole file as it was, the layer included. The full rewrite, the default, does not. What the program that made the
-document keeps for itself, attachments and metadata are not looked at: they may tell what the layer held.
+document keeps for itself, attachments, metadata, page templates and the icons of a button that nothing draws are not looked at: they may tell what the layer held. So
+may a pattern or a font the rest of the page still names.
 
 ## Flatten the layers
 

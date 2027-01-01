@@ -68,10 +68,14 @@ foreach (var entry in result.Report.Entries)
 
 An incremental update leaves the annotations, and their text, in the bytes before it. Save a full rewrite, which is the default, to send the document without them.
 
+A redaction that was marked and not applied is drawn as any other annotation: its outline becomes part of the page, and what is under it stays in the document.
+
 ## Flatten a signed document
 
 Flattening changes what the pages hold, as [a stamp](stamps-and-watermarks.md) does. A certification refuses it, even one that lets comments be added; after an approval signature,
 save it as an incremental update, and the report says the signature does not cover it.
+
+What becomes of the logical structure of a tagged document is in [Annotations in tagged documents](../concepts/annotations-in-tagged-documents.md#annotations-drawn-into-the-page).
 
 ## Lay pages on sheets with their comments
 

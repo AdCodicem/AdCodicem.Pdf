@@ -169,7 +169,7 @@ What a page could not take from its file, or took otherwise, is an entry of the 
 ```csharp
 foreach (var entry in report.Entries.Where(entry => entry.Code == PdfOperationCode.ImageResolutionAssumed))
 {
-    Console.WriteLine($"Page {entry.PageIndex}: {entry.Message}");
+    Console.WriteLine($"Page {(int)entry.PageIndex! + 1}: {entry.Message}");
 }
 ```
 

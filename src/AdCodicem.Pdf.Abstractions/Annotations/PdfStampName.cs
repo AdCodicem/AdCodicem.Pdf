@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>What a stamp annotation says it is, its <c>/Name</c> (ISO 32000-2, 12.5.6.12, table 184): the name, without its slash.</summary>
 /// <remarks>
-/// The named values are those the standard lists. A file may write another name, which reads as itself: Acrobat gives each of its own stamps one.
+/// The named values are those the standard lists. A file may write another name, which reads as itself: Acrobat gives each of its own stamps one. One longer than 127
+/// bytes, the longest ISO 32000-1 has a reader take, reads as <see cref="Draft"/>.
 /// </remarks>
 [ValueObject<string>(MaxLength = 127, ExplicitConversionFromValue = true, Description = "What a stamp annotation says it is, such as Approved.")]
 public readonly partial struct PdfStampName : IValueObjectValidator<string>

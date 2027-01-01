@@ -32,7 +32,7 @@ public closed record PdfMarkupAnnotation : PdfAnnotation
 
     /// <summary>
     /// Gets what this annotation, an answer that is only that, says of its <see cref="Parent"/>: that it is accepted, for one; null for an annotation that
-    /// is no such answer.
+    /// is no such answer, and for one that names a model (<c>/StateModel</c>) and leaves its state out.
     /// </summary>
     public PdfReviewState? State { get; internal init; }
 }

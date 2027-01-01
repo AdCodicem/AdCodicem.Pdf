@@ -105,7 +105,7 @@ PdfSaveResult result = document.Save("normalized.pdf");
 
 foreach (var entry in result.Report.Entries)
 {
-    Console.WriteLine($"{entry.Code}: {entry.Message} (page {entry.PageIndex})");
+    Console.WriteLine($"{entry.Code}: {entry.Message} (page {(int?)entry.PageIndex + 1})");
 }
 ```
 

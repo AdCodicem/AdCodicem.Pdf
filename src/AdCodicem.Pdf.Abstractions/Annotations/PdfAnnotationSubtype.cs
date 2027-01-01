@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.Annotations;
 
 /// <summary>What kind of annotation one is, its <c>/Subtype</c> (ISO 32000-2, 12.5.6.1, table 171): the name, without its slash.</summary>
 /// <remarks>
-/// The named values are those the table lists. A file may write another name, which reads as itself.
+/// The named values are those the table lists. A file may write another name, which reads as itself. One longer than 127 bytes, the longest ISO 32000-1 has
+/// a reader take, is read as none.
 /// </remarks>
 [ValueObject<string>(MaxLength = 127, ExplicitConversionFromValue = true, Description = "What kind of annotation one is, such as Highlight or Link.")]
 public readonly partial struct PdfAnnotationSubtype : IValueObjectValidator<string>

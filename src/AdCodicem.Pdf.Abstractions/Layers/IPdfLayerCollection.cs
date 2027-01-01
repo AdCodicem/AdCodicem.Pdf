@@ -106,8 +106,9 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// </para>
     /// <para>
     /// <b>The file.</b> An incremental update keeps what the file held before it: save a full rewrite for what was removed to leave the file. What a program keeps for
-    /// itself (<c>/PieceInfo</c>), the attachments and the metadata are not looked at: they may tell what a layer held. A signature that certifies the document
-    /// does not allow the change.
+    /// itself (<c>/PieceInfo</c>), the attachments and the metadata are not looked at: they may tell what a layer held. Nor are the page templates and the icons of a
+    /// button that no appearance draws. A pattern or a font that what is left of the content still names stays, though nothing is painted with it any more. A signature
+    /// that certifies the document does not allow the change.
     /// </para>
     /// </remarks>
     /// <param name="layer">A layer of the document.</param>

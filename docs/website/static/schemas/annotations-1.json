@@ -80,12 +80,12 @@
           "type": "string"
         },
         "at": {
-          "description": "When it was made, or last changed where it does not say.",
+          "description": "When it was made, or last changed where it does not say. Left out where the file gives no date, or writes it as a text that is none, as ISO 32000 allows.",
           "type": "string",
           "format": "date-time"
         },
         "modified": {
-          "description": "When it was last changed, where that is not when it was made.",
+          "description": "When it was last changed, where that is not when it was made. Left out where the file writes a text that is no date, as ISO 32000 allows.",
           "type": "string",
           "format": "date-time"
         },

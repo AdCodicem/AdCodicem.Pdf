@@ -170,7 +170,8 @@ public interface IPdfAnnotator
     /// leading to nothing (<see cref="PdfOperationCode.AnnotateTagKept"/>). What stays on the page names it no more
     /// (<see cref="PdfOperationCode.AnnotateReferenceDropped"/>), but for a script, which is not read. An incremental update leaves it in the bytes
     /// of the revisions before it, as it does anything taken out; a full rewrite does not write it, unless another page lists it too. What names it from
-    /// another page, or from the document, names nothing from then on.
+    /// another page, or from the document, names nothing from then on. Each call reads the page's annotations again: to take out many of them, use
+    /// <see cref="Remove(IPdfDocument, PdfAnnotationFilter)"/> and <see cref="PdfAnnotationFilterBuilder.Matching"/>.
     /// </remarks>
     /// <param name="document">The document, opened by the library's own reader.</param>
     /// <param name="annotation">The annotation, as <see cref="IPdfDocument.Annotations"/> or <see cref="Add"/> gave it.</param>
@@ -192,6 +193,7 @@ public interface IPdfAnnotator
     /// Elements of the logical structure share the same lists, for more than
     /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again: nothing changed.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     int Remove(IPdfDocument document, PdfAnnotation annotation);
 
     /// <summary>Takes the annotations of a filter out of their pages, each as <see cref="Remove(IPdfDocument, PdfAnnotation)"/> does.</summary>
@@ -220,6 +222,7 @@ public interface IPdfAnnotator
     /// Pages share arrays of annotations, or elements of the logical structure the same lists, for more than
     /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again: nothing changed.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     int Remove(IPdfDocument document, PdfAnnotationFilter filter);
 
     /// <summary>
@@ -258,6 +261,7 @@ public interface IPdfAnnotator
     /// Pages share arrays of annotations, or annotations the points or the text they are drawn from, for more than
     /// <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again; or the zigzags drawn have as many strokes: nothing changed.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     int DrawMissingAppearances(IPdfDocument document, PdfAnnotationFilter filter);
 
     /// <summary>Draws annotations into the pages they are on, where a viewer shows them, and takes them out: what is seen stays seen, and is no longer an annotation.</summary>
@@ -274,6 +278,10 @@ public interface IPdfAnnotator
     /// appearance the library draws none for (<see cref="PdfOperationCode.FlattenNoAppearance"/>).
     /// </para>
     /// <para>A mark that is an annotation (<see cref="PdfMark.Visibility"/>) is the page's from then on: <see cref="IPdfStamper.Find"/> does not give it, and <see cref="IPdfStamper.Remove"/> leaves it.</para>
+    /// <para>
+    /// In a tagged document, a drawing that holds words, a free text or a stamp, takes the place its annotation had in the logical structure, and is read there; any other
+    /// drawing is out of the structure, as decoration is.
+    /// </para>
     /// <para>On a signed document, this changes the pages, as a stamp does: a certification forbids it, where it may allow annotations.</para>
     /// </remarks>
     /// <param name="document">The document, opened by the library's own reader.</param>
@@ -300,5 +308,6 @@ public interface IPdfAnnotator
     /// they are drawn from, for more than <see cref="PdfReaderLimits.MaxContentCheckLength"/> lets be gone through again; or the zigzags drawn have as many
     /// strokes: nothing changed.
     /// </exception>
+    /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     int Flatten(IPdfDocument document, PdfFlattenOptions? options = null);
 }

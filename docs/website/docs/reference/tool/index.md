@@ -399,6 +399,7 @@ notes left out. `annotations FILE add` reads the same form, written by hand too:
 
 ```json
 {
+  "version": 1,
   "annotations": [
     {
       "page": 1,
@@ -407,7 +408,10 @@ notes left out. `annotations FILE add` reads the same form, written by hand too:
       "by": "Me Martin",
       "saying": "To be checked against the annex",
       "at": "2027-03-03T10:30:00+01:00",
-      "replies": [{ "by": "Me Durand", "saying": "Checked" }, { "by": "Me Durand", "state": "Accepted" }]
+      "replies": [
+        { "page": 1, "by": "Me Durand", "saying": "Checked" },
+        { "page": 1, "by": "Me Durand", "state": "Accepted" }
+      ]
     },
     { "page": 2, "type": "FreeText", "area": [72, 600, 300, 640], "saying": "Draft of 3 March" },
     { "page": 2, "type": "Link", "area": [72, 500, 300, 512], "target": { "uri": "https://example.com" } }
@@ -437,7 +441,7 @@ what it leaves out is as the library writes it by default.
   its type, a value of another type, a date without its offset, an annotation without its `page` or its `type`, a list whose `isComplete` is `false`, which a limit of the reader cut. What an annotation that is left out, or an answer, says of where it lies is not looked into. Refused
   too are a page the document lacks, and a `name` one of the page's annotations has:
   a list that names its annotations is not added twice.
-- **`object`, `appearance` and the `Popup` windows** are passed over: the document gives its own. A look a list does not say, such as the font of a free text, its size or its turn, is the library's.
+- **`object`, `appearance` and the `Popup` windows** are passed over: the document gives its own. A look a list does not say, such as the font of a free text, its size or its turn, or the dashes of a line, is the library's.
 
 ### Fonts
 
