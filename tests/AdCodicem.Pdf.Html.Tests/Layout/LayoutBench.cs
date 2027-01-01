@@ -18,6 +18,7 @@ internal sealed class LayoutBench : IBoxStyles
     internal const string Start = "<!doctype html><html><body style=\"margin: 0; line-height: 20px\">";
 
     private readonly Dictionary<IElement, string> _sheets = [];
+    private readonly Dictionary<IElement, string> _languages = [];
     private readonly StyleBench _styles = new();
     private readonly RenderFindings _limits = new(100);
     private readonly LimitGuard _guard;
@@ -40,6 +41,10 @@ internal sealed class LayoutBench : IBoxStyles
     internal BlockBox BodyOf(string body) => (BlockBox)((BlockChildren)((BlockBox)Build(Parse(Start + body))!).Content.Value!).Single();
 
     internal static PlacedFragment LayOut(Box root, IInlineLayout? lines = null) => new BlockLayout(lines ?? new PlainLines(), CancellationToken.None).LayOut(root, Page);
+
+    /// <summary>Gives the language as <c>lang</c> has it: what else says one is the selectors' to read.</summary>
+    public string LanguageOf(IElement element) =>
+        _languages[element] = element.GetAttribute("lang") ?? (element.ParentElement is { } parent ? _languages.GetValueOrDefault(parent, string.Empty) : string.Empty);
 
     /// <summary>Gives the border of each box of an element in the body, in the order of the document.</summary>
     internal List<BoxPlace> PlacesIn(string html)

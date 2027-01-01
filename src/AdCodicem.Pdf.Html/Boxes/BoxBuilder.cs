@@ -65,8 +65,8 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     private void Open(IElement element)
     {
         _levels.TryPeek(out var around);
+        var source = new BoxSource(element, styles.LanguageOf(element));
         var style = styles.StyleOf(element, around?.Style);
-        var source = new BoxSource(element);
 
         if (style.Box.Display == Keyword.None)
         {
@@ -93,9 +93,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         var isClipped = IsClipped(element, style, around);
         Level level = style.Box.Display switch
         {
-            Keyword.Contents => new ContentsLevel(element, style, around!.Block),
-            Keyword.Inline => new InlineBoxLevel(element, style, around!.Block),
-            _ => new BlockLevel(element, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around?.Block, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder()),
+            Keyword.Contents => new ContentsLevel(source, style, around!.Block),
+            Keyword.Inline => new InlineBoxLevel(source, style, around!.Block),
+            _ => new BlockLevel(source, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around?.Block, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder()),
         };
 
         if (level is InlineBoxLevel)
@@ -175,7 +175,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             return;
         }
 
-        var source = new BoxSource(element, part);
+        var source = level.Source with { Part = part };
         var lines = level.Block.Lines;
 
         switch (style.Box.Display)
@@ -241,13 +241,13 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         : BlockKind.Flow;
 
     /// <summary>An element under way.</summary>
-    private closed class Level(IElement element, ComputedStyle style)
+    private closed class Level(BoxSource source, ComputedStyle style)
     {
-        public BoxSource Source { get; } = new(element);
+        public BoxSource Source { get; } = source;
 
         public ComputedStyle Style { get; } = style;
 
-        public INodeList Nodes { get; } = element.ChildNodes;
+        public INodeList Nodes { get; } = source.Element.ChildNodes;
 
         /// <summary>Gets or sets the place of the node that comes next.</summary>
         public int Next { get; set; }
@@ -257,17 +257,17 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     }
 
     /// <summary>One with no box, whose nodes are as if it were not there.</summary>
-    private sealed class ContentsLevel(IElement element, ComputedStyle style, BlockLevel block) : Level(element, style)
+    private sealed class ContentsLevel(BoxSource source, ComputedStyle style, BlockLevel block) : Level(source, style)
     {
         public override BlockLevel Block { get; } = block;
     }
 
-    private sealed class InlineBoxLevel(IElement element, ComputedStyle style, BlockLevel block) : Level(element, style)
+    private sealed class InlineBoxLevel(BoxSource source, ComputedStyle style, BlockLevel block) : Level(source, style)
     {
         public override BlockLevel Block { get; } = block;
     }
 
-    private sealed class BlockLevel(IElement element, ComputedStyle style, BlockKind kind, bool isClipped, bool isInLine, BlockLevel? around, InlineContentBuilder lines) : Level(element, style)
+    private sealed class BlockLevel(BoxSource source, ComputedStyle style, BlockKind kind, bool isClipped, bool isInLine, BlockLevel? around, InlineContentBuilder lines) : Level(source, style)
     {
         public override BlockLevel Block => this;
 
