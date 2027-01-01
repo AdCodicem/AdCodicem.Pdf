@@ -40,7 +40,7 @@ internal sealed class ShapedFace : IDisposable
     private const long WorkAtOnce = 1 << 26;
 
     /// <summary>How many boxes are kept from a text to the next.</summary>
-    private const int MostBoxes = 4096;
+    internal const int MostBoxes = 4096;
 
     /// <summary>The fewest characters shaped at once: some words, which the forms of letters need.</summary>
     private const int LeastShaped = 128;
@@ -142,6 +142,9 @@ internal sealed class ShapedFace : IDisposable
 
     /// <summary>Gets how many ways of shaping HarfBuzz keeps for it.</summary>
     internal int PlanCount => _plans.Count;
+
+    /// <summary>Gets how many boxes of glyphs are kept.</summary>
+    internal int BoxCount => _boxes.Count;
 
     /// <summary>Takes a face, and disposes of its program where its tables can no longer be read.</summary>
     /// <param name="face">The face.</param>
