@@ -72,6 +72,20 @@ public sealed class PaginatorTests
     [InlineData("<div id=z style='height: 53px'></div><div id=a style='white-space: pre; padding: 24px 0; box-decoration-break: clone'>1\n2\n3</div>", "z 0 53 | a 0 100 | a 0 68")]
     public void Padding_and_borders_are_cut_where_the_page_ends_or_go_around_each_part(string body, string pages) => PageBench.Say(body).Should().Be(pages);
 
+    /// <summary>A line that none of the pages to come has room for is cut on the first of them: none is left with nothing.</summary>
+    [Theory]
+    [InlineData(10, "", "a 0 100 | a 0 10 | a 0 10")]
+    [InlineData(25, "padding: 5px 0; box-decoration-break: clone", "a 0 100 | a 0 25 | a 0 25 | a 0 25 | a 0 15")]
+    public void A_line_higher_than_the_pages_after_the_first_is_cut(double height, string style, string pages) =>
+        new PageBench { HeightOf = page => page.Number == 1 ? 100 : height }.SayAll($"<div id=a style='white-space: pre; {style}'>1\n2\n3\n4\n5\n6</div>").Should().Be(pages);
+
+    /// <summary>A line that a marker moves down by more than a page is cut by some of it on each: none is left with nothing, and the document ends.</summary>
+    [Theory]
+    [InlineData("padding-top: 10px")]
+    [InlineData("padding-top: 10px; box-decoration-break: clone")]
+    public void A_line_under_a_marker_higher_than_pages_comes_to_an_end(string style) =>
+        new PageBench().PagesOf($"<div data-marker='line-height: 300px' style='display: list-item; list-style-type: decimal; {style}'>x</div>").Should().HaveCount(16);
+
     /// <summary>A page that has room for more than the one a block starts on has what is left of it, and no more.</summary>
     [Fact]
     public void A_block_cut_to_a_height_goes_on_where_it_stopped_on_a_page_that_is_higher() =>
@@ -81,6 +95,7 @@ public sealed class PaginatorTests
 
     [Theory]
     [InlineData("height: 150px", "1 10 10 1 | 1 10 10 1")]
+    [InlineData("padding: 46px 0; border: 0; margin-top: 10px", "0 46 0 0 | 0 46 46 0 | 0 46 46 0 | 0 46 46 0")]
     [InlineData("min-height: 150px", "1 10 10 1 | 1 10 10 1")]
     [InlineData("height: 150px; box-decoration-break: slice", "1 10 0 0 | 0 0 10 1")]
     public void Each_part_has_the_border_and_the_padding_that_are_its_own(string style, string edges)
@@ -168,6 +183,10 @@ public sealed class PaginatorTests
     [InlineData("<div id=a style='padding: 49px 0 50px; height: 3px; box-decoration-break: clone'></div>", "a 0 100 | a 0 100 | a 0 100")]
     [InlineData("<div id=a style='padding: 10px 0; height: 165px; box-decoration-break: clone'></div>", "a 0 100 | a 0 100 | a 0 25")]
     [InlineData("<div id=a style='white-space: pre; padding: 10px 0 15px; box-decoration-break: clone'>1\n2\n3\n4\n5</div>", "a 0 100 | a 0 65")]
+    [InlineData("<div id=a style='padding: 50px 0; height: 130px; box-decoration-break: clone'></div>", "a 0 100 | a 0 100 | a 0 30")]
+    [InlineData("<div style='padding: 10px 0; box-decoration-break: clone'><div id=a style='padding: 42px 0; height: 80px; box-decoration-break: clone'></div></div>", "a 10 80 | a 10 80 | a 10 4")]
+    [InlineData("<div style='padding-top: 10px'><div id=a style='padding: 70px 0 25px; height: 10px; box-decoration-break: clone'></div></div>", "a 10 90 | a 0 85")]
+    [InlineData("<div id=z>x</div><div data-marker='line-height: 200px' style='display: list-item; list-style-type: decimal'><div id=a style='height: 1px; line-height: 1px; overflow: hidden'>x</div></div>", "z 0 20 | a 0 1 | ")]
     public void What_just_fits_is_on_the_page(string body, string pages) => PageBench.Say(body).Should().Be(pages);
 
     /// <summary>A margin above the document that takes a page does so once, whatever asks for another page.</summary>
