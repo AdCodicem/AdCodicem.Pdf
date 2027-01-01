@@ -34,6 +34,9 @@ tools/AdCodicem.Pdf.StandardFonts/source/** -text
 # GS1's Barcode Syntax Dictionary, byte for byte as GS1 publishes it.
 tools/AdCodicem.Pdf.Gs1Dictionary/source/** -text
 
+# The hyphenation patterns of hyph-utf8, byte for byte as the project publishes them.
+tools/AdCodicem.Pdf.HyphenationPatterns/source/*.tex -text
+
 # The Unicode Character Database's files, byte for byte as Unicode publishes them.
 tools/AdCodicem.Pdf.UnicodeTables/source/** -text
 
