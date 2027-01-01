@@ -1,0 +1,55 @@
+[assembly: System.Reflection.AssemblyMetadata("IsAotCompatible", "True")]
+[assembly: System.Reflection.AssemblyMetadata("IsTrimmable", "True")]
+[assembly: System.Reflection.AssemblyMetadata("RepositoryUrl", "https://github.com/adcodicem/adcodicem.pdf")]
+namespace AdCodicem.Pdf.Hyphenation
+{
+    public sealed class PdfHyphenationPatterns
+    {
+        public PdfHyphenationPatterns(AdCodicem.Pdf.Content.PdfLanguage language, string text, int minimumBefore = 2, int minimumAfter = 2) { }
+        public AdCodicem.Pdf.Content.PdfLanguage Language { get; }
+        public int MinimumAfter { get; }
+        public int MinimumBefore { get; }
+    }
+    public sealed class PdfHyphenationPatternsException : System.FormatException
+    {
+        public int Line { get; }
+    }
+    public sealed class PdfHyphenator : AdCodicem.Pdf.Hyphenation.IPdfHyphenator
+    {
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public PdfHyphenator(AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions? options = null) { }
+        public PdfHyphenator(System.Action<AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptionsBuilder> configure) { }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Content.PdfLanguage> Languages { get; }
+        public AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions Options { get; }
+        public int Hyphenate(System.ReadOnlySpan<char> word, AdCodicem.Pdf.Content.PdfLanguage language, System.Span<int> positions) { }
+        public bool Supports(AdCodicem.Pdf.Content.PdfLanguage language) { }
+    }
+    public sealed record PdfHyphenatorOptions : System.IEquatable<AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions>
+    {
+        public PdfHyphenatorOptions() { }
+        public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Hyphenation.PdfHyphenationPatterns> Patterns { get; init; }
+        public static AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions Default { get; }
+        public AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptionsBuilder ToBuilder() { }
+        public static AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptionsBuilder CreateBuilder() { }
+    }
+    public sealed class PdfHyphenatorOptionsBuilder
+    {
+        public AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptionsBuilder AddPatterns(string language, string patterns, int minimumBefore = 2, int minimumAfter = 2) { }
+        public AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions Build() { }
+    }
+}
+namespace Microsoft.Extensions.DependencyInjection
+{
+    public static class PdfHyphenatorServiceCollectionExtensions
+    {
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfHyphenator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions? options = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfHyphenator(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptionsBuilder> configure) { }
+    }
+}
+// The public methods, and the constructors of unions, the compiler generates, which the lines above leave out:
+// AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions.Equals(AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions other) : System.Boolean
+// AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions.Equals(System.Object obj) : System.Boolean
+// AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions.GetHashCode() : System.Int32
+// AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions.ToString() : System.String
+// AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions.op_Equality(AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions left, AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions right) : System.Boolean
+// AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions.op_Inequality(AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions left, AdCodicem.Pdf.Hyphenation.PdfHyphenatorOptions right) : System.Boolean
