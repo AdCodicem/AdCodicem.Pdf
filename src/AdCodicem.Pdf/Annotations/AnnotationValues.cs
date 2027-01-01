@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
 
@@ -106,7 +107,19 @@ internal sealed class AnnotationValues(PdfDocument document, AnnotationUse use)
     public string? Text(PdfDictionary? holder, PdfName key) => Once(holder.GetRaw(key), "text", static value => value.AsText());
 
     /// <summary>Reads the text of an entry of rich text; null where it takes more memory to read than may be, and for an edit, once those it read do.</summary>
-    public string? RichText(PdfDictionary holder, PdfName key) => Once(holder.GetRaw(key), "rich text", value =>
+    public string? RichText(PdfDictionary holder, PdfName key) => Once(holder.GetRaw(key), "rich text", value => Markup(value, looks: null));
+
+    /// <summary>Reads what the styles of an entry of rich text ask for, under the bounds of <see cref="RichText"/>; null where it is not read, or has no style.</summary>
+    /// <param name="holder">The dictionary that has it.</param>
+    /// <param name="key">The entry.</param>
+    /// <param name="fonts">The fonts the text is drawn with, the same each time.</param>
+    public TextLooks? RichLooks(PdfDictionary holder, PdfName key, Lazy<PdfFontRegistry> fonts) => Once(holder.GetRaw(key), "rich text's looks", value =>
+    {
+        var looks = new TextLooks(fonts);
+        return Markup(value, looks) is null ? null : looks;
+    });
+
+    private string? Markup(PdfObject? value, TextLooks? looks)
     {
         if (value?.Resolve() is not { } held)
         {
@@ -120,7 +133,7 @@ internal sealed class AnnotationValues(PdfDocument document, AnnotationUse use)
             return null;
         }
 
-        var text = AnnotationRichText.Read(held, document.Diagnostics, TakesMarkup, out var decoded, out var isIllFormed);
+        var text = AnnotationRichText.Read(held, document.Diagnostics, TakesMarkup, out var decoded, out var isIllFormed, looks);
         HasIllFormedText |= isIllFormed;
 
         // Nothing may encode a stream, or what it holds decode to nothing: it is read all the same, again for each page that names it.
@@ -128,7 +141,7 @@ internal sealed class AnnotationValues(PdfDocument document, AnnotationUse use)
         _kept += RichTextCost + (KeptCost * length);
         _ = TakesWeighed(RichTextCost + length) && Takes(text?.Length ?? 0);
         return text;
-    });
+    }
 
     /// <summary>Gives what <paramref name="read"/> makes of <paramref name="value"/>, read once a page where it is a long object; null once there is no room for it.</summary>
     /// <param name="value">The value, as its holder has it.</param>

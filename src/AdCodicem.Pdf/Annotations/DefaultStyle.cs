@@ -46,11 +46,10 @@ internal sealed class DefaultStyle
     /// <summary>What a number is written with, before its unit.</summary>
     private static readonly SearchValues<char> InNumbers = SearchValues.Create("+-.0123456789");
 
-    private readonly List<PdfFontFamily> _families = [];
+    /// <summary>Filled as it is replaced, never after: a style read over this one has it too.</summary>
+    private List<PdfFontFamily> _families = [];
 
-    private DefaultStyle()
-    {
-    }
+    private DefaultStyle() => Namer = this;
 
     /// <summary>Gets the size; null where it says none.</summary>
     public PdfLength? Size { get; private set; }
@@ -64,19 +63,27 @@ internal sealed class DefaultStyle
     /// <summary>Gets the families, the preferred one first; none where it names none.</summary>
     public IReadOnlyList<PdfFontFamily> Families => _families;
 
+    /// <summary>Gets the style that named the families: itself, or one around it they come from.</summary>
+    public DefaultStyle Namer { get; private set; }
+
     /// <summary>Gets the color, a gray one where its amounts are alike; null where it says none.</summary>
     public PdfColor? Color { get; private set; }
 
     /// <summary>Gets the alignment; null where it says none.</summary>
     public PdfTextAlignment? Alignment { get; private set; }
 
+    /// <summary>Gets a value indicating whether it says how high a line is, which the font is to tell.</summary>
+    public bool AsksHeight { get; private set; }
+
     /// <summary>Gets a value indicating whether it says more than the other properties do: another property that changes the text, or a value not read.</summary>
     public bool AsksMore { get; private set; }
 
     /// <summary>Reads <paramref name="text"/>.</summary>
-    public static DefaultStyle Read(ReadOnlySpan<char> text)
+    /// <param name="text">The properties.</param>
+    /// <param name="around">What is so of what it does not say: the style of the element around its own, in a rich text.</param>
+    public static DefaultStyle Read(ReadOnlySpan<char> text, DefaultStyle? around = null)
     {
-        var style = new DefaultStyle();
+        var style = (DefaultStyle?)around?.MemberwiseClone() ?? new DefaultStyle();
 
         while (!text.IsEmpty)
         {
@@ -129,10 +136,14 @@ internal sealed class DefaultStyle
                 : Is(value, "right") ? PdfTextAlignment.Right
                 : More(Alignment);
         }
+        else if (Is(property, "line-height"))
+        {
+            AsksHeight = !ChangesNothing(value);
+        }
         else
         {
             // A property of one program alone says nothing to the others.
-            AsksMore |= !property.StartsWith('-') && !ChangesNothing(value)
+            AsksMore |= !property.StartsWith('-') && !property.StartsWith("xfa-", StringComparison.OrdinalIgnoreCase) && !ChangesNothing(value)
                 && !(Is(value, "top") && (Is(property, "vertical-align") || Is(property, "text-valign")));
         }
     }
@@ -144,11 +155,10 @@ internal sealed class DefaultStyle
         return known;
     }
 
-    /// <summary>Reads a <c>font</c>, which says anew all its parts do.</summary>
+    /// <summary>Reads a <c>font</c>, which says anew all its parts do: one without a weight or a slant is regular, or upright.</summary>
     private void TakeFont(ReadOnlySpan<char> value)
     {
-        (Size, Weight, Slope) = (null, null, null);
-        _families.Clear();
+        (Size, Weight, Slope, _families, Namer) = (null, null, PdfFontSlope.Upright, [], this);
         var family = ReadOnlySpan<char>.Empty;
         var start = 0;
 
@@ -184,6 +194,7 @@ internal sealed class DefaultStyle
         }
 
         TakeFamily(family);
+        Weight ??= PdfFontWeight.Regular;
     }
 
     /// <summary>Takes a word of a <c>font</c> that is not of a family's name; false for one that is.</summary>
@@ -213,7 +224,7 @@ internal sealed class DefaultStyle
 
         // The size, then the height of a line after a bar.
         var bar = word.IndexOf('/');
-        AsksMore |= bar >= 0 && !Is(word[(bar + 1)..], "normal");
+        AsksHeight = bar >= 0 && !Is(word[(bar + 1)..], "normal");
         var size = bar < 0 ? word : word[..bar];
 
         if (!size.IsEmpty)
@@ -226,7 +237,7 @@ internal sealed class DefaultStyle
 
     private void TakeFamilies(ReadOnlySpan<char> value)
     {
-        _families.Clear();
+        (_families, Namer) = ([], this);
 
         while (!value.IsEmpty)
         {
@@ -335,7 +346,8 @@ internal sealed class DefaultStyle
             var word = Next(ref value, ' ');
             var end = word.IndexOfAnyExcept(InNumbers);
 
-            if (!word.IsEmpty && !Is(word, "normal") && !Is(word, "none") && !Is(word, "auto") && NumberOf(end < 0 ? word : word[..end]) is not 0)
+            if (!word.IsEmpty && !Is(word, "normal") && !Is(word, "regular") && !Is(word, "none") && !Is(word, "auto")
+                && !Is(word, "baseline") && !Is(word, "ltr") && !Is(word, "transparent") && NumberOf(end < 0 ? word : word[..end]) is not 0)
             {
                 return false;
             }

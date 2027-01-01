@@ -145,6 +145,10 @@ public sealed class MissingAppearanceTests
             PdfFreeText.In(new PdfRectangle(20, 20, 180, 80), "Words", text => text.StyledAs(style => style.OfSize(14).Colored(Green)).AlignedCenter())
         },
         {
+            "/Subtype /FreeText /Rect [20 20 180 80] /Contents (Words) /Q 0 /BS << /W 0 >>",
+            PdfFreeText.In(new PdfRectangle(20, 20, 180, 80), "Words", text => text.StyledAs(style => style.OfSize(10)))
+        },
+        {
             "/Subtype /FreeText /IT /FreeTextTypeWriter /Rect [20 20 180 80] /RC (<body xmlns=\"http://www.w3.org/1999/xhtml\"><p>Words</p></body>) /CA 0.5 /Border [0 0 0]",
             PdfFreeText.In(new PdfRectangle(20, 20, 180, 80), "Words", text => text.StyledAs(style => style.OfSize(10)).Typewritten().Faded(0.5))
         },
@@ -330,10 +334,13 @@ public sealed class MissingAppearanceTests
     [InlineData("/Subtype /FreeText /Contents (a) /DA (/Helv 12 Tf) /DS (font: 14pt Arial)", true)]
     [InlineData("/Subtype /FreeText /Contents (a) /DA (/Cour 12 Tf) /DS (font: Helv 12pt)", false)]
     [InlineData("/Subtype /FreeText /Contents (a) /DA (/Cour 12 Tf) /DS (font-family:'Liberation Sans')", false)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DA (0 g) /DS (font:Helvetica 12pt;style:Regular;color:#000000)", false)]
     [InlineData("/Subtype /Line /L [30 50 170 50] /Cap true /CP /Top /Contents (a)", false)]
     [InlineData("/Subtype /FreeText /Contents (a) /DA (/Helv 12 Tf) /DS (font: 12pt Times)", true)]
     [InlineData("/Subtype /FreeText /Contents (a) /DA (/Helv 12 Tf) /DS (font: 12pt Unknown)", true)]
     [InlineData("/Subtype /FreeText /Contents (a) /DS /Name", false)]
+    [InlineData("/Subtype /FreeText /Contents (a) /RC 5", false)]
+    [InlineData("/Subtype /FreeText /Contents (a) /DA (/Cour 12 Tf) /RC (<p style=\"font-family:Arial\">a</p>)", true)]
     [InlineData("/Subtype /FileAttachment /FS << /F (a) >> /CA 0.5", true)]
     [InlineData("/Subtype /FileAttachment /FS << /F (a) >>", false)]
     public void What_is_drawn_otherwise_than_the_file_asks_is_reported(string said, bool isApproximated)
@@ -346,6 +353,184 @@ public sealed class MissingAppearanceTests
         document.Annotations.Single().Area.Should().Be(new PdfRectangle(20, 20, 180, 80), "it stays where it was");
     }
 
+    /// <summary>What the styles of a text ask for that is not drawn is named, the rich text's as the default style's: of its parts that show, and where they ask for more than what rounding makes.</summary>
+    [Theory]
+    [InlineData("<p>a</p>", null)]
+    [InlineData("<p style=\"font-size:12.0pt;color:#010001;font-family:Helvetica,sans-serif;font-weight:normal;font-style:normal;text-align:left;font-stretch:normal;xfa-spacerun:yes\">a</p>", null)]
+    [InlineData("<p style=\"font-size:12.05pt\">a</p>", null)]
+    [InlineData("<p style=\"font-size:12.06pt\">a</p>", "the size")]
+    [InlineData("<p style=\"font-size:11.94pt\">a</p>", "the size")]
+    [InlineData("<p><span style=\"font-size:8pt\">a</span><span>b</span></p>", "the size")]
+    [InlineData("<p><span style=\"font-size:8pt\"> </span>a</p>", null)]
+    [InlineData("<p style=\"font-size:8pt\"><span style=\"font-size:12pt\">a</span></p>", null)]
+    [InlineData("<p style=\"font-size:8pt\"><span style=\"font-size:12pt\">a</span>b</p>", "the size")]
+    [InlineData("<p style=\"font-size:8pt\"><br/></p><p>a</p>", null)]
+    [InlineData("<p style=\"font-size:8pt\"><![CDATA[a]]></p>", "the size")]
+    [InlineData("<p style=\"font-size:12pt\">a<span style=\"font-size:8pt\"/></p>", null)]
+    [InlineData("<p>a<b>b</b></p>", "the weight")]
+    [InlineData("<p>a<strong>b</strong></p>", "the weight")]
+    [InlineData("<p><b style=\"font-weight:normal\">b</b></p>", null)]
+    [InlineData("<p style=\"font-weight:300\">a</p>", "the weight")]
+    [InlineData("<p>a<i>b</i></p>", "the slant")]
+    [InlineData("<p>a<em>b</em></p>", "the slant")]
+    [InlineData("<p style=\"color:#020000\">a</p>", "the color")]
+    [InlineData("<p style=\"color:#000200\">a</p>", "the color")]
+    [InlineData("<p style=\"color:#000002\">a</p>", "the color")]
+    [InlineData("<p style=\"text-align:right\">a</p>", "the alignment")]
+    [InlineData("<p style=\"font-family:Courier\">a</p>", "the font")]
+    [InlineData("<p style=\"font-family:Unknown\">a</p>", "the font")]
+    [InlineData("<p style=\"font-family:Unknown,Arial\">a</p>", null)]
+    [InlineData("<p style=\"font-family:'Liberation Sans'\">a</p>", null)]
+    [InlineData("<p><span style=\"font-family:Arial\">a</span><span style=\"font-family:Times\">b</span></p>", "the font")]
+    [InlineData("<p><span style=\"font-family:Times\">a</span><span style=\"font-family:Arial\">b</span></p>", "the font")]
+    [InlineData("<p style=\"font-family:Times\"><span style=\"font:12pt Arial\">a</span>b</p>", "the font")]
+    [InlineData("<p style=\"font-family:Times\"><span style=\"font-family:Arial\">a</span>b</p>", "the font")]
+    [InlineData("a", null)]
+    [InlineData("<p><span style=\"font-size:8pt\">&#xA0;</span>a</p>", null)]
+    [InlineData("<p><u>a</u></p>", "a property the library does not draw")]
+    [InlineData("<p><s>a</s></p>", "a property the library does not draw")]
+    [InlineData("<p><strike>a</strike></p>", "a property the library does not draw")]
+    [InlineData("<p><del>a</del></p>", "a property the library does not draw")]
+    [InlineData("<p>a<sub>2</sub></p>", "a property the library does not draw")]
+    [InlineData("<p>a<sup>2</sup></p>", "a property the library does not draw")]
+    [InlineData("<p style=\"color:red;text-align:center\"><b><i style=\"font:8pt/19pt Times;font-weight:bold;font-style:italic\">a</i></b></p>",
+        "the font, the size, the weight, the slant, the color, the alignment, the line height")]
+    [InlineData("<p style=\"text-decoration:underline;font:12pt/19pt Helv\">a</p>", "the line height, a property the library does not draw")]
+    [InlineData("<p style=\"font-weight:bold;line-height:19pt\"><span style=\"font:12pt Arial;line-height:normal\">a</span></p>", null)]
+    [InlineData("<p style=\"vertical-align:baseline;direction:ltr;background-color:transparent\">a</p>", null)]
+    [InlineData("<p><ins>a</ins></p>", "a property the library does not draw")]
+    public void What_a_rich_text_asks_for_that_is_not_drawn_is_named(string markup, string? missed)
+    {
+        using var document = Open($"/Annots [<< /Subtype /FreeText /Rect [20 20 180 80] /Contents (a) /DA (/Helv 12 Tf) /RC ({markup}) >>]");
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        document.PendingReport.Entries.Select(static entry => (entry.Code, entry.Message[(entry.Message.IndexOf("does.", StringComparison.Ordinal) + 5)..]))
+            .Should().Equal(missed is null ? [] : [(PdfOperationCode.AnnotateAppearanceApproximated, $" Of how their texts are to look, not honored: {missed}.")]);
+    }
+
+    /// <summary>What each style of each annotation of the page asks for is told together.</summary>
+    [Fact]
+    public void What_every_text_of_the_page_misses_is_named()
+    {
+        using var document = Open(
+            "/Annots [<< /Subtype /FreeText /Rect [20 20 180 80] /DA (/Helv 12 Tf) /DS (font-size:8pt) /RC (<p style=\"color:red\">a</p>) >> << /Subtype /FreeText /Rect [20 20 180 80] /DA (/Helv 12 Tf) /RC (<b>a</b>) >>]");
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(2);
+
+        document.PendingReport.Entries.Should().ContainSingle().Which.Message.Should().StartWith("2 annotation(s)").And.EndWith("not honored: the size, the weight, the color.");
+    }
+
+    /// <summary>Its words are read once, and its styles once, whatever the number of annotations that share it.</summary>
+    [Fact]
+    public void The_styles_of_a_rich_text_annotations_share_are_read_once()
+    {
+        const int Sharing = 200;
+        var markup = $"<p>{string.Concat(Enumerable.Repeat("<b>x</b>", 5_000))}</p>";
+        using var document = Open(
+            file => file.Stream(41, "", markup),
+            $"/Annots [{string.Concat(Enumerable.Repeat("<< /Subtype /FreeText /Rect [20 20 180 80] /Contents (a) /DA (/Helv 12 Tf) /RC 41 0 R >> ", Sharing))}]");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(Sharing);
+
+        ((GC.GetAllocatedBytesForCurrentThread() - before) / Sharing).Should().BeLessThan(200_000, "its markup makes more than that each time it is read");
+    }
+
+    /// <summary>One whose words take too much to read is not read again for its styles.</summary>
+    [Fact]
+    public void A_rich_text_that_takes_too_much_is_not_read_for_its_styles()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1 << 20 } };
+        var page = "/Annots [<< /Subtype /FreeText /Rect [20 20 180 80] /Contents (a) /DA (/Helv 12 Tf) /RC 41 0 R >>]";
+        using var document = (PdfDocument)new PdfReader(options).Open(
+            ImposedDocument.Of([page], more: file => file.Stream(41, "", $"<p>{string.Concat(Enumerable.Repeat("<b>x</b>", 5_000))}</p>")));
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        document.PendingReport.Entries.Should().BeEmpty();
+        document.Diagnostics.Where(static diagnostic => diagnostic.Code == PdfDiagnosticCode.LimitContentCheck).Should().HaveCount(2, "its words are read to choose it, and to draw it");
+    }
+
+    /// <summary>A line whose color has no component is not stroked; its caption is written in black.</summary>
+    [Fact]
+    public void The_caption_of_a_line_of_no_color_is_black()
+    {
+        using var document = Open("/Annots [<< /Subtype /Line /Rect [20 20 180 80] /L [30 50 170 50] /C [] /Cap true /Contents (a) >>]");
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        var operators = System.Text.Encoding.Latin1.GetString(SavedDrawing(document)).Split('\n');
+        operators.Should().Contain("0 g").And.Contain("BT").And.NotContain("S");
+    }
+
+    /// <summary>The families of a style are looked for once, however many parts of the text have it: the lookups would take a hundred times what the markup does.</summary>
+    [Theory]
+    [InlineData("<b>x</b>")]
+    [InlineData("x<b style=\"font-family:q\">x</b>")]
+    public void The_families_of_a_rich_text_are_looked_for_once_for_all_its_parts(string part)
+    {
+        const int Parts = 20_000;
+        var families = string.Join(',', Enumerable.Range(0, 8).Select(static i => new string((char)('a' + i), 127)));
+        var markup = $"<p style=\"font-family:{families}\">{string.Concat(Enumerable.Repeat(part, Parts))}</p>";
+        using var document = Open(file => file.Stream(41, "", markup), "/Annots [<< /Subtype /FreeText /Rect [20 20 180 80] /Contents (a) /DA (/Helv 12 Tf) /RC 41 0 R >>]");
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        ((GC.GetAllocatedBytesForCurrentThread() - before) / Parts).Should().BeLessThan(1500);
+    }
+
+    /// <summary>What the library writes of a text of its own, in the default appearance, the default style and the rich text, says one thing.</summary>
+    [Theory]
+    [InlineData(400, false)]
+    [InlineData(700, false)]
+    [InlineData(300, true)]
+    [InlineData(700, true)]
+    public void A_free_text_of_ours_is_drawn_again_as_it_says(int weight, bool leans)
+    {
+        PdfColor[] colors = [new PdfRgbColor(0.898, 0.133, 0.216), new PdfCmykColor(0.2, 0.9, 0.1, 0.05), new PdfGrayColor(0.333)];
+        PdfFontFamily[] families = [PdfFontFamily.SansSerif, PdfFontFamily.Serif, PdfFontFamily.Monospace];
+        var annotator = new PdfAnnotator(new PdfFontRegistry(static fonts => fonts.AddLiberationFonts()));
+        using var document = Open(string.Empty);
+
+        foreach (var (color, family) in colors.Zip(families))
+        {
+            annotator.Add(document, (PdfPageIndex)0, PdfFreeText.In(new PdfRectangle(20, 20, 180, 80), "Words  of\nours") with
+            {
+                Style = PdfTextStyle.Default with
+                {
+                    Font = PdfTextFont.OfFamily(family) with { Weight = (PdfFontWeight)weight, Slope = leans ? PdfFontSlope.Italic : PdfFontSlope.Upright },
+                    Size = (PdfLength)11.37,
+                    Color = color,
+                },
+                Alignment = PdfTextAlignment.Center,
+            });
+        }
+
+        foreach (var annotation in document.Pages[(PdfPageIndex)0].Dictionary.GetArray(PdfName.Get("Annots"))!)
+        {
+            annotation.AsDictionary()!.Remove(PdfName.Get("AP")).Should().BeTrue();
+        }
+
+        annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(3);
+
+        document.PendingReport.Entries.Select(static entry => entry.Code).Should().NotContain(PdfOperationCode.AnnotateAppearanceApproximated);
+    }
+
+    /// <summary>A style many name is read once, and judged for each by how that one is drawn.</summary>
+    [Fact]
+    public void A_rich_text_annotations_share_is_judged_for_each()
+    {
+        using var document = Open(
+            file => file.Stream(41, "", "<p style=\"font-size:8pt\"><b>Shared words</b></p>"),
+            "/Annots [<< /Subtype /FreeText /Rect [20 20 180 80] /DA (/HeBo 8 Tf) /RC 41 0 R >> << /Subtype /FreeText /Rect [20 20 180 80] /DA (/Helv 8 Tf) /RC 41 0 R >>]");
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(2);
+
+        document.PendingReport.Entries.Should().ContainSingle().Which.Message.Should().StartWith("1 annotation(s)").And.EndWith("not honored: the weight.");
+    }
+
     /// <summary>The font is the one the default appearance names, where a viewer knows it, or the first of the default style's that is registered.</summary>
     [Theory]
     [InlineData("/DS (font: 12pt 'Unknown', 'Liberation Serif', monospace)", "LiberationSerif", false)]
@@ -353,7 +538,23 @@ public sealed class MissingAppearanceTests
     [InlineData("/DS (font: italic 12pt Times)", "LiberationSerif-Italic", false)]
     [InlineData("/DS (font: bold oblique 12pt Unknown)", "LiberationSans-BoldItalic", true)]
     [InlineData("/DA (/TiRo 12 Tf) /DS (font-weight:bold)", "LiberationSerif-Bold", false)]
-    [InlineData("/DA (/TiRo 12 Tf) /DS (font-family:'Liberation Mono',Times)", "LiberationSerif", false)]
+    [InlineData("/DA (/TiRo 12 Tf) /DS (font-family:'Liberation Mono',Times)", "LiberationSerif", true)]
+    [InlineData("/DA (/TiRo 12 Tf) /DS (font-family:'Liberation Serif')", "LiberationSerif", false)]
+    [InlineData("/DA (/Unknown 12 Tf) /DS (font-family:'Liberation Serif')", "LiberationSerif", false)]
+    [InlineData("/DA (/HeBo 12 Tf)", "LiberationSans-Bold", false)]
+    [InlineData("/DA (/HeBO 12 Tf)", "LiberationSans-BoldItalic", false)]
+    [InlineData("/DA (/TiIt 12 Tf)", "LiberationSerif-Italic", false)]
+    [InlineData("/DA (/TiBI 12 Tf)", "LiberationSerif-BoldItalic", false)]
+    [InlineData("/DA (/CoOb 12 Tf)", "LiberationMono-Italic", false)]
+    [InlineData("/DA (/Helvetica-Bold 12 Tf)", "LiberationSans-Bold", false)]
+    [InlineData("/DA (/Courier-BoldOblique 12 Tf)", "LiberationMono-BoldItalic", false)]
+    [InlineData("/DA (/Times-Italic 12 Tf)", "LiberationSerif-Italic", false)]
+    [InlineData("/DA (/CourierNewPS-BoldMT 12 Tf)", "LiberationMono-Bold", false)]
+    [InlineData("/DA (/FXF0-Bold 12 Tf)", "LiberationSans", false)]
+    [InlineData("/DA (/HeBO 12 Tf) /DS (font-weight:normal;font-style:normal)", "LiberationSans", false)]
+    [InlineData("/DA (/HeBO 12 Tf) /DS (font: normal normal 12pt Helvetica)", "LiberationSans", false)]
+    [InlineData("/DA (/HeBO 12 Tf) /DS (font: 12pt Helvetica)", "LiberationSans", false)]
+    [InlineData("/DA (/HeBO 12 Tf) /DS (font-size:12pt)", "LiberationSans-BoldItalic", false)]
     [InlineData("/DA (/TiRo 12 Tf) /DS (font-family:Courier)", "LiberationSerif", true)]
     [InlineData("/DA (/FXF0 12 Tf) /DS (font-family:Courier)", "LiberationMono", false)]
     [InlineData("/DA (/Cour 12 Tf)", "LiberationMono", false)]
@@ -534,6 +735,17 @@ public sealed class MissingAppearanceTests
         document.Annotations.Made.Should().BeEmpty();
         new PdfAnnotator(options => options.RemoveBrokenClaims()).DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
         document.PendingReport.Entries.Should().ContainSingle().Which.Code.Should().Be(PdfOperationCode.AnnotateConformanceClaimRemoved);
+    }
+
+    /// <summary>Gives the first drawing, which is made as the document is saved.</summary>
+    private static byte[] SavedDrawing(PdfDocument document)
+    {
+        var (written, _) = OverlaidDocument.Save(document, PdfSaveMode.FullRewrite);
+
+        using (written)
+        {
+            return Drawing(written, 0);
+        }
     }
 
     private static byte[] Drawing(PdfDocument document, int at) => Form(document, at).Decode().ToArray();
