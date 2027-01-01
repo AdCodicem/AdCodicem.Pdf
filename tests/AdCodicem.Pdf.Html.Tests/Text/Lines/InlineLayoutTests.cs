@@ -109,6 +109,209 @@ public sealed class InlineLayoutTests
         content.Lines.Should().BeNull();
     }
 
+    /// <summary>A page that goes on far from where the one before ended lets go of what that one had.</summary>
+    [Fact]
+    public void Glyphs_are_made_for_the_lines_asked_for_alone()
+    {
+        using var bench = new LineBench();
+        var around = new ContainingBlock(LayoutUnit.Of(400), null);
+        var content = ContentOf($"<div>{string.Concat(Enumerable.Repeat("some words of a long text ", 2_000))}</div>");
+        var lines = bench.Lines.LayOut(content, default, around, bench.Boxes).ToList();
+
+        foreach (var from in (int[])[0, 300, 20, 500])
+        {
+            bench.Lines.LayOut(content, lines[from].Line.Next, around, bench.Boxes).First().Line.Height.Should().BeGreaterThan(LayoutUnit.Zero);
+            content.Lines!.Runs.Sum(static run => run.Length).Should().BeInRange(1, 2 * TextShaper.MostShaped);
+        }
+
+        // Nor are those before them made to be let go.
+        content = ContentOf($"<div>{string.Concat(Enumerable.Repeat("some words of a long text ", 20_000))}</div>");
+        bench.Lines.LayOut(content, default, around, bench.Boxes).First().Line.Height.Should().BeGreaterThan(LayoutUnit.Zero);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        bench.Lines.LayOut(content, new InlinePlace(400_000, 9_000, 0), around, bench.Boxes).First().Line.Height.Should().BeGreaterThan(LayoutUnit.Zero);
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(4_000_000);
+
+        content = ContentOf($"<div>{string.Concat(Enumerable.Repeat("some words of a long text ", 2 * TextShaper.MostShaped / 30))}</div>");
+        bench.Lines.LayOut(content, default, around, bench.Boxes).First().Line.Height.Should().BeGreaterThan(LayoutUnit.Zero);
+        content.Lines!.Runs.Sum(static run => run.Length).Should().BeInRange(1, TextShaper.MostShaped);
+    }
+
+    /// <summary>Lines that end where the text is cut for its glyphs let go of those before as others do, where they are measured alone.</summary>
+    [Fact]
+    public void Glyphs_are_let_go_by_what_measures_a_text()
+    {
+        using var bench = new LineBench();
+        using var shaper = new TextShaper(ShapingBench.Fonts, ShapingLimit.Default, new ShapeCache());
+        var text = new LineText(ContentOf($"<div style=\"white-space: pre\">{string.Concat(Enumerable.Repeat(new string('x', 3_000) + "\n", 50))}</div>"));
+        var finder = new LineFinder(new MeasuredLines(text, null, isLeast: false, bench.Boxes, new LineFonts(ShapingBench.Fonts, shaper), shaper, TestContext.Current.CancellationToken));
+
+        for (int? place = 0; place is { } start;)
+        {
+            var end = finder.Find(start, double.PositiveInfinity, 0)!.Value;
+            text.Runs.Sum(static run => run.Length).Should().BeInRange(1, 4 * TextShaper.MostShaped);
+            place = end.IsLast ? null : end.Place;
+        }
+    }
+
+    /// <summary>A line as long as its text has the place of each of its letters: they are not copied again for each part of it.</summary>
+    [Fact]
+    public void The_room_for_a_long_line_grows_by_as_much_as_it_has()
+    {
+        using var shaper = new TextShaper(ShapingBench.Fonts, ShapingLimit.Default, new ShapeCache());
+        var text = new LineText(ContentOf($"<div>{new string('x', 100 * TextShaper.MostShaped)}</div>"));
+        var rooms = new HashSet<int>();
+
+        for (var place = 0; place < text.Text.Length; place += TextShaper.MostShaped)
+        {
+            text.ShapeTo(place, shaper, TestContext.Current.CancellationToken);
+            rooms.Add(text.Room);
+        }
+
+        rooms.Should().HaveCountLessThan(12);
+    }
+
+    /// <summary>A page that starts where a block has all of its lines has no other.</summary>
+    [Fact]
+    public void A_page_after_the_last_line_a_block_may_have_has_none()
+    {
+        using var bench = new LineBench();
+
+        bench.Lines.LayOut(ContentOf("<div style=\"line-clamp: 2\">a b c</div>"), new InlinePlace(2, 2, 0), new ContainingBlock(LayoutUnit.Of(1), null), bench.Boxes).Should().BeEmpty();
+    }
+
+    /// <summary>A page that takes the last line and asks for no other leaves nothing behind.</summary>
+    [Fact]
+    public void The_last_line_lets_go_of_the_text()
+    {
+        using var bench = new LineBench();
+        var content = ContentOf("<div>a</div>");
+
+        bench.Lines.LayOut(content, default, new ContainingBlock(LayoutUnit.Of(100), null), bench.Boxes).First().Line.Height.Should().BeGreaterThan(LayoutUnit.Zero);
+
+        content.Lines.Should().BeNull();
+    }
+
+    /// <summary>A document has as many sizes as it wishes: the fonts of a few are kept.</summary>
+    [Fact]
+    public void Of_styles_without_end_few_are_kept()
+    {
+        using var bench = new LineBench();
+        var body = $"<div style=\"width: 1px\">{string.Concat(Enumerable.Range(1, LineFonts.MostKept + 20).Select(static size => $"<b style=\"font-size: {size}px\">a\u00ADb</b>"))}</div>";
+
+        bench.TextsIn(body).Should().HaveCount(LineFonts.MostKept + 21);
+
+        bench.Lines.Fonts.Kept.Should().Match<(int Fonts, int Texts)>(static kept => kept.Fonts > 0 && kept.Fonts <= LineFonts.MostKept && kept.Texts > 0 && kept.Texts <= LineFonts.MostKept);
+    }
+
+    /// <summary>A line has as many letters as there is room for, as they are drawn on it: the kerning with those of the lines around it is not counted.</summary>
+    [Theory]
+    [InlineData(45, "AVATVAWAYAVTA")]
+    [InlineData(50.5, "AVATVAWAYAVTA")]
+    [InlineData(61, "AVATVAWAYAVTA")]
+    [InlineData(118, "AVATVAWAYAVTA")]
+    [InlineData(70, "AVAVAVnnnnnn")]
+    [InlineData(72, "AVAVAVnnnnnn")]
+    [InlineData(74, "AVAVAVnnnnnn")]
+    [InlineData(76, "AVAVAVnnnnnn")]
+    [InlineData(78, "AVAVAVnnnnnn")]
+    [InlineData(80, "AVAVAVnnnnnn")]
+    [InlineData(82, "AVAVAVnnnnnn")]
+    [InlineData(84, "AVAVAVnnnnnn")]
+    public void A_line_cut_within_a_kerning_is_as_full_as_it_can_be(double width, string word)
+    {
+        const string Style = "font-family: serif";
+        var text = string.Concat(Enumerable.Repeat(word, 100));
+
+        var lines = LineBench.Break($"<div style=\"{Style}; width: {width.ToString(CultureInfo.InvariantCulture)}px; overflow-wrap: anywhere\">{text}</div>").Split('|');
+
+        lines.Should().HaveCountGreaterThan(70);
+        string.Concat(lines).Should().Be(text);
+
+        foreach (var (line, next) in lines.Zip(lines.Skip(1)))
+        {
+            Shaped(line, Style, 0, line.Length).Should().BeLessThanOrEqualTo(width + (1d / 64));
+            Shaped(line + next[0], Style, 0, line.Length + 1).Should().BeGreaterThan(width);
+        }
+    }
+
+    [Fact]
+    public void A_text_too_long_by_what_can_be_seen_is_cut()
+    {
+        var width = Shaped("one two", "font-family: serif", 0, 7);
+
+        LineBench.Break(string.Create(CultureInfo.InvariantCulture, $"<div style=\"width: {width}px\">one two</div>")).Should().Be("one two");
+        LineBench.Break(string.Create(CultureInfo.InvariantCulture, $"<div style=\"width: {width - 0.1}px\">one two</div>")).Should().Be("one|two");
+    }
+
+    /// <summary>What the widest line there can be takes, and the least.</summary>
+    [Fact]
+    public void A_text_is_measured_as_its_lines_are_made()
+    {
+        // The kerning of a letter with a space that is not shown is not in it.
+        Measure("<div style=\"font-family: sans-serif\">A <br></div>").Should().Be(Measure("<div style=\"font-family: sans-serif\">A</div>"));
+        Measure("<div style=\"font-family: sans-serif\">i A \u2028i</div>").Should().Be(Measure("<div style=\"font-family: sans-serif\">i A</div>"));
+
+        // Spaces that are kept are, where there is room for them.
+        Measure("<div style=\"white-space: pre-wrap\">a   \n</div>").Most.Should().BeGreaterThan(Measure("<div style=\"white-space: pre-wrap\">a\n</div>").Most);
+
+        // A line that is set in may be longer alone than the text is where nothing cuts it.
+        Measure("<div style=\"text-indent: 50px hanging\">a b</div>").Should().Match<IntrinsicSizes>(static sizes => sizes.Least == sizes.Most && sizes.Most > LayoutUnit.Of(50));
+
+        static IntrinsicSizes Measure(string body)
+        {
+            using var bench = new LineBench();
+
+            return bench.Lines.Measure(ContentOf(body), null, bench.Boxes);
+        }
+    }
+
+    /// <summary>A box may be measured and never laid out.</summary>
+    [Fact]
+    public void A_font_whose_tables_are_wrong_is_named_by_what_measures_a_text()
+    {
+        using var bench = new LineBench(FontsWith(LayoutTables.Substitution(Letter)));
+
+        bench.Lines.Measure(ContentOf("<div style=\"font-family: 'Noto Sans'\">a</div>"), null, bench.Boxes);
+
+        bench.Findings.Should().ContainSingle().Which.Count.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_character_of_two_units_is_drawn_whole_wherever_its_text_is_cut()
+    {
+        using var bench = new LineBench();
+        var content = ContentOf($"<div>a{string.Concat(Enumerable.Repeat("\U0001D165", TextShaper.MostShaped))}</div>");
+
+        var line = bench.Lines.LayOut(content, default, new ContainingBlock(LayoutUnit.Of(100), null), bench.Boxes).Should().ContainSingle().Subject.Line;
+
+        line.Children.Should().HaveCountGreaterThan(1).And.OnlyContain(static child => !char.IsLowSurrogate(((TextFragment)child.Fragment).Run.Shaped.Run.Text[0]));
+    }
+
+    /// <summary>The middle of what one glyph draws is no text of its own.</summary>
+    [Fact]
+    public void A_box_within_a_ligature_has_no_text()
+    {
+        using var bench = new LineBench();
+        var line = bench.LinesIn("<div style=\"font-family: 'Noto Sans'\">of<u>f</u>ice</div>").Should().ContainSingle().Subject.Fragment;
+
+        var texts = Texts(line).ToList();
+
+        string.Concat(texts).Should().Be("office");
+        texts.Should().NotContain(string.Empty);
+
+        static IEnumerable<string> Texts(Fragment of) => of.Children.SelectMany(static child => child.Fragment is TextFragment { Run.Shaped.Run.Text: var text } ? [text] : Texts(child.Fragment));
+    }
+
+    /// <summary>A list item without a text has a marker, which may have no line either.</summary>
+    [Theory]
+    [InlineData("display: list-item; list-style-position: inside")]
+    [InlineData("display: list-item; list-style-type: disc; margin-left: 20px")]
+    [InlineData("display: list-item; list-style-type: none")]
+    [InlineData("display: list-item; list-style-type: ''; margin-left: 20px")]
+    [InlineData("display: list-item; list-style-type: ' '; margin-left: 20px")]
+    public void A_box_of_an_item_without_a_text_stands_on_the_line(string style) =>
+        LineBench.Break($"<div><span style=\"display: inline-block\"><span style=\"{style}\"></span></span>x</div>").Should().StartWith("#x");
+
     [Theory]
     [InlineData("a word<br>another")]
     [InlineData("")]
@@ -128,7 +331,7 @@ public sealed class InlineLayoutTests
         bench.LinesIn($"<div style=\"width: 30px; font-family: 'Noto Sans'\">{string.Concat(Enumerable.Repeat("aa ", 50))}</div><p style=\"font-family: 'Noto Sans'\">a</p>").Should().HaveCountGreaterThan(10);
 
         bench.Findings.Should().ContainSingle().Which.Should().Match<PdfRenderFinding>(static finding =>
-            finding.Code == PdfDiagnosticCode.TextLayoutTablesIgnored && finding.Severity == PdfDiagnosticSeverity.Warning && finding.Message.Contains("NotoSans", StringComparison.Ordinal));
+            finding.Code == PdfDiagnosticCode.TextLayoutTablesIgnored && finding.Severity == PdfDiagnosticSeverity.Warning && finding.Message.Contains("NotoSans", StringComparison.Ordinal) && finding.Count == 1);
     }
 
     [Fact]
@@ -141,7 +344,7 @@ public sealed class InlineLayoutTests
         bench.LinesIn(body).Should().HaveCount(5);
 
         bench.Findings.Should().ContainSingle().Which.Should().Match<PdfRenderFinding>(static finding =>
-            finding.Code == PdfDiagnosticCode.LimitShapingCost && finding.Message.Contains(nameof(PdfRenderLimits.MaxShapingStepsPerCharacter), StringComparison.Ordinal));
+            finding.Code == PdfDiagnosticCode.LimitShapingCost && finding.Message.Contains(nameof(PdfRenderLimits.MaxShapingStepsPerCharacter), StringComparison.Ordinal) && finding.Count == 1);
 
         using var strict = new LineBench(fonts, PdfRenderOptions.Default with { ThrowOnLimit = true });
         strict.Invoking(one => one.LinesIn(body)).Should().Throw<PdfLimitExceededException>().Which.Code.Should().Be(PdfDiagnosticCode.LimitShapingCost);
@@ -171,6 +374,8 @@ public sealed class InlineLayoutTests
         { "soft hyphens", $"<div style=\"width: 10px\">A{new string('\u00AD', 200_000)}V</div>" },
         { "soft hyphens between letters that take no room", $"<div style=\"width: 1px\">{string.Concat(Enumerable.Repeat("\u2061\u00AD", 100_000))}W</div>" },
         { "soft hyphens between letters drawn over each other", $"<div style=\"width: 3px; letter-spacing: -7.1015625px\">{string.Concat(Enumerable.Repeat("a\u00AD", 100_000))}{new string('W', 32)}</div>" },
+        { "letters that all join, none safe to part from the next", $"<div style=\"width: 50px; overflow-wrap: anywhere\">{new string('\u0628', 200_000)}</div>" },
+        { "letters drawn over each other, each kerned with the next", $"<div style=\"width: 10px; overflow-wrap: anywhere; letter-spacing: {-Shaped("AVA", "font-family: serif", 1, 2):R}px\">{string.Concat(Enumerable.Repeat("AV", 50_000))}</div>" },
         { "ends of lines", $"<div style=\"white-space: pre; width: 50px\">{new string('\n', 100_000)}</div>" },
         { "tabs", $"<div style=\"white-space: pre-wrap; width: 100px\">{new string('\t', 100_000)}</div>" },
         { "spaces that are kept", $"<div style=\"white-space: pre-wrap; width: 100px; text-align: right\">a{new string(' ', 200_000)}</div>" },
@@ -269,6 +474,18 @@ public sealed class InlineLayoutTests
         bench.TextsIn($"<div>{new string('a', 2 * TextShaper.MostShaped)}{end}</div>")[^1].Trim().Should().Be("b");
     }
 
+    /// <summary>A box without a text is on the line after the last end of one, which a page may start at.</summary>
+    [Fact]
+    public void A_page_may_start_at_a_box_past_the_end_of_a_long_text()
+    {
+        var body = $"<div style=\"white-space: pre\">{string.Concat(Enumerable.Repeat("aaa\n", TextShaper.MostShaped))}<i style=\"padding: 1px\"></i></div>";
+        using var bench = new LineBench();
+        var around = new ContainingBlock(LayoutUnit.Of(100), null);
+        var lines = bench.Lines.LayOut(ContentOf(body), default, around, bench.Boxes).ToList();
+
+        bench.Lines.LayOut(ContentOf(body), lines[^2].Line.Next, around, bench.Boxes).Select(Say).Should().Equal(Say(lines[^1]));
+    }
+
     /// <summary>After an end of a line that ends the text there is no other line, for a page that starts there too.</summary>
     [Fact]
     public void A_page_that_starts_at_the_end_of_a_text_has_no_line()
@@ -290,6 +507,16 @@ public sealed class InlineLayoutTests
 
         bench.TextsIn("<div style=\"width: 1px\">\u0628\u00AD\u0628<img style=\"width: 2px; vertical-align: middle\"></div>").Should().Equal("\u0628\u00AD", "\u0628", "#");
         LineFont.Of(fonts.Faces[0], 10).XHeight.Should().Be(5);
+        LineFont.Of(fonts.Faces[0], 1e300).Ascent.Should().Be(AdCodicem.Pdf.Html.Style.StyleValue.MaxPixels);
+    }
+
+    /// <summary>How wide a part of a text is.</summary>
+    private static double Shaped(string text, string style, int from, int to)
+    {
+        var (run, scale) = (ShapingBench.Shape(text, style).Should().ContainSingle().Subject, 0d);
+        scale = run.Size / run.Shaped.Run.Face.UnitsPerEm;
+
+        return run.Shaped.Run.Glyphs.ToArray().Where(glyph => glyph.Cluster >= from && glyph.Cluster < to).Sum(static glyph => glyph.Advance) * scale;
     }
 
     private static double WidthIn(string body) => double.Parse(body[(body.IndexOf("width: ", StringComparison.Ordinal) is var at and >= 0 ? at + 7 : throw new ArgumentException("A body says its width."))..].Split("px")[0].Split(';')[0], CultureInfo.InvariantCulture);

@@ -79,6 +79,9 @@ internal sealed class LineText
     /// <summary>Gets the glyphs of the part the lines are at, in the order the text is read.</summary>
     public List<TextRun> Runs { get; } = [];
 
+    /// <summary>Gets how many characters there is room for the places of.</summary>
+    internal int Room => _across.Length;
+
     /// <summary>Gives where a place is in the text of the content.</summary>
     /// <param name="place">The place in the text drawn: one a line may end at.</param>
     /// <returns>The place.</returns>
