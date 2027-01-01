@@ -399,6 +399,40 @@ public class CustomPropertyTests
         (new StyleBench($"@property --t {{ syntax: '{syntax}'; inherits: false; initial-value: {(syntax == "<time>" ? "0s" : "3dppx")} }}")
             .Resolve($"--t: {value}").CustomProperties.Find("--t")?.Text).Should().Be(expected);
 
+    /// <summary>What <c>all</c> says is found once for an element, not for those after it.</summary>
+    [Fact]
+    public void Each_element_has_what_its_own_all_says()
+    {
+        var bench = new StyleBench();
+        var parent = bench.Resolve("color: red");
+
+        bench.Resolve("all: initial", parent).ValueOf("color").Should().Be("rgb(0, 0, 0)");
+        bench.Resolve("all: inherit", parent).ValueOf("color").Should().Be("rgb(255, 0, 0)");
+    }
+
+    /// <summary>The direction of the text stands for <c>all</c>, which says nothing of it.</summary>
+    [Fact]
+    public void What_all_goes_back_to_is_no_direction()
+    {
+        var bench = new StyleBench();
+
+        bench.Resolve(bench.Resolve("color: red"), (Layer(1), "all: initial"), (Layer(2), "direction: rtl"), (Layer(3), "all: revert-layer"))
+            .ValueOf("color").Should().Be("rgb(0, 0, 0)");
+
+        static CascadeLevel Layer(int layer) => new(CascadeOrigin.Author, layer);
+    }
+
+    /// <summary>It is found again once the size of the font gives a value to the variable it is made of.</summary>
+    [Fact]
+    public void All_is_found_again_once_its_variable_has_a_value()
+    {
+        var bench = new StyleBench("@property --t { syntax: '<length>'; inherits: false; initial-value: 1px }");
+        var layer = new CascadeLevel(CascadeOrigin.Author, 1);
+
+        bench.Resolve(bench.Resolve("color: red"), (layer, "--t: 2em; all: var(--t, initial)"), (new CascadeLevel(CascadeOrigin.Author, 2), "all: revert-layer"))
+            .ValueOf("color").Should().Be("rgb(255, 0, 0)");
+    }
+
     /// <summary>The size of the font is given by what is in units of it.</summary>
     [Fact]
     public void A_cycle_is_found_through_all()

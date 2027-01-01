@@ -13,8 +13,8 @@ public class StyleCostTests
     /// <summary>
     /// What is added to a stylesheet and to a <c>style</c> attribute, and what an element takes more for it, in sixty-fourths of a step, each of sixty-four
     /// elements having a style of its own. A property of its own, for one: 8 for its declaration, 16 to be looked up among those of other styles, 128 to be made,
-    /// 32 to be looked for in the two maps there are at least, 16 for its one part, and three steps to be put together. A number that changes says that a cost
-    /// did, which the time it takes has to ask for.
+    /// 32 to be looked for in the two maps there are at least, 16 for its one part, and three steps to be put together. <c>all</c> takes 8 for each longhand there is,
+    /// 212 of them. A number that changes otherwise says that a cost did, which the time it takes has to ask for.
     /// </summary>
     [Theory]
     [InlineData("", "height: 1px", 8)]
@@ -32,7 +32,7 @@ public class StyleCostTests
     [InlineData(NotInherited, "--c: 1", 457)]
     [InlineData(NotInherited + "html { --d: 1; --e: 1; --f: 1 } body { --g: 1 }", "--c: 1", 535)]
     [InlineData("p { height: 1px } p { top: 1px }", "height: revert", 344)]
-    [InlineData("p { height: 1px; top: 1px }", "all: revert", 2072)]
+    [InlineData("p { height: 1px; top: 1px }", "all: revert", 2104)]
     public void What_a_style_is_made_from_is_counted(string css, string style, int cost)
     {
         var without = Taken(string.Empty, string.Empty);
