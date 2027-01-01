@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Html.Style;
+using AdCodicem.Pdf.Html.Text.Lines;
 
 namespace AdCodicem.Pdf.Html.Boxes;
 
@@ -28,11 +29,17 @@ internal sealed class InlineContent(ComputedStyle style, string text, IReadOnlyL
     /// <summary>Gets what is over the text.</summary>
     internal IReadOnlyList<InlineItem> Items { get; } = items;
 
+    /// <summary>Gets the places, in order, where a line may end after a space whose own style does not let it: a space that is lost came after it, whose style does.</summary>
+    internal IReadOnlyList<int> Wraps { get; init; } = [];
+
     /// <summary>
     /// Gets the innermost of the inline boxes that a block cut and that go on here: they have no start here, as one that has no end here goes on after another
     /// block. Null where there is none.
     /// </summary>
     internal InlineLevel? Around { get; } = around;
+
+    /// <summary>Gets or sets what its lines are made from, which those of the next page go on with; null before the first line, and after the last.</summary>
+    internal LineText? Lines { get; set; }
 }
 
 /// <summary>An inline box that is open, and the one it is in.</summary>

@@ -47,6 +47,91 @@ internal sealed class ShapedText
     /// <returns>Whether it is.</returns>
     public bool IsUnsafeToBreakBefore(int glyph) => _joined[glyph];
 
+    /// <summary>Gives whether the glyphs on each side of a place in the text are those each side alone is drawn by.</summary>
+    /// <param name="place">The place, from the start of the text.</param>
+    /// <returns>Whether they are; not within a cluster.</returns>
+    public bool IsSafeToBreakAt(int place)
+    {
+        if (place <= 0 || place >= Run.Text.Length)
+        {
+            return true;
+        }
+
+        // Read from right to left, the cluster that starts there is on the left of the place.
+        var glyphs = Run.Glyphs;
+        var at = PlaceOf(place);
+        at = at < glyphs.Length && glyphs[at].Cluster == place ? at : at - 1;
+
+        return at >= 0 && glyphs[at].Cluster == place && !_joined[at];
+    }
+
+    /// <summary>Gives the same glyphs, as those of another text, which all of them draw.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The glyphs.</returns>
+    public ShapedText As(string text)
+    {
+        var glyphs = Run.Glyphs.ToArray();
+
+        foreach (ref var glyph in glyphs.AsSpan())
+        {
+            glyph = glyph with { Cluster = 0 };
+        }
+
+        return new ShapedText(new PdfGlyphRun(Run.Face, text, glyphs), _joined, Layout);
+    }
+
+    /// <summary>Gives the first place, from one on, where a part of the text with glyphs of its own starts.</summary>
+    /// <param name="place">The place, from the start of the text.</param>
+    /// <returns>The place; the end of the text where there is none.</returns>
+    public int NextCluster(int place)
+    {
+        var glyphs = Run.Glyphs;
+        var at = PlaceOf(place);
+        at = glyphs.IsEmpty || glyphs[0].Cluster <= glyphs[^1].Cluster ? at : at - 1;
+
+        return place <= 0 ? 0 : (uint)at < (uint)glyphs.Length ? glyphs[at].Cluster : Run.Text.Length;
+    }
+
+    /// <summary>Gives the glyphs of a part of the text, as they are: a cluster is of the part it starts in.</summary>
+    /// <param name="start">Where the part starts, from the start of the text.</param>
+    /// <param name="length">How long it is.</param>
+    /// <returns>The glyphs.</returns>
+    public ShapedText Slice(int start, int length)
+    {
+        if (start == 0 && length == Run.Text.Length)
+        {
+            return this;
+        }
+
+        var glyphs = Run.Glyphs;
+        var (first, last) = (PlaceOf(start), PlaceOf(start + length));
+        (first, last) = first <= last ? (first, last) : (last, first);
+        var part = glyphs[first..last].ToArray();
+
+        foreach (ref var glyph in part.AsSpan())
+        {
+            glyph = glyph with { Cluster = glyph.Cluster - start };
+        }
+
+        return new ShapedText(new PdfGlyphRun(Run.Face, Run.Text.Substring(start, length), part), _joined[first..last], Layout);
+    }
+
+    /// <summary>Gives the glyph, by its place in the run, that the clusters on the two sides of a place in the text are parted at.</summary>
+    private int PlaceOf(int place)
+    {
+        var glyphs = Run.Glyphs;
+        var (low, high) = (0, glyphs.Length);
+        var ascends = glyphs.IsEmpty || glyphs[0].Cluster <= glyphs[^1].Cluster;
+
+        while (low < high)
+        {
+            var middle = (low + high) >>> 1;
+            (low, high) = glyphs[middle].Cluster < place == ascends ? (middle + 1, high) : (low, middle);
+        }
+
+        return low;
+    }
+
     /// <summary>Gives the same glyphs, with more after each space, and without what is added between letters after what shows nothing.</summary>
     /// <param name="word">How much more there is after a space, in units of the face.</param>
     /// <param name="letter">How much is added after each cluster, in the same.</param>

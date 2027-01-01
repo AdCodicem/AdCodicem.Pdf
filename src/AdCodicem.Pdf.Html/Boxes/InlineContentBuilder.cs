@@ -31,6 +31,11 @@ internal sealed class InlineContentBuilder
     /// <summary>Whether the last character is a space a line feed came to, which a zero width space after it takes away (CSS Text 3, section 4.1.3).</summary>
     private bool _isFeed;
 
+    /// <summary>Whether a line may end after the last space.</summary>
+    private bool _spaceWraps;
+
+    private List<int> _wraps = [];
+
     /// <summary>Gets whether nothing was gathered: what there was is white space that is lost.</summary>
     internal bool IsEmpty => _items.Count == 0;
 
@@ -54,7 +59,7 @@ internal sealed class InlineContentBuilder
     {
         if (EndsWith(' '))
         {
-            (_isSpaced, _kept) = (true, _text.Length);
+            (_isSpaced, _kept, _spaceWraps) = (true, _text.Length, true);
         }
     }
 
@@ -104,7 +109,7 @@ internal sealed class InlineContentBuilder
                 break;
 
             default:
-                start = Collapse(text, start, keepsFeeds: style.Text.WhiteSpaceCollapse == Keyword.PreserveBreaks);
+                start = Collapse(text, start, keepsFeeds: style.Text.WhiteSpaceCollapse == Keyword.PreserveBreaks, style.Text.TextWrapMode != Keyword.Nowrap);
                 break;
         }
 
@@ -116,16 +121,16 @@ internal sealed class InlineContentBuilder
     /// <returns>The content.</returns>
     internal InlineContent Finish(ComputedStyle style)
     {
-        var content = new InlineContent(style, _text.ToString(), _items, _around);
+        var content = new InlineContent(style, _text.ToString(), _items, _around) { Wraps = _wraps };
         _text.Clear();
-        (_items, _isSpaced, _isFeed, _kept) = ([], true, false, 0);
+        (_items, _wraps, _isSpaced, _isFeed, _kept) = ([], [], true, false, 0);
 
         return content;
     }
 
     /// <summary>Adds a text whose white space collapses.</summary>
     /// <returns>Where it starts, which is a character before where it was to start where it took the last space away.</returns>
-    private int Collapse(ReadOnlySpan<char> text, int start, bool keepsFeeds)
+    private int Collapse(ReadOnlySpan<char> text, int start, bool keepsFeeds, bool wraps)
     {
         while (!text.IsEmpty)
         {
@@ -164,11 +169,18 @@ internal sealed class InlineContentBuilder
             else if (_isSpaced)
             {
                 _isFeed |= feeds > 0 && EndsWithSpace();
+
+                // The one that is lost leaves what it allows (CSS Text 3, section 4.1.1).
+                if (wraps && !_spaceWraps && EndsWith(' '))
+                {
+                    _wraps.Add(_text.Length);
+                    _spaceWraps = true;
+                }
             }
             else if (feeds == 0 || !EndsWith(ZeroWidthSpace))
             {
                 _text.Append(' ');
-                (_isSpaced, _isFeed) = (true, feeds > 0);
+                (_isSpaced, _isFeed, _spaceWraps) = (true, feeds > 0, wraps);
             }
         }
 

@@ -60,26 +60,51 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
     /// <exception cref="OperationCanceledException">It was stopped.</exception>
     /// <exception cref="Diagnostics.PdfFontFormatException">A font's file no longer holds the font.</exception>
     /// <exception cref="IOException">A font's file can no longer be read.</exception>
-    public void Shape(ReadOnlyMemory<char> text, ReadOnlySpan<byte> levels, ReadOnlySpan<TextPart> parts, List<TextRun> runs, CancellationToken cancellationToken = default)
+    public void Shape(ReadOnlyMemory<char> text, ReadOnlySpan<byte> levels, ReadOnlySpan<TextPart> parts, List<TextRun> runs, CancellationToken cancellationToken = default) =>
+        Shape(text, 0, levels, parts, runs, cancellationToken);
+
+    /// <summary>Gives the glyphs of a part of a paragraph, whose first letters join none before it.</summary>
+    /// <param name="text">The text of the paragraph, in the order it is read.</param>
+    /// <param name="start">Where the part starts.</param>
+    /// <param name="levels">The level of each of the UTF-16 units of the paragraph (<see cref="BidiLevels"/>).</param>
+    /// <param name="parts">What its elements say of it, in order, from its start to its end.</param>
+    /// <param name="runs">Where they are added, in the order the text is read.</param>
+    /// <param name="cancellationToken">What stops it, between two runs.</param>
+    /// <exception cref="OperationCanceledException">It was stopped.</exception>
+    /// <exception cref="Diagnostics.PdfFontFormatException">A font's file no longer holds the font.</exception>
+    /// <exception cref="IOException">A font's file can no longer be read.</exception>
+    public void Shape(ReadOnlyMemory<char> text, int start, ReadOnlySpan<byte> levels, ReadOnlySpan<TextPart> parts, List<TextRun> runs, CancellationToken cancellationToken = default)
     {
+        var length = 0;
+
+        foreach (var part in parts)
+        {
+            length += part.Length;
+        }
+
+        text = text[..(start + length)];
         var scripts = ArrayPool<byte>.Shared.Rent(text.Length);
 
         try
         {
-            ScriptRuns.Find(text.Span, scripts.AsSpan(0, text.Length));
+            ScriptRuns.Find(text.Span[start..], scripts.AsSpan(start, length));
             var paragraph = new Paragraph(text.Span, levels[..text.Length], scripts.AsSpan(0, text.Length), runs, cancellationToken);
 
-            for (var (part, start) = (0, 0); part < parts.Length;)
+            for (var part = 0; part < parts.Length;)
             {
-                var (font, language) = (FontOf(parts[part].Style), parts[part].Language);
+                var (font, language, kind) = (FontOf(parts[part].Style), parts[part].Language, parts[part].Kind);
                 var end = start + parts[part].Length;
 
-                while (++part < parts.Length && parts[part].Language == language && FontOf(parts[part].Style).Equals(font))
+                while (++part < parts.Length && kind != TextPartKind.Object && parts[part].Kind == TextPartKind.Joined && parts[part].Language == language && FontOf(parts[part].Style).Equals(font))
                 {
                     end += parts[part].Length;
                 }
 
-                ShapePart(paragraph, text, start, end, font, ShapingLanguage.Of(language));
+                if (kind != TextPartKind.Object)
+                {
+                    ShapePart(paragraph, text, start, end, font, ShapingLanguage.Of(language));
+                }
+
                 start = end;
             }
         }
@@ -87,6 +112,27 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
         {
             ArrayPool<byte>.Shared.Return(scripts);
         }
+    }
+
+    /// <summary>Gives a part of a run, whose glyphs at either end of a line are those of a text that ends there.</summary>
+    /// <param name="text">The text of the paragraph.</param>
+    /// <param name="run">The run.</param>
+    /// <param name="start">Where the part starts in the text, within the run.</param>
+    /// <param name="end">Where it ends.</param>
+    /// <returns>The part, shaped again where a ligature, a kerning or a joined letter was across an end of it (CSS Text 3, section 5.6).</returns>
+    public TextRun Cut(ReadOnlySpan<char> text, TextRun run, int start, int end)
+    {
+        if (start == run.Start && end == run.End)
+        {
+            return run;
+        }
+
+        var shaped = run.Shaped;
+        var part = shaped.IsSafeToBreakAt(start - run.Start) && shaped.IsSafeToBreakAt(end - run.Start)
+            ? shaped.Slice(start - run.Start, end - start)
+            : Spread(ShapeText(text, start, end, run.Settings), run.Size, run.LetterSpacing, run.WordSpacing);
+
+        return run with { Start = start, Length = end - start, Shaped = part };
     }
 
     /// <inheritdoc/>
@@ -295,7 +341,8 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
     /// <summary>Gives whether a face has the forms some features ask for: each letter they are for is drawn otherwise than without them.</summary>
     private bool HasForms(in Paragraph paragraph, int start, int end, Look look, FontFeatures features, Func<char, bool> isFor)
     {
-        var (with, without) = (ShapeText(paragraph, start, end, look, features, false).Run, ShapeText(paragraph, start, end, look, look.Font.Features, false).Run);
+        var settings = SettingsOf(paragraph, start, look, features, isCapitalized: false);
+        var (with, without) = (ShapeText(paragraph.Text, start, end, settings).Run, ShapeText(paragraph.Text, start, end, settings with { Features = look.Font.Features }).Run);
 
         var isAscending = with.Glyphs is [var first, .., var last] && first.Cluster <= last.Cluster;
 
@@ -325,57 +372,63 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
 
     private void Add(in Paragraph paragraph, int start, int end, Look look, Form form)
     {
-        var shaped = ShapeText(paragraph, start, end, look, form.Features, form.IsCapitalized);
+        var settings = SettingsOf(paragraph, start, look, form.Features, form.IsCapitalized);
         var font = look.Font;
 
         // Letters that join are not set apart (CSS Text 4, 8.3).
         var letterSpacing = ScriptRuns.Joins(paragraph.Scripts[start]) ? 0 : font.LetterSpacing;
 
-        if ((font.WordSpacing != 0 || letterSpacing != 0) && form.Size > 0)
+        var shaped = Spread(ShapeText(paragraph.Text, start, end, settings), form.Size, letterSpacing, font.WordSpacing);
+        paragraph.Runs.Add(new TextRun(start, end - start, paragraph.Levels[start], shaped, form.Size, form.Rise, letterSpacing, form.Imitations, look.IsMissing, look.IsFallback)
         {
-            var toUnits = look.Face.UnitsPerEm / form.Size;
-            shaped = shaped.Spread(font.WordSpacing * toUnits, letterSpacing * toUnits);
-        }
-        paragraph.Runs.Add(new TextRun(start, end - start, paragraph.Levels[start], shaped, form.Size, form.Rise, letterSpacing, form.Imitations, look.IsMissing, look.IsFallback));
+            Settings = settings,
+            WordSpacing = font.WordSpacing,
+        });
     }
 
-    private ShapedText ShapeText(in Paragraph paragraph, int start, int end, Look look, FontFeatures features, bool isCapitalized)
+    private static ShapedText Spread(ShapedText shaped, double size, double letterSpacing, double wordSpacing)
     {
-        var script = paragraph.Scripts[start];
+        var toUnits = shaped.Run.Face.UnitsPerEm / size;
+
+        return (wordSpacing != 0 || letterSpacing != 0) && size > 0 ? shaped.Spread(wordSpacing * toUnits, letterSpacing * toUnits) : shaped;
+    }
+
+    private static ShapeSettings SettingsOf(in Paragraph paragraph, int start, Look look, FontFeatures features, bool isCapitalized) =>
+        new(look.Face, features, paragraph.Scripts[start], look.Language, (paragraph.Levels[start] & 1) != 0, isCapitalized);
+
+    private ShapedText ShapeText(ReadOnlySpan<char> text, int start, int end, ShapeSettings settings)
+    {
         var (first, last) = (start, end);
 
-        if (ScriptRuns.Joins(script))
+        if (ScriptRuns.Joins(settings.Script))
         {
-            while (first > 0 && start - first < MostBeside && !char.IsWhiteSpace(paragraph.Text[first - 1]))
+            while (first > 0 && start - first < MostBeside && !char.IsWhiteSpace(text[first - 1]))
             {
                 first--;
             }
 
-            while (last < paragraph.Text.Length && last - end < MostBeside && !char.IsWhiteSpace(paragraph.Text[last]))
+            while (last < text.Length && last - end < MostBeside && !char.IsWhiteSpace(text[last]))
             {
                 last++;
             }
         }
 
-        var query = new ShapeQuery(paragraph.Text[first..last], start - first, end - start)
-        {
-            Settings = new ShapeSettings(look.Face, features, script, look.Language, (paragraph.Levels[start] & 1) != 0, isCapitalized),
-        };
+        var query = new ShapeQuery(text[first..last], start - first, end - start) { Settings = settings };
 
         if (_cache.Find(query) is not { } shaped)
         {
-            shaped = FaceOf(look.Face).Shape(_buffer, query);
+            shaped = FaceOf(settings.Face).Shape(_buffer, query);
             _cache.Add(query, shaped);
         }
 
         switch (shaped.Layout)
         {
             case LayoutUse.OverLimit:
-                _overLimit.Add(look.Face);
+                _overLimit.Add(settings.Face);
                 break;
 
             case LayoutUse.Unsound:
-                _unsound.Add(look.Face);
+                _unsound.Add(settings.Face);
                 break;
         }
 

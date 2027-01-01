@@ -19,6 +19,15 @@ internal sealed record TextRun(int Start, int Length, byte Level, ShapedText Sha
     /// <summary>How many points a CSS pixel is.</summary>
     private const double PointsPerPixel = 72d / 96;
 
+    /// <summary>Gets how it was shaped, which its parts are shaped as.</summary>
+    public required ShapeSettings Settings { get; init; }
+
+    /// <summary>Gets what is added after a space, which its glyphs have already.</summary>
+    public double WordSpacing { get; init; }
+
+    /// <summary>Gets past its last character in the text.</summary>
+    public int End => Start + Length;
+
     /// <summary>Gets how wide it is, what is added after its last cluster included.</summary>
     public double Width => (Shaped.Advance * Size / Shaped.Run.Face.UnitsPerEm) + (Shaped.ClusterCount * LetterSpacing);
 
