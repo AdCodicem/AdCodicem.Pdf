@@ -19,7 +19,7 @@ internal sealed class CssSteps(int most, ICssReport report)
     private const string Reached =
         "Matching the selectors and styling the elements took more steps than PdfRenderLimits.MaxSelectorMatchingSteps allows; from this one on, selectors with a combinator or with others in them match nothing, and none does once as many more were taken.";
 
-    private readonly long _least = most == int.MaxValue ? -long.MaxValue : -(long)most * Step;
+    private readonly long _least = -(long)most * Step;
     private long _units = most == int.MaxValue ? long.MaxValue : (long)most * Step;
     private bool _isReported;
 
