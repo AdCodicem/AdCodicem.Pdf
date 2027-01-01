@@ -32,6 +32,36 @@ public class EqualityMarkTests
         }
     }
 
+    /// <summary>Renders that run at once may have the same values: none makes a circle of them, which would have no end.</summary>
+    [Fact]
+    public async Task Marks_united_from_several_threads_each_its_own_way_round_make_no_circle()
+    {
+        for (var round = 0; round < 200; round++)
+        {
+            var marks = Enumerable.Range(0, 50).Select(_ => new EqualityMark()).ToArray();
+            using var start = new Barrier(4);
+
+            var threads = Enumerable.Range(0, 4).Select(thread => Task.Factory.StartNew(
+                () =>
+                {
+                    start.SignalAndWait();
+
+                    for (var index = 0; index < marks.Length; index++)
+                    {
+                        var (left, right) = (marks[index], marks[(index + 1) % marks.Length]);
+                        (thread % 2 == 0 ? left : right).Unite(thread % 2 == 0 ? right : left);
+                    }
+                },
+                TestContext.Current.CancellationToken,
+                TaskCreationOptions.LongRunning,
+                TaskScheduler.Default));
+
+            await Task.WhenAll(threads).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+            marks.Should().OnlyContain(mark => EqualityMark.AreUnited(mark, marks[0]));
+        }
+    }
+
     public static TheoryData<int, int> Kinds => [.. Enumerable.Range(0, Values(0, 0).Length).SelectMany(kind => new (int, int)[] { (kind, 1), (kind, 300) })];
 
     [Theory]
