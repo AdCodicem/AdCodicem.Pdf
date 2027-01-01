@@ -27,7 +27,7 @@ public class BoxBuilderTests
     [InlineData("a<img style='display: block'>b", "[()[\"a\"] <img> ()[\"b\"]]")]
     [InlineData("a<img style='display: contents'><img style='display: none'>b", "[\"a\"\"b\"]")]
     [InlineData("a<br>b<wbr>c<br style='display: none'><wbr style='display: none'>d", "[\"a\"\"\\n\"\"b\"\"\u200B\"\"c\"\"d\"]")]
-    [InlineData("<ul><li>a</li></ul>", "[ul[li[\"a\"]]]")]
+    [InlineData("<ul><li>a</li></ul>", "[ul[li<\"• \">[\"a\"]]]")]
     public void Elements_make_boxes(string body, string expected) => BoxTree.Write(new LayoutBench().BodyOf(body).Content).Should().Be(expected);
 
     [Theory]

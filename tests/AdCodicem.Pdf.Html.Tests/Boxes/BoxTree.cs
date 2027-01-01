@@ -9,8 +9,9 @@ internal static class BoxTree
     internal static string Write(Box box) => box switch
     {
         ReplacedBox => $"<{box.Source.Element.LocalName}>",
+        PageCounterBox page => $"<{page.Counter}>",
         BlockBox { Kind: BlockKind.Anonymous } block => $"(){Write(block.Content)}",
-        BlockBox block => $"{(block.Kind == BlockKind.Root ? "*" : "")}{NameOf(block.Source)}{Write(block.Content)}",
+        BlockBox block => $"{(block.Kind == BlockKind.Root ? "*" : "")}{NameOf(block.Source)}{(block.Marker is { } marker ? $"<{Write(marker.Content)[1..^1]}>" : "")}{Write(block.Content)}",
     };
 
     internal static string Write(BlockContent content) => content switch
@@ -60,6 +61,9 @@ internal static class BoxTree
     {
         CssPseudoElement.Before => "::before",
         CssPseudoElement.After => "::after",
+        CssPseudoElement.Marker => "::marker",
+        CssPseudoElement.BeforeMarker => "::before::marker",
+        CssPseudoElement.AfterMarker => "::after::marker",
         _ => "",
     };
 }

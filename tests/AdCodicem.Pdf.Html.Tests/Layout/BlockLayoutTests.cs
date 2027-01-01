@@ -170,6 +170,25 @@ public class BlockLayoutTests
         lines.Measured.Should().Be(2);
     }
 
+    /// <summary>A padding that is a share of a width is known once that width is: where the height has it in, each box around gives another to what is in it.</summary>
+    [Fact]
+    public void A_content_is_measured_eight_times_at_most()
+    {
+        Measured(3).Should().Be(3);
+        Measured(200).Should().Be(8);
+
+        static int Measured(int depth)
+        {
+            var lines = new PlainLines();
+            var html = LayoutBench.Parse(LayoutBench.Start + "<div style='height: 100000px'>"
+                + new StringBuilder().Insert(0, "<div style='width: fit-content; height: 100%; box-sizing: border-box; padding-top: 1%'>", depth) + "a");
+
+            LayoutBench.LayOut(new LayoutBench().Build(html)!, lines);
+
+            return lines.Measured;
+        }
+    }
+
     /// <summary>A box in a line that is less than nothing wide takes from what is beside it.</summary>
     [Fact]
     public void A_box_with_margins_under_its_width_contributes_less_than_nothing() =>
@@ -292,4 +311,45 @@ public class BlockLayoutTests
             return _lines.LayOut(content, around, boxes);
         }
     }
+
+    /// <summary>A marker is beside the border of its list item, on the side the text starts, and stands on the line that comes first in it.</summary>
+    [Theory]
+    [InlineData("<li>x</li>", "0 20 at -32 0, 32 20")]
+    [InlineData("<li style='padding: 5px 7px; border: 1px solid'>x</li>", "0 32 at -32 6, 32 20")]
+    [InlineData("<li style='direction: rtl; width: 100px'>x</li>", "0 20 at 100 0, 32 20")]
+    [InlineData("<li style='direction: rtl; width: 100px; padding: 5px'>x</li>", "0 30 at 110 5, 32 20")]
+    [InlineData("<li><p style='margin: 10px 0'>x</p></li>", "0 20 at -32 0, 32 20")]
+    [InlineData("<li><div style='height: 5px'></div><div style='padding: 3px'>x</div></li>", "0 31 at -32 8, 32 20")]
+    [InlineData("<li></li>", "0 20 at -32 0, 32 20")]
+    [InlineData("<li style='height: 5px'></li>", "0 5 at -32 0, 32 20")]
+    [InlineData("<li><div style='height: 5px'></div></li>", "0 20 at -32 0, 32 20")]
+    [InlineData("<li><div style='height: 50px'></div></li>", "0 50 at -32 0, 32 20")]
+    [InlineData("<li data-marker='line-height: 40px'>x</li>", "0 30 at -32 0, 32 40")]
+    [InlineData("<li data-marker='line-height: 40px'><div style='height: 4px'></div>x</li>", "0 30 at -32 0, 32 40")]
+    [InlineData("<li data-marker='line-height: 40px'><div style='height: 15px'></div>x</li>", "0 35 at -32 5, 32 40")]
+    [InlineData("<li data-marker='line-height: 10px'>x</li>", "0 20 at -32 5, 32 10")]
+    [InlineData("<li data-marker='content: none'>x</li>", "0 20 alone")]
+    [InlineData("<li style='padding-top: 30px'><div style='margin-top: -10px'>x</div></li>", "0 40 at -32 20, 32 20")]
+    [InlineData("<li style='padding-top: 30px' data-marker='line-height: 30px'><div style='margin-top: -20px'>x</div></li>", "0 35 at -32 10, 32 30")]
+    [InlineData("<li style='padding: 1px 0'><div style='height: 5px; margin-bottom: 20px'></div></li>", "0 27 at -32 1, 32 20")]
+    public void A_marker_is_beside_its_list_item_on_its_first_line(string item, string expected)
+    {
+        var list = LayoutBench.LayOut(new LayoutBench().BodyOf($"<ul style='margin: 0; padding: 0'>{item}</ul>")).Fragment.Children.Single();
+        var (_, top, placed) = ((Fragment)list.Fragment).Children.Single();
+        var fragment = (BoxFragment)placed;
+        var marker = fragment.Children.FirstOrDefault(child => child.Fragment is BoxFragment { Box: BlockBox box } && box == ((BlockBox)fragment.Box).Marker);
+
+        $"{(list.Top + top).Pixels} {fragment.Height.Pixels} {(marker.Fragment is { } beside ? $"at {marker.Left.Pixels} {marker.Top.Pixels}, {beside.Width.Pixels} {beside.Height.Pixels}" : "alone")}".Should().Be(expected);
+    }
+
+    /// <summary>What comes after a list item is under it, however high its marker is; and the line in it is the first of the one around.</summary>
+    [Fact]
+    public void A_marker_higher_than_its_line_moves_what_is_in_the_item_down() =>
+        LayoutBench.Say("<ul style='margin: 0; padding: 0'><li id=a data-marker='line-height: 40px'><div id=b>x</div><div id=c>y</div></li><li id=d>z</li></ul>")
+            .Should().Be("ul 0 0 800 70, a 0 0 800 50, b 0 10 800 20, c 0 30 800 20, d 0 50 800 20");
+
+    [Fact]
+    public void Markers_of_lists_that_start_together_stand_on_one_line() =>
+        LayoutBench.Say("<ul style='margin: 0; padding: 0'><li id=a><ul style='margin: 0; padding: 0'><li id=b data-marker='line-height: 40px'><div id=c>x</div></li></ul></li></ul>")
+            .Should().Be("ul 0 0 800 30, a 0 0 800 30, ul 0 0 800 30, b 0 0 800 30, c 0 10 800 20");
 }

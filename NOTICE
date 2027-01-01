@@ -68,6 +68,16 @@ They are licensed under the Unicode License V3, whose text is
 licenses/unicode/license.txt in the NuGet packages, and
 tools/AdCodicem.Pdf.UnicodeTables/source/license.txt in the source repository.
 
+This product includes data derived from the Unicode Common Locale Data
+Repository (https://cldr.unicode.org/), version 48.2: the quotation marks of
+src/AdCodicem.Pdf.Html/Boxes/UsualQuotes.cs, compiled into the
+AdCodicem.Pdf.Html assembly. They were changed: reduced to a lookup table.
+
+  Copyright (c) 2004-2026 Unicode, Inc.
+
+They are licensed under the same Unicode License V3, whose text is in the
+places named above.
+
 This product includes data derived from GS1's Barcode Syntax Dictionary
 (https://github.com/gs1/gs1-syntax-dictionary), commit
 941f2a3efa8813ba1a9d74b54306b1fc550a18df: the table of Application Identifiers

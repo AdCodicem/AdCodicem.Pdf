@@ -15,7 +15,7 @@ public class GeneratedContentTests
     [InlineData("attr(data-none) '-'", "-")]
     [InlineData("attr(data-none, 'else')", "else")]
     [InlineData("attr(data-x, 'else')", "x y")]
-    [InlineData("counter(page) 'a'", "a")]
+    [InlineData("counter(page) 'a'", "\uFFFCa")]
     public void A_part_says_what_its_content_gives(string content, string expected) => TextsOf($"<p data-x='x y' data-before=\"content: {content}; white-space: pre\"></p>").Should().Equal(expected);
 
     [Theory]

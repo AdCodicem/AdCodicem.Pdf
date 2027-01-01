@@ -72,3 +72,14 @@
 <div id=a style="aspect-ratio: 2; width: 800px"><div id=b style="height: 50%; width: fit-content"><div id=c style="min-height: 30%; aspect-ratio: 2"></div></div></div>
 <div id=a style="width: fit-content; height: 60px"><b id=b style="display: inline-block; vertical-align: top; height: 50%; aspect-ratio: 2"></b></div>
 <div id=a style="width: max-content"><b id=b style="display: inline-block; vertical-align: top; width: 50px; height: 9px"></b><b id=c style="display: inline-block; vertical-align: top; margin-left: -10px"></b></div>
+<ul id=a><li id=b>x</li><li id=c>y<ul id=d><li id=e>z</li></ul></li></ul><div id=f>w</div>
+<ul id=a style="margin: 0"><li id=b></li><li id=c></li></ul><div id=d>w</div>
+<ol id=a style="list-style-position: inside"><li id=b></li><li id=c><div id=d>x</div></li><li id=e>y</li></ol>
+<ul id=a><li id=b><p id=c>x</p><p id=d>y</p></li><li id=e><p id=f>z</p></li></ul><p id=g>w</p>
+<ul id=a style="list-style: none"><li id=b></li><li id=c><div id=d style="margin: 10px 0"></div></li></ul>
+<ul id=a style="margin: 0"><li id=b><div id=c style="height: 30px"></div></li><li id=d><div id=e style="height: 5px"></div></li><li id=f><div id=g style="height: 5px"></div><div id=h>x</div></li></ul>
+<ul id=a style="margin: 0"><li id=b style="padding: 7px; border: 2px solid; margin: 3px">x</li><li id=c style="height: 5px">y</li><li id=d style="min-height: 50px"></li><li id=e style="overflow: hidden"></li></ul>
+<ul id=a style="width: fit-content; padding: 0"><li id=b><div style="width: 70px">x</div></li></ul>
+<ul id=a style="margin: 0; direction: rtl; padding: 0 40px 0 0"><li id=b>x</li><li id=c style="width: 50px">y</li></ul>
+<ul style="margin: 0"><li id=a style="padding-top: 30px"><div id=b style="margin-top: -10px">x</div></li><li id=c style="border-top: 1px solid"><div id=d style="height: 20px"></div><div id=e style="margin-top: -30px">x</div></li></ul><div id=f>w</div>
+<ul style="margin: 0"><li id=a style="padding: 1px 0"><div id=b style="height: 5px; margin-bottom: 20px"></div></li></ul><div id=c>w</div>

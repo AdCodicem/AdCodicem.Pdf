@@ -1,0 +1,41 @@
+using System.Text.RegularExpressions;
+using AdCodicem.Pdf.Html.Tests.Layout;
+
+namespace AdCodicem.Pdf.Html.Tests;
+
+/// <summary>The documents of web-platform-tests that are in the repository.</summary>
+internal static partial class WebPlatformTests
+{
+    private static readonly string Suite = Path.Combine(Corpus.Root, "sources", "third-party", "web-platform-tests");
+
+    /// <summary>Gives each document whose reference is there with it, and the reference.</summary>
+    internal static IEnumerable<(string Name, string Html, string Reference)> Pairs() => All().Where(one => one.Reference is not null).Select(one => (one.Name, one.Html, one.Reference!));
+
+    /// <summary>Gives the documents that have none there, which are held to what Chromium makes of them.</summary>
+    internal static IEnumerable<(string Name, string Html)> Alone()
+    {
+        var all = All().ToList();
+        var references = all.Select(one => one.Reference).ToHashSet();
+
+        return all.Where(one => one.Reference is null && !references.Contains(one.Html)).Select(one => (one.Name, one.Html));
+    }
+
+    private static IEnumerable<(string Name, string Html, string? Reference)> All()
+    {
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(Suite, "css"), "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var html = File.ReadAllText(file);
+            var link = Match().Match(html);
+            var address = link.Success ? Address().Match(link.Value).Groups[1].Value : string.Empty;
+            var reference = Path.Combine(Path.GetDirectoryName(file)!, address);
+
+            yield return (Path.GetRelativePath(Suite, file), html, File.Exists(reference) ? File.ReadAllText(reference) : null);
+        }
+    }
+
+    [GeneratedRegex("""<link[^>]*rel=["']?match\b[^>]*>""", RegexOptions.CultureInvariant)]
+    private static partial Regex Match();
+
+    [GeneratedRegex("""href=["']?([^"' >]+)""", RegexOptions.CultureInvariant)]
+    private static partial Regex Address();
+}

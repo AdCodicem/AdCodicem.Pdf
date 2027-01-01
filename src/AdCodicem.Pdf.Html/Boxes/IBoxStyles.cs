@@ -4,7 +4,7 @@ using AngleSharp.Dom;
 
 namespace AdCodicem.Pdf.Html.Boxes;
 
-/// <summary>Gives the styles of a document, and the languages its selectors read, asked in its order: an element, its <c>::before</c>, what it holds, its <c>::after</c>.</summary>
+/// <summary>Gives the styles of a document, and the languages its selectors read, asked in its order: an element, its <c>::marker</c>, its <c>::before</c>, what it holds, its <c>::after</c>.</summary>
 internal interface IBoxStyles
 {
     /// <summary>Gives the style of an element.</summary>
@@ -21,8 +21,8 @@ internal interface IBoxStyles
     /// <summary>Gives the style of a part of an element.</summary>
     /// <param name="element">The element.</param>
     /// <param name="part">The part.</param>
-    /// <param name="own">The style of the element.</param>
-    /// <returns>The style, or null where no rule is of that part.</returns>
+    /// <param name="own">The style of the element; for the marker of a part, that of the part.</param>
+    /// <returns>The style, or null where no rule is of that part. That of a marker has only what applies to one (CSS Pseudo-Elements 4, section 4.3).</returns>
     ComputedStyle? StyleOf(IElement element, CssPseudoElement part, ComputedStyle own);
 
     /// <summary>Gives the style of a block of no element: what is inherited, and <c>display: block</c>.</summary>

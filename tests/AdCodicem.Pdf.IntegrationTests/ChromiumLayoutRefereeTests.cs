@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Html.Tests;
 using AdCodicem.Pdf.Html.Tests.Layout;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -10,14 +11,15 @@ public class ChromiumLayoutRefereeTests(ChromiumRefereeContainer referee, Refere
     /// <summary>How far two boxes may be from each other, in CSS pixels.</summary>
     private const double Tolerance = 0.5;
 
-    private static readonly string Suite = Path.Combine(Corpus.Root, "sources", "third-party", "web-platform-tests");
-
     /// <summary>Each block of the set is where Chromium has it, and is as large.</summary>
     /// <remarks>
     /// Left out is where Chromium 159 is not what the specifications say, which the engine follows and <c>BlockLayoutTests</c> holds: it does not have
     /// <c>fit-content()</c> as a size, and where a width and margins do not come to the width of the block around, it goes by the direction of the inline box
     /// that a block is in, not by that of the block around. What comes after blocks that an inline box holds is never above where the first of them starts there,
-    /// even where a negative margin has the last of them end above: it is where the inline box is not there.
+    /// even where a negative margin has the last of them end above: it is where the inline box is not there. And it has a box that fits its content be as wide as
+    /// the marker that stands outside of it, which the engine leaves out of what the content is; a marker higher than its line move the block of that line down even
+    /// where there is room above it, when the engine uses that room; the margins of an empty block count again under a marker with no line to stand on, and its
+    /// padding be a part of the height such a marker needs; and a marker that says nothing make a line.
     /// </remarks>
     [Fact]
     public async Task Blocks_are_where_chromium_puts_them()
@@ -31,10 +33,10 @@ public class ChromiumLayoutRefereeTests(ChromiumRefereeContainer referee, Refere
     [Fact]
     public async Task Blocks_of_web_platform_tests_are_where_chromium_puts_them()
     {
-        string[] files = [.. Directory.EnumerateFiles(Path.Combine(Suite, "css"), "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
-        files.Should().NotBeEmpty();
+        var pages = WebPlatformTests.Alone().ToList();
+        pages.Should().HaveCountGreaterThan(200);
 
-        (await DifferencesAsync([.. files.Select(file => (Path.GetRelativePath(Suite, file), File.ReadAllText(file)))])).Should().BeEmpty();
+        (await DifferencesAsync(pages)).Should().BeEmpty();
     }
 
     /// <summary>Gives, for each page that the engine and Chromium differ on, where each puts the boxes.</summary>

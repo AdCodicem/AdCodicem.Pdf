@@ -60,13 +60,20 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
     /// <returns>The widths.</returns>
     internal IntrinsicSizes SizesOf(Box box, LayoutUnit? height)
     {
-        if (box.Sizes is { } known && known.Height == height)
+        var times = 0;
+
+        if (box.Sizes is { } known)
         {
-            return known.Sizes;
+            if (known.Height == height || known.Times == MeasuredContent.MostTimes)
+            {
+                return known.Sizes;
+            }
+
+            times = known.Times;
         }
 
         var sizes = OwnStack.IsNeeded ? MeasureOnOwnStack(box, height) : Measure(box, height);
-        box.Sizes = new MeasuredContent(height, sizes);
+        box.Sizes = new MeasuredContent(height, sizes, times + 1);
 
         return sizes;
     }
@@ -139,12 +146,19 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
                 break;
         }
 
+        if (box is BlockBox { Marker: { } marker })
+        {
+            // It is beside the border, where a reader looks for it, whatever the padding is (CSS Lists 3, section 3.5, which leaves the place open).
+            var placed = LayOut(marker, inside, fits: true).Fragment;
+            flow.AddMarker(placed, box.Style.IsRightToLeft ? width : LayoutUnit.Zero - placed.Width);
+        }
+
         // The margins of the last block go out of this one where nothing is between them and its own. A height that is not what it holds is between them: they are
         // no part of it, and go nowhere (CSS 2.2, section 8.3.1).
         var isOpenBelow = box is BlockBox { Kind: not BlockKind.Root } && edges.Bottom == LayoutUnit.Zero;
         var taken = flow.HeightWith(isOpenBelow) + edges.Down;
         var height = sizing.HeightWith(given, taken);
-        var fragment = new BoxFragment(box, width, height, sizing.Border, sizing.Padding, flow.Children);
+        var fragment = new BoxFragment(box, width, height, sizing.Border, sizing.Padding, flow.Children, flow.FirstLine);
         var (before, after) = (MarginStrut.Of(margins.Top), MarginStrut.Of(margins.Bottom));
 
         return new BlockResult(

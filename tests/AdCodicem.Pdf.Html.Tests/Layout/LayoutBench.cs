@@ -4,6 +4,7 @@ using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Rendering;
 using AdCodicem.Pdf.Html.Style;
+using AdCodicem.Pdf.Html.Tests.Css;
 using AdCodicem.Pdf.Html.Tests.Style;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
@@ -11,17 +12,18 @@ using AngleSharp.Html.Parser;
 
 namespace AdCodicem.Pdf.Html.Tests.Layout;
 
-/// <summary>Lays out documents whose styles are in their <c>style</c> attributes, those of their parts in <c>data-before</c> and <c>data-after</c>, on a page of 800 by 1000 CSS pixels.</summary>
+/// <summary>Lays out documents whose styles are in their <c>style</c> attributes, those of their parts in <c>data-before</c>, <c>data-after</c> and <c>data-marker</c>, or in <c>style</c> elements, on a page of 800 by 1000 CSS pixels.</summary>
 internal sealed class LayoutBench : IBoxStyles
 {
     /// <summary>What comes before the body a test gives.</summary>
     internal const string Start = "<!doctype html><html><body style=\"margin: 0; line-height: 20px\">";
 
-    private readonly Dictionary<IElement, string> _sheets = [];
+    private readonly Dictionary<(IElement, CssPseudoElement), string> _sheets = [];
     private readonly Dictionary<IElement, string> _languages = [];
     private readonly StyleBench _styles = new();
     private readonly RenderFindings _limits = new(100);
     private readonly LimitGuard _guard;
+    private CounterStyles _counters = new([]);
 
     internal LayoutBench(PdfRenderOptions? options = null) => _guard = new LimitGuard(options ?? PdfRenderOptions.Default, _limits);
 
@@ -35,7 +37,14 @@ internal sealed class LayoutBench : IBoxStyles
     /// <summary>Gets what cancels the build of boxes.</summary>
     internal CancellationToken Cancellation { get; init; }
 
-    internal Box? Build(IElement root) => new BoxBuilder(this, new GeneratedContent(_guard, _ => new HtmlLocation("test", 1, 1)), Cancellation).Build(root);
+    internal CssFindings Findings { get; } = new();
+
+    internal Box? Build(IElement root)
+    {
+        ReadSheets(root.Owner!);
+
+        return new BoxBuilder(this, new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1)), Cancellation).Build(root);
+    }
 
     /// <summary>Gives the box of a body, in that of its document.</summary>
     internal BlockBox BodyOf(string body) => (BlockBox)((BlockChildren)((BlockBox)Build(Parse(Start + body))!).Content.Value!).Single();
@@ -51,7 +60,6 @@ internal sealed class LayoutBench : IBoxStyles
     {
         var root = Parse(html);
         var places = new List<BoxPlace>();
-        ReadSheets(root.Owner!);
 
         if (Build(root) is { } box)
         {
@@ -69,6 +77,14 @@ internal sealed class LayoutBench : IBoxStyles
     /// <summary>Reads the style elements, for documents written by others: each declaration is that of the rule that is the most specific, then the last.</summary>
     private void ReadSheets(IDocument document)
     {
+        var sheets = document.QuerySelectorAll("style");
+
+        if (sheets.Length == 0)
+        {
+            return;
+        }
+
+        using var all = new CssRuleSet(new CssLayers());
         var names = new CssNames();
         var selectors = new CssSelectors(names);
         var nested = new CssNestedSelectors(new CssSelectorParser(selectors, new CssNamespaces(), 32, SilentCssReport.Instance));
@@ -76,9 +92,11 @@ internal sealed class LayoutBench : IBoxStyles
         var matcher = new CssSelectorMatcher(elements, selectors, int.MaxValue, SilentCssReport.Instance);
         List<(CssSpecificity Specificity, int Index, string Declarations)> rules = [];
 
-        foreach (var style in document.QuerySelectorAll("style"))
+        foreach (var style in sheets)
         {
-            using var tree = CssParser.ParseStylesheet(style.TextContent, new CssSource("sheet"), SilentCssReport.Instance);
+            var tree = CssParser.ParseStylesheet(style.TextContent, new CssSource("sheet"), SilentCssReport.Instance);
+            all.Keep(tree);
+            new CssRuleReader(tree, CssRules.Conditions, all.Layers.None, all, SilentCssReport.Instance).ReadOn(CancellationToken.None);
 
             for (var node = 0; node < tree.Count; node++)
             {
@@ -96,33 +114,76 @@ internal sealed class LayoutBench : IBoxStyles
 
         foreach (var (element, item) in document.All.Index())
         {
-            _sheets[item] = string.Join(';', sorted.Where(rule => selectors[rule.Index].PseudoElement == CssPseudoElement.None && matcher.Matches(rule.Index, element)).Select(rule => rule.Declarations));
+            foreach (var part in sorted.Where(rule => matcher.Matches(rule.Index, element)).GroupBy(rule => selectors[rule.Index].PseudoElement))
+            {
+                _sheets[(item, part.Key)] = string.Join(';', part.Select(rule => rule.Declarations));
+            }
         }
+
+        all.Layers.Rank();
+        _counters = new CounterStyles(CounterStyles.Read(all, Findings));
     }
 
-    public ComputedStyle StyleOf(IElement element, ComputedStyle? parent) => _styles.Resolve($"{UsualOf(element.LocalName)}; {_sheets.GetValueOrDefault(element)}; {element.GetAttribute("style")}", parent);
+    public ComputedStyle StyleOf(IElement element, ComputedStyle? parent) => _styles.Resolve($"{UsualOf(element)}; {_sheets.GetValueOrDefault((element, CssPseudoElement.None))}; {element.GetAttribute("style")}", parent);
 
-    public ComputedStyle? StyleOf(IElement element, CssPseudoElement part, ComputedStyle own) =>
-        element.GetAttribute(part == CssPseudoElement.Before ? "data-before" : "data-after") is { } declarations ? _styles.Resolve(declarations, own) : null;
+    public ComputedStyle? StyleOf(IElement element, CssPseudoElement part, ComputedStyle own)
+    {
+        string?[] declarations =
+        [
+            (part, element.LocalName) switch
+            {
+                (CssPseudoElement.Marker, _) => "unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: pre; text-transform: none",
+                (CssPseudoElement.Before, "q") => "content: open-quote",
+                (CssPseudoElement.After, "q") => "content: close-quote",
+                _ => null,
+            },
+            _sheets.GetValueOrDefault((element, part)),
+            element.GetAttribute(part switch
+            {
+                CssPseudoElement.Before => "data-before",
+                CssPseudoElement.After => "data-after",
+                CssPseudoElement.Marker => "data-marker",
+                _ => "data-part-marker",
+            }),
+        ];
+
+        return declarations is [null, null, null] ? null : _styles.Resolve(string.Join(';', declarations), own);
+    }
 
     public ComputedStyle AnonymousIn(ComputedStyle parent) => _styles.Resolve("display: block", parent);
 
     /// <summary>Gives what a browser has of its own for an element, as far as boxes go.</summary>
-    private static string UsualOf(string name) => name switch
+    private static string UsualOf(IElement element) => element.LocalName switch
     {
         "html" => "display: block; line-height: 1.25",
         "body" => "display: block; margin: 8px",
         "blockquote" => "display: block; margin: 1em 40px",
-        "ul" or "ol" => "display: block; margin: 1em 0; padding-left: 40px",
+        "ol" => $"display: block; margin: {MarginOf(element)} 0; padding-left: 40px; list-style-type: {TypeOf(element)}; counter-reset: list-item {NumberIn(element, "start", 1) - 1}",
+        "ul" => $"display: block; margin: {MarginOf(element)} 0; padding-left: 40px; list-style-type: {DepthOf(element) switch { 0 => "disc", 1 => "circle", _ => "square" }}; counter-reset: list-item",
         "table" => "display: table",
         "img" => "display: inline-block",
         "title" or "meta" or "link" => "display: none",
         "div" or "section" => "display: block",
         "p" => "display: block; margin: 1em 0",
-        "li" => "display: list-item",
+        "li" => "display: list-item" + (element.HasAttribute("value") ? $"; counter-set: list-item {NumberIn(element, "value", 0)}" : ""),
         "pre" => "display: block; white-space: pre; margin: 1em 0",
         "head" or "script" or "style" => "display: none",
         _ => "",
+    };
+
+    private static int DepthOf(IElement list) => list.Ancestors<IElement>().Count(one => one.LocalName is "ul" or "ol");
+
+    private static string MarginOf(IElement list) => DepthOf(list) > 0 ? "0" : "1em";
+
+    private static int NumberIn(IElement element, string name, int otherwise) => int.TryParse(element.GetAttribute(name), CultureInfo.InvariantCulture, out var number) ? number : otherwise;
+
+    private static string TypeOf(IElement list) => list.GetAttribute("type") switch
+    {
+        "a" => "lower-alpha",
+        "A" => "upper-alpha",
+        "i" => "lower-roman",
+        "I" => "upper-roman",
+        _ => "decimal",
     };
 
     private static void Gather(PlacedFragment placed, double left, double top, List<BoxPlace> places)
