@@ -16,8 +16,11 @@ src/
                             elsewhere, over the core, the barcodes and the fonts, with its own argument parser
   AdCodicem.Pdf.Fonts/      the Liberation fonts, compressed, and what registers them. Depends on the abstractions.
   AdCodicem.Pdf.Barcodes/   barcodes: their encoders, and what draws them on a canvas. Depends on the abstractions.
+  AdCodicem.Pdf.Html/       the HTML engine: documents parsed by AngleSharp, laid out and drawn. Depends on the abstractions
+                            and the core, at its own version, and on the fonts.
 tests/
   AdCodicem.Pdf.Tests/              unit tests — our own behavior
+  AdCodicem.Pdf.Html.Tests/         unit tests of the HTML engine
   AdCodicem.Pdf.IntegrationTests/   integration tests — what independent tools say about it, in containers, and one
                                     corpus sweep of the validator's independence from read order (ADR 50)
   AdCodicem.Pdf.TestSupport/        shared fixtures, the corpus manifest reader
@@ -49,7 +52,8 @@ existing PDF ─▶ lexer ─▶ xref ─▶ lazy objects ─▶ manipulation �
 
 Today the lower path is built: the reader indexes a file, resolves objects on demand, repairs what is
 wrong for reading and reports it; the repairer (`IPdfRepairer`) turns that recovery and the validator's findings into a
-plan of remedies and writes the repaired file with a report of what was changed and lost. The upper path arrives with the milestones in [`docs/roadmap.md`](docs/roadmap.md).
+plan of remedies and writes the repaired file with a report of what was changed and lost. The upper path is being built by M12
+([`docs/milestones/M12.md`](docs/milestones/M12.md)): it reads HTML, lays out its text and writes it, without its styles yet.
 
 ## The three rules that shape everything else
 
@@ -153,7 +157,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   framework, not packages ([ADR 64](docs/adr/0064-every-service-is-an-interface-and-an-implementation.md)). A
   satellite takes a dependency only where a decision record allows it — SkiaSharp and HarfBuzzSharp in `.Html` and
   `.Rendering` ([ADR 5](docs/adr/0005-skiasharp-and-harfbuzzsharp-allowed-in-html-only.md),
-  [ADR 43](docs/adr/0043-skia-in-html-and-rendering-and-text-analysis-is-ours.md)), cryptography in its satellites
+  [ADR 43](docs/adr/0043-skia-in-html-and-rendering-and-text-analysis-is-ours.md)), AngleSharp, managed and without a dependency of its own, in
+  `.Html`, to parse HTML and nothing else ([ADR 2](docs/adr/0002-fully-managed-rendering.md)), cryptography in its satellites
   ([ADR 41](docs/adr/0041-cryptography-lives-in-satellites.md)) — and declares it as a floor, never a range
   ([ADR 48](docs/adr/0048-one-version-for-every-package-independent-of-dotnet.md)). Third-party material a package
   carries is attributed in `NOTICE`, as the Arlington model's tables are.
@@ -162,7 +167,7 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   them — are never packed: only the projects under `src/` are restored where packages are built. The restore is not
   locked yet ([#43](https://github.com/AdCodicem/AdCodicem.Pdf/issues/43)).
 - **Licenses.** The packages are MIT, but for the Liberation fonts, under the SIL Open Font License 1.1, whose text `NOTICE` gives:
-  the twelve faces of `AdCodicem.Pdf.Fonts`, which `AdCodicem.Pdf.Tool` and its executables carry too, and the one of `AdCodicem.Pdf` ([ADR 73](docs/adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)). MIT too is the one dependency they ship, `AdCodicem.ValueObjects.Abstractions`, with
+  the twelve faces of `AdCodicem.Pdf.Fonts`, which `AdCodicem.Pdf.Tool` and its executables carry too, and the one of `AdCodicem.Pdf` ([ADR 73](docs/adr/0073-the-liberation-fonts-in-a-package-and-one-in-the-core.md)). MIT too are the two dependencies they ship, AngleSharp and `AdCodicem.ValueObjects.Abstractions`, with
   the generator that builds them and the contract kit the tests hold them to, `AdCodicem.ValueObjects.Testing`. The dependencies that are never packed carry their own licenses, as their
   packages declare them: xUnit v3, AwesomeAssertions and PdfPig Apache-2.0; NSubstitute and FsCheck BSD-3-Clause;
   Testcontainers, BenchmarkDotNet,

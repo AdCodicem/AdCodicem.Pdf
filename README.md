@@ -108,7 +108,7 @@ builds this step by step, with what it prints for a sound file and a damaged one
 
 ## Packages
 
-Five packages exist today, as previews: the core's contracts, the core, its fonts, its barcodes, and the command-line tool. Everything else is
+Six packages exist today, as previews: the core's contracts, the core, its fonts, its barcodes, the HTML engine, and the command-line tool. Everything else is
 planned, in the order `docs/roadmap.md` gives.
 
 | Package | Contents | State |
@@ -118,7 +118,7 @@ planned, in the order `docs/roadmap.md` gives.
 | `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf`: `info`, `validate`, `repair`, `pages`, `stamp`, `bates`, `barcode`, `normalize`, `impose`, `merge`, `collate`, `images`, `qrbill`, `outline`, `split`, `unpack`, `attachments` and `fonts` | Published as previews since M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | Published as previews, from M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes: QR Code, Data Matrix, PDF417, Code 128, EAN, UPC, GS1 data in three of them, the SEPA credit transfer and the Swiss QR-bill so far | Published as previews, from M10 |
-| `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | Planned, M12 |
+| `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF: the text of a document, without its styles, so far | Published as previews, from M12 |
 | `AdCodicem.Pdf.AspNetCore` | Dependency-injection and `IResult` integration | Planned, M12 |
 | `AdCodicem.Pdf.FacturX` | Factur-X and ZUGFeRD | Planned, M14 |
 | `AdCodicem.Pdf.CaseFile` | Legal case files: pieces, inventories, court-portal presets | Planned, M18 |

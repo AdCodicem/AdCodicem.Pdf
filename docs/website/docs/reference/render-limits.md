@@ -1,0 +1,28 @@
+---
+title: Render limits
+description: The bounds a renderer puts on what an HTML document may make it do, their defaults, and what happens when one is reached.
+---
+
+# Render limits
+
+[`PdfRenderLimits`](api/AdCodicem.Pdf.Html.PdfRenderLimits.md), which `PdfRenderOptions.Limits` holds, bounds what a document may make a renderer do. Every limit is on by default,
+and set where no ordinary document comes near.
+
+| Limit | Default | What it bounds | When it is reached | Code |
+|---|---|---|---|---|
+| `MaxDocumentLength` | 33,554,432 | The length of a document, or of each of its sections: characters of a text, bytes of a file or a stream | What comes after is not read | `limit.document-length` |
+| `MaxNodes` | 1,000,000 | The elements and attributes of a document, or of each of its sections, [those HTML adds](#elements-html-adds) counted | What comes after is not read | `limit.nodes` |
+| `MaxBoxDepth` | 512 | How deep elements are nested, `html` being the first level and `body` the second | The elements too deep are laid out side by side, under the last allowed | `limit.box-depth` |
+| `MaxPages` | 100,000 | The pages of a document | What comes after the last page is left out | `limit.pages` |
+
+A limit reached is a warning of the report, whose message names the property that lifts it. With `PdfRenderOptions.ThrowOnLimit`, it is a
+[`PdfLimitExceededException`](api/AdCodicem.Pdf.Diagnostics.PdfLimitExceededException.md) instead, which ends the render.
+
+`PdfRenderLimits.Unbounded` lifts them all, for documents the application trusts.
+
+## Elements HTML adds
+
+A document has more elements than its tags. The HTML Standard adds some that were left out, such as the `tbody` of a table, and repeats others: after a `<b>` that is not closed,
+each paragraph starts with a `<b>` of its own, its attributes with it. So a text of 60 KB can ask for two million elements, which `MaxNodes` stops and `MaxDocumentLength` cannot.
+
+The limits of a [PDF that is read](reader-limits.md) are others: `PdfReaderLimits`.

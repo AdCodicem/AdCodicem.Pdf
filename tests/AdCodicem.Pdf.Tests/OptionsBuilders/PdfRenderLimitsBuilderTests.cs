@@ -3,7 +3,12 @@ using AdCodicem.Pdf.Html;
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
 public sealed class PdfRenderLimitsBuilderTests() : OptionsBuilderTests<PdfRenderLimits, PdfRenderLimitsBuilder>(
-    [new("CapPages", builder => builder.CapPages(9), limits => limits with { MaxPages = 9 })])
+    [
+        new("CapDocumentLength", builder => builder.CapDocumentLength(9), limits => limits with { MaxDocumentLength = 9 }),
+        new("CapNodes", builder => builder.CapNodes(9), limits => limits with { MaxNodes = 9 }),
+        new("CapBoxDepth", builder => builder.CapBoxDepth(9), limits => limits with { MaxBoxDepth = 9 }),
+        new("CapPages", builder => builder.CapPages(9), limits => limits with { MaxPages = 9 }),
+    ])
 {
     protected override PdfRenderLimitsBuilder Create() => PdfRenderLimits.CreateBuilder();
 

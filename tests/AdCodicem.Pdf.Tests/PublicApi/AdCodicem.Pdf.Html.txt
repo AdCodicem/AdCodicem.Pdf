@@ -1,3 +1,25 @@
 [assembly: System.Reflection.AssemblyMetadata("IsAotCompatible", "True")]
 [assembly: System.Reflection.AssemblyMetadata("IsTrimmable", "True")]
 [assembly: System.Reflection.AssemblyMetadata("RepositoryUrl", "https://github.com/adcodicem/adcodicem.pdf")]
+namespace AdCodicem.Pdf.Html
+{
+    public sealed class PdfRenderer : AdCodicem.Pdf.Html.IPdfRenderer
+    {
+        public PdfRenderer(System.Action<AdCodicem.Pdf.Html.PdfRenderOptionsBuilder> configure) { }
+        public PdfRenderer(AdCodicem.Pdf.Fonts.IPdfFontRegistry fonts, System.Action<AdCodicem.Pdf.Html.PdfRenderOptionsBuilder> configure) { }
+        [System.Runtime.CompilerServices.OverloadResolutionPriority(1)]
+        public PdfRenderer(AdCodicem.Pdf.Fonts.IPdfFontRegistry? fonts = null, AdCodicem.Pdf.Html.PdfRenderOptions? options = null) { }
+        public AdCodicem.Pdf.Html.PdfRenderOptions Options { get; }
+        public System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Html.PdfRenderResult> RenderAsync(AdCodicem.Pdf.Html.HtmlSource source, System.IO.Stream output, System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default) { }
+    }
+}
+namespace Microsoft.Extensions.DependencyInjection
+{
+    public static class PdfRendererServiceCollectionExtensions
+    {
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRenderer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, AdCodicem.Pdf.Html.PdfRenderOptions? options = null) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRenderer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) { }
+        public static Microsoft.Extensions.DependencyInjection.IServiceCollection AddPdfRenderer(this Microsoft.Extensions.DependencyInjection.IServiceCollection services, System.Action<AdCodicem.Pdf.Html.PdfRenderOptionsBuilder> configure) { }
+        public static AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder ConfigureRenderer(this AdCodicem.Pdf.DependencyInjection.PdfServicesBuilder builder, System.Action<AdCodicem.Pdf.Html.PdfRenderOptionsBuilder> configure) { }
+    }
+}

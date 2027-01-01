@@ -67,6 +67,9 @@ internal static class PdfDiagnosticCodes
     internal const string LimitResourceSearch = "limit.resource-search";
     internal const string LimitFontLength = "limit.font-length";
     internal const string LimitCharstringOperations = "limit.charstring-operations";
+    internal const string LimitDocumentLength = "limit.document-length";
+    internal const string LimitNodes = "limit.nodes";
+    internal const string LimitBoxDepth = "limit.box-depth";
     internal const string LimitPages = "limit.pages";
     internal const string WriteCatalogVersionDropped = "write.catalog-version-dropped";
     internal const string WriteVersionRaised = "write.version-raised";

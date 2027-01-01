@@ -98,12 +98,13 @@ Where a byte from outside the caller's code enters today:
 | Image files | `PdfAssemblyPart.FromImage`, `IPdfPageCollection.InsertImage` | The headers of a JPEG, JPEG 2000, TIFF or PNG file, a TIFF file's directories among them, read by the library's own parsers; its coded data copied, never decoded, but for the TIFF and PNG images that must be encoded otherwise, whose samples are decoded a row at a time ([*Pages and assembly*](#pages-and-assembly)) |
 | What a document derives | `IPdfDocument.Pages` and its `PdfPage`s, `IPdfPageCollection.Labels`, `IPdfDocument.Attachments` and `PdfAttachment.OpenRead` | Values the file chose — inherited boxes, rotations, labels, file names and descriptions, an embedded file's bytes — handed to the caller's code ([*Pages and assembly*](#pages-and-assembly)) |
 | Messages | `PdfDiagnostic.Message` and `ToString`, `PdfValidationFinding.Message` and `ToString`; the `ToString` of the objects a document hands out — `PdfName`, `PdfDictionary`, `PdfStream`, `PdfString`, `PdfReal` | Text that quotes names and keywords from the file, escaped and cut; a string's text, escaped and cut; a real's shortest decimal |
+| HTML | `IPdfRenderer.RenderAsync`, from a text, a file, a stream or sections | A document, a template filled with what others typed among them ([*HTML*](#html)) |
 | The text of a code, and the text that asks for one | `SwissQrBill.FromPayload`, `CheckPayload`; `Gs1Data.Parse`, `Check`, `ParseLabel`; `BarcodeSpecification.Parse`, `Check` | What a scanner read in a code anyone may have drawn; GS1 data and a specification a user typed ([*Barcodes*](#barcodes)) |
 | Font programs | `PdfFontProgram.Open`, internal: `adpdf fonts` alone opens those a document embeds ([M08]), and `PdfFontRegistry` the font files, the folders and the bytes its caller gives | The bytes of a font a document embeds or a caller gives: its directory, metrics, names and character maps ([*Font programs*](#font-programs)) |
 | A save's metadata | `PdfDocument.Save`, in PDF 2.0 output or when the change set touches `/Info` or the metadata stream | The catalog's XMP packet, decoded under the stream guards and parsed as XML with no document type, no resolver and no entity ([*Rewriting a document*](#rewriting-a-document)); values carried between it and `/Info`, escaped one way and encoded through `PdfString.FromText` the other |
 | The validator | `PdfValidator.Validate` | The same document, plus bytes the validator reads itself: the file's tail, each entry's header read as a load reads it, object stream headers, and each member whose bytes hold `stream`, parsed as a load parses it |
 
-Every surface still to come adds a boundary of its own: HTML, CSS and template data, the resource loader, the pixels of an image, content streams, XML other than XMP, encryption, signatures and the network, DOCX packages and e-mail.
+Every surface still to come adds a boundary of its own: CSS, the resource loader, the pixels of an image, content streams, XML other than XMP, encryption, signatures and the network, DOCX packages and e-mail.
 *Surfaces still to come* lists each one.
 
 ## Defenses every surface shares
@@ -1266,6 +1267,30 @@ stream guards, or from a file the caller names; either is hostile.
 | A subset many times the size of its font, or long to make: glyphs or subroutines that share their bytes, a long glyph drawn for texts without number, thousands of glyphs that each call the same endless subroutine or are composed of it | A glyph runs and is copied once however many texts it stands for: the others are a composite of it past 4,096 bytes, or 1 MB in all (`TrueTypeSubsetWriter`), or call it as a subroutine (`CffSubsetWriter.Share`). What a CFF subset copies is counted against the font's length and 1 MB, and what it writes besides against `MaxFontLength` (`CffSubsetWriter.Allowance`), where a glyph written whole stops too. What its glyphs run together is counted against the font's length and 1 KB for each of `MaxCharstringOperations` (`CffSubroutineUse.Run`). 65,535 glyphs at most, the format's own (`FontSubsetter`) | `FontSubsetterTests`, `CffSubsetTests` | Yes |
 | A font that does not hold together made a failure of the document | `PdfFontFormatException` for a source that holds no font, reports for the rest | `FontPropertyTests` | Yes |
 
+## HTML
+
+M12 is opening it, a part at a time; what is not written yet is in *Surfaces still to come*. An HTML document is often a template filled with what others typed, so all of it is hostile.
+
+- **No script is run**, and none can be: the engine has nothing that would. AngleSharp is built with scripting off, so the content of a `noscript` is the document's (`DocumentReader`).
+- **Nothing a document names is opened or fetched**: no address is followed yet, a stylesheet's or an image's among them.
+- **What is read is bounded** by `PdfRenderLimits.MaxDocumentLength`, for a document or each of its sections: a text is cut, and a stream read no further (`DocumentReader`, `CappedStream`).
+- **What is made of it is bounded** by `PdfRenderLimits.MaxNodes`, since the length is no bound: HTML has the elements left open copied in each block after them, with their attributes, so that 60 KB ask for two
+  million elements. Elements and attributes are counted as the parser makes them, and stop it (`NodeBudget`); a section is read as a document, where none escapes the count.
+- **The elements do nothing of their own**: AngleSharp's resolve their addresses as they are made, open the documents that frames hold, and look through all the options of a choice at each
+  one more, whatever is switched off. `NodeBudget` makes plain ones, with the same name and attributes, but for the four it has to make of AngleSharp's types, `html`, `head`, `body` and `table`, which do none of it. Those
+  AngleSharp makes without asking, `meta`, `script`, `form`, `noscript`, `template`, and those of SVG and MathML, do none of it either; the address of a `frame`, which would, is left out as it is read.
+- **Elements are nested no deeper** than `PdfRenderLimits.MaxBoxDepth`: the parser puts those deeper side by side (`DocumentReader`). The nodes are walked without recursion all the same (`ContentWalk`). What a shown element does to its text, whether
+  it is bold or how large it is, is kept within what a page can hold (`TextLook`).
+- **Pages are bounded** by `PdfRenderLimits.MaxPages`, checked before a page is added (`PageFlow`): what comes after is left out and reported. A document in sections stops being read there.
+- **The findings kept are bounded** by `PdfRenderOptions.FindingCapacity`; those past it are counted by code, so that a document cannot hide a limit it reached behind what it is full of (`RenderFindings`). None quotes the document: at most the code points
+  its fonts lack are listed (`ScriptFinder`).
+- **Cancellation is seen** once for each page and every 4,096 nodes (`RenderOperation`).
+
+Open until M12.1 closes: comments are counted by nothing, and each leaves the text around it in two nodes, so that 32 MB of them take 2 GB (#1524). Open until M12.2 closes: a word is held whole while it is measured,
+and one of 32 million characters takes 5 GB.
+
+`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these.
+
 ## The command line
 
 `adpdf` (`AdCodicem.Pdf.Tool`, M06) runs the public API over the files its arguments name: `info` reads the document
@@ -1416,7 +1441,7 @@ before it writes code.
 | Font programs: Type 1, CMaps | [M15] | ADR 11, 34, 43 | The sfnt container, its outlines, CFF and web fonts are written (*Font programs*). `MaxCharstringOperations` (65,536) joins `PdfReaderLimits` (ADR 34, amended); composite glyphs walked iteratively; fonts fuzzed nightly. |
 | Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | The contents of every code, GS1 data, the text of a Swiss QR-bill, and a barcode specification, are written (*Barcodes*). Payloads end in the typed exception or a parse error within a time and allocation budget. |
 | Changes to optional content | [M11] | ADR 34, 37 | Reading annotations, `/RC` and layers is written (*Pages and assembly*, *Validation*), and the removal of layers (*Layers taken out of pages*). So is what adds them (*Marks on received pages*). |
-| HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Scripting disabled. Guards on box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation, and of a source given as one string. |
+| HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Scripting disabled. Guards on the length of the document, its elements, box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation. |
 | The resource loader and web fonts | [M12] | ADR 11, 38 | Deny by default; addresses checked after name resolution, redirects kept within an allowed origin, `file:` confined to a root; resource guards apply. Open: how `CachingResourceResolver`, keyed by URL, composes with each render's policy, and which reader options a PDF fetched as a page image opens under. |
 | Native code in `AdCodicem.Pdf.Html`: HarfBuzz reading fonts, Skia decoding images | [M12] | ADR 5, 43 | Images checked against `MaxImagePixels` by our own header parser before Skia sees them. Open: the tables HarfBuzz reads and M08's parser does not (GSUB, GPOS, morx) are neither validated nor bounded. [M25] keeps every font program away from native parsers. |
 | SVG | [M12] | ADR 37, 38 | `MaxSvgElements`; DTDs prohibited in referenced files. Open: group nesting depth, and cycles among `clipPath`, `mask`, `pattern` and `marker`. |
