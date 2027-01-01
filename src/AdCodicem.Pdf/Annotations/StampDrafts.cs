@@ -14,6 +14,7 @@ internal sealed class StampDrafts
 
     private readonly PdfDocument _document;
     private readonly PageEdit.PlacedMark _placed;
+    private readonly PdfStamp _stamp;
     private readonly StampLook _look;
     private readonly PdfStampAnnotationOptions _options;
     private readonly PdfFontRegistry _fonts;
@@ -44,7 +45,7 @@ internal sealed class StampDrafts
     /// <param name="policy">What is done where what a drawing in it draws breaks a claim of the document's.</param>
     public StampDrafts(PdfDocument document, PdfStamp stamp, PdfStampAnnotationOptions options, PageEdit.BroughtForms forms, PdfFontRegistry fonts, PdfConformancePolicy policy)
     {
-        (_document, _options, _fonts) = (document, options, fonts);
+        (_document, _stamp, _options, _fonts) = (document, stamp, options, fonts);
         _placed = new PageEdit.PlacedMark(new PageEdit.NoMark(), stamp, forms, fonts, policy, PageNumbers.None, PiecePages.None, MarkAnnotations.None);
         _look = StampLook.Of(stamp);
         _fields = new MarkFields(document, _entries, Weigh);
@@ -88,6 +89,7 @@ internal sealed class StampDrafts
         return new AnnotationDraft(PdfAnnotationSubtype.Stamp, box, new AnnotationAppearance.OfMark(box, _placed, page, fields))
         {
             Entries = entries,
+            Description = DefaultDescription.OfStamp(MarkText.OfStamp(_stamp, page.Index, fields)),
 
             // Its /CA needs what the save raises the version to for the drawing itself.
             Need = (13, "a stamp annotation"),

@@ -22,8 +22,8 @@ namespace AdCodicem.Pdf.Documents;
 /// <param name="guard">The document's guards.</param>
 /// <param name="entries">Receives what the sheets do not hold.</param>
 /// <param name="pages">The sheets.</param>
-/// <param name="annotations">The annotations of the document.</param>
-internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, List<PdfOperationEntry> entries, ImposedPages pages, PdfAnnotationCollection annotations)
+/// <param name="document">The document the pages are of.</param>
+internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, List<PdfOperationEntry> entries, ImposedPages pages, PdfDocument document)
 {
     /// <summary>What a coordinate of an array another link named too weighs: it is held and written for each, until the sheet is.</summary>
     private const int CoordinateCost = 512;
@@ -78,7 +78,10 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
     private readonly HashSet<PdfObjectId> _seen = [];
 
     /// <summary>What the annotations drawn of a page had that no drawing shows.</summary>
-    private (int Silenced, int Stilled) _lost;
+    private Lost _lost;
+
+    /// <summary>Tells the text someone wrote from the library's.</summary>
+    private DefaultDescription? _descriptions;
 
     /// <summary>The files pinned by what was drawn, each reported once.</summary>
     private readonly HashSet<PdfObjectId> _files = [];
@@ -217,7 +220,7 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
         }
 
         var placement = pages.Placements[page.Index.Value];
-        var values = annotations.ValuesToEdit();
+        var values = document.Annotations.ValuesToEdit();
         _lost = default;
         _seen.Clear();
 
@@ -237,7 +240,7 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
             dropped += (!given && Carry(element, page.Index, placement)) || (pages.Flattens && Draws(element, page, placement, values, isFirst, buffer)) ? 0 : 1;
         }
 
-        foreach (var (code, message) in AnnotationFlattener.Losses(_lost.Silenced, _lost.Stilled))
+        foreach (var (code, message) in _lost.Entries())
         {
             entries.Add(new PdfOperationEntry(code, message, page.Index));
         }
@@ -348,14 +351,14 @@ internal sealed class SheetWriter(PdfObjectCopier copier, PdfLimitGuard guard, L
             _ = _forms.Read(again.Target(), PageResources.WeightOf(dictionary));
         }
 
-        if (annotations.Read(page.Index, page.Id, element, 0, values) is not { } annotation || annotation is PdfLinkAnnotation or PdfWidgetAnnotation
+        if (document.Annotations.Read(page.Index, page.Id, element, 0, values) is not { } annotation || annotation is PdfLinkAnnotation or PdfWidgetAnnotation
             || !AnnotationFlattener.IsSeen(annotation, PdfFlattenMode.AsPrinted) || AnnotationFlattener.FormOf(dictionary) is not { } form
             || !TryMapForm(form, buffer, out var target))
         {
             return false;
         }
 
-        _lost = (_lost.Silenced + (AnnotationFlattener.Says(annotation) ? 1 : 0), _lost.Stilled + (AnnotationFlattener.Plays(annotation, dictionary) ? 1 : 0));
+        _lost = _lost.With(_descriptions ??= new DefaultDescription(document, _forms.Weigh), annotation, dictionary);
 
         foreach (var file in (element is PdfReference shown ? _files.Add(shown.Target()) : isFirst) ? PdfAttachmentCollection.FilesOf(dictionary, _files) : [])
         {

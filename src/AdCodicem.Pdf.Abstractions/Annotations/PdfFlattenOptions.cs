@@ -28,8 +28,8 @@ public sealed record PdfFlattenOptions
 
     /// <summary>
     /// Gets a value indicating whether what is drawn of an annotation in a layer stays in that layer, which goes on deciding whether it is shown; true by
-    /// default. When false, the layers decide now, by the document's default configuration: an annotation they show is drawn for good, and one they hide is
-    /// taken out and drawn nowhere (<see cref="Documents.PdfOperationCode.FlattenHiddenLayerDropped"/>).
+    /// default. When false, the layers decide now, by the document's default configuration: an annotation they show is drawn for good, and one they hide,
+    /// itself or its appearance, is taken out and drawn nowhere (<see cref="Documents.PdfOperationCode.FlattenHiddenLayerDropped"/>).
     /// </summary>
     /// <remarks>
     /// They decide for a print where <see cref="Mode"/> is <see cref="PdfFlattenMode.AsPrinted"/>, and for a screen otherwise. An annotation that stays one,
