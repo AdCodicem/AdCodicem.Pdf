@@ -13,10 +13,13 @@ internal sealed record Rendered(byte[] Bytes, PdfRenderResult Result)
     public static Task<Rendered> Of(string html, Action<PdfRenderOptionsBuilder>? configure = null) => Of(HtmlSource.FromText(html), configure);
 
     /// <summary>Renders a source.</summary>
-    public static async Task<Rendered> Of(HtmlSource source, Action<PdfRenderOptionsBuilder>? configure = null)
+    public static Task<Rendered> Of(HtmlSource source, Action<PdfRenderOptionsBuilder>? configure = null) => Of(source, new PdfRenderer(configure ?? (static _ => { })));
+
+    /// <summary>Renders a source with a renderer of its own.</summary>
+    public static async Task<Rendered> Of(HtmlSource source, PdfRenderer renderer)
     {
         using var output = new AsyncOnlyWriteStream();
-        var result = await new PdfRenderer(configure ?? (static _ => { })).RenderAsync(source, output, cancellationToken: TestContext.Current.CancellationToken);
+        var result = await renderer.RenderAsync(source, output, cancellationToken: TestContext.Current.CancellationToken);
         return new Rendered(output.Written, result);
     }
 

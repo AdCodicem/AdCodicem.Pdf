@@ -190,8 +190,9 @@ internal sealed class RenderOperation : IDisposable
 
         CssSource Locate(int element)
         {
-            var location = part.LocationOf(tree[element].Source);
-            return new CssSource(location.Source, location.Line, location.Column);
+            var source = tree[element].Source;
+            var location = part.LocationOf(source);
+            return new CssSource(location.Source, location.Line, location.Column + (part.HasPlace(source) ? StyleElements.LengthBeforeStyle(source) : 0));
         }
     }
 

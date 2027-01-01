@@ -26,13 +26,17 @@ internal readonly record struct DocumentPart(IHtmlDocument Document, string Sour
     {
         for (var element = node as IElement ?? node.ParentElement; element is not null; element = element.ParentElement)
         {
-            if (element.SourceReference?.Position.Index is { } index && index >= Lead)
+            if (HasPlace(element))
             {
-                var (line, column) = Lines.PlaceOf(index);
+                var (line, column) = Lines.PlaceOf(element.SourceReference!.Position.Index);
                 return new HtmlLocation(Source, line, line == 1 ? column - Lead : column);
             }
         }
 
         return new HtmlLocation(Source, 1, 1);
     }
+
+    /// <summary>Tells whether an element has a place of its own: an <c>svg</c>, or an element the parser added, has none.</summary>
+    /// <param name="element">The element.</param>
+    public bool HasPlace(IElement element) => element.SourceReference is { Position.Index: var index } && index >= Lead;
 }

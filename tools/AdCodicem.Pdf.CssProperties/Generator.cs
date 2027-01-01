@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace AdCodicem.Pdf.CssProperties;
 
-/// <summary>Writes the C# of the properties from <c>properties.json</c>.</summary>
+/// <summary>Writes the C# of the properties from <c>properties.json</c>, the page of the documentation, and the stylesheet of what is not supported.</summary>
 internal static partial class Generator
 {
     private const string Header = """
@@ -50,6 +50,8 @@ internal static partial class Generator
             (Path.Combine(folder, "Keyword.g.cs"), Keywords(file)),
             (Path.Combine(folder, "PropertyTable.g.cs"), Table(file)),
             (Path.Combine(folder, "ComputedStyle.g.cs"), Styles(file)),
+            (Path.Combine(repository, "docs", "website", "docs", "reference", "css-support.md"), SupportPage.Write(file)),
+            (Path.Combine(repository, "tests", "corpus", "sources", "unsupported.css"), UnsupportedStylesheet.Write(file)),
         ];
     }
 
@@ -73,6 +75,24 @@ internal static partial class Generator
         if (file.Shorthands.SelectMany(s => s.Longhands.Concat(s.Resets ?? [])).FirstOrDefault(name => !longhands.Contains(name) && !logical.Contains(name)) is { } other)
         {
             throw new InvalidOperationException($"{other} is no longhand.");
+        }
+
+        if (file.Longhands.Find(property => property.Status is not ("supported" or "partial" or "parsed") || (property.Status == "partial") != (property.Note is not null)
+            || property.Refused is [] || (property.Status == "parsed" && property.Applied is not null)) is { } vague)
+        {
+            throw new InvalidOperationException($"{vague.Name} has no status there is, is partial and does not say how, is not and has a note, is applied and has no effect, or refuses nothing.");
+        }
+
+        if (file.Shorthands.Find(property => property.Status is not (null or "supported") || property.Refused is []) is { } undecided)
+        {
+            throw new InvalidOperationException($"{undecided.Name} has another status than supported, which is the one a shorthand may have of its own, or refuses nothing.");
+        }
+
+        List<Feature> features = [.. file.AtRules, .. file.Selectors, .. file.PageSelectors, .. file.Functions, .. file.Units];
+
+        if (features.Find(feature => feature.Status is not ("supported" or "partial" or "parsed" or "unsupported") || (feature.Status is "parsed" or "unsupported" && feature.Applied is not null) || (feature.Status == "partial" && feature.Note is null) || feature.Refused is []) is { } wrong)
+        {
+            throw new InvalidOperationException($"{wrong.Name} has no status there is, is applied and has no effect, is partial and does not say how, or refuses nothing.");
         }
 
         if (file.Longhands.GroupBy(property => property.Group, StringComparer.Ordinal).FirstOrDefault(group => group.DistinctBy(p => p.Inherited).Count() > 1) is { Key: var mixed })

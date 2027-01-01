@@ -9,7 +9,8 @@ description: Turn an HTML text, file or stream into a PDF, render a long documen
 
 The engine is being built, and its previews follow it. Today it lays out the **text** of a document, in lines that fill its pages, with the fonts and the sizes its
 stylesheets say, and without what they do not display. A word wider than the page, such as a long address, runs out of it. Margins, borders, backgrounds,
-images, tables, lists and links are **not drawn yet**, and the text is black until backgrounds are: white text on a dark one would not be seen. The [roadmap](/project/roadmap) says what comes when.
+images, tables, lists and links are **not drawn yet**, and the text is black until backgrounds are: white text on a dark one would not be seen. The [roadmap](/project/roadmap) says what comes when, and
+[CSS support](../reference/css-support.md) what of CSS is read and what is applied.
 
 :::
 
@@ -90,7 +91,7 @@ foreach (var finding in result.Report.Findings)
 }
 ```
 
-The report says what of the document was left out, and where: today the scripts, the resources that do not come, the CSS that does not read, what is past a limit, and the characters no font has. The styles, the images and the links the engine does not draw yet
+The report says what of the document was left out, and where: today the scripts, the resources that do not come, the CSS that does not read or [is not supported](../reference/css-support.md), what is past a limit, and the characters no font has. The styles, the images and the links the engine does not draw yet
 are **not reported**: an empty report does not say that the PDF looks as the document asks. [Diagnostics](../reference/diagnostics.md#codes-a-render-reports) lists the codes;
 `result.Report.ToJson()` gives the report as JSON, with how many findings it did not keep. `result.PageCount` is how many pages the PDF has.
 

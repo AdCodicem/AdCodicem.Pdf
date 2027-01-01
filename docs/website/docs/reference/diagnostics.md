@@ -283,9 +283,10 @@ will.
 
 ### Codes a stylesheet reports
 
-What a stylesheet or a `style` attribute has that is no CSS, or none the engine reads, is dropped as a browser drops it. Each is
+What a stylesheet or a `style` attribute has that is no CSS, or none the engine reads ([CSS support](css-support.md) says what it does), is dropped as a browser drops it. Each is
 reported at the line and the column of the source it starts at, and what a `style` attribute has at the first element with that text, once
-as a rule: a document with many of them may have it told again further on.
+as a rule: a document with many of them may have it told again further on. In a document, the place is exact where the tag of the element is
+on one line, with one space before each attribute and no other, quotes around its value, and no attribute that is empty, written twice or has a character reference; otherwise it is near, and that of an `svg` is the element it is in.
 
 | Code | Raised when |
 |---|---|

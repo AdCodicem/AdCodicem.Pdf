@@ -404,8 +404,8 @@ internal sealed class CssRuleReader
                 || tokens.ValueIsKeyword(name, "font-feature-values") || tokens.ValueIsKeyword(name, "font-palette-values") || tokens.ValueIsKeyword(name, "position-try")
                 || tokens.ValueIsKeyword(name, "view-transition") ? AtRule.Unsupported
 
-            // Written for one browser: every other leaves it out and loses nothing.
-            : tokens.ValueOf(name) is ['-', not '-', ..] ? AtRule.Foreign
+            // Written for one browser: every other leaves it out and loses nothing. What is written for this engine, and is not known, is said.
+            : tokens.ValueOf(name) is ['-', not '-', ..] text && !text.StartsWith("-adcp-", StringComparison.OrdinalIgnoreCase) ? AtRule.Foreign
             : AtRule.Unknown;
     }
 

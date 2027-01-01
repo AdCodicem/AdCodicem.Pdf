@@ -101,11 +101,11 @@ public class RenderedStyleTests
     }
 
     [Fact]
-    public async Task What_a_style_attribute_has_that_is_not_supported_is_told_where_the_element_is()
+    public async Task What_a_style_attribute_has_that_is_not_supported_is_told_where_it_is()
     {
         var finding = (await Rendered.Of($"{Doctype}<p>a\n <b style='top: nonsense'>b</b>")).Result.Report.Findings.Should().ContainSingle().Subject;
 
-        (finding.Code, finding.Location).Should().Be((PdfDiagnosticCode.CssValueUnsupported, new HtmlLocation("document", 2, 2)));
+        (finding.Code, finding.Location).Should().Be((PdfDiagnosticCode.CssValueUnsupported, new HtmlLocation("document", 2, 12)));
     }
 
     /// <summary>It has more names than the head, which those of the next are numbered from again.</summary>

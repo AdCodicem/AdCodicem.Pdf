@@ -109,6 +109,7 @@ const sidebars = {
         'reference/annotation-and-layer-codes',
         'reference/reader-limits',
         'reference/render-limits',
+        'reference/css-support',
         'reference/pdf-versions',
         'reference/barcodes',
         'reference/barcode-specification',
