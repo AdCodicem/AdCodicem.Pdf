@@ -52,7 +52,11 @@ internal static class LayerEditor
         group.Set(PdfName.Type, LayerKeys.OCG);
         group.Set(LayerKeys.Name, PdfString.FromText(name));
 
-        if (IntentOf(document, configuration) is { } intent)
+        if (!options.IsVisible || options.Visibility != PdfVisibility.EverywhereAlike)
+        {
+            HaveConsidered(document.Layers.Reader, configuration, group);
+        }
+        else if (IntentOf(document.Layers.Reader, configuration) is { } intent)
         {
             group.Set(LayerKeys.Intent, intent);
         }
@@ -115,10 +119,41 @@ internal static class LayerEditor
     }
 
     /// <summary>Gives the intent a layer needs for <paramref name="configuration"/> to consider it; null where it considers one that says none.</summary>
-    private static PdfName? IntentOf(PdfDocument document, PdfDictionary configuration)
+    private static PdfName? IntentOf(LayerReader reader, PdfDictionary configuration)
     {
-        var intents = document.Layers.Reader.Intents(configuration.GetRaw(LayerKeys.Intent));
+        var intents = reader.Intents(configuration.GetRaw(LayerKeys.Intent));
         return intents.Count == 0 || intents.Contains(PdfLayerIntent.View) || intents.Contains(PdfLayerIntent.All) ? null : PdfName.Get(intents[0].Value);
+    }
+
+    /// <summary>
+    /// Has <paramref name="configuration"/> consider the layer <paramref name="group"/> is, whose state it says to no effect otherwise: by an intent it has, or by one of the library's
+    /// where it has none, so that no other layer is considered that was not.
+    /// </summary>
+    /// <param name="reader">What reads the document's layers.</param>
+    /// <param name="configuration">The configuration, to be written.</param>
+    /// <param name="group">The layer, to be written.</param>
+    public static void HaveConsidered(LayerReader reader, PdfDictionary configuration, PdfDictionary group)
+    {
+        var intents = reader.Intents(configuration.GetRaw(LayerKeys.Intent));
+
+        if (intents.Contains(PdfLayerIntent.All) || reader.Intents(group.GetRaw(LayerKeys.Intent)).Any(intents.Contains))
+        {
+            return;
+        }
+
+        if (intents.Count == 0)
+        {
+            configuration.Set(LayerKeys.Intent, LayerKeys.OwnIntent);
+            group.Set(LayerKeys.Intent, LayerKeys.OwnIntent);
+        }
+        else if (IntentOf(reader, configuration) is { } intent)
+        {
+            group.Set(LayerKeys.Intent, intent);
+        }
+        else
+        {
+            _ = group.Remove(LayerKeys.Intent);
+        }
     }
 
     private static PdfDictionary StateOf(PdfName key, bool isOn)

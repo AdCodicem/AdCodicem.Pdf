@@ -246,6 +246,23 @@ public sealed class MarkLayerTests
         Stamper.Find(saved).Should().ContainSingle().Which.Pages.Should().HaveCount(Pages);
     }
 
+    /// <summary>A document that considers no layer considers the one its marks seen on paper alone go in, which they all share.</summary>
+    [Fact]
+    public void Marks_seen_on_paper_alone_share_a_layer_where_the_document_considers_none()
+    {
+        using var document = Open(ImposedDocument.Of(1, $"{Tagged} /OCProperties << /OCGs [] /D << /Intent [] >> >>"));
+
+        for (var mark = 0; mark < 3; mark++)
+        {
+            Stamper.Stamp(document, PdfStamp.CreateBuilder().KnownAs($"mark{mark}").Line("COPY").Build() with { Visibility = PdfVisibility.OnlyWhenPrinted });
+        }
+
+        using var saved = Reopened(document);
+        var layer = saved.Layers.Should().ContainSingle().Subject;
+        saved.Layers.VisibilityFor(PdfLayerEvent.View).Shows(layer).Should().BeFalse();
+        saved.Layers.VisibilityFor(PdfLayerEvent.Print).Shows(layer).Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

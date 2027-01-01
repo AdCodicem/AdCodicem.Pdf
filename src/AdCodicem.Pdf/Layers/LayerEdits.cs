@@ -17,11 +17,12 @@ internal static class LayerEdits
     /// <param name="document">The document.</param>
     /// <param name="reader">What reads its layers.</param>
     /// <param name="decided">Whether each of those layers is shown.</param>
-    public static void Decide(PdfDocument document, LayerReader reader, Dictionary<PdfObjectId, bool> decided) => AsOne(document, marks =>
+    /// <param name="ignored">The layers that conditions are said without: those the document is opened without considering, where it is left as it shows.</param>
+    public static void Decide(PdfDocument document, LayerReader reader, Dictionary<PdfObjectId, bool> decided, IReadOnlySet<PdfObjectId> ignored) => AsOne(document, marks =>
     {
         var file = document.Reader;
         var cuts = file.WalkCuts;
-        var reduction = new LayerReduction(document, reader, decided);
+        var reduction = new LayerReduction(document, reader, decided, ignored);
         var contents = new LayerContents(document, reduction, marks);
         var hidden = WithPendingMarks(document, decided, marks);
         contents.Run();

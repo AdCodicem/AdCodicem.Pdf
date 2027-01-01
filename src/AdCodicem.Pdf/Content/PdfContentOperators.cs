@@ -3,6 +3,9 @@ namespace AdCodicem.Pdf.Content;
 /// <summary>The operators of content streams, and what each does (ISO 32000-1, Annex A).</summary>
 internal static class PdfContentOperators
 {
+    /// <summary>The most components of a color (ISO 32000-1, Annex C), which the name of a pattern may follow.</summary>
+    private const int MostComponents = 32;
+
     /// <summary>Tells what <paramref name="name"/> does.</summary>
     public static PdfContentOperatorKind KindOf(ReadOnlySpan<byte> name)
     {
@@ -50,4 +53,18 @@ internal static class PdfContentOperators
             _ => PdfContentOperatorKind.Unknown,
         };
     }
+
+    /// <summary>Gives how many operands the operator <paramref name="name"/>, one that sets a state or builds a path, takes at most (ISO 32000-1, Annex A).</summary>
+    public static int OperandsOf(ReadOnlySpan<byte> name) => name switch
+    {
+        [(byte)'w' or (byte)'J' or (byte)'j' or (byte)'M' or (byte)'i' or (byte)'g' or (byte)'G'] => 1,
+        [(byte)'r', (byte)'i'] or [(byte)'g', (byte)'s'] or [(byte)'c', (byte)'s'] or [(byte)'C', (byte)'S'] => 1,
+        [(byte)'T', (byte)'c' or (byte)'w' or (byte)'z' or (byte)'L' or (byte)'r' or (byte)'s'] => 1,
+        [(byte)'m' or (byte)'l' or (byte)'d'] or [(byte)'T', (byte)'d' or (byte)'D' or (byte)'f'] or [(byte)'d', (byte)'0'] => 2,
+        [(byte)'r', (byte)'g'] or [(byte)'R', (byte)'G'] => 3,
+        [(byte)'v' or (byte)'y' or (byte)'k' or (byte)'K'] or [(byte)'r', (byte)'e'] => 4,
+        [(byte)'c'] or [(byte)'c', (byte)'m'] or [(byte)'T', (byte)'m'] or [(byte)'d', (byte)'1'] => 6,
+        [(byte)'s' or (byte)'S', (byte)'c' or (byte)'C', ..] => MostComponents + 1,
+        _ => 0,
+    };
 }

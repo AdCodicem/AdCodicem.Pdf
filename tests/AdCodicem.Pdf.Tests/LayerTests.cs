@@ -160,6 +160,32 @@ public sealed class LayerTests
         document.Shown().Should().Be("AB");
     }
 
+    /// <summary>A layer whose intents the configuration does not have has no effect on what a content that names others waits on (ISO 32000-1, 8.11.2.3).</summary>
+    [Theory]
+    [InlineData("/OCGs [10 0 R 11 0 R] /P /AnyOn", false, "A is not considered, and B is hidden")]
+    [InlineData("/OCGs [10 0 R 11 0 R] /P /AllOff", true)]
+    [InlineData("/OCGs [10 0 R 12 0 R] /P /AllOff", false)]
+    [InlineData("/OCGs [10 0 R] /P /AllOff", true, "nothing is left to wait on")]
+    [InlineData("/OCGs [10 0 R 10 0 R] /P /AnyOff", true)]
+    [InlineData("/VE [/Not 10 0 R]", true)]
+    [InlineData("/VE [/And [/Not 10 0 R] [/Or 10 0 R 11 0 R]]", false)]
+    [InlineData("/VE [/Or [/Not 10 0 R] [/And 10 0 R 12 0 R] 11 0 R]", true)]
+    public void A_condition_is_said_without_the_layers_not_considered(string condition, bool isShown, string because = "")
+    {
+        using var document = Open(
+            "/OCGs [10 0 R 11 0 R 12 0 R] /D << /OFF [10 0 R 11 0 R] >>",
+            (3, "<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties << /M 20 0 R >> >> >>"),
+            (6, "<< /Length 27 >>\nstream\n/OC /M BDC 0 0 9 9 re f EMC\nendstream"),
+            (10, "<< /Type /OCG /Name (A) /Intent /Design >>"),
+            (20, $"<< /Type /OCMD {condition} >>"));
+
+        document.Layers.VisibilityFor(PdfLayerEvent.View).Shows(document.Condition(20)!).Should().Be(isShown, because);
+
+        document.Layers.Flatten(PdfLayerEvent.View);
+
+        LayerPictures.Paint(document, 0).Should().HaveCount(isShown ? 1 : 0, because);
+    }
+
     [Fact]
     public void Another_configuration_starts_from_the_first_one_where_it_says_so()
     {

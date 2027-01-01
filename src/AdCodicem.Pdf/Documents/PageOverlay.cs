@@ -291,13 +291,18 @@ internal static class PageOverlay
         var merge = new OptionalContentMerge();
         var built = new CatalogOutput(sink, objectStreams: false, new PageInsertion.Pages(document.Pages.Listed(), [], 0), entries, AssemblySettings.Default);
 
+        var onto = new CatalogSource(0, 0, IsBase: true, document, catalog, [], 0, InPlace: true);
+        var brought = new CatalogSource(1, 1, IsBase: false, source, from, [], 0, Origin: 1);
+        merge.Analyze(onto, built);
+        merge.Analyze(brought, built);
+
         using (var own = new PdfObjectCopier(document, document.Reader, sink, objectStreams: false, [], [], [], index) { InPlace = true })
         {
-            merge.Collect(new CatalogPart(new CatalogSource(0, 0, IsBase: true, document, catalog, [], 0, InPlace: true), own, buffer), built);
+            merge.Collect(new CatalogPart(onto, own, buffer), built);
             Settle(own, buffer);
         }
 
-        merge.Collect(new CatalogPart(new CatalogSource(1, 1, IsBase: false, source, from, [], 0, Origin: 1), copier, buffer), built);
+        merge.Collect(new CatalogPart(brought, copier, buffer), built);
         Settle(copier, buffer);
         merge.Write(built);
 

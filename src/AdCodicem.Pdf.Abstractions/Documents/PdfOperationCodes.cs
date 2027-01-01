@@ -134,5 +134,6 @@ internal static class PdfOperationCodes
     internal const string LayerTextPlaceGuessed = "optional-content.text-place-guessed";
     internal const string LayerClipWidened = "optional-content.clip-widened";
     internal const string LayerFieldHidden = "optional-content.field-hidden";
+    internal const string LayerMergeConflict = "optional-content.merge-conflict";
     internal const string LayerMarksJoined = "optional-content.marks-joined";
 }

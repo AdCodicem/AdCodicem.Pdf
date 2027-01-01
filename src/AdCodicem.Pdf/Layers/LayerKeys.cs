@@ -50,4 +50,7 @@ internal static class LayerKeys
 
     /// <summary>The entry of a layer that says it was created for marks (<see cref="MarkLayers"/>), under the library's developer prefix (ISO 32000-2, Annex E).</summary>
     public static readonly PdfName Mark = PdfName.Get("ADCP_Layer");
+
+    /// <summary>The intent of the layers that a configuration which considers none is to consider, under the same prefix: no other layer has it.</summary>
+    public static readonly PdfName OwnIntent = PdfName.Get("ADCP_Layer");
 }

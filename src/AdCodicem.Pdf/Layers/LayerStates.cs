@@ -40,13 +40,27 @@ internal static class LayerStates
             configuration.Set(LayerKeys.AS, new PdfArray(applications.Select(application => Once(application, usages, Application))));
         }
 
-        place.Edit(document, held => held.Set(LayerKeys.D, configuration), keepsCopy: true);
+        // Read once: each layer written has the document's read again by who asks for them.
+        var reader = document.Layers.Reader;
 
-        // Some viewers follow what a layer says of its use though no configuration applies it.
-        foreach (var layer in layers.Keys)
+        foreach (var (layer, isShown) in layers)
         {
-            new ObjectPlace(layer, []).Edit(document, static held => held.Remove(LayerKeys.Usage), keepsCopy: true);
+            new ObjectPlace(layer, []).Edit(
+                document,
+                held =>
+                {
+                    // Some viewers follow what a layer says of its use though no configuration applies it.
+                    _ = held.Remove(LayerKeys.Usage);
+
+                    if (!isShown)
+                    {
+                        LayerEditor.HaveConsidered(reader, configuration, held);
+                    }
+                },
+                keepsCopy: true);
         }
+
+        place.Edit(document, held => held.Set(LayerKeys.D, configuration), keepsCopy: true);
 
         bool IsOneOf(PdfObject value) => value is PdfReference reference && (layers.ContainsKey(reference.Id) || layers.ContainsKey(reference.Target()));
 

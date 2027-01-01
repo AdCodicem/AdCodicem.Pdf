@@ -52,7 +52,7 @@ internal sealed partial class EditedContent(PdfDictionary? resources = null) : I
 
     /// <summary>Edits <paramref name="content"/>.</summary>
     public static PdfContentEdited Edit(ReadOnlyMemory<byte> content, PdfDiagnostics? diagnostics = null, PdfDictionary? resources = null) =>
-        PdfContentEditor.Edit(content, new EditedContent(resources), diagnostics ?? new PdfDiagnostics());
+        PdfContentEditor.Edit(content, new EditedContent(resources), PdfContentTextState.Initial, diagnostics ?? new PdfDiagnostics());
 
     /// <summary>Says how what <paramref name="edited"/> paints differs from what a viewer that hides the sections taken out paints of <paramref name="content"/>; null where it does not.</summary>
     public static string? Difference(ReadOnlyMemory<byte> content, PdfContentEdited edited, PdfDictionary? resources = null)

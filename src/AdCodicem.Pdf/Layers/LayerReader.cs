@@ -144,14 +144,17 @@ internal sealed class LayerReader
     public string? Text(PdfObject? value) => Shared(value, _texts, static text => (text as PdfString)?.ToText());
 
     /// <summary>Gives the intents <paramref name="value"/> says: <see cref="PdfLayer.ViewAlone"/> where it says none.</summary>
-    public ReadOnlyCollection<PdfLayerIntent> Intents(PdfObject? value) => Shared(value, _intents, static intent => intent switch
+    public ReadOnlyCollection<PdfLayerIntent> Intents(PdfObject? value) => Shared(value, _intents, IntentsOf);
+
+    /// <summary>Gives the intents <paramref name="value"/>, no reference, says: <see cref="PdfLayer.ViewAlone"/> where it says none.</summary>
+    public static ReadOnlyCollection<PdfLayerIntent> IntentsOf(PdfObject? value) => value switch
     {
         PdfName name when PdfLayerIntent.TryCreate(name.Value, out var one) => Array.AsReadOnly([one]),
         PdfArray names => names.Select(static name => name.Resolve()).OfType<PdfName>()
             .Select(static name => PdfLayerIntent.TryCreate(name.Value, out var one) ? one : (PdfLayerIntent?)null).OfType<PdfLayerIntent>()
             .Distinct(EqualityComparer<PdfLayerIntent>.Default).ToList().AsReadOnly(),
         _ => PdfLayer.ViewAlone,
-    });
+    };
 
     /// <summary>Gives the object that holds what <paramref name="reference"/> leads to: the one it names, where it leads nowhere.</summary>
     public PdfObjectId HolderOf(PdfReference reference) => _chain.Holder(reference) ?? reference.Id;

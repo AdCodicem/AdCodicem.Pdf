@@ -52,7 +52,7 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
         if (_shown is null)
         {
             HashSet<PdfObjectId> hidden = [.. Hidden()];
-            Consider(hidden);
+            hidden.ExceptWith(Ignored());
             _shown = reader.Layers.Where(layer => !hidden.Contains(layer.Id)).ToList().AsReadOnly();
             Count(_shown.Count);
         }
@@ -82,8 +82,27 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
     /// <summary>Lets go of what was read of the lists, which is read again if it is asked for.</summary>
     public void Forget() => (_hidden, _shown, _locked, _radioGroups, _panel, Entries) = (null, null, null, null, null, 0);
 
-    /// <summary>Gives the layers hidden where the document is opened for <paramref name="event"/>.</summary>
-    public HashSet<PdfObjectId> HiddenFor(PdfLayerEvent @event, PdfLayerContext context) => Read(() =>
+    /// <summary>Gives what is shown where the document is opened for <paramref name="event"/>.</summary>
+    public PdfLayerVisibility VisibilityFor(PdfLayerEvent @event, PdfLayerContext context) => Read(() =>
+    {
+        var hidden = StartHidden(@event, context);
+        var ignored = Ignored();
+        hidden.ExceptWith(ignored);
+        return new PdfLayerVisibility(hidden, ignored, reader.Owner);
+    });
+
+    /// <summary>
+    /// Gives the layers shown for <paramref name="event"/> because the configuration has none of their intents, which one that had <paramref name="intents"/> as well would hide.
+    /// </summary>
+    public IReadOnlyList<PdfLayer> HiddenByIntents(PdfLayerEvent @event, IReadOnlySet<PdfLayerIntent> intents) => Read(() =>
+    {
+        var ignored = Ignored();
+        var hidden = StartHidden(@event, PdfLayerContext.Default);
+        return reader.Layers.Where(layer => ignored.Contains(layer.Id) && hidden.Contains(layer.Id) && (intents.Contains(PdfLayerIntent.All) || layer.Intents.Any(intents.Contains))).ToList();
+    });
+
+    /// <summary>Gives the layers hidden for <paramref name="event"/>, whatever their intents.</summary>
+    private HashSet<PdfObjectId> StartHidden(PdfLayerEvent @event, PdfLayerContext context)
     {
         var hidden = new HashSet<PdfObjectId>(Hidden());
 
@@ -92,9 +111,8 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
             _ = isShown ? hidden.Remove(layer.Id) : hidden.Add(layer.Id);
         }
 
-        Consider(hidden);
         return hidden;
-    });
+    }
 
     private T Read<T>(Func<T> read)
     {
@@ -216,14 +234,15 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
         return _hidden = hidden;
     }
 
-    /// <summary>Takes out of <paramref name="hidden"/> the layers whose intents the configuration does not have, which hide nothing.</summary>
-    private void Consider(HashSet<PdfObjectId> hidden)
+    /// <summary>Gives the layers whose intents the configuration does not have, which hide nothing.</summary>
+    private HashSet<PdfObjectId> Ignored()
     {
+        var ignored = new HashSet<PdfObjectId>();
         var intents = new HashSet<PdfLayerIntent>(reader.Intents(dictionary.GetRaw(LayerKeys.Intent)));
 
         if (intents.Contains(PdfLayerIntent.All))
         {
-            return;
+            return ignored;
         }
 
         // The intents many layers share are looked at once.
@@ -241,9 +260,11 @@ internal sealed class LayerConfigurationReader(LayerReader reader, PdfDictionary
 
             if (!isConsidered)
             {
-                _ = hidden.Remove(layer.Id);
+                _ = ignored.Add(layer.Id);
             }
         }
+
+        return ignored;
     }
 
     private IEnumerable<PdfLayer> LayersOf(PdfArray? list) => (list ?? []).Select(reader.LayerNamedBy).OfType<PdfLayer>();

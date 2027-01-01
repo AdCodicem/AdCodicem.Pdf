@@ -55,6 +55,30 @@ public sealed class LayerMemoryTests
         (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(5));
     }
 
+    /// <summary>The layers a content that cannot be read has stay, each written again: the others are not read for each.</summary>
+    [Fact]
+    public void Layers_left_behind_cost_the_layers_not_their_square()
+    {
+        // Read again for each, half as many took over 30 s.
+        const int Count = 16_000;
+        const string Content = "/OC /L100 BDC BI /W 2 /H 2 ID abcdef EMC EI EMC";
+        using var document = Open(
+            $"/OCGs [{Each(static number => $"{number} 0 R ")}] /D << /BaseState /OFF >>",
+            [
+                (3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << /Properties << {Each(static number => $"/L{number} {number} 0 R ")} >> >> >>"),
+                (6, $"<< /Length {Content.Length} >>\nstream\n{Content}\nendstream"),
+                .. Enumerable.Range(100, Count).Select(static number => (number, $"<< /Type /OCG /Name (L{number}) >>")),
+            ]);
+
+        var started = ThreadCpuTime.Used;
+        document.Layers.Flatten(PdfLayerEvent.View);
+
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10));
+        document.Layers.Should().HaveCount(Count);
+
+        static string Each(Func<int, string> written) => string.Concat(Enumerable.Range(100, Count).Select(written));
+    }
+
     /// <summary>The actions that follow one, half of them taken out, are listed again once.</summary>
     [Fact]
     public void Actions_taken_out_among_many_cost_the_actions_not_their_square()
