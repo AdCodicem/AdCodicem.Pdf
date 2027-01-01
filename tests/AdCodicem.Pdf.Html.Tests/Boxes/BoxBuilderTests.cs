@@ -52,11 +52,35 @@ public class BoxBuilderTests
     [InlineData("display: grid", BlockKind.Root)]
     [InlineData("float: left", BlockKind.Root)]
     [InlineData("position: absolute", BlockKind.Root)]
-    [InlineData("position: fixed", BlockKind.Root)]
     [InlineData("column-count: 2", BlockKind.Root)]
     [InlineData("column-width: 100px", BlockKind.Root)]
     internal void A_block_makes_a_formatting_context_where_its_style_says(string style, BlockKind kind) =>
         BlocksIn($"<div style='{style}'>a</div>").Single().Kind.Should().Be(kind);
+
+    /// <summary>They are in no flow, and are known before any page is laid out, however deep and however late in the document they are.</summary>
+    [Fact]
+    public void Boxes_fixed_on_each_page_are_apart_from_the_flow()
+    {
+        var bench = new LayoutBench();
+        var body = bench.BodyOf("a<b style='position: fixed'>1<i style='position: fixed'>2</i></b>b<div><img style='position: fixed'><p style='position: absolute'>c</p></div>");
+
+        BoxTree.Write(body.Content).Should().Be("[()[\"a\"\"b\"] div[*p[\"c\"]]]");
+        bench.Fixed.Select(box => (box.Source.Element.LocalName, (box as BlockBox)?.Kind)).Should().Equal(("b", BlockKind.Root), ("i", BlockKind.Root), ("img", null));
+        BoxTree.Write(((BlockBox)bench.Fixed[0]).Content).Should().Be("[\"1\"]");
+
+        bench.BodyOf("a");
+        bench.Fixed.Should().BeEmpty();
+    }
+
+    /// <summary>The root is in no box that it could be fixed in.</summary>
+    [Fact]
+    public void A_root_that_is_fixed_is_the_root_all_the_same()
+    {
+        var bench = new LayoutBench();
+
+        bench.Build(LayoutBench.Parse("<html style='position: fixed'>a")).Should().NotBeNull();
+        bench.Fixed.Should().BeEmpty();
+    }
 
     [Theory]
     [InlineData("flex")]

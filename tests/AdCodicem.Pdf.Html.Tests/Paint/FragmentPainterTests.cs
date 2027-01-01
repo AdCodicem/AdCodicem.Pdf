@@ -58,6 +58,21 @@ public class FragmentPainterTests
         DrawnBy("<div style='height: 20px; background: red'><p style='height: 8px; margin: 0; background: blue'></p></div><div style='overflow: hidden'><p style='height: 4px; margin: 0; background: blue'></p></div><p style='height: 4px; margin: 0; background: red'></p>")
             .Should().Be("1 0 0 rg / 0 735 600 15 re / f / 0 0 1 rg / 0 744 600 6 re / f / q / 0 732 600 3 re / W / n / 0 0 1 rg / 0 732 600 3 re / f / Q / 1 0 0 rg / 0 729 600 3 re / f");
 
+    /// <summary>A box that no page has room for is cut where each ends; a page draws what of it is there, and nothing that is on another.</summary>
+    [Fact]
+    public void A_box_cut_between_pages_is_drawn_on_each_with_what_is_there()
+    {
+        var pages = new PageBench().PagesOf("""
+            <div style='width: 80px; height: 250px; overflow: hidden; background: red'><p style='height: 100px; margin: 0; background: blue'></p><p style='height: 0; margin: 0'></p>
+            <div style='height: 10px'><p style='height: 60px; margin: 0; background: lime'></p></div><p style='height: 100px; margin: -210px 0 0; background: gray'></p></div>
+            """);
+
+        pages.ConvertAll(page => Draw(page.Root!.Value)).Should().Equal(
+            "q / -25165823.9883 675 50331647.9766 75 re / W / n / 1 0 0 rg / 0 562.5 60 187.5 re / f / q / 0 562.5 60 187.5 re / W / n / 0 0 1 rg / 0 675 60 75 re / f / Q / Q",
+            "q / -25165823.9883 675 50331647.9766 75 re / W / n / 1 0 0 rg / 0 637.5 60 187.5 re / f / q / 0 637.5 60 187.5 re / W / n / 0 1 0 rg / 0 705 60 45 re / f / Q / Q",
+            "q / -25165823.9883 712.5 50331647.9766 37.5 re / W / n / 1 0 0 rg / 0 712.5 60 187.5 re / f / q / 0 712.5 60 187.5 re / W / n / Q / Q");
+    }
+
     [Fact]
     public void Boxes_in_lines_are_drawn_where_they_are() =>
         DrawnBy("<div>a<p style='display: inline-block; width: 4px; height: 8px; margin: 4px; background: red'></p></div>").Should().Be("1 0 0 rg / 15 741 3 6 re / f");

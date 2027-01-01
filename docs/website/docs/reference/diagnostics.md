@@ -303,6 +303,15 @@ on one line, with one space before each attribute and no other, quotes around it
 | `css.custom-property-cycle` | A custom property depends on itself, and has no value. Warning ([`CssCustomPropertyCycle`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssCustomPropertyCycle)) |
 | `layout.page-adjusted` | The `@page` rules ask for a page that cannot be: with no room for its content, which then has the margins of the options, or none, and no border nor padding; of a `size` smaller than a PDF may have, which then has the sheet of the options too; or larger, which is cut. Warning ([`LayoutPageAdjusted`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LayoutPageAdjusted)) |
 
+### Codes the pagination reports
+
+Where the pages of an HTML document end against what it asks. Nothing reports them yet: the HTML engine is in progress.
+
+| Code | Raised when |
+|---|---|
+| `layout.break-rule-relaxed` | A page ends where `break-before`, `break-after` or `break-inside` asks that none does, or leaves fewer lines than `orphans` or `widows` asks for, since no other place on it was left. Information, at the element it ends before, or in ([`LayoutBreakRuleRelaxed`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LayoutBreakRuleRelaxed)) |
+| `layout.monolithic-overflow` | An element that is not to be cut is higher than a page: an image, a block of a given height that hides or scrolls what goes out of it, or a line. It is cut where each page ends. Warning, once, at the element ([`LayoutMonolithicOverflow`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LayoutMonolithicOverflow)) |
+
 ### Codes a save reports
 
 A save reports in its own diagnostics, `PdfSaveResult.Diagnostics`, never in the document's: what it changed of the

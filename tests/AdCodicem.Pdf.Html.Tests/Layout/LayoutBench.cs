@@ -43,8 +43,15 @@ internal sealed class LayoutBench : IBoxStyles
     {
         ReadSheets(root.Owner!);
 
-        return new BoxBuilder(this, new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1)), Cancellation).Build(root);
+        var builder = new BoxBuilder(this, new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1)), Cancellation);
+        var box = builder.Build(root);
+        Fixed = builder.Fixed;
+
+        return box;
     }
+
+    /// <summary>Gets the boxes that stay at one place of each page, of the last document.</summary>
+    internal IReadOnlyList<Box> Fixed { get; private set; } = [];
 
     /// <summary>Gives the box of a body, in that of its document.</summary>
     internal BlockBox BodyOf(string body) => (BlockBox)((BlockChildren)((BlockBox)Build(Parse(Start + body))!).Content.Value!).Single();
