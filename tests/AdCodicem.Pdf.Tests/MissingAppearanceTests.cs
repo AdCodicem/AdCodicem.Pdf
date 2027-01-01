@@ -404,6 +404,34 @@ public sealed class MissingAppearanceTests
             .Select(static side => side.AsNumber()).Should().Equal(area.Select(static side => (double?)side), "nothing the rectangle holds is cut by the form");
     }
 
+    /// <summary>A rectangle a hair smaller than what is drawn, which is written alike, is no reason to write it again.</summary>
+    [Fact]
+    public void A_rectangle_that_holds_a_figure_as_written_is_left_as_the_file_has_it()
+    {
+        using var document = Open("/Annots [<< /Subtype /Polygon /Vertices [100.5 80.5 299.5 80.5 299.5 419.5 100.5 419.5] /Rect [100.00001 80.00001 299.99999 419.99999] >>]");
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(1);
+
+        document.Annotations.Single().Area.Should().Be(new PdfRectangle(100.00001, 80.00001, 299.99999, 419.99999));
+    }
+
+    /// <summary>A figure with no width and no height to it shows nothing: it keeps the rectangle it has, and no other annotation waits for it.</summary>
+    [Theory]
+    [InlineData("/Subtype /Line /L [100 100 200 100] /Border [0 0 0] /Rect [100 100 200 100]", 99.5, 99.5, 200.5, 100.5)]
+    [InlineData("/Subtype /PolyLine /Vertices [100 100 100 200] /BS << /W 0 >> /Rect [100 100 100 200]", 99.5, 99.5, 100.5, 200.5)]
+    [InlineData("/Subtype /Ink /InkList [[100 100]] /BS << /W 0 >> /Rect [0 0 0 0]", 99.5, 99.5, 100.5, 100.5)]
+    [InlineData("/Subtype /Line /L [100 100 200 100] /BS << /W 0 >> /Rect [100 100 200 101]", 100, 100, 200, 101)]
+    [InlineData("/Subtype /Ink /InkList [[100 100 200 100]] /BS << /W 0 >> /Rect [100 100 200 120]", 100, 100, 200, 120)]
+    [InlineData("/Subtype /Polygon /Vertices [100 100 200 100] /IC [1 0 0] /BS << /W 0 >> /Rect [0 0 20 20]", 0, 0, 20, 20)]
+    public void A_figure_that_shows_nothing_stops_no_other(string said, double left, double bottom, double right, double top)
+    {
+        using var document = Open($"/Annots [<< {said} >> << /Subtype /Square /Rect [0 0 20 20] >>]");
+
+        Annotator.DrawMissingAppearances(document, PdfAnnotationFilter.Default).Should().Be(2);
+
+        document.Annotations.First().Area.Should().Be(new PdfRectangle(left, bottom, right, top));
+    }
+
     [Fact]
     public void The_rectangle_of_a_line_grows_to_hold_its_caption_and_its_endings()
     {
