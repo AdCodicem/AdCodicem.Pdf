@@ -376,9 +376,9 @@ internal sealed class PageForms(PdfObjectCopier copier, PdfLimitGuard guard, Lis
         return true;
     }
 
-    /// <summary>Counts what is read again, or decodes to more than real content does.</summary>
+    /// <summary>Counts what is read or gone through again, or decodes to more than real content does.</summary>
     /// <exception cref="PdfLimitExceededException">The guard is reached.</exception>
-    private void Weigh(long cost)
+    public void Weigh(long cost)
     {
         _weighed += cost;
 

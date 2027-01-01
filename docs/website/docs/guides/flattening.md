@@ -44,7 +44,7 @@ annotator.Flatten(document, options => options
 ```
 
 An annotation in a layer is drawn in that layer, which goes on showing or hiding it. With `ApplyLayers()`, the layers decide now: what they show is
-drawn for good, and what they hide leaves the document. They decide as for a print with `AsPrinted()`, and as for a screen otherwise.
+drawn for good, and what they hide leaves the document, whether the annotation or its drawing is in the layer. They decide as for a print with `AsPrinted()`, and as for a screen otherwise.
 
 A mark [printed without being shown](add-layers.md#print-a-mark-without-showing-it), where it is an annotation, becomes part of the page: the stamper no longer finds, replaces or removes it.
 
@@ -53,7 +53,12 @@ An annotation whose file does not say what it looks like is given a drawing firs
 ## Know what a drawing does not keep
 
 A note is an icon: its text lives in a window the page does not show. Flattening keeps the icon and loses the text, along with the answers to the note. Read them first
-if you need them. A film or a sound leaves its still picture. The save's report counts all of it for each page:
+if you need them. A film or a sound leaves its still picture. The save's report counts all of it for each page.
+
+Flattening does not apply a redaction. One that only marks what must go becomes an outline on the page, and the text under it is still there, for anyone to select and copy.
+The report says so as `flatten.contents-lost`. Apply the redactions first, in the program that made them, or leave them out with a filter.
+
+To read the report:
 
 ```csharp
 var result = document.Save("final.pdf");

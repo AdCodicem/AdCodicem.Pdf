@@ -149,7 +149,7 @@ internal sealed class MarkAnnotations
 
         try
         {
-            AnnotationStructure.Remove(document, removed, new(SeededComparer.Instance));
+            AnnotationStructure.Remove(document, removed, drawn: null);
         }
         catch
         {

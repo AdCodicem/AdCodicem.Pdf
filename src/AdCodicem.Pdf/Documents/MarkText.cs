@@ -14,13 +14,27 @@ internal static class MarkText
     {
         IEnumerable<string> texts = placed.Mark switch
         {
-            PdfStamp stamp => stamp.Elements.OfType<PdfStampLine>().Select(line => fields.Fill(line.Text, page.Index, PiecePlace.None)),
+            PdfStamp stamp => Lines(stamp, page.Index, fields),
             PdfHeaderFooter lines => Slots(lines.Header).Concat(Slots(lines.Footer)).Select(slot => fields.Fill(slot, page.Index, PiecePlace.None)),
             PdfBatesNumbering => [placed.Numbers.TextOf(page.Id!.Value.Number)],
             PdfExhibitStamp exhibit => Exhibit(exhibit, placed.Pieces.PlaceOf(page.Id!.Value.Number), page.Index, fields),
         };
+        return Joined(texts) ?? placed.Mark.Id.Value;
+    }
+
+    /// <summary>Gives the texts of a stamp on a page, a line each; null where it has none, as a drawing or an image.</summary>
+    /// <param name="stamp">The stamp.</param>
+    /// <param name="page">The page.</param>
+    /// <param name="fields">What fills its fields.</param>
+    public static string? OfStamp(PdfStamp stamp, PdfPageIndex page, IMarkFields fields) => Joined(Lines(stamp, page, fields));
+
+    private static IEnumerable<string> Lines(PdfStamp stamp, PdfPageIndex page, IMarkFields fields) =>
+        stamp.Elements.OfType<PdfStampLine>().Select(line => MarkFields.Constant(line.Text) ?? fields.Fill(line.Text, page, PiecePlace.None));
+
+    private static string? Joined(IEnumerable<string> texts)
+    {
         var said = string.Join(LineEnd, texts.Where(static text => !string.IsNullOrWhiteSpace(text)));
-        return said.Length > 0 ? said : placed.Mark.Id.Value;
+        return said.Length > 0 ? said : null;
     }
 
     private static IEnumerable<PdfStampText> Slots(PdfHeaderFooterSlots slots) => new[] { slots.Left, slots.Center, slots.Right }.OfType<PdfStampText>();

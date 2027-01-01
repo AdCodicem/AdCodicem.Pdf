@@ -50,6 +50,7 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
     /// <summary>What a drawing cannot keep of the documents that have it, by file.</summary>
     private static readonly Dictionary<string, PdfOperationCode[]> Lost = new()
     {
+        ["documents/contract/pymupdf-contract-fr-annotated.pdf"] = [PdfOperationCode.FlattenContentsLost, PdfOperationCode.FlattenContentsLost, PdfOperationCode.AnnotateAttachmentRemoved],
         ["vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf"] = [PdfOperationCode.FlattenContentsLost],
         ["vendor/opf-format-corpus/pdfmaker10-word-file-attachment-annotation.pdf"] = [PdfOperationCode.FlattenContentsLost, PdfOperationCode.AnnotateAttachmentRemoved],
         ["vendor/opf-format-corpus/pdfmaker9-word-distiller-embedded-quicktime.pdf"] = [PdfOperationCode.FlattenActiveContentRemoved],

@@ -71,7 +71,7 @@ public sealed class PdfFlattenOptionsBuilder
         return this;
     }
 
-    /// <summary>Has an annotation in a layer drawn for good where the layer is shown, and dropped where it is not (<see cref="PdfFlattenOptions.KeepsLayers"/>).</summary>
+    /// <summary>Has an annotation in a layer, or whose appearance is in one, drawn for good where the layer is shown, and dropped where it is not (<see cref="PdfFlattenOptions.KeepsLayers"/>).</summary>
     /// <returns>This builder, to chain another call.</returns>
     public PdfFlattenOptionsBuilder ApplyLayers()
     {

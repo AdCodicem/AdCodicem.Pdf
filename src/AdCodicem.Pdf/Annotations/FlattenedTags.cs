@@ -16,6 +16,8 @@ internal sealed class FlattenedTags
 {
     private const int EntryCost = 16;
 
+    private static readonly PdfName ActualText = PdfName.Get("ActualText");
+    private static readonly PdfName Alt = PdfName.Get("Alt");
     private static readonly PdfName K = PdfName.Get("K");
     private static readonly PdfName Mcid = PdfName.Get("MCID");
     private static readonly PdfName Mcr = PdfName.Get("MCR");
@@ -32,6 +34,7 @@ internal sealed class FlattenedTags
 
     private readonly PdfDocument _document;
     private readonly HashSet<PdfObjectId> _gone;
+    private readonly DefaultDescription _descriptions;
     private readonly Action<long> _weigh;
     private readonly Dictionary<PdfObjectId, Drawing> _drawings = [];
 
@@ -47,19 +50,25 @@ internal sealed class FlattenedTags
     /// <summary>The keys given to the pages that had none, or no entry for it.</summary>
     private readonly Dictionary<PdfObjectId, long> _keys = [];
 
+    /// <summary>How many drawings of each page are described.</summary>
+    private readonly Dictionary<PdfObjectId, int> _said = [];
+
     /// <summary>The largest key of the tree.</summary>
     private long _largest = -1;
 
     /// <summary>Prepares the tags of a document's drawings.</summary>
     /// <param name="document">The document.</param>
     /// <param name="gone">The annotations the edit takes out of the document, and of its structure.</param>
+    /// <param name="descriptions">Tells the text someone wrote from the library's.</param>
     /// <param name="weigh">Weighs what is gone through again.</param>
-    public FlattenedTags(PdfDocument document, HashSet<PdfObjectId> gone, Action<long> weigh) => (_document, _gone, _weigh) = (document, gone, weigh);
+    public FlattenedTags(PdfDocument document, HashSet<PdfObjectId> gone, DefaultDescription descriptions, Action<long> weigh) =>
+        (_document, _gone, _descriptions, _weigh) = (document, gone, descriptions, weigh);
 
     /// <summary>An annotation drawn whose words are in its drawing.</summary>
     /// <param name="Page">Its page.</param>
     /// <param name="Key">Its key in the parent tree.</param>
-    private sealed record Drawing(PdfObjectId Page, long Key)
+    /// <param name="Words">What someone said the picture it is shows; null where nobody did, or it shows words.</param>
+    private sealed record Drawing(PdfObjectId Page, long Key, string? Words)
     {
         /// <summary>Gets or sets the number of the marked content it becomes; null for an artifact.</summary>
         public int? Mark { get; set; }
@@ -85,13 +94,16 @@ internal sealed class FlattenedTags
     {
         if (annotation is PdfFreeTextAnnotation or PdfStampAnnotation && entry is PdfReference reference && dictionary.GetRaw(StructParent).AsInteger() is { } key && _gone.Contains(reference.Target()))
         {
-            _ = _drawings.TryAdd(reference.Target(), new Drawing(page, key));
+            _ = _drawings.TryAdd(reference.Target(), new Drawing(page, key, _descriptions.OfPicture(annotation, dictionary)));
         }
     }
 
     /// <summary>Gives the number of the marked content the drawing of <paramref name="entry"/> is; null for an artifact, as on every page but the first that lists it.</summary>
     public int? MarkOf(PdfObjectId page, PdfObject entry) =>
         entry is PdfReference reference && _drawings.TryGetValue(reference.Target(), out var drawing) && drawing.Page == page ? drawing.Mark : null;
+
+    /// <summary>Gives how many of the drawings of <paramref name="page"/> the structure now describes with what was said of them, which is then not lost.</summary>
+    public int SaidOn(PdfObjectId page) => _said.GetValueOrDefault(page);
 
     /// <summary>Gives the pages that had no key in the parent tree the one their drawings are under, once the annotations are taken out of them.</summary>
     public void WriteKeys()
@@ -212,6 +224,7 @@ internal sealed class FlattenedTags
 
         var kids = held.AsArray() ?? new PdfArray([held]);
         PdfArray? written = null;
+        Drawing? last = null;
 
         for (var at = 0; at < kids.Count; at++)
         {
@@ -223,6 +236,7 @@ internal sealed class FlattenedTags
 
             drawing.Mark = page.First + page.Added.Count;
             page.Added.Add(_document.ReferenceTo(id));
+            last = drawing;
             var content = new PdfDictionary(3);
             content.Set(PdfName.Type, Mcr);
             content.Set(Pg, _document.ReferenceTo(drawing.Page));
@@ -240,14 +254,24 @@ internal sealed class FlattenedTags
 
         // One that still holds an annotation stays the element of that, and a note that says something else a note.
         if ((changed.GetName(S) == AnnotationKeys.Annot || (changed.GetName(S) == NoteType && kids.All(static kid => kid.AsDictionary().GetName(PdfName.Type) == Objr)))
-            && !written.Any(kid => kid.AsDictionary() is { } left && left.GetName(PdfName.Type) == Objr && !(left.GetRaw(Obj) is PdfReference named && _gone.Contains(named.Target()))))
+            && !written.Any(kid => kid.AsDictionary().GetName(PdfName.Type) == Objr && !IsGone(kid)))
         {
             changed.Set(S, Span);
+        }
+
+        // Of an element that holds something else too, it would be said in place of that.
+        if (last is { Words: { } words } && !changed.ContainsKey(Alt) && !changed.ContainsKey(ActualText) && written.Count(kid => !IsGone(kid)) == 1)
+        {
+            changed.Set(Alt, PdfString.FromText(words));
+            _said[last.Page] = _said.GetValueOrDefault(last.Page) + 1;
         }
 
         _ = Elements.Add(id.Number);
         _document.SetObject(id, changed);
     }
+
+    /// <summary>Tells whether a kid of an element is an annotation taken out of the document.</summary>
+    private bool IsGone(PdfObject kid) => kid.AsDictionary() is { } held && held.GetName(PdfName.Type) == Objr && held.GetRaw(Obj) is PdfReference named && _gone.Contains(named.Target());
 
     /// <summary>Gives what the entry of a page gains, under a key of its own where the page has none; null where its entry is no list.</summary>
     private PageEntry? EntryOf(PdfObjectId page)
