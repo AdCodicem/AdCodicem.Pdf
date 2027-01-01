@@ -59,11 +59,14 @@ public sealed class PdfFontRegistry : IPdfFontRegistry, IFontProgramSource
     public PdfFontRegistryOptions Options { get; }
 
     /// <summary>Tells whether a font registered answers to <paramref name="family"/>, or stands for it.</summary>
-    internal bool Has(PdfFontFamily family)
+    internal bool Has(PdfFontFamily family) => FirstOf(family) is not null;
+
+    /// <summary>Gives the first face of the family registered that answers to <paramref name="family"/>, or stands for it: one for all the names it has; null for none.</summary>
+    internal RegisteredFont? FirstOf(PdfFontFamily family)
     {
         var found = new List<List<RegisteredFont>>();
         _fonts.Find(family, found);
-        return found.Count > 0;
+        return found.Count > 0 ? found[0][0] : null;
     }
 
     /// <inheritdoc/>

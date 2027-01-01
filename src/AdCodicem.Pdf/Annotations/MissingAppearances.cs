@@ -39,7 +39,7 @@ internal static class MissingAppearances
         {
             PdfArray? written = null;
             var left = new SortedDictionary<string, int>(StringComparer.Ordinal);
-            var (approximated, cut) = (0, 0);
+            var (approximated, missed, cut) = (0, TextLook.None, 0);
 
             for (var i = 0; i < page.Array.Count; i++)
             {
@@ -61,6 +61,7 @@ internal static class MissingAppearances
                 var drawn = held.Clone();
                 draws |= draft.Appearance is AnnotationAppearance.Saved;
                 approximated += redrawn.IsApproximated ? 1 : 0;
+                missed |= redrawn.Missed;
                 cut += draft.Reports.Count;
 
                 if (redrawn.Rect is { } area)
@@ -97,7 +98,7 @@ internal static class MissingAppearances
 
             if (approximated > 0)
             {
-                Report(page, PdfOperationCode.AnnotateAppearanceApproximated, $"{approximated} annotation(s) of the page ask for a border, a caption, a line or a style of text the library does not draw, and were drawn as near to it as it does.");
+                Report(page, PdfOperationCode.AnnotateAppearanceApproximated, $"{approximated} annotation(s) of the page ask for a border, a caption, a line or a style of text the library does not draw, and were drawn as near to it as it does.{NamesOf(missed)}");
             }
 
             if (cut > 0)
@@ -114,6 +115,18 @@ internal static class MissingAppearances
         }
 
         return count;
+
+        // In the order of the kinds, whatever that of the annotations.
+        static string NamesOf(TextLook missed) => missed == TextLook.None
+            ? string.Empty
+            : $" Of how their texts are to look, not honored: {string.Join(", ", Enum.GetValues<TextLook>().Where(look => look != TextLook.None && missed.HasFlag(look)).Select(NameOf))}.";
+
+        static string NameOf(TextLook look) => look switch
+        {
+            TextLook.Other => "a property the library does not draw",
+            TextLook.Height => "the line height",
+            _ => $"the {look.ToString().ToLowerInvariant()}",
+        };
 
         void Report(PageAnnotations page, PdfOperationCode code, FormattableString message) =>
             document.Report(new PdfOperationEntry(code, FormattableString.Invariant(message), page.Index, page.Id));

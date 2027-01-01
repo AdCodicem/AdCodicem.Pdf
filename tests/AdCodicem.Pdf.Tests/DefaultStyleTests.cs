@@ -64,9 +64,9 @@ public sealed class DefaultStyleTests
     [InlineData("font-style:NORMAL", null, PdfFontSlope.Upright)]
     [InlineData("font: italic bold 12pt Arial", 700, PdfFontSlope.Italic)]
     [InlineData("font: Arial 300 oblique 12pt", 300, PdfFontSlope.Oblique)]
-    [InlineData("font: normal normal 12pt Arial", null, null)]
-    [InlineData("font-weight:bold;font: 12pt Arial", null, null)]
-    [InlineData("font: 12pt Arial;font-weight:bold", 700, null)]
+    [InlineData("font: normal normal 12pt Arial", 400, PdfFontSlope.Upright)]
+    [InlineData("font-weight:bold;font: 12pt Arial", 400, PdfFontSlope.Upright)]
+    [InlineData("font: 12pt Arial;font-weight:bold", 700, PdfFontSlope.Upright)]
     public void A_weight_and_a_slant_are_read(string text, int? weight, PdfFontSlope? slope)
     {
         var style = DefaultStyle.Read(text);
@@ -140,13 +140,14 @@ public sealed class DefaultStyleTests
     [InlineData("color:rgb(1,2)")]
     [InlineData("color:rgb(1,2,3,4)")]
     [InlineData("color:rgb(1,2,x)")]
+    [InlineData("color:rgb(1,x,3)")]
+    [InlineData("color:rgb(x%,2,3)")]
     [InlineData("color:rgb(1,2,3")]
     [InlineData("color:rgb(1,2,33")]
     [InlineData("color:rgb(NaN,2,3)")]
     [InlineData("color:rebeccapurple")]
     [InlineData("text-align:justify")]
     [InlineData("text-decoration:underline")]
-    [InlineData("line-height:12pt")]
     [InlineData("margin:0 0 3pt")]
     [InlineData("text-valign:middle")]
     [InlineData("margin:top")]
@@ -157,10 +158,20 @@ public sealed class DefaultStyleTests
     [InlineData("font-family:'Arial")]
     [InlineData("font-family:'")]
     [InlineData("font-family:'a\nb'")]
-    [InlineData("font: 12pt/14pt Arial")]
     [InlineData("font: 12pt / 14pt Arial")]
     [InlineData("nothing")]
     public void What_is_not_read_is_asked_for(string text) => DefaultStyle.Read(text).AsksMore.Should().BeTrue();
+
+    /// <summary>The height of a line is told apart: Acrobat writes one in each rich text.</summary>
+    [Theory]
+    [InlineData("font: 12pt/14pt Arial", true)]
+    [InlineData("font: 12pt/normal Arial", false)]
+    [InlineData("line-height:14pt", true)]
+    [InlineData("line-height:normal", false)]
+    [InlineData("line-height:14pt;line-height:normal", false)]
+    [InlineData("line-height:14pt;font: 12pt Arial", false)]
+    public void The_height_of_a_line_is_asked_for(string text, bool isAsked) =>
+        DefaultStyle.Read(text).Should().Match<DefaultStyle>(style => style.AsksHeight == isAsked && !style.AsksMore);
 
     [Theory]
     [InlineData("")]

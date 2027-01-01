@@ -59,7 +59,11 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
     /// <param name="Draft">What it looks like, and what that needs.</param>
     /// <param name="Rect">Where it lies from now on; null for where it did.</param>
     /// <param name="IsApproximated">Whether the file asks for more than is drawn.</param>
-    internal sealed record Redrawn(AnnotationDraft Draft, PdfRectangle? Rect, bool IsApproximated);
+    internal sealed record Redrawn(AnnotationDraft Draft, PdfRectangle? Rect, bool IsApproximated)
+    {
+        /// <summary>Gets what the file says of how its text looks that is not drawn.</summary>
+        public TextLook Missed { get; init; }
+    }
 
     /// <summary>
     /// Tells whether <see cref="Of"/> draws <paramref name="annotation"/>: false for one of a kind the library does not draw, or that says too little of
@@ -215,7 +219,7 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
         var words = TextOf(text) ?? string.Empty;
         Weigh(words, words.Length);
         var color = said?.Color ?? PdfColor.Black;
-        var (style, isStyleApproximated) = StyleOf(source, said, color, fonts);
+        var (style, missed) = StyleOf(source, said, color, text.RichText is not null, fonts);
         var frame = FrameOf(text, source, color);
         var box = BoxOf(area, source);
         var kind = KindOf(text, box, color);
@@ -228,13 +232,13 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
             Opacity = text.Opacity,
         };
         var draft = AnnotationDraft.Of(spec, judge, document, page, fonts, rotation);
-        var isApproximated = isStyleApproximated || (frame is PdfLineFrame && AnnotationReader.WidthOf(source) is not (0 or FrameDrawing.Line))
+        var isApproximated = missed != TextLook.None || (frame is PdfLineFrame && AnnotationReader.WidthOf(source) is not (0 or FrameDrawing.Line))
             || source.GetDictionary(BS).GetName(PdfName.Get("S"))?.Value is not (null or "S")
             || source.GetDictionary(BE).GetName(PdfName.Get("S"))?.Value == "C"
             || text.Callout is { Points.Count: 3 } || (text.Callout is not null && kind is not PdfCalloutFreeText);
 
         // Within the annotation's own rectangle, whatever the line of a callout takes.
-        return new Redrawn(Looking(text, area, ((AnnotationAppearance.Saved)draft.Appearance) with { Box = area }, text.Opacity) with { Reports = draft.Reports }, null, isApproximated);
+        return new Redrawn(Looking(text, area, ((AnnotationAppearance.Saved)draft.Appearance) with { Box = area }, text.Opacity) with { Reports = draft.Reports }, null, isApproximated) { Missed = missed };
     }
 
     /// <summary>Gives the box of the text, within the annotation's rectangle by what <c>/RD</c> says, its sides in the order viewers read them in.</summary>
@@ -262,53 +266,61 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
                 ? new PdfCalloutFreeText(tip) { Ending = callout.Ending, Color = color }
                 : PdfFreeTextKind.Plain;
 
-    /// <summary>Gives how the words of a free text look, and whether its default style asks for what is not drawn.</summary>
+    /// <summary>Gives how the words of a free text look, and what its default style and its rich text ask for that is not drawn.</summary>
     /// <remarks>
     /// The font and the size are those its default appearance says, or its default style where that says none, or a font no family registered answers to; the
-    /// weight and the slant, which the first cannot say, are the second's. So is the color, where it has one: that of the first is the border's, for Acrobat and
-    /// MuPDF as for pypdf.
+    /// weight and the slant are the second's, or those the name of the first's font says. So is the color, where it has one: that of the first is the border's,
+    /// for Acrobat and MuPDF as for pypdf.
     /// </remarks>
     /// <param name="source">The annotation's dictionary.</param>
     /// <param name="said">What its default appearance says.</param>
     /// <param name="color">The color of its border.</param>
+    /// <param name="hasRichText">Whether it has a rich text that was read.</param>
     /// <param name="fonts">The fonts it is drawn with.</param>
-    private (PdfTextStyle Style, bool IsApproximated) StyleOf(PdfDictionary source, DefaultAppearance.Said? said, PdfColor color, Lazy<PdfFontRegistry> fonts)
+    private (PdfTextStyle Style, TextLook Missed) StyleOf(PdfDictionary source, DefaultAppearance.Said? said, PdfColor color, bool hasRichText, Lazy<PdfFontRegistry> fonts)
     {
         var asked = _values.Once(source.GetRaw(DS), "default style", static value => value.AsText() is { } text ? DefaultStyle.Read(text) : null);
         PdfLength? size = said?.Size is { } number && PdfLength.TryCreate(number, out var length) ? length : null;
-        var named = said?.Font is { } font ? FamilyOf(font.Value) : null;
+        var named = said?.Font is { } font ? StandardFamilies.OfFont(font.Value) : null;
 
         // One the first names and no font answers to gives way to one the second asks for, rather than to whichever is drawn for want of any.
-        var isHeld = asked is { Families.Count: > 0 } && named is { } first && fonts.Value.Has(first);
-        var wanted = asked is { Families.Count: > 0 } ? FamilyAmong(asked.Families, fonts.Value, isGeneric: isHeld) : null;
-        var family = isHeld ? named : wanted ?? named;
-        var isApproximated = asked is not null
-            && (asked.AsksMore
-                || (asked.Families.Count > 0 && (wanted is null || wanted != family))
-                || (asked.Size is { } other && other != (size ?? other))
-                || (asked.Alignment is { } side && side != AlignmentOf(source)));
-
-        return (PdfTextStyle.Default with
+        var wanted = asked is { Families.Count: > 0 } && !(named is { } first && fonts.Value.Has(first.Family)) ? FamilyAmong(asked.Families, fonts.Value) : null;
+        var drawn = PdfTextFont.OfFamily(wanted ?? named?.Family ?? PdfFontFamily.SansSerif) with
         {
-            Font = PdfTextFont.OfFamily(family ?? PdfFontFamily.SansSerif) with { Weight = asked?.Weight ?? PdfFontWeight.Regular, Slope = asked?.Slope ?? PdfFontSlope.Upright },
+            Weight = asked?.Weight ?? named?.Weight ?? PdfFontWeight.Regular,
+            Slope = asked?.Slope ?? named?.Slope ?? PdfFontSlope.Upright,
+        };
+        var style = PdfTextStyle.Default with
+        {
+            Font = drawn,
             Size = size ?? asked?.Size ?? DefaultSize,
 
             // A color both say stays as the first says it: in gray or in ink, where the second has only the screen's.
             Color = asked?.Color is { } words && FreeTextFormat.ColorOf(words) != FreeTextFormat.ColorOf(color) ? words : color,
-        }, isApproximated);
+        };
+        var missed = TextLook.None;
+
+        if (asked is not null)
+        {
+            var looks = new TextLooks(fonts);
+            looks.Add(asked);
+            missed = looks.MissedBy(style, drawn, AlignmentOf(source));
+        }
+
+        return (style, hasRichText && _values.RichLooks(source, AnnotationKeys.RC, fonts) is { } rich ? missed | rich.MissedBy(style, drawn, AlignmentOf(source)) : missed);
     }
 
-    /// <summary>Gives the first of some families that a font registered answers to, by its name, unless a generic one is asked for, or by the generic one it says; null for none.</summary>
-    private static PdfFontFamily? FamilyAmong(IReadOnlyList<PdfFontFamily> families, PdfFontRegistry fonts, bool isGeneric)
+    /// <summary>Gives the first of some families that a font registered answers to, by its name or by the generic one it says; null for none.</summary>
+    private static PdfFontFamily? FamilyAmong(IReadOnlyList<PdfFontFamily> families, PdfFontRegistry fonts)
     {
         foreach (var family in families)
         {
-            if (!isGeneric && fonts.Has(family))
+            if (fonts.Has(family))
             {
                 return family;
             }
 
-            if (StandardOf(family) is { } generic && fonts.Has(generic))
+            if (StandardFamilies.Of(family) is { } generic && fonts.Has(generic))
             {
                 return generic;
             }
@@ -323,22 +335,6 @@ internal sealed class AnnotationRestatement(PdfDocument document, MarksInFile we
         2 => PdfTextAlignment.Right,
         _ => PdfTextAlignment.Left,
     };
-
-    /// <summary>Gives the generic family a name says, of its own or by that of a standard font, as programs write it; null for any other.</summary>
-    private static PdfFontFamily? StandardOf(PdfFontFamily family) => family.Value.ToUpperInvariant() switch
-    {
-        "SANS-SERIF" or "ARIAL" or "ARIALMT" or "HELVETICA" or "HELV" => PdfFontFamily.SansSerif,
-        "SERIF" or "TIMES" or "TIMES NEW ROMAN" or "TIMESNEWROMAN" or "TIMESNEWROMANPSMT" or "TIMES-ROMAN" or "TIRO" => PdfFontFamily.Serif,
-        "MONOSPACE" or "COURIER" or "COURIER NEW" or "COURIERNEW" or "COURIERNEWPSMT" or "COUR" => PdfFontFamily.Monospace,
-        _ => null,
-    };
-
-    /// <summary>Gives the family of a font a default appearance names, by the names viewers give the standard ones; null for any other, which only the form may tell of.</summary>
-    private static PdfFontFamily? FamilyOf(string name) =>
-        name.StartsWith("Ti", StringComparison.OrdinalIgnoreCase) ? PdfFontFamily.Serif
-            : name.StartsWith("Co", StringComparison.OrdinalIgnoreCase) ? PdfFontFamily.Monospace
-            : name.StartsWith("He", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Ar", StringComparison.OrdinalIgnoreCase) ? PdfFontFamily.SansSerif
-            : null;
 
     /// <summary>Gives the dictionary of an annotation read of the document as it is.</summary>
     public PdfDictionary SourceOf(PdfAnnotation annotation) => (annotation switch

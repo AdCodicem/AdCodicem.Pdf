@@ -892,7 +892,8 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// Annotations without an appearance were given one that differs from what their entries ask for: a cloudy, beveled, inset or dashed border drawn as a
     /// plain line, one of a free text of another width than 1 drawn at 1, a caption moved along its line drawn in its middle, the line of a callout drawn
     /// by another way, a free text whose default style asks for a font not registered, for another size, font or alignment than its other entries, or for what the
-    /// library does not draw, such as an underline. An entry for each page.
+    /// library does not draw, such as an underline, or whose rich text asks, for any part of it, for another look than the whole is drawn in. An entry for each page,
+    /// which names what is not honored of the looks of its texts: the font, the size, the weight, the slant, the color, the alignment, the line height, or another property.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode AnnotateAppearanceApproximated = Known(PdfOperationCodes.AnnotateAppearanceApproximated);
