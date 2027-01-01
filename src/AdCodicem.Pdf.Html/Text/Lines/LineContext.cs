@@ -12,6 +12,12 @@ namespace AdCodicem.Pdf.Html.Text.Lines;
 /// <param name="cancellationToken">What stops it.</param>
 internal closed class LineContext(LineText text, LayoutUnit? width, LineFonts fonts, TextShaper shaper, CancellationToken cancellationToken)
 {
+    private readonly Dictionary<InlineLevel, OpenBox> _open = new(ReferenceEqualityComparer.Instance);
+    private readonly List<InlineLevel> _asked = [];
+
+    /// <summary>Gets the line, as what all that is on it is in.</summary>
+    public OpenBox Line => field ??= OpenIn(null, null, text.Content.Style, default, DecorationsOf(text.Content.Decorated));
+
     /// <summary>Gets the text.</summary>
     public LineText Text => text;
 
@@ -25,6 +31,68 @@ internal closed class LineContext(LineText text, LayoutUnit? width, LineFonts fo
     /// <param name="box">The box.</param>
     /// <returns>It.</returns>
     public InlineEdges EdgesOf(InlineBox box) => InlineEdges.Of(box.Style, width);
+
+    /// <summary>Gives a box as the lines that go on in it have it. Each is made once, whatever the lines.</summary>
+    /// <param name="level">The box; null for the line itself.</param>
+    /// <returns>It.</returns>
+    public OpenBox OpenOf(InlineLevel? level)
+    {
+        var open = default(OpenBox);
+
+        for (; level is not null && !_open.TryGetValue(level, out open); level = level.Outer)
+        {
+            _asked.Add(level);
+        }
+
+        open ??= Line;
+
+        for (var index = _asked.Count - 1; index >= 0; index--)
+        {
+            var box = _asked[index].Box;
+            var edges = EdgesOf(box);
+            open = OpenIn(open, box, box.Style, IsCloned(box) ? edges : edges.WithoutLeft().WithoutRight(), open.Decorations);
+            _open.Add(_asked[index], open);
+        }
+
+        _asked.Clear();
+
+        return open;
+    }
+
+    /// <summary>Opens a box.</summary>
+    /// <param name="outer">What it is in; null for the line.</param>
+    /// <param name="box">The box; null for the line.</param>
+    /// <param name="style">Its style.</param>
+    /// <param name="edges">What is around it.</param>
+    /// <param name="decorations">The lines drawn along the text of what it is in.</param>
+    /// <returns>The box.</returns>
+    private OpenBox OpenIn(OpenBox? outer, InlineBox? box, ComputedStyle style, in InlineEdges edges, DecorationLevel? decorations)
+    {
+        var font = fonts.Of(style);
+        var own = box is null ? [] : TextDecoration.Of(style, font);
+        var (ascent, descent) = VerticalAlignment.HeightsOf(style, font);
+
+        return new OpenBox(outer, box, style, font, edges, ascent, descent, own.Count == 0 ? decorations : new DecorationLevel(own, decorations) { Depth = (outer?.Depth ?? 0) + 1 });
+    }
+
+    private DecorationLevel? DecorationsOf(DecoratedStyle? style)
+    {
+        List<DecorationLevel> levels = [];
+
+        for (; style is not null; style = style.Outer)
+        {
+            levels.Add(new DecorationLevel(TextDecoration.Of(style.Style, fonts.Of(style.Style)), null));
+        }
+
+        var outer = default(DecorationLevel?);
+
+        for (var index = levels.Count - 1; index >= 0; index--)
+        {
+            outer = levels[index] with { Outer = outer };
+        }
+
+        return outer;
+    }
 
     /// <summary>Gives whether an inline box has its border and its padding on each line.</summary>
     /// <param name="box">The box.</param>

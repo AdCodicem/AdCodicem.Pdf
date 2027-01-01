@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Html.Boxes;
@@ -168,7 +169,7 @@ public sealed class InlineLayoutTests
         { "letters of no size", $"<div style=\"width: 0; font-size: 0; overflow-wrap: anywhere\">{new string('a', 100_000)}</div>" },
         { "places to end a line at, and nothing else", $"<div style=\"width: 10px\">A{new string('\u200B', 200_000)}V</div>" },
         { "soft hyphens", $"<div style=\"width: 10px\">A{new string('\u00AD', 200_000)}V</div>" },
-        { "ends of lines", $"<div style=\"white-space: pre\">{new string('\n', 100_000)}</div>" },
+        { "ends of lines", $"<div style=\"white-space: pre; width: 50px\">{new string('\n', 100_000)}</div>" },
         { "tabs", $"<div style=\"white-space: pre-wrap; width: 100px\">{new string('\t', 100_000)}</div>" },
         { "spaces that are kept", $"<div style=\"white-space: pre-wrap; width: 100px; text-align: right\">a{new string(' ', 200_000)}</div>" },
         { "marks on one letter", $"<div style=\"width: 10px; overflow-wrap: anywhere\">a{new string('\u0301', 100_000)}</div>" },
@@ -178,6 +179,8 @@ public sealed class InlineLayoutTests
         { "boxes of nothing", $"<div style=\"width: 50px\">{string.Concat(Enumerable.Repeat("<i></i>", 50_000))}a</div>" },
         { "boxes around each letter", $"<div style=\"width: 50px\">{string.Concat(Enumerable.Repeat("<i style=\"padding: 1px\">a</i> ", 20_000))}</div>" },
         { "boxes in boxes over many lines", $"<div style=\"width: 1px\">{string.Concat(Enumerable.Repeat("<u>", 300))}{string.Concat(Enumerable.Repeat("a ", 2_000))}</div>" },
+        { "lines of all ends in turn", $"<div style=\"white-space: pre; width: 50px\">{string.Concat(Enumerable.Repeat("a\u2028\u2029\v\u0085\n", 20_000))}</div>" },
+        { "a heading without end balanced", $"<div style=\"width: 500px; text-wrap: balance\">{string.Concat(Enumerable.Repeat("ab ", 100_000))}<br>{string.Concat(Enumerable.Repeat("ab ", 100_000))}</div>" },
         { "lines in lines", $"<div style=\"width: 50px\">{string.Concat(Enumerable.Repeat("<span style=\"display: inline-block\">a ", 150))}</div>" },
         { "a hyphen as long as the text", $"<div style=\"width: 5px; hyphenate-character: '{new string('-', 20_000)}'\">{string.Concat(Enumerable.Repeat("a\u00AD", 20_000))}</div>" },
         { "a mark of what is cut as long as the text", $"<div style=\"width: 5px; overflow: hidden; white-space: pre; text-overflow: '{new string('-', 20_000)}'\">{string.Concat(Enumerable.Repeat("aaaa\n", 10_000))}</div>" },
@@ -187,14 +190,67 @@ public sealed class InlineLayoutTests
     [MemberData(nameof(Hostile))]
     public void A_text_made_to_be_slow_is_put_in_lines_in_time(string what, string body)
     {
+        // The lines are asked for here: a box is laid out on a thread of its own, whose time is not that of this one.
         using var bench = new LineBench();
-        var content = (BlockBox)new LayoutBench().Build(LayoutBench.Parse("<!doctype html><html><body>" + body))!;
+        var content = ContentOf(body);
+        var width = LayoutUnit.Of(WidthIn(body));
         var before = ThreadCpuTime.Used;
 
-        bench.Boxes.LayOut(content, LayoutBench.Page);
-        bench.Boxes.ContributionOf(content, null);
+        bench.Lines.LayOut(content, default, new ContainingBlock(width, null), bench.Boxes).Count().Should().BePositive();
+        bench.Lines.Measure(content, null, bench.Boxes);
 
         (ThreadCpuTime.Used - before).Should().BeLessThan(TimeSpan.FromSeconds(10), what);
+    }
+
+    /// <summary>A page may be narrower than the one before, and ask again for a line that had no room there: what is kept of the text says the same as a text read anew.</summary>
+    [Fact]
+    public void A_text_goes_on_in_another_width_from_a_line_already_made()
+    {
+        const string Body = "<div><u>one two three four <b style=\"padding: 3px\">five six seven</b> eight nine ten</u></div>";
+        using var bench = new LineBench();
+        var content = ContentOf(Body);
+        var first = LinesFrom(content, default, 90).Take(3).ToList();
+
+        LinesFrom(content, first[0].Line.Next, 40).Select(LineBench.SayLine).Should().Equal(LinesFrom(ContentOf(Body), first[0].Line.Next, 40).Select(LineBench.SayLine)).And.HaveCountGreaterThan(3);
+
+        IEnumerable<PlacedLine> LinesFrom(InlineContent of, InlinePlace from, int width) => bench.Lines.LayOut(of, from, new ContainingBlock(LayoutUnit.Of(width), null), bench.Boxes);
+    }
+
+    /// <summary>A line keeps no more of the boxes that go over the whole of it than one of them takes: five hundred over many lines would else take a hundred times what their letters do.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("vertical-align: top")]
+    [InlineData("vertical-align: middle; padding: 1px 0; box-decoration-break: clone")]
+    public void Lines_in_many_boxes_take_little_more_than_lines_in_one(string style)
+    {
+        var (one, many) = (SizeOf(1), SizeOf(400));
+
+        many.Should().BeLessThan(2 * one);
+
+        long SizeOf(int depth)
+        {
+            using var bench = new LineBench();
+            var content = ContentOf($"<div>{string.Concat(Enumerable.Repeat($"<u style=\"line-height: 0; {style}\">", depth))}{string.Concat(Enumerable.Repeat("a ", 2_000))}</div>");
+            List<PlacedLine> lines = [.. bench.Lines.LayOut(content, default, new ContainingBlock(LayoutUnit.Of(1), null), bench.Boxes).Take(100)];
+            var before = GC.GetTotalMemory(forceFullCollection: true);
+            lines.AddRange(bench.Lines.LayOut(content, lines[^1].Line.Next, new ContainingBlock(LayoutUnit.Of(1), null), bench.Boxes));
+            var size = GC.GetTotalMemory(forceFullCollection: true) - before;
+            lines.Should().HaveCount(2_000);
+
+            return size;
+        }
+    }
+
+    /// <summary>A text past what is kept of its glyphs goes on from a line that has none.</summary>
+    [Theory]
+    [InlineData("<br><br>b")]
+    [InlineData("<br><br><br>b")]
+    [InlineData("<br><span style=\"white-space: pre\">\tb</span>")]
+    public void A_line_without_a_letter_may_start_far_in_a_text(string end)
+    {
+        using var bench = new LineBench();
+
+        bench.TextsIn($"<div>{new string('a', 2 * TextShaper.MostShaped)}{end}</div>")[^1].Trim().Should().Be("b");
     }
 
     /// <summary>After an end of a line that ends the text there is no other line, for a page that starts there too.</summary>
@@ -219,6 +275,8 @@ public sealed class InlineLayoutTests
         bench.TextsIn("<div style=\"width: 1px\">\u0628\u00AD\u0628<img style=\"width: 2px; vertical-align: middle\"></div>").Should().Equal("\u0628\u00AD", "\u0628", "#");
         LineFont.Of(fonts.Faces[0], 10).XHeight.Should().Be(5);
     }
+
+    private static double WidthIn(string body) => double.Parse(body[(body.IndexOf("width: ", StringComparison.Ordinal) is var at and >= 0 ? at + 7 : throw new ArgumentException("A body says its width."))..].Split("px")[0].Split(';')[0], CultureInfo.InvariantCulture);
 
     private static InlineContent ContentOf(string body) => ((BlockBox)((BlockChildren)new LayoutBench().BodyOf(body).Content.Value!).Single()).Content.Value as InlineContent ?? throw new InvalidOperationException(body);
 

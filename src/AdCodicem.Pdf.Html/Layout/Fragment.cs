@@ -8,9 +8,20 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="height">Its height.</param>
 /// <param name="children">What is in it, in the order of the document.</param>
 /// <param name="firstLine">Where its first line is, from its top; null where it has no line.</param>
-/// <param name="isClosed">Whether nothing in it shows above it or below.</param>
-internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine, bool isClosed)
+/// <param name="reach">How far up and down it goes, from its top, with what goes out of it.</param>
+internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine, (LayoutUnit Top, LayoutUnit Bottom) reach)
 {
+    /// <summary>Makes one that goes as far up and down as what is in it does.</summary>
+    /// <param name="width">Its width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="children">What is in it, in the order of the document.</param>
+    /// <param name="firstLine">Where its first line is, from its top; null where it has no line.</param>
+    /// <param name="isClosed">Whether nothing in it shows above it or below.</param>
+    internal Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine, bool isClosed)
+        : this(width, height, children, firstLine, ReachOf(height, isClosed ? [] : children))
+    {
+    }
+
     /// <summary>Gets its width, its border included.</summary>
     internal LayoutUnit Width { get; } = width;
 
@@ -24,9 +35,13 @@ internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyLis
     internal FirstLine? FirstLine { get; } = firstLine;
 
     /// <summary>Gets how far up and down it goes, from its top, with what goes out of it.</summary>
-    internal (LayoutUnit Top, LayoutUnit Bottom) Reach { get; } = ReachOf(height, isClosed ? [] : children);
+    internal (LayoutUnit Top, LayoutUnit Bottom) Reach { get; } = reach;
 
-    private static (LayoutUnit Top, LayoutUnit Bottom) ReachOf(LayoutUnit height, IReadOnlyList<PlacedFragment> children)
+    /// <summary>Gives how far up and down something goes with what is in it.</summary>
+    /// <param name="height">Its height.</param>
+    /// <param name="children">What is in it.</param>
+    /// <returns>Both, from its top.</returns>
+    internal static (LayoutUnit Top, LayoutUnit Bottom) ReachOf(LayoutUnit height, IReadOnlyList<PlacedFragment> children)
     {
         var (top, bottom) = (LayoutUnit.Zero, height);
 
@@ -78,9 +93,21 @@ internal sealed class BoxFragment(Box box, LayoutUnit width, LayoutUnit height, 
 /// <param name="children">The boxes in it.</param>
 /// <param name="baseline">Where its letters stand, from its top: the marker of a list item stands there too.</param>
 /// <param name="next">Where the next line starts.</param>
-internal sealed class LineFragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, LayoutUnit baseline, InlinePlace next)
-    : Fragment(width, height, children, new FirstLine(LayoutUnit.Zero, baseline), isClosed: false)
+/// <param name="reach">How far up and down it goes, from its top, with what goes out of it.</param>
+internal sealed class LineFragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, LayoutUnit baseline, InlinePlace next, (LayoutUnit Top, LayoutUnit Bottom) reach)
+    : Fragment(width, height, children, new FirstLine(LayoutUnit.Zero, baseline), reach)
 {
+    /// <summary>Makes one that goes as far up and down as what is in it does.</summary>
+    /// <param name="width">Its width.</param>
+    /// <param name="height">Its height.</param>
+    /// <param name="children">The boxes in it.</param>
+    /// <param name="baseline">Where its letters stand, from its top.</param>
+    /// <param name="next">Where the next line starts.</param>
+    internal LineFragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, LayoutUnit baseline, InlinePlace next)
+        : this(width, height, children, baseline, next, ReachOf(height, children))
+    {
+    }
+
     /// <summary>Gets where the next line starts.</summary>
     internal InlinePlace Next { get; } = next;
 }
