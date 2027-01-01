@@ -18,7 +18,9 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     layers removed, or fixed as they show ([#1443]); annotations removed, by a filter or one at a time, given the appearance they lack, or flattened into their pages ([#1439],
     [#1440]); layers added, and every mark put in a layer, on paper alone or on the screen alone ([#1442]); `adpdf annotations`, `adpdf flatten` and
     `adpdf layers`, and what `adpdf stamp` gained: an annotation, a layer, one medium alone ([#1444]).
-  - **Left**: the adversarial review ([#1446]), and the debts [#1455], [#1456], [#1479], [#1481], [#1484] and [#1488].
+  - **Its adversarial review** ([#1446], `docs/reviews/M11.md`), by a fresh session: 77 findings, five of them blockers and three major. 38 were fixed with it, 37 are filed under M11
+    in nine issues, and two are recorded on [#1450].
+  - **Left**: the review's issues, [#1492] to [#1496], [#1498] and [#1486] — the blockers are [#1492], [#1486] and [#1493] —, and the debts [#1455], [#1456], [#1479], [#1481], [#1484] and [#1488].
 - **Last milestone closed**: **M10 — Barcodes** (`docs/milestones/M10.md`), on 2026-12-31: its exit criteria ticked, the remote
   rows on `Remote corpus` run 291, green on the closing group's branch at `2bde4265`, with all 251 remote documents, and every issue filed under the
   [M10 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/11) closed. It opened on 2026-12-30. The maintainer settled its public API
@@ -3023,3 +3025,9 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1481]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1481
 [#1484]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1484
 [#1488]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1488
+[#1450]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1450
+[#1486]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1486
+[#1492]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1492
+[#1493]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1493
+[#1496]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1496
+[#1498]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1498
