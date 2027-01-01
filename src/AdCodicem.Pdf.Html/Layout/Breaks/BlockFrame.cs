@@ -49,8 +49,8 @@ internal sealed class BlockFrame
     private LayoutUnit _clonedAfter;
     private readonly LayoutUnit _repeatedAfter;
 
-    /// <summary>Whether the place before the block, or before those that start where it does, is taken note of.</summary>
-    private bool _hasArrived;
+    /// <summary>Where the block was when it was told that the page may end before it; null where it was not.</summary>
+    private LayoutUnit? _arrivedAt;
 
     /// <summary>What is asked of the place between two blocks that others, which are out of the flow, are between; null where none is.</summary>
     private BreakValue? _askedAhead;
@@ -260,12 +260,14 @@ internal sealed class BlockFrame
         var (whole, shown) = (rest.Whole with { Before = default }, rest.Shown);
         var top = TopOf(default);
 
-        if (CutFragment.LineIn(whole.Fragment, shown, LayoutUnit.Max) is { } line)
+        var left = whole.Fragment.Height - shown;
+
+        // No line stands on what is under the end of it all, as the baseline of a line lower than its letters is.
+        if (CutFragment.LineIn(whole.Fragment, shown, left) is { } line)
         {
             Settle(flow, top + Edges.Top + line.Top, line.Baseline - line.Top, top);
         }
 
-        var left = whole.Fragment.Height - shown;
         var room = RoomUnder(top + Edges.Top + _clonedBottom);
 
         if (left > room)
@@ -428,6 +430,13 @@ internal sealed class BlockFrame
     internal BlockResult Finish(BlockFlow flow)
     {
         var before = flow;
+
+        if (Page is not null && flow.FirstLine is null && Marker?.FirstLine is { Baseline: var rise })
+        {
+            // A marker with no line to stand on has one of its own, which those of the list items around stand on.
+            Settle(flow, TopOf(flow.Before) + Edges.Top, rise, TopOf(flow.Before));
+        }
+
         var shift = Page?.Shift ?? LayoutUnit.Zero;
 
         if (Marker is not null)
@@ -465,7 +474,8 @@ internal sealed class BlockFrame
                     Arrive(top);
                 }
 
-                if (room > LayoutUnit.Zero)
+                // Were there no room but for the markers that move it down, the page ends here all the same: they are on it, and not on the next.
+                if (top < _end || page.HasContent)
                 {
                     // Between what it holds and its end, where there is something between them, is a place like others: class C of section 4.1.
                     var isGap = (height > taken || left > edge) && room - _clonedBottom > Edges.Top + flow.End;
@@ -480,6 +490,11 @@ internal sealed class BlockFrame
                 page.Stop();
 
                 return default;
+            }
+
+            if (_from is null && height > LayoutUnit.Zero)
+            {
+                Arrive(top);
             }
 
             page.HasContent |= height > LayoutUnit.Zero;
@@ -658,23 +673,23 @@ internal sealed class BlockFrame
     {
         if (!Page!.HasContent && top > _repeated)
         {
-            // The first block in another starts where that one does: the page ends before them all.
+            // The first block in another starts where that one does, which its margins move too: the page ends before them all.
             var first = this;
 
-            while (first is { _parent: { _from: null, _parent: not null } around } && around.HasNothingIn(first._around) && around.TopOf(first._around.Before) == top)
+            first._arrivedAt = top;
+
+            while (first is { _parent: { _from: null, _parent: not null } around } && around.HasNothingIn(first._around) && (first._around.IsOpen || around.TopOf(first._around.Before) == top))
             {
-                if (around._hasArrived)
+                if (around._arrivedAt == top)
                 {
                     // It was told already: blocks deep in one another would each tell it for all of those around.
-                    _hasArrived = true;
-
                     return;
                 }
 
                 first = around;
+                first._arrivedAt = top;
             }
 
-            _hasArrived = true;
             first._parent?.Offer(first._around, new NextChild(first._index), BreakRank.Edge);
         }
     }
