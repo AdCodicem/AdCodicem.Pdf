@@ -12,6 +12,10 @@
 //   sentence around it simply lost a word. It becomes a link to the page, and the member, it names: in
 //   this reference, in .NET's, or, for the contracts of AdCodicem.ValueObjects, which publishes no DocFX
 //   cross-reference map and whose generator documents the members of every value object, in its own.
+//
+// And one thing Docusaurus takes for what it is not: a page whose name ends in `.Html`, that of the namespace
+// AdCodicem.Pdf.Html, is written as a file of that very name, which the site's search does not find and a server
+// does not take for a page. It is given an address of its own.
 
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -41,6 +45,9 @@ for (const name of files) {
   headings.set(name.slice(0, -".md".length), anchors);
 }
 
+// The address of a page: its name, unless Docusaurus would take the end of it for the extension of a file.
+const addressOf = (page) => (/\.html?$/i.test(page) ? `${page}-namespace` : page);
+
 // DocFX derives an anchor from a UID by replacing everything that is not a letter or a digit.
 const anchorOf = (uid) => uid.replace(/[^A-Za-z0-9]/g, "_");
 
@@ -67,14 +74,14 @@ function resolveReference(match, href) {
   }
 
   const typeName = page.slice(page.lastIndexOf(".") + 1);
-  if (page === uid) return `[${typeName}](${page})`;
+  if (page === uid) return `[${typeName}](${addressOf(page)})`;
 
   const anchor = anchorOf(uid);
 
   // A heading names a generic parameter as DocFX writes it, `IProgress<PdfProgress\>`: in a link's text the opening angle
   // bracket would start an element, so it is written as an entity there.
   const title = headings.get(page).get(anchor)?.replaceAll("<", "&lt;");
-  return title ? `[${typeName}.${title}](${page}#${anchor})` : `[${typeName}](${page})`;
+  return title ? `[${typeName}.${title}](${addressOf(page)}#${anchor})` : `[${typeName}](${addressOf(page)})`;
 }
 
 let rewritten = 0;
@@ -83,11 +90,14 @@ for (const name of files) {
   const file = path.join(directory, name);
   const original = await readFile(file, "utf8");
 
-  const updated = original
+  const page = name.slice(0, -".md".length);
+  const frontMatter = addressOf(page) === page ? "" : `---\nslug: ${addressOf(page)}\n---\n\n`;
+
+  const updated = frontMatter + original
     .replace(anchoredHeading, (_, level, id, title) => `${level} ${title.trim()} {#${id}}`)
     // Only rewrite links whose target actually exists, so a genuinely broken one still shows up as broken.
     .replace(fileLink, (match, target, anchor) =>
-      pages.has(target) ? `](${target}${anchor ? `#${anchor.replace(/^\\?#/, "").replaceAll("\\", "")}` : ""})` : match,
+      pages.has(target) ? `](${addressOf(target)}${anchor ? `#${anchor.replace(/^\\?#/, "").replaceAll("\\", "")}` : ""})` : match,
     )
     .replace(unresolvedReference, resolveReference);
 

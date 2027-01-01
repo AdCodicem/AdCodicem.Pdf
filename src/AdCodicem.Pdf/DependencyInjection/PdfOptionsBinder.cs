@@ -174,6 +174,9 @@ internal static class PdfOptionsBinder
     /// <summary>A renderer's guards.</summary>
     private static readonly OptionBinding<PdfRenderLimits>[] RenderLimitBindings =
     [
+        new(nameof(PdfRenderLimits.MaxDocumentLength), static (limits, section) => limits with { MaxDocumentLength = Int32(section) }),
+        new(nameof(PdfRenderLimits.MaxNodes), static (limits, section) => limits with { MaxNodes = Int32(section) }),
+        new(nameof(PdfRenderLimits.MaxBoxDepth), static (limits, section) => limits with { MaxBoxDepth = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxPages), static (limits, section) => limits with { MaxPages = Int32(section) }),
     ];
 

@@ -258,6 +258,19 @@ will.
 | `text.style-synthesized` | A bold or an oblique was imitated: of the fonts registered, the one nearest to what a style asks for that has the characters is neither. Information, once for each font and each of the two ([`TextStyleSynthesized`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_TextStyleSynthesized)) |
 | `text.standard-font-not-embedded` | The document was drawn with one of the 14 standard fonts, which is not embedded. Warning in PDF 2.0, which deprecates it, once for each such font; not reported in PDF 1.7 ([`TextStandardFontNotEmbedded`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_TextStandardFontNotEmbedded)) |
 
+### Codes a render reports
+
+[`IPdfRenderer.RenderAsync`](api/AdCodicem.Pdf.Html.IPdfRenderer.md) gives them as the findings of its report, beside those of the
+[generated document](#codes-a-generated-document-reports), which have no place. The others have one in the HTML, its line and its column, where a diagnostic has an offset in a file.
+
+| Code | Raised when |
+|---|---|
+| `html.script-ignored` | The document holds a script, which is not run: what it would have drawn is missing. Information, once for each element that holds one ([`HtmlScriptIgnored`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_HtmlScriptIgnored)) |
+| `limit.document-length` | The document, or one of its sections, is longer than `PdfRenderLimits.MaxDocumentLength` allows; what comes after is not read. Warning, at its start ([`LimitDocumentLength`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitDocumentLength)) |
+| `limit.nodes` | The document, or one of its sections, has more elements and attributes than `PdfRenderLimits.MaxNodes` allows; what comes after is not read. Warning, at its start ([`LimitNodes`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitNodes)) |
+| `limit.box-depth` | Elements are nested deeper than `PdfRenderLimits.MaxBoxDepth` allows; those deeper are laid out side by side. Warning, at the first of them ([`LimitBoxDepth`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitBoxDepth)) |
+| `limit.pages` | The document has more pages than `PdfRenderLimits.MaxPages` allows; what comes after the last is left out. Warning, at the element the next page would have started in ([`LimitPages`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitPages)) |
+
 ### Codes a save reports
 
 A save reports in its own diagnostics, `PdfSaveResult.Diagnostics`, never in the document's: what it changed of the

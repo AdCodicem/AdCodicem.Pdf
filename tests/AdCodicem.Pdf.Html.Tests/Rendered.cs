@@ -1,0 +1,45 @@
+using System.Text;
+using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Objects;
+
+namespace AdCodicem.Pdf.Html.Tests;
+
+/// <summary>A document rendered, and what its pages show.</summary>
+/// <param name="Bytes">The PDF.</param>
+/// <param name="Result">What the render says of it.</param>
+internal sealed record Rendered(byte[] Bytes, PdfRenderResult Result)
+{
+    /// <summary>Renders a text.</summary>
+    public static Task<Rendered> Of(string html, Action<PdfRenderOptionsBuilder>? configure = null) => Of(HtmlSource.FromText(html), configure);
+
+    /// <summary>Renders a source.</summary>
+    public static async Task<Rendered> Of(HtmlSource source, Action<PdfRenderOptionsBuilder>? configure = null)
+    {
+        using var output = new AsyncOnlyWriteStream();
+        var result = await new PdfRenderer(configure ?? (static _ => { })).RenderAsync(source, output, cancellationToken: TestContext.Current.CancellationToken);
+        return new Rendered(output.Written, result);
+    }
+
+    /// <summary>What a page draws, a text object for each text of one look.</summary>
+    public List<ShownText> Shown(int page = 0) => ShownText.Of(Bytes, page);
+
+    /// <summary>The lines of a page, from its top.</summary>
+    public List<string> Lines(int page = 0) => [.. Shown(page).GroupBy(text => text.Y).OrderByDescending(line => line.Key).Select(line => string.Concat(line.Select(text => text.Text)))];
+
+    /// <summary>The lines of every page.</summary>
+    public List<string> AllLines() => [.. Enumerable.Range(0, Result.PageCount).SelectMany(Lines)];
+
+    /// <summary>The operators of the first page.</summary>
+    public string Content()
+    {
+        using var document = new PdfReader().Open(Bytes);
+        return Encoding.Latin1.GetString(((PdfStream)document.Pages[(PdfPageIndex)0].Dictionary.Get(PdfName.Contents)!).Decode().Span);
+    }
+
+    /// <summary>The size of the page, as the document says it.</summary>
+    public PdfRectangle MediaBox()
+    {
+        using var document = new PdfReader().Open(Bytes);
+        return document.Pages[(PdfPageIndex)0].MediaBox;
+    }
+}

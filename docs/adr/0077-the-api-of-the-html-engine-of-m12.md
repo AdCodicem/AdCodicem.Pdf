@@ -90,6 +90,17 @@ them, and the engine ignores an unknown one as CSS asks, and reports it. It repl
 **Each sub-milestone opens with its own names.** What M12.2 to M12.7 add — hyphenation, page counters, batches, parts of an assembly, stamps, the options of
 Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, and recorded here.
 
+**M12.1's own names**, the maintainer's answers of the same day, once the record was accepted:
+
+- `HtmlStylesheet` is `HtmlStylesheetText` or `HtmlStylesheetFile`; `HtmlResourcePlace` is `HtmlFolderPlace`, `HtmlEmbeddedPlace` or `HtmlResolverPlace`.
+- `HtmlResourceUse` has a `Request` and an `Outcome`, the union of `HtmlResourceLoaded`, `HtmlResourceRefused`, `HtmlResourceMissing` and `HtmlResourceFailed`.
+- `PdfRenderFinding` has `Severity`, `Code`, `Message`, `Location` and `Count`; `HtmlLocation` has `Source`, `Line` and `Column`, the source being the path of a file, `document`, `head`,
+  `section 3`, or the address of a stylesheet. The stage of progress is `PdfProgressStage.LayingOut`.
+- `limit.pages`, `html.script-ignored`, `attachment.media-type-ignored` and `css.syntax-error`.
+- The guards of the document: `MaxDocumentLength`, 32 M characters or bytes of a document or of each of its sections, what comes after being left out. Of its CSS: `MaxImportDepth`, 8,
+  `limit.import-depth`; `MaxCustomPropertyExpansion`, 65,536, `limit.custom-property-expansion`; `MaxSelectorMatchingSteps`, 50 million, `limit.selector-cost`.
+- `AddPdfRenderer` draws with the Liberation fonts where the application registered none.
+
 ## Added here
 
 Not asked one by one; the maintainer accepted them with this record.

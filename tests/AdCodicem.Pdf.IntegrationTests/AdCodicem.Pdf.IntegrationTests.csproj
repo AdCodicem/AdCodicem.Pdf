@@ -20,6 +20,7 @@
     <ProjectReference Include="../../src/AdCodicem.Pdf/AdCodicem.Pdf.csproj" />
     <ProjectReference Include="../../src/AdCodicem.Pdf.Barcodes/AdCodicem.Pdf.Barcodes.csproj" />
     <ProjectReference Include="../../src/AdCodicem.Pdf.Fonts/AdCodicem.Pdf.Fonts.csproj" />
+    <ProjectReference Include="../../src/AdCodicem.Pdf.Html/AdCodicem.Pdf.Html.csproj" />
     <ProjectReference Include="../../src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj" />
     <ProjectReference Include="../AdCodicem.Pdf.TestSupport/AdCodicem.Pdf.TestSupport.csproj" />
   </ItemGroup>

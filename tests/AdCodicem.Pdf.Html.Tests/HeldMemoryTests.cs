@@ -1,0 +1,60 @@
+using System.Globalization;
+using System.Text;
+using AdCodicem.Pdf.Documents;
+
+namespace AdCodicem.Pdf.Html.Tests;
+
+/// <summary>What a render holds of a document once it is done with it, which is measured alone: the memory counted is the process's.</summary>
+[Collection(nameof(HeldMemoryTests))]
+[CollectionDefinition(nameof(HeldMemoryTests), DisableParallelization = true)]
+public class HeldMemoryTests
+{
+    /// <summary>A section of the first takes twenty megabytes, by its elements; the names of the second take forty in all, each of another element.</summary>
+    [Theory]
+    [InlineData("<i></i>", 50_000, "")]
+    [InlineData("b", 1_000_000, "<x{0}")]
+    public async Task A_section_is_let_go_before_the_next_is_read(string repeated, int count, string before)
+    {
+        List<long> held = [];
+
+        IEnumerable<string> Sections()
+        {
+            for (var section = 0; section < 20; section++)
+            {
+                held.Add(GC.GetTotalMemory(forceFullCollection: true));
+                yield return string.Format(CultureInfo.InvariantCulture, before, section) + string.Concat(Enumerable.Repeat(repeated, count)) + ">a";
+            }
+        }
+
+        await Rendered.Of(HtmlSource.FromSections("<title>a</title>", Sections()));
+
+        // The text of the last is the caller's own to let go of, and the parser keeps its buffers.
+        (held[^1] - held[0]).Should().BeLessThan(10_000_000);
+    }
+
+    /// <summary>The document takes a hundred megabytes, by its elements.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_document_is_let_go_before_its_pages_are_written(bool inStream)
+    {
+        var html = string.Concat(Enumerable.Repeat("<i>a</i> ", 200_000));
+        var bytes = Encoding.UTF8.GetBytes(html);
+        HtmlSource source = inStream ? HtmlSource.FromStream(() => new MemoryStream(bytes)) : HtmlSource.FromText(html);
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        long held = 0;
+        var progress = new Watch(report => held = held == 0 && report.Stage == PdfProgressStage.Writing ? GC.GetTotalMemory(forceFullCollection: true) : held);
+
+        await new PdfRenderer().RenderAsync(source, Stream.Null, progress, TestContext.Current.CancellationToken);
+
+        held.Should().BePositive();
+        (held - before).Should().BeLessThan(30_000_000);
+        GC.KeepAlive(html);
+        GC.KeepAlive(bytes);
+    }
+
+    private sealed class Watch(Action<PdfProgress> report) : IProgress<PdfProgress>
+    {
+        public void Report(PdfProgress value) => report(value);
+    }
+}
