@@ -59,7 +59,7 @@ public class VeraPdfAnnotationRefereeTests(VeraPdfContainer referee, RefereeOutp
             {
                 _ = document.Attachments.Add((PdfPageIndex)0, new PdfRectangle(140, 60, 160, 80), new PdfAttachmentSpec("annexe.pdf", () => File.OpenRead(Corpus.PathOf("vendor/verapdf/pdfa2b-content-pass.pdf")))
                 {
-                    MimeType = "application/pdf",
+                    MimeType = (PdfMediaType)"application/pdf",
                     Relationship = PdfAssociatedFileRelationship.Supplement,
                     IsPdfA = true,
                 });

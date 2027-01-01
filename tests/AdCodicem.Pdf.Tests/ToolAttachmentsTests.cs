@@ -391,7 +391,7 @@ public class ToolAttachmentsTests
         var added = document.Attachments.Find("invoice")!;
         added.FileName.Should().Be("factur-x.xml");
         added.Description.Should().Be("The invoice");
-        added.MimeType.Should().Be("text/xml");
+        added.MimeType.Should().Be((PdfMediaType)"text/xml");
         added.Relationship.Should().Be(PdfAssociatedFileRelationship.Data);
         added.IsAssociated.Should().BeTrue();
         ReadAll(added).Should().Be("<invoice/>");

@@ -100,22 +100,11 @@ public sealed record PdfAttachmentSpec
     /// Gets the file's media type, such as <c>text/xml</c> or <c>application/pdf</c>, written as the embedded file's
     /// <c>/Subtype</c>; null, the default, for none.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// The value set is not a type and a subtype separated by a slash, each a letter or a digit followed by at most 126
-    /// letters, digits or <c>!#$&amp;-^_.+</c> (RFC 6838, 4.2).
-    /// </exception>
-    public string? MimeType
+    /// <exception cref="ArgumentException">The value is the default one, which is no media type.</exception>
+    public PdfMediaType? MimeType
     {
         get;
-        init
-        {
-            if (value is not null && !IsMediaType(value))
-            {
-                throw new ArgumentException("A media type is a type and a subtype separated by a slash, each a letter or a digit followed by letters, digits or !#$&-^_.+ (RFC 6838), such as text/xml.", nameof(value));
-            }
-
-            field = value;
-        }
+        init => field = value is not { Value.Length: 0 } ? value : throw new ArgumentException("The value is the default one, which is no media type.", nameof(MimeType));
     }
 
     /// <summary>Gets the file's description, written as the file specification's <c>/Desc</c>; null, the default, for none.</summary>
@@ -184,30 +173,5 @@ public sealed record PdfAttachmentSpec
         }
 
         return new LentStreamContent(content).Open;
-    }
-
-    /// <summary>Tells whether <paramref name="value"/> is a type and a subtype, as RFC 6838 names them.</summary>
-    private static bool IsMediaType(string value)
-    {
-        var slash = value.IndexOf('/', StringComparison.Ordinal);
-        return slash > 0 && IsRestrictedName(value.AsSpan(0, slash)) && IsRestrictedName(value.AsSpan(slash + 1));
-    }
-
-    private static bool IsRestrictedName(ReadOnlySpan<char> name)
-    {
-        if (name.IsEmpty || name.Length > 127 || !char.IsAsciiLetterOrDigit(name[0]))
-        {
-            return false;
-        }
-
-        foreach (var character in name[1..])
-        {
-            if (!char.IsAsciiLetterOrDigit(character) && "!#$&-^_.+".IndexOf(character, StringComparison.Ordinal) < 0)
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

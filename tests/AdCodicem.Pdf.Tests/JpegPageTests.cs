@@ -192,7 +192,7 @@ public class JpegPageTests
     [InlineData(100, 1, 144, 7200)]
     public void A_jfif_segment_with_no_unit_gives_the_shape_of_the_pixels_alone(int x, int y, double width, double height)
     {
-        using var made = ImagePage.Of(ImageFiles.Jpeg(144, 72, 1, ImageFiles.Jfif(0, x, y)), TrueSize with { FallbackResolution = 72 });
+        using var made = ImagePage.Of(ImageFiles.Jpeg(144, 72, 1, ImageFiles.Jfif(0, x, y)), TrueSize with { FallbackResolution = (PdfResolution)72 });
 
         made.Page.MediaBox.Should().Be(new PdfRectangle(0, 0, width, height));
         made.Codes.Should().Equal(PdfOperationCode.ImageResolutionAssumed);

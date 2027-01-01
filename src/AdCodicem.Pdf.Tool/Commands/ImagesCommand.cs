@@ -160,7 +160,7 @@ internal sealed class ImagesCommand(Func<PdfAssemblyOptions, IPdfAssembler> asse
         }
     }
 
-    private static double ResolutionOf(string? value)
+    private static PdfResolution ResolutionOf(string? value)
     {
         if (value is null)
         {
@@ -169,7 +169,7 @@ internal sealed class ImagesCommand(Func<PdfAssemblyOptions, IPdfAssembler> asse
 
         try
         {
-            if (double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var resolution))
+            if (double.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) && PdfResolution.TryCreate(number, out var resolution))
             {
                 return new PdfImagePageOptions { FallbackResolution = resolution }.FallbackResolution;
             }

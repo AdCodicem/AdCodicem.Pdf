@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
 public sealed class PdfAttachmentSpecBuilderTests() : OptionsBuilderTests<PdfAttachmentSpec, PdfAttachmentSpecBuilder>(
-    new("OfType", builder => builder.OfType("text/xml"), options => options with { MimeType = "text/xml" }),
+    new("OfType", builder => builder.OfType((PdfMediaType)"text/xml"), options => options with { MimeType = (PdfMediaType)"text/xml" }),
     new("WithoutType", builder => builder.WithoutType(), options => options with { MimeType = null }),
     new("DescribedAs", builder => builder.DescribedAs("d"), options => options with { Description = "d" }),
     new("WithoutDescription", builder => builder.WithoutDescription(), options => options with { Description = null }),

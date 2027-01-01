@@ -39,11 +39,11 @@ internal static class AttachmentDocuments
             _ = document.Attachments.Add(Spec("factur-x.xml", "invoice") with
             {
                 Collision = PdfAttachmentCollision.Rename,
-                MimeType = "text/xml",
+                MimeType = (PdfMediaType)"text/xml",
                 Relationship = PdfAssociatedFileRelationship.Alternative,
                 CreationDate = new DateTimeOffset(2026, 12, 13, 10, 0, 0, TimeSpan.FromHours(1)),
             });
-            _ = document.Attachments.Add(Spec("données.csv", "a;b\n1;2\n") with { MimeType = "text/csv", Description = "Données" });
+            _ = document.Attachments.Add(Spec("données.csv", "a;b\n1;2\n") with { MimeType = (PdfMediaType)"text/csv", Description = "Données" });
             _ = document.Attachments.Add((PdfPageIndex)0, Spec("chart.bin", new string('x', 70_000)) with { Compress = false });
             _ = document.Attachments.Add(annotation, Spec("note.txt", "pinned") with { Relationship = PdfAssociatedFileRelationship.Supplement });
 

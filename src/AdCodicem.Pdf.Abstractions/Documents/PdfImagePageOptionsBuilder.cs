@@ -61,14 +61,14 @@ public sealed class PdfImagePageOptionsBuilder
     }
 
     /// <summary>Sets <see cref="PdfImagePageOptions.FallbackResolution"/>: a file that states a resolution keeps its own.</summary>
-    /// <param name="dotsPerInch">The resolution, from 10 to 20,000.</param>
+    /// <param name="resolution">The resolution, from 10 to 20,000 dots per inch, <c>(PdfResolution)300</c>.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentOutOfRangeException">
     /// <see cref="PdfImagePageOptions.FallbackResolution"/> refuses the value.
     /// </exception>
-    public PdfImagePageOptionsBuilder AssumeResolution(double dotsPerInch)
+    public PdfImagePageOptionsBuilder AssumeResolution(PdfResolution resolution)
     {
-        _options = _options with { FallbackResolution = dotsPerInch };
+        _options = _options with { FallbackResolution = resolution };
         return this;
     }
 

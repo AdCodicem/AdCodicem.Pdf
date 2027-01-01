@@ -16,13 +16,11 @@ public sealed class PdfAttachmentSpecBuilder
     internal PdfAttachmentSpecBuilder(PdfAttachmentSpec options) => _options = options;
 
     /// <summary>Sets <see cref="PdfAttachmentSpec.MimeType"/>.</summary>
-    /// <param name="mimeType">The media type.</param>
+    /// <param name="mimeType">The media type, <c>(PdfMediaType)"text/xml"</c>.</param>
     /// <returns>This builder, to chain another call.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="mimeType"/> is null.</exception>
-    /// <exception cref="ArgumentException"><see cref="PdfAttachmentSpec.MimeType"/> refuses the value.</exception>
-    public PdfAttachmentSpecBuilder OfType(string mimeType)
+    /// <exception cref="ArgumentException"><paramref name="mimeType"/> is the default value, which is no media type.</exception>
+    public PdfAttachmentSpecBuilder OfType(PdfMediaType mimeType)
     {
-        ArgumentNullException.ThrowIfNull(mimeType);
         _options = _options with { MimeType = mimeType };
         return this;
     }

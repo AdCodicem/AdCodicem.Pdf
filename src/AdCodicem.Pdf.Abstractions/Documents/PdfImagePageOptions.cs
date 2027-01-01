@@ -39,13 +39,13 @@ public sealed record PdfImagePageOptions
     /// 20,000; 96 by default. Its use is reported (<see cref="PdfOperationCode.ImageResolutionAssumed"/>).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not from 10 to 20,000.</exception>
-    public double FallbackResolution
+    public PdfResolution FallbackResolution
     {
         get;
-        init => field = value is >= LeastResolution and <= GreatestResolution
+        init => field = value.Value is >= LeastResolution and <= GreatestResolution
             ? value
             : throw new ArgumentOutOfRangeException(nameof(FallbackResolution), value, "A resolution is from 10 to 20,000 dots per inch.");
-    } = 96;
+    } = (PdfResolution)96;
 
     /// <summary>
     /// Gets a value indicating whether an image PDF cannot hold as its file encodes it may be encoded otherwise, without loss,

@@ -54,14 +54,14 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentException>(() => PdfAssemblyPartOptions.CreateBuilder().Take(), "Pages");
         Refuses<ArgumentException>(() => PdfAssemblyPartOptions.CreateBuilder().GroupFieldsUnder("a.b"), "FieldGroupName");
         Refuses<ArgumentOutOfRangeException>(() => PdfReaderLimits.CreateBuilder().CapImagePieces(0), "MaxImagePieces");
-        Refuses<ArgumentOutOfRangeException>(() => PdfImagePageOptions.CreateBuilder().AssumeResolution(9), "FallbackResolution");
+        Refuses<ArgumentOutOfRangeException>(() => PdfImagePageOptions.CreateBuilder().AssumeResolution((PdfResolution)9), "FallbackResolution");
         Refuses<ArgumentOutOfRangeException>(() => PdfImagePageOptions.CreateBuilder().FitTo(PdfRectangle.A4, -1), "margin");
         Refuses<ArgumentException>(() => PdfImagePageOptions.CreateBuilder().FitTo(new PdfRectangle(0, 0, 2, 2)), "box");
         Refuses<ArgumentException>(() => PdfViewerPreferences.CreateBuilder().PrintPages(), "PrintPageRange");
         Refuses<ArgumentOutOfRangeException>(() => PdfViewerPreferences.CreateBuilder().PrintCopies(0), "NumCopies");
         Refuses<ArgumentException>(() => PdfViewerPreferences.CreateBuilder().Enforce([null!]), "Enforce");
         Refuses<ArgumentException>(() => PdfDocumentInformation.CreateBuilder().Titled("\0"), "Title");
-        Refuses<ArgumentException>(() => PdfAttachmentSpec.CreateBuilder("a.txt", Stream.Null).OfType("text"), "value");
+        Refuses<ArgumentException>(() => PdfAttachmentSpec.CreateBuilder("a.txt", Stream.Null).OfType(default), "MimeType");
         Refuses<ArgumentException>(() => PdfAttachmentSpec.CreateBuilder(string.Empty, Stream.Null), "fileName");
         Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InFamily(), "families");
         Refuses<ArgumentException>(() => PdfTextStyle.CreateBuilder().InFamily(PdfFontFamily.Serif, default), "families");

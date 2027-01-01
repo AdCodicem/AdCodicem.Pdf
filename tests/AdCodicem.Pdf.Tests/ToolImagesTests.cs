@@ -70,7 +70,7 @@ public class ToolImagesTests
             .And.NotEqual(Library(new PdfImagePageOptions()));
         Written("--strip-metadata").Should().Equal(Library(new PdfImagePageOptions { Metadata = PdfImageMetadataPolicy.Strip }))
             .And.NotEqual(Library(new PdfImagePageOptions()));
-        Written("--resolution", "150.5").Should().Equal(Library(new PdfImagePageOptions { FallbackResolution = 150.5 }))
+        Written("--resolution", "150.5").Should().Equal(Library(new PdfImagePageOptions { FallbackResolution = (PdfResolution)150.5 }))
             .And.NotEqual(Library(new PdfImagePageOptions()));
         Written("--size", "a4", "--margin", "36.5").Should().Equal(Library(new PdfImagePageOptions { PageSize = PdfImagePageSize.Fit(PageSizes.A4, 36.5) }))
             .And.NotEqual(Library(new PdfImagePageOptions { PageSize = PdfImagePageSize.Fit(PageSizes.A4) }));
