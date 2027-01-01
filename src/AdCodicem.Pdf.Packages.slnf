@@ -6,6 +6,7 @@
       "src/AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj",
       "src/AdCodicem.Pdf.Barcodes/AdCodicem.Pdf.Barcodes.csproj",
       "src/AdCodicem.Pdf.Fonts/AdCodicem.Pdf.Fonts.csproj",
+      "src/AdCodicem.Pdf.Html/AdCodicem.Pdf.Html.csproj",
       "src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj"
     ]
   }

@@ -28,23 +28,9 @@
 
   <ItemGroup>
     <!-- ADR 64: the abstractions show their internals to this assembly, so the package depends on exactly the version it
-         was built with (ExactVersion, read by the target below). -->
+         was built with (ExactVersion, read by Directory.Build.targets). -->
     <ProjectReference Include="../AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj" ExactVersion="true" />
   </ItemGroup>
-
-  <!-- NuGet writes a project reference as a minimum version (NuGet/Home#5556): the version of each reference marked
-       ExactVersion is put in brackets before the nuspec is generated, so the package asks for that version alone. -->
-  <Target Name="PinExactProjectReferenceVersions" BeforeTargets="GenerateNuspec">
-    <ItemGroup>
-      <_ExactProjectReference Include="@(ProjectReference->'%(FullPath)')" Condition="'%(ProjectReference.ExactVersion)' == 'true'" />
-      <_LooseProjectReference Include="@(_ProjectReferencesWithVersions)" Exclude="@(_ExactProjectReference)" />
-      <_PinnedProjectReference Include="@(_ProjectReferencesWithVersions)" Exclude="@(_LooseProjectReference)" />
-      <_ProjectReferencesWithVersions Remove="@(_PinnedProjectReference)" />
-      <_ProjectReferencesWithVersions Include="@(_PinnedProjectReference)">
-        <ProjectVersion>[%(_PinnedProjectReference.ProjectVersion)]</ProjectVersion>
-      </_ProjectReferencesWithVersions>
-    </ItemGroup>
-  </Target>
 
   <ItemGroup>
     <InternalsVisibleTo Include="AdCodicem.Pdf.Tests" />
@@ -52,6 +38,9 @@
     <InternalsVisibleTo Include="AdCodicem.Pdf.IntegrationTests" />
     <InternalsVisibleTo Include="AdCodicem.Pdf.TestSupport" />
     <InternalsVisibleTo Include="AdCodicem.Pdf.Benchmarks" />
+    <!-- The HTML engine depends on exactly this version, as its project says. -->
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Html" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Html.Tests" />
     <!-- The tool ships with the core of its own version: `fonts` lists what no public API gives yet (M08, slice 11). -->
     <InternalsVisibleTo Include="adpdf" />
   </ItemGroup>

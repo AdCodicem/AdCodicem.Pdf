@@ -1,0 +1,17 @@
+<Project>
+
+  <!-- NuGet writes a project reference as a minimum version (NuGet/Home#5556): the version of each reference marked
+       ExactVersion is put in brackets before the nuspec is generated, so the package asks for that version alone. -->
+  <Target Name="PinExactProjectReferenceVersions" BeforeTargets="GenerateNuspec">
+    <ItemGroup>
+      <_ExactProjectReference Include="@(ProjectReference->'%(FullPath)')" Condition="'%(ProjectReference.ExactVersion)' == 'true'" />
+      <_LooseProjectReference Include="@(_ProjectReferencesWithVersions)" Exclude="@(_ExactProjectReference)" />
+      <_PinnedProjectReference Include="@(_ProjectReferencesWithVersions)" Exclude="@(_LooseProjectReference)" />
+      <_ProjectReferencesWithVersions Remove="@(_PinnedProjectReference)" />
+      <_ProjectReferencesWithVersions Include="@(_PinnedProjectReference)">
+        <ProjectVersion>[%(_PinnedProjectReference.ProjectVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+  </Target>
+
+</Project>

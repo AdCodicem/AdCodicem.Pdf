@@ -188,6 +188,9 @@ jobs:
           dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build --
           --filter-not-trait "Category=timing"
 
+      - name: Unit tests of the HTML engine
+        run: dotnet test --project tests/AdCodicem.Pdf.Html.Tests/AdCodicem.Pdf.Html.Tests.csproj -c Release --no-build
+
       - name: Timing and memory tests
         run: >-
           dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build --

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>AdCodicem.Pdf.Html</RootNamespace>
+    <IsPackable>true</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <PackageId>AdCodicem.Pdf.Html</PackageId>
+    <Description>HTML and CSS to PDF for business documents, with no browser and no external process: an engine of its own over AdCodicem.Pdf, whose resources are refused unless the application allows them. In progress: it lays out the text of a document on its first page. Previews carry no compatibility guarantee.</Description>
+    <PackageTags>pdf;html;css;html-to-pdf;invoice;report;aot;trimming</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- HTML parsing, and nothing else of it: the CSS engine is ours (docs/architecture.md, 4). -->
+    <PackageReference Include="AngleSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Both show their internals to this assembly, so the package depends on exactly the version it was built with (Directory.Build.targets). -->
+    <ProjectReference Include="../AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj" ExactVersion="true" />
+    <ProjectReference Include="../AdCodicem.Pdf/AdCodicem.Pdf.csproj" ExactVersion="true" />
+    <!-- The families sans-serif, serif and monospace are drawn with its faces where the caller gives no registry. -->
+    <ProjectReference Include="../AdCodicem.Pdf.Fonts/AdCodicem.Pdf.Fonts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Html.Tests" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.IntegrationTests" />
+    <InternalsVisibleTo Include="AdCodicem.Pdf.Benchmarks" />
+  </ItemGroup>
+
+</Project>
