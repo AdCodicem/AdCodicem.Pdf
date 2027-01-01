@@ -247,8 +247,13 @@ internal sealed class CssSelectorMatcher
 
     private int SiblingCountOf(in CssElement element) => element.Parent < 0 ? 1 : _tree[element.Parent].ChildCount;
 
-    /// <summary>Gives whether a selector of a list matches an element: each is a step.</summary>
-    private bool MatchesAny(in CssSimpleSelector simple, int element)
+    /// <summary>Gives whether a selector of a list matches an element, each being a step. Every recursion over the selectors within others comes through here.</summary>
+    private bool MatchesAny(in CssSimpleSelector simple, int element) =>
+        OwnStack.IsNeeded ? MatchesAnyOnOwnStack(simple, element) : MatchesAnyHere(simple, element);
+
+    private bool MatchesAnyOnOwnStack(CssSimpleSelector simple, int element) => OwnStack.Call(() => MatchesAnyHere(simple, element));
+
+    private bool MatchesAnyHere(in CssSimpleSelector simple, int element)
     {
         foreach (var selector in _selectors.ListOf(simple))
         {

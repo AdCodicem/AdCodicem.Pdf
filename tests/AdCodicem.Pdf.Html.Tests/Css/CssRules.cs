@@ -55,6 +55,6 @@ internal static class CssRules
         public bool SupportsDeclaration(CssSyntaxTree tree, in CssNode declaration) =>
             (tree.Tokens.ValueIsKeyword(tree.NameOf(declaration), "color") && !tree.Tokens.ValueIsKeyword(tree.ValueOf(declaration).Current, "nothing")) || tree.Tokens.IsCustomPropertyName(tree.NameOf(declaration));
 
-        public bool SupportsSelector(CssComponentValues selector, CssNamespaces namespaces) => CssSelectorParser.Supports(selector, namespaces);
+        public bool SupportsSelector(CssComponentValues selector, CssNamespaces namespaces) => CssSelectorParser.Supports(selector, namespaces, PdfRenderLimits.Default.MaxSelectorDepth);
     }
 }

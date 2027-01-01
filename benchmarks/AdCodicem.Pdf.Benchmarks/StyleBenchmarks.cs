@@ -27,7 +27,7 @@ public class StyleBenchmarks
         var selectors = new CssSelectors(names);
         var tree = ElementTree.Read(new HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(sources, "report-fr.html"))), names);
         var index = new CssRuleIndex(selectors, tree);
-        var parser = new CssSelectorParser(selectors, new CssNamespaces(), SilentCssReport.Instance);
+        var parser = new CssSelectorParser(selectors, new CssNamespaces(), PdfRenderLimits.Default.MaxSelectorDepth, SilentCssReport.Instance);
         var reader = new DeclarationReader(SilentCssReport.Instance);
         var source = new CssSource("bootstrap.css");
         _sheet = CssParser.ParseStylesheet(File.ReadAllText(Path.Combine(sources, "third-party", "bootstrap", "bootstrap.css")), source, SilentCssReport.Instance);

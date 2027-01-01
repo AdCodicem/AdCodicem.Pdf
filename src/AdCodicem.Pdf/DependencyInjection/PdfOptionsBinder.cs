@@ -179,6 +179,7 @@ internal static class PdfOptionsBinder
         new(nameof(PdfRenderLimits.MaxBoxDepth), static (limits, section) => limits with { MaxBoxDepth = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxPages), static (limits, section) => limits with { MaxPages = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxSelectorMatchingSteps), static (limits, section) => limits with { MaxSelectorMatchingSteps = Int32(section) }),
+        new(nameof(PdfRenderLimits.MaxSelectorDepth), static (limits, section) => limits with { MaxSelectorDepth = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxCustomPropertyExpansion), static (limits, section) => limits with { MaxCustomPropertyExpansion = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxResourceCount), static (limits, section) => limits with { MaxResourceCount = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxResourceLength), static (limits, section) => limits with { MaxResourceLength = Int32(section) }),

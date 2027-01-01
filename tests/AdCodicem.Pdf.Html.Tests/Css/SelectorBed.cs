@@ -9,13 +9,13 @@ internal sealed class SelectorBed
     private readonly CssNames _names = new();
     private readonly CssSelectorParser _parser;
 
-    internal SelectorBed(string html, int maxSteps = 50_000_000)
+    internal SelectorBed(string html, int maxSteps = 50_000_000, int maxDepth = 32)
     {
         Document = new HtmlParser().ParseDocument(html);
         Tree = ElementTree.Read(Document, _names);
         Selectors = new CssSelectors(_names);
         MaxSteps = maxSteps;
-        _parser = new CssSelectorParser(Selectors, Namespaces, Findings);
+        _parser = new CssSelectorParser(Selectors, Namespaces, maxDepth, Findings);
     }
 
     internal AngleSharp.Html.Dom.IHtmlDocument Document { get; }

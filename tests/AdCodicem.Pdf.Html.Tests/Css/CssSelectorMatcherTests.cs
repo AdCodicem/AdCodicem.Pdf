@@ -741,7 +741,7 @@ public class CssSelectorMatcherTests
     {
         var bed = new SelectorBed(List);
         var index = new CssRuleIndex(bed.Selectors, bed.Tree);
-        var list = bed.Parse("li, .x, #p, [id], ul > li:has(p), :nth-child(2 of .x), :nth-of-type(2), :lang(fr), :dir(rtl), :checked, [class~=Y i]")!;
+        var list = bed.Parse("li, .x, #p, [id], ul > li:has(p), :nth-child(2 of .x), :nth-of-type(2), :lang(fr), :dir(rtl), :checked, [class~=Y i], :not(:is(p))")!;
         list.ForEach(selector => index.Add(selector, selector));
         var matcher = bed.Matcher();
         var matches = new List<CssMatch>();

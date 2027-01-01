@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Html;
 using AdCodicem.Pdf.Html.Css;
 using AngleSharp.Html.Parser;
 
@@ -59,7 +60,7 @@ public class ChromiumSelectorRefereeTests(ChromiumRefereeContainer referee, Refe
         var names = new CssNames();
         var tree = ElementTree.Read(new HtmlParser().ParseDocument(question.Html), names);
         var selectors = new CssSelectors(names);
-        var parser = new CssSelectorParser(selectors, new CssNamespaces(), SilentCssReport.Instance);
+        var parser = new CssSelectorParser(selectors, new CssNamespaces(), PdfRenderLimits.Default.MaxSelectorDepth, SilentCssReport.Instance);
         var nested = new CssNestedSelectors(parser);
         var differences = new List<string>();
 

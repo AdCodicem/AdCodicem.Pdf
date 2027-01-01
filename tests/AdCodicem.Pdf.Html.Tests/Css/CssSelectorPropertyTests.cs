@@ -74,7 +74,7 @@ public class CssSelectorPropertyTests
 
             var list = new List<int>();
 
-            if (!new CssSelectorParser(bed.Selectors, bed.Namespaces, bed.Findings).TryParse(tree, tree.ValueOf(tree[0]), list))
+            if (!new CssSelectorParser(bed.Selectors, bed.Namespaces, PdfRenderLimits.Default.MaxSelectorDepth, bed.Findings).TryParse(tree, tree.ValueOf(tree[0]), list))
             {
                 return list.Count == 0 && bed.Findings.All.Count > 0;
             }

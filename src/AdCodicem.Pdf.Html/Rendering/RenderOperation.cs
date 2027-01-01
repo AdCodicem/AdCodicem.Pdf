@@ -36,7 +36,7 @@ internal sealed class RenderOperation : IDisposable
         _findings = new RenderFindings(options.FindingCapacity);
         _guard = new LimitGuard(options, _findings);
         _resources = new ResourceLoader(options.Resources, _guard, _findings);
-        _stylesheets = new StylesheetReader(_resources, _guard, _findings, new CssConditions(new CssMediaQueries(CssMedia.Of(options)), new UnwrittenCssSupport()));
+        _stylesheets = new StylesheetReader(_resources, _guard, _findings, new CssConditions(new CssMediaQueries(CssMedia.Of(options)), new UnwrittenCssSupport(_guard.Limits.MaxSelectorDepth)));
         _monitor = new OperationMonitor(progress, cancellationToken);
     }
 

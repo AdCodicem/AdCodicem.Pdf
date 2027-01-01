@@ -11,25 +11,28 @@ namespace AdCodicem.Pdf.Html.Css;
 /// </summary>
 /// <remarks>
 /// What is in others is parsed first, so each run of <see cref="CssSelectors"/> is gathered beside before it is added whole. Parsing calls
-/// itself for selectors within others, and matching as well, which <see cref="MostNested"/> bounds.
+/// itself for selectors within others, and matching as well: <see cref="PdfRenderLimits.MaxSelectorDepth"/> bounds it, and <see cref="OwnStack"/> has the
+/// stack where that is lifted.
 /// </remarks>
 internal sealed class CssSelectorParser
 {
     /// <summary>
-    /// How many lists may be within each other: <c>:not(:is(a))</c> is two, and a rule nested in another is one more, <c>&amp;</c> being a list. Any more is read by no engine alike and is not written by hand
-    /// nor by a tool; matching them one within the other would take the stack.
+    /// How many lists may be within each other where <see cref="PdfRenderLimits.MaxSelectorDepth"/> allows more, which bounds the stack: a browser reads 5,000, and
+    /// Chromium crashes at as many as these. A rule nested in another is one more, <c>&amp;</c> being a list.
     /// </summary>
-    internal const int MostNested = 32;
+    internal const int MostNested = 10_000;
 
     private const string NotSelector = "A selector does not read as one.";
     private const string UndeclaredPrefix = "A selector has a namespace prefix no @namespace declares.";
     private const string UnknownPseudoClass = "A selector has a pseudo-class that is not supported.";
     private const string UnknownPseudoElement = "A selector has a pseudo-element that is not supported.";
     private const string ColumnCombinator = "A selector has the column combinator, which is not supported.";
+    private const string TooDeep = "A selector has more selectors within each other, those of the rules around it counted, than PdfRenderLimits.MaxSelectorDepth allows: what is deeper is left out, with the selector it is in.";
     private const string TooNested = "A selector has more selectors within each other than are supported.";
 
     private readonly CssSelectors _selectors;
     private readonly CssNamespaces _namespaces;
+    private readonly int _maxDepth;
     private readonly ICssReport _report;
     private readonly List<CssSimpleSelector> _simples = [];
     private readonly List<CssCompoundSelector> _compounds = [];
@@ -37,25 +40,29 @@ internal sealed class CssSelectorParser
 
     private CssSyntaxTree _tree = null!;
     private string _fault = NotSelector;
-    private bool _isUnsupported;
+    private PdfDiagnosticCode _code = PdfDiagnosticCode.CssSyntaxError;
     private int _nested;
     private int _deepest;
     private CssSelectorList? _around;
     private bool _isInHas;
-    private int _negations;
 
     /// <summary>Whether something was read that is not said and that <c>@supports</c> does not take: an empty place in a list, a name of WebKit's.</summary>
     private bool _isDoubtful;
 
-    /// <summary>Whether what does not read is a state in <c>:not()</c> no one knows, which no list within it may drop.</summary>
+    /// <summary>How many lists around what is read would match more without a part of theirs: those of <c>:not()</c>, and those an element has a place among.</summary>
+    private int _exact;
+
+    /// <summary>Whether what does not read is what such a list cannot be without, a state no one knows or what is too deep: no list within it may drop it.</summary>
     private bool _isUnknown;
 
     /// <summary>Makes a parser for a stylesheet.</summary>
     /// <param name="selectors">Receives the selectors.</param>
     /// <param name="namespaces">The namespaces declared.</param>
+    /// <param name="maxDepth">How many lists may be within each other (<see cref="PdfRenderLimits.MaxSelectorDepth"/>).</param>
     /// <param name="report">Receives what was dropped.</param>
-    internal CssSelectorParser(CssSelectors selectors, CssNamespaces namespaces, ICssReport report)
+    internal CssSelectorParser(CssSelectors selectors, CssNamespaces namespaces, int maxDepth, ICssReport report)
     {
+        _maxDepth = maxDepth;
         _selectors = selectors;
         _namespaces = namespaces;
         _report = report;
@@ -96,8 +103,16 @@ internal sealed class CssSelectorParser
         _isUnknown = false;
         var start = values.Position;
 
-        if (TryReadList(ref values, around is null ? CssListKind.Rule : CssListKind.Nested, out var read, out var greatest))
+        var kind = around is null ? CssListKind.Rule : CssListKind.Nested;
+
+        // A list within another is three tokens at least.
+        var isRead = _maxDepth > OwnStack.MostShared && values.End - start > 3 * OwnStack.MostShared
+            ? TryReadOnOwnStack(values, kind, out var read, out var greatest)
+            : TryReadList(ref values, kind, out read, out greatest);
+
+        if (isRead)
         {
+            _selectors.Deepen(_deepest);
             list = ListOf(read, greatest);
             return true;
         }
@@ -115,8 +130,9 @@ internal sealed class CssSelectorParser
     /// </summary>
     /// <param name="values">What is between the parentheses of <c>selector()</c>.</param>
     /// <param name="namespaces">The namespaces declared.</param>
+    /// <param name="maxDepth">How many lists may be within each other (<see cref="PdfRenderLimits.MaxSelectorDepth"/>).</param>
     /// <returns>Whether it is.</returns>
-    internal static bool Supports(CssComponentValues values, CssNamespaces namespaces)
+    internal static bool Supports(CssComponentValues values, CssNamespaces namespaces, int maxDepth)
     {
         if (values.IsEmpty)
         {
@@ -129,7 +145,7 @@ internal sealed class CssSelectorParser
         var fault = new AnyFault();
         List<int> list = [];
 
-        var parser = new CssSelectorParser(new CssSelectors(new CssNames()), namespaces, fault);
+        var parser = new CssSelectorParser(new CssSelectors(new CssNames()), namespaces, maxDepth, fault);
 
         return parser.TryParse(tree, new CssComponentValues(tree.Tokens, 0, tree.Tokens.Count), list)
             && list.Count == 1
@@ -181,7 +197,7 @@ internal sealed class CssSelectorParser
                 var specificity = _selectors[index].Specificity;
                 greatest = specificity.CompareTo(greatest) > 0 ? specificity : greatest;
             }
-            else if (kind != CssListKind.Forgiving || (_isUnknown && _negations > 0))
+            else if (kind != CssListKind.Forgiving || (_isUnknown && _exact > 0))
             {
                 _list.RemoveRange(first, _list.Count - first);
                 return false;
@@ -437,9 +453,9 @@ internal sealed class CssSelectorParser
 
         var depth = _nested + 1 + around.Depth;
 
-        if (depth > MostNested)
+        if (IsTooDeep(depth))
         {
-            return Unsupported(TooNested);
+            return false;
         }
 
         _deepest = Math.Max(_deepest, depth);
@@ -824,7 +840,7 @@ internal sealed class CssSelectorParser
 
         if (!isFunction && IsUnknown(name))
         {
-            if (_negations > 0)
+            if (_exact > 0)
             {
                 _isUnknown = true;
                 return Unsupported(UnknownPseudoClass);
@@ -1032,9 +1048,9 @@ internal sealed class CssSelectorParser
                 specificity += name is "is" ? greatest : default;
                 return true;
             case "not":
-                _negations++;
+                _exact++;
                 var isNegated = TryReadNested(ref arguments, CssListKind.Negated, out var none, out greatest);
-                _negations--;
+                _exact--;
 
                 if (!isNegated)
                 {
@@ -1082,16 +1098,50 @@ internal sealed class CssSelectorParser
 
     private bool TryReadNested(ref CssComponentValues values, CssListKind kind, out (int Start, int Count) list, out CssSpecificity greatest)
     {
-        if (_nested == MostNested)
+        if (IsTooDeep(_nested + 1))
         {
             (list, greatest) = (default, default);
-            return Unsupported(TooNested);
+            return false;
         }
 
         _nested++;
         _deepest = Math.Max(_deepest, _nested);
-        var isRead = TryReadList(ref values, kind, out list, out greatest);
+        var isRead = OwnStack.IsNeeded
+            ? TryReadOnOwnStack(values, kind, out list, out greatest)
+            : TryReadList(ref values, kind, out list, out greatest);
         _nested--;
+
+        return isRead;
+    }
+
+    /// <summary>Gives whether a list is deeper than is read, and keeps why: no list around it that would match more without it may drop it alone.</summary>
+    private bool IsTooDeep(int depth)
+    {
+        var most = Math.Min(_maxDepth, MostNested);
+
+        if (depth <= most)
+        {
+            return false;
+        }
+
+        // Nor may a rule nested in this one have what is left of it in a negation.
+        _deepest = most;
+        _isUnknown = true;
+        _ = depth > MostNested ? Unsupported(TooNested) : Fails(PdfDiagnosticCode.LimitSelectorDepth, TooDeep);
+
+        return true;
+    }
+
+    private bool TryReadOnOwnStack(CssComponentValues values, CssListKind kind, out (int Start, int Count) list, out CssSpecificity greatest)
+    {
+        var (start, end) = (values.Position, values.End);
+        (var isRead, list, greatest) = OwnStack.Call(() =>
+        {
+            var inside = new CssComponentValues(_tree.Tokens, start, end);
+            var isRead = TryReadList(ref inside, kind, out var list, out var greatest);
+
+            return (isRead, list, greatest);
+        });
 
         return isRead;
     }
@@ -1120,7 +1170,11 @@ internal sealed class CssSelectorParser
 
         values.Pass();
 
-        if (!TryReadNested(ref values, CssListKind.Real, out var list, out var greatest))
+        _exact++;
+        var isRead = TryReadNested(ref values, CssListKind.Real, out var list, out var greatest);
+        _exact--;
+
+        if (!isRead)
         {
             return false;
         }
@@ -1183,18 +1237,13 @@ internal sealed class CssSelectorParser
         return AddClass(isKnown ? CssSimpleSelector.Direction(isRightToLeft) : CssSimpleSelector.Never, ref specificity);
     }
 
-    private bool Invalid(string fault = NotSelector)
-    {
-        _fault = fault;
-        _isUnsupported = false;
+    private bool Invalid(string fault = NotSelector) => Fails(PdfDiagnosticCode.CssSyntaxError, fault);
 
-        return false;
-    }
+    private bool Unsupported(string fault) => Fails(PdfDiagnosticCode.CssSelectorUnsupported, fault);
 
-    private bool Unsupported(string fault)
+    private bool Fails(PdfDiagnosticCode code, string fault)
     {
-        _fault = fault;
-        _isUnsupported = true;
+        (_code, _fault) = (code, fault);
 
         return false;
     }
@@ -1202,15 +1251,8 @@ internal sealed class CssSelectorParser
     private void Report(int token)
     {
         var (line, column) = _tree.PositionOf(_tree.Tokens[token]);
-
-        if (_isUnsupported)
-        {
-            _report.Report(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.CssSelectorUnsupported, _fault, _tree.Source, line, column);
-        }
-        else
-        {
-            _report.Report(PdfDiagnosticSeverity.Information, PdfDiagnosticCode.CssSyntaxError, _fault, _tree.Source, line, column);
-        }
+        var severity = _code == PdfDiagnosticCode.CssSyntaxError ? PdfDiagnosticSeverity.Information : PdfDiagnosticSeverity.Warning;
+        _report.Report(severity, _code, _fault, _tree.Source, line, column);
     }
 
     /// <summary>Keeps whether anything was said.</summary>

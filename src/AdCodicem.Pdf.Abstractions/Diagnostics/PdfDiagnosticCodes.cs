@@ -131,4 +131,5 @@ internal static class PdfDiagnosticCodes
     internal const string ResourceFailed = "resource.failed";
     internal const string ResourceTypeMismatch = "resource.type-mismatch";
     internal const string CssAtRuleUnsupported = "css.at-rule-unsupported";
+    internal const string LimitSelectorDepth = "limit.selector-depth";
 }

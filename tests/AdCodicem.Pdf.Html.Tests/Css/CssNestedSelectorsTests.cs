@@ -114,19 +114,59 @@ public class CssNestedSelectorsTests
         bed.Findings.All.Should().ContainSingle("what is not supported is said once");
     }
 
-    [Fact]
-    public void Rules_nest_as_deep_as_lists_do()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(32)]
+    [InlineData(40)]
+    public void Rules_nest_as_deep_as_lists_do(int limit)
     {
-        var bed = new SelectorBed("<p>");
+        var bed = new SelectorBed("<p>", maxDepth: limit);
 
-        bed.Match(bed.Nest([":is(p)", .. Enumerable.Repeat("&", CssSelectorParser.MostNested - 1)])!).Should().ContainSingle();
+        bed.Match(bed.Nest([":is(p)", .. Enumerable.Repeat("&", limit - 1)])!).Should().ContainSingle();
+        bed.Nest(Enumerable.Repeat("p", limit + 1)).Should().NotBeNull();
         bed.Findings.All.Should().BeEmpty();
 
-        bed.Nest([":is(p)", .. Enumerable.Repeat("&", CssSelectorParser.MostNested)]).Should().BeNull();
+        bed.Nest([":is(p)", .. Enumerable.Repeat("&", limit)]).Should().BeNull();
+        bed.Nest(["p", .. Enumerable.Repeat("&", limit - 1), ":not(&)"]).Should().BeNull("a list around it is one more");
+        bed.Nest(Enumerable.Repeat("p", limit + 2)).Should().BeNull("what is not written counts as well");
+
+        bed.Findings.All.Should().HaveCount(3).And.OnlyContain(finding =>
+            finding.Code == PdfDiagnosticCode.LimitSelectorDepth && finding.Severity == PdfDiagnosticSeverity.Warning && finding.Message.Contains("PdfRenderLimits.MaxSelectorDepth "));
+    }
+
+    [Fact]
+    public void A_rule_around_that_is_too_deep_never_makes_a_selector_match_more()
+    {
+        var bed = new SelectorBed("<p>", maxDepth: 4);
+
+        bed.Nest(":is(p)", "&", ":is(b, &)").Should().NotBeNull();
+        bed.Nest(":is(p)", "&", ":is(b, :is(&))").Should().NotBeNull("b is left");
+        bed.Nest(":is(p)", "&", "p:not(b, :is(&))").Should().BeNull("a negation of b alone would match");
+
+        bed.Findings.All.Select(finding => finding.Code).Should().HaveCount(2).And.AllBeEquivalentTo(PdfDiagnosticCode.LimitSelectorDepth);
+
+        bed.Nest(":is(:is(p))", ":is(b, :is(&))", ":not(&)").Should().BeNull("what the rule around lost would match");
+    }
+
+    [Fact]
+    public void A_limit_lifted_reads_rules_as_deep_as_any_browser_and_takes_no_stack()
+    {
+        var bed = new SelectorBed("<p>", int.MaxValue, int.MaxValue);
+        var rules = Enumerable.Repeat("&", CssSelectorParser.MostNested - 1);
+        List<int> found = [];
+        var thread = new Thread(
+            () =>
+            {
+                found = bed.Match(bed.Nest([":is(p)", .. rules])!);
+                bed.Nest([":is(p)", "&", .. rules]);
+            },
+            256 * 1024);
+
+        thread.Start();
+        thread.Join();
+
+        found.Should().ContainSingle();
         bed.Findings.All.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.CssSelectorUnsupported);
-        bed.Nest(["p", .. Enumerable.Repeat("&", CssSelectorParser.MostNested - 1), ":not(&)"]).Should().BeNull("a list around it is one more");
-        bed.Nest(Enumerable.Repeat("p", CssSelectorParser.MostNested + 1)).Should().NotBeNull();
-        bed.Nest(Enumerable.Repeat("p", CssSelectorParser.MostNested + 2)).Should().BeNull("what is not written counts as well");
     }
 
     [Fact]
@@ -146,7 +186,7 @@ public class CssNestedSelectorsTests
     {
         var bed = new SelectorBed(Document, maxSteps: 100_000);
 
-        bed.Match(bed.Nest([".x", .. Enumerable.Repeat("&, &", CssSelectorParser.MostNested - 1)])!).Should().BeEmpty();
+        bed.Match(bed.Nest([".x", .. Enumerable.Repeat("&, &", 31)])!).Should().BeEmpty();
 
         bed.Findings.All.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitSelectorCost);
     }
@@ -268,6 +308,8 @@ public class CssNestedSelectorsTests
     [InlineData("::part(a)", false)]
     [InlineData("t|a", false)]
     [InlineData("a || b", false)]
+    [InlineData(":is(:is(a))", true)]
+    [InlineData(":is(:is(:is(a)))", false)]
     public void A_selector_is_supported_where_every_part_of_it_is(string selector, bool isSupported)
     {
         var namespaces = new CssNamespaces();
@@ -276,6 +318,7 @@ public class CssNestedSelectorsTests
         var values = tree.ValueOf(tree[0]);
         values.PassWhiteSpace();
 
-        CssSelectorParser.Supports(values.Inside, namespaces).Should().Be(isSupported);
+        CssSelectorParser.Supports(values.Inside, namespaces, maxDepth: 2).Should().Be(isSupported);
+        new UnwrittenCssSupport(maxSelectorDepth: 2).SupportsSelector(values.Inside, namespaces).Should().Be(isSupported);
     }
 }
