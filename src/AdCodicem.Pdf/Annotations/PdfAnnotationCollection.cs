@@ -280,6 +280,7 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     internal void Named(PdfObjectId id, PdfAnnotationName name, (string Name, PdfReference Group)? layer, long before)
     {
         Placed(before);
+        _document.Pages.Stand(before);
         var rebuilt = _document.Reader.IndexRebuilt;
 
         if (_layers is { } layers && layers.State == before && layers.Rebuilt == rebuilt)
