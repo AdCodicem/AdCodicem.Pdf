@@ -27,6 +27,9 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     /// <summary>The pages whose <c>/Annots</c> was reported (<see cref="PdfDiagnosticCode.AnnotationEntryIgnored"/>).</summary>
     private readonly HashSet<int> _reported = new(SeededComparer.Instance);
 
+    /// <summary>The pages a rich text of which was reported, under the same code.</summary>
+    private readonly HashSet<int> _illFormed = new(SeededComparer.Instance);
+
     /// <summary>The names of the annotations of the page one was last added to, while no other edit is made: many are put on one page in a row.</summary>
     private (PdfObjectId Page, long State, HashSet<string> Names, Dictionary<string, int> Tries)? _names;
 
@@ -111,6 +114,13 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
     {
         var loaded = _document.Reader.LoadingCost;
         var annotation = values.TakeAnnotation() && entry.AsDictionary() is { } dictionary ? Read(page, holder, entry, position, dictionary, values, isAdded) : null;
+
+        if (values.HasIllFormedText)
+        {
+            values.HasIllFormedText = false;
+            Report(_illFormed, page, "the rich text of one is not well-formed XML, or declares a document type, and is left out");
+        }
+
         return values.TakeLoaded(loaded) ? annotation : null;
     }
 
@@ -487,9 +497,11 @@ public sealed class PdfAnnotationCollection : IPdfAnnotationCollection
         }
     }
 
-    private void Report(PdfPageIndex page, string what)
+    private void Report(PdfPageIndex page, string what) => Report(_reported, page, what);
+
+    private void Report(HashSet<int> reported, PdfPageIndex page, string what)
     {
-        if (_reported.Add(page.Value))
+        if (reported.Add(page.Value))
         {
             _document.Diagnostics.Record(
                 PdfDiagnosticSeverity.Warning,
