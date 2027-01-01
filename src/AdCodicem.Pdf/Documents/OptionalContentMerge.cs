@@ -1,5 +1,7 @@
+using System.Collections.ObjectModel;
 using System.Text;
 using AdCodicem.Pdf.IO;
+using AdCodicem.Pdf.Layers;
 using AdCodicem.Pdf.Objects;
 
 namespace AdCodicem.Pdf.Documents;
@@ -22,6 +24,10 @@ namespace AdCodicem.Pdf.Documents;
 /// where that of the first part with layers is, since a viewer may list every layer where there is none. <c>/RBGroups</c> are concatenated; <c>/AS</c> is
 /// merged by event and category, the groups of one usage application unioned, but for those that are objects or name one, which stay as they are; <c>/Intent</c> is the union of the parts'.
 /// <c>/Name</c>, <c>/Creator</c> and <c>/ListMode</c> are the base's.
+/// </para>
+/// <para>
+/// <b>What a layer shows.</b> The union of the intents is the one thing that changes it, and what a condition on several layers says, which is not compared: a layer its part's configuration would hide, and does not for having none of
+/// its intents, is hidden once another part's are there, or once none names any, which is written as <c>/View</c>. Each is reported (<see cref="PdfOperationCode.LayerMergeConflict"/>), and written all the same.
 /// </para>
 /// <para>
 /// <b>Other configurations.</b> <c>/Configs</c> are concatenated, each as its part wrote it.
@@ -73,6 +79,9 @@ internal sealed class OptionalContentMerge : CatalogMerge
     private readonly List<PdfName> _intents = [];
     private readonly HashSet<PdfName> _intentSet = [];
 
+    /// <summary>The intents of every part's default configuration, once each was analyzed.</summary>
+    private readonly HashSet<PdfLayerIntent> _united = [];
+
     /// <summary>The usage applications, in the order met, with the groups of those that are merged, and the place of each event and category among these.</summary>
     private readonly List<(PdfObject Application, References? Groups)> _usage = [];
     private readonly Dictionary<string, int> _usageIndex = new(StringComparer.Ordinal);
@@ -106,6 +115,15 @@ internal sealed class OptionalContentMerge : CatalogMerge
     public override bool Owns(PdfName key) => key == OCProperties;
 
     /// <inheritdoc/>
+    public override void Analyze(in CatalogSource part, CatalogOutput output)
+    {
+        if (part.Catalog.GetDictionary(OCProperties) is { } properties)
+        {
+            _united.UnionWith(IntentsOf(properties));
+        }
+    }
+
+    /// <inheritdoc/>
     public override void Collect(in CatalogPart part, CatalogOutput output)
     {
         if (part.Source.Catalog.GetDictionary(OCProperties) is not { } properties)
@@ -129,6 +147,7 @@ internal sealed class OptionalContentMerge : CatalogMerge
         }
 
         _baseLayered |= part.Source.IsBase;
+        ReportConflicts(part.Source, properties, output);
 
         if (properties.GetDictionary(D) is { } configuration)
         {
@@ -432,6 +451,54 @@ internal sealed class OptionalContentMerge : CatalogMerge
 
     /// <summary>Whether <paramref name="item"/> is no object of <paramref name="met"/>, which one met is added to: a list may name one a hundred thousand times.</summary>
     private static bool IsNew(PdfObject item, HashSet<PdfObjectId> met) => item is not PdfReference reference || met.Add(reference.Id);
+
+    /// <summary>Reports the layers of a part that the other parts' intents have hidden, where its own had them shown.</summary>
+    private void ReportConflicts(in CatalogSource part, PdfDictionary properties, CatalogOutput output)
+    {
+        if (_united.Count == 0)
+        {
+            // Where no part names any, no key is written, which says this one.
+            _ = _united.Add(PdfLayerIntent.View);
+        }
+
+        // A part's are among them.
+        if (IntentsOf(properties).Count == _united.Count)
+        {
+            return;
+        }
+
+        var configuration = (LayerConfigurationReader)part.Document.Layers.Default.Source;
+        var printed = new HashSet<PdfLayer>(configuration.HiddenByIntents(PdfLayerEvent.Print, _united));
+        var viewed = new HashSet<PdfLayer>(configuration.HiddenByIntents(PdfLayerEvent.View, _united));
+
+        foreach (var layer in part.Document.Layers)
+        {
+            var where = (viewed.Contains(layer), printed.Contains(layer)) switch
+            {
+                (true, true) => "on the screen and on paper",
+                (true, false) => "on the screen",
+                (false, true) => "on paper",
+                (false, false) => null,
+            };
+
+            if (where is not null)
+            {
+                output.Report(
+                    PdfOperationCode.LayerMergeConflict,
+                    $"The layer \"{layer.Name}\" is shown by its document, and hidden {where} by the one written, whose layers are used for other intents as well.",
+                    part.Reported,
+                    id: layer.Id);
+            }
+        }
+    }
+
+    /// <summary>Gives the intents of the default configuration of a part's layers.</summary>
+    private static ReadOnlyCollection<PdfLayerIntent> IntentsOf(PdfDictionary properties)
+    {
+        // In a list, as the parts' are written: an empty name, the intent of none there, would be for viewing alone.
+        var intent = properties.GetDictionary(D)?.Get(Intent);
+        return LayerReader.IntentsOf(intent is PdfName ? new PdfArray([intent]) : intent);
+    }
 
     /// <summary>Adds the intents of a part's default configuration: <c>/View</c> where it names none.</summary>
     private void AddIntents(PdfObject? intent, ref OperationMonitor monitor)

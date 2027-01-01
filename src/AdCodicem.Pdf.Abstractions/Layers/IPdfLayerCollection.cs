@@ -21,6 +21,10 @@ namespace AdCodicem.Pdf.Layers;
 /// <c>SaveAsync</c> of the document has not completed, and <see cref="PdfLimitExceededException"/> where reading an object reaches one of the reader's limits and
 /// <see cref="Documents.PdfReaderOptions.ThrowOnLimit"/> is set.
 /// </para>
+/// <para>
+/// <b>An encrypted document.</b> Its layers are given with their names as the file holds them, encrypted, which the library cannot decrypt yet, and those its encrypted object
+/// streams hold are not read. No member changes them: each that would throws <see cref="PdfEncryptedException"/>.
+/// </para>
 /// </remarks>
 public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
 {
@@ -44,7 +48,7 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// <para>
     /// The configuration says first which layers are shown. Then, where it says that the usage of some layers applies to what the document is opened for
     /// (<c>/AS</c>), each is shown or hidden as its <see cref="PdfLayer.Usage"/> says, shown only where all that applies agrees. A layer whose intents the
-    /// configuration does not have is shown, whatever else is said.
+    /// configuration does not have is shown, whatever else is said, and a content that waits on several layers is shown as if it did not name that one (ISO 32000-1, 8.11.2.3).
     /// </para>
     /// <para>
     /// For the printer as for the export, the answer starts from the configuration, not from what a screen shows at that moment: ISO 32000 has an interactive viewer
@@ -74,7 +78,8 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// <summary>Adds a layer to the document, after those it has, with nothing in it yet: a mark goes in it by its name (<see cref="Documents.PdfMark.Layer"/>).</summary>
     /// <remarks>
     /// It is added to what viewers open the document with (<see cref="Default"/>), and to their panel where it is listed there. A document that gives its viewers no panel
-    /// (<c>/Order</c>), which some of them take as every layer listed, is given one of the layers it has.
+    /// (<c>/Order</c>), which some of them take as every layer listed, is given one of the layers it has. Where what viewers open the document with considers no layer
+    /// (an empty <c>/Intent</c>), and the layer is not to be seen everywhere, it is given an intent of the library's that it then considers: no other layer shows otherwise.
     /// </remarks>
     /// <param name="name">The layer's name.</param>
     /// <param name="options">How it is added; <see cref="PdfLayerOptions.Default"/> where it is left out.</param>
@@ -85,6 +90,7 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// <paramref name="name"/> is that of a layer the document has; or <paramref name="options"/> hide a layer seen on the screen alone, or on paper alone.
     /// </exception>
     /// <exception cref="PdfConformanceException">The layer would break the PDF/A or PDF/UA claim the document makes.</exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     /// <exception cref="InvalidOperationException">The document's trailer names no catalog that could list it, or a <c>SaveAsync</c> of the document has not completed.</exception>
     /// <exception cref="PdfLimitExceededException">Reading an object reached a limit, and the document was opened to throw then.</exception>
@@ -116,6 +122,7 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// <exception cref="ArgumentNullException"><paramref name="layer"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="layer"/> is another document's, or the document no longer has it.</exception>
     /// <exception cref="InvalidOperationException">The document is read-only, or its trailer names no catalog: repair it first.</exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">
     /// The pages name the same contents again and again, past <see cref="Documents.PdfReaderLimits.MaxContentCheckLength"/>; or a limit was reached and
     /// <see cref="Documents.PdfReaderOptions.ThrowOnLimit"/> is set. Nothing changed.
@@ -130,6 +137,7 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// <param name="event">What the document is opened for, in its <see cref="Default"/> configuration.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="event"/> is not one of <see cref="PdfLayerEvent"/>'s.</exception>
     /// <exception cref="InvalidOperationException">The document is read-only, or its trailer names no catalog: repair it first.</exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">As <see cref="Remove"/> says. Nothing changed.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "event is the name ISO 32000 gives it, and that of its type; a Visual Basic caller passes it by position.")]
@@ -145,6 +153,7 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// <exception cref="ArgumentException"><paramref name="layer"/> is another document's, or the document no longer has it.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="event"/> is not one of <see cref="PdfLayerEvent"/>'s.</exception>
     /// <exception cref="InvalidOperationException">The document is read-only, or its trailer names no catalog: repair it first.</exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">As <see cref="Remove"/> says. Nothing changed.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     [SuppressMessage("Naming", "CA1716:Identifiers should not match keywords", Justification = "event is the name ISO 32000 gives it, and that of its type; a Visual Basic caller passes it by position.")]
@@ -156,6 +165,7 @@ public interface IPdfLayerCollection : IReadOnlyCollection<PdfLayer>
     /// </summary>
     /// <remarks>Where a limit cuts the search for what uses them, every layer stays.</remarks>
     /// <exception cref="InvalidOperationException">The document is read-only, or its trailer names no catalog: repair it first.</exception>
+    /// <exception cref="PdfEncryptedException">The document is encrypted: no save writes it yet.</exception>
     /// <exception cref="Diagnostics.PdfLimitExceededException">As <see cref="Remove"/> says. Nothing changed.</exception>
     /// <exception cref="ObjectDisposedException">The document was disposed.</exception>
     void RemoveUnused();

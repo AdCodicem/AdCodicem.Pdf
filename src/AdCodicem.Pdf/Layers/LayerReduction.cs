@@ -15,7 +15,8 @@ namespace AdCodicem.Pdf.Layers;
 /// <param name="document">The document, which the conditions left are added to.</param>
 /// <param name="reader">What reads its layers.</param>
 /// <param name="decided">Whether each layer decided is shown.</param>
-internal sealed class LayerReduction(PdfDocument document, LayerReader reader, IReadOnlyDictionary<PdfObjectId, bool> decided)
+/// <param name="ignored">The layers that say nothing in a condition once they are decided, as the configuration does not consider them.</param>
+internal sealed class LayerReduction(PdfDocument document, LayerReader reader, IReadOnlyDictionary<PdfObjectId, bool> decided, IReadOnlySet<PdfObjectId> ignored)
 {
     /// <summary>How deep an expression is written in one object: a part of one deeper is an object of its own, as readers do not follow arrays nested without end.</summary>
     private const int MostNested = 16;
@@ -52,7 +53,12 @@ internal sealed class LayerReduction(PdfDocument document, LayerReader reader, I
     /// <param name="Value">Whether it is true; null where that waits on the layers left.</param>
     /// <param name="Node">Its node among those left, where it waits.</param>
     /// <param name="IsKept">Whether it names no layer decided.</param>
-    private readonly record struct Said(bool? Value, int Node, bool IsKept);
+    /// <param name="IsIgnored">Whether it names only layers that are ignored, and so says nothing where the document is opened.</param>
+    private readonly record struct Said(bool? Value, int Node, bool IsKept, bool IsIgnored)
+    {
+        /// <summary>Gets whether it says nothing, naming only layers that are decided and ignored.</summary>
+        public bool IsUnsaid => Value is true && IsIgnored;
+    }
 
     /// <summary>A part of an expression, as it is written.</summary>
     /// <param name="Value">What names it: itself, a layer, or a reference to it.</param>
@@ -133,6 +139,11 @@ internal sealed class LayerReduction(PdfDocument document, LayerReader reader, I
         }
     }
 
+    /// <summary>What says nothing: a content that waits on it alone is shown.</summary>
+    private static readonly Said Unsaid = new(true, LayerExpressions.Nothing, IsKept: false, IsIgnored: true);
+
+    private static Said Settled(bool value) => new(value, LayerExpressions.Nothing, IsKept: false, IsIgnored: false);
+
     private Said Say(LayerExpressions expressions, int node)
     {
         var @operator = expressions.OperatorOf(node);
@@ -140,37 +151,50 @@ internal sealed class LayerReduction(PdfDocument document, LayerReader reader, I
         if (@operator == LayerOperator.Layer)
         {
             var layer = expressions.LayerOf(node);
-            return decided.TryGetValue(layer.Id, out var isShown) ? new Said(isShown, LayerExpressions.Nothing, IsKept: false) : new Said(null, _left.Add(layer), IsKept: true);
+            var saysNothing = ignored.Contains(layer.Id);
+            return !decided.TryGetValue(layer.Id, out var isShown) ? new Said(null, _left.Add(layer), IsKept: true, saysNothing)
+                : saysNothing ? Unsaid
+                : Settled(isShown);
         }
 
         var operands = new List<int>();
-        var isKept = true;
+        var (isKept, isUnsaid, isDecided, isIgnored) = (true, true, false, true);
 
         foreach (var operand in expressions.OperandsOf(node))
         {
             var said = _said[operand];
             isKept &= said.IsKept;
 
+            if (said.IsUnsaid)
+            {
+                continue;
+            }
+
+            isUnsaid = false;
+
             if (said.Value is not { } value)
             {
                 operands.Add(said.Node);
+                isIgnored &= said.IsIgnored;
             }
             else if (@operator == LayerOperator.Not)
             {
-                return new Said(!value, LayerExpressions.Nothing, IsKept: false);
+                return Settled(!value);
             }
             else if (value != (@operator == LayerOperator.All))
             {
-                return new Said(value, LayerExpressions.Nothing, IsKept: false);
+                return Settled(value);
+            }
+            else
+            {
+                isDecided = true;
             }
         }
 
-        if (operands.Count == 0)
-        {
-            return new Said(@operator == LayerOperator.All, LayerExpressions.Nothing, IsKept: false);
-        }
-
-        return new Said(null, _left.Add(@operator, CollectionsMarshal.AsSpan(operands)), isKept);
+        // The layers ignored, left alone, would say nothing, and their content would be shown: what was decided says it for good.
+        return isUnsaid ? Unsaid
+            : isDecided && isIgnored ? Settled(@operator == LayerOperator.All)
+            : new Said(null, _left.Add(@operator, CollectionsMarshal.AsSpan(operands)), isKept, isIgnored);
     }
 
     /// <summary>Gives what a content that waits on <paramref name="node"/> names: the layer, or a membership.</summary>
@@ -204,6 +228,7 @@ internal sealed class LayerReduction(PdfDocument document, LayerReader reader, I
             else
             {
                 membership.Set(LayerKeys.VE, Expression(node));
+                document.Require(PdfVersionRequirements.LayerExpression, "a visibility expression");
             }
 
             condition = document.AddObject(membership);

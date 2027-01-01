@@ -98,7 +98,7 @@ public sealed class LayerAdditionTests
     [InlineData("/Intent [/Design /View]", "View")]
     [InlineData("/Intent /All", "View")]
     [InlineData("/Intent /View", "View")]
-    [InlineData("/Intent []", "View")]
+    [InlineData("/Intent []", "ADCP_Layer")]
     public void A_layer_has_an_intent_its_document_considers(string intent, string expected)
     {
         using var document = Open($"{Declared} /D << {intent} >>");
@@ -106,6 +106,22 @@ public sealed class LayerAdditionTests
         var added = document.Layers.Add("New", l => l.Hidden());
 
         added.Intents.Should().Equal(PdfLayerIntent.Create(expected));
+        document.Shown().Should().NotContain("New");
+    }
+
+    /// <summary>Where the document considers no layer, one that is to be seen somewhere alone is considered, and no other.</summary>
+    [Theory]
+    [InlineData(PdfVisibility.OnlyWhenPrinted, "ABCD", "ABCDNew")]
+    [InlineData(PdfVisibility.OnlyOnScreen, "ABCDNew", "ABCD")]
+    [InlineData(PdfVisibility.EverywhereAlike, "ABCDNew", "ABCDNew")]
+    public void A_document_that_considers_no_layer_considers_the_one_added(PdfVisibility visibility, string viewed, string printed)
+    {
+        using var document = Open($"{Declared} /D << /Intent [] /BaseState /OFF >>");
+
+        document.Layers.Add("New", PdfLayerOptions.Default with { Visibility = visibility });
+
+        document.Shown().Should().Be(viewed);
+        document.Shown(PdfLayerEvent.Print).Should().Be(printed);
     }
 
     [Theory]

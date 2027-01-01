@@ -94,8 +94,27 @@ public sealed class ReferencePainter
 
     private bool IsHidden => _marks.Exists(mark => mark.Hides);
 
+    /// <summary>How many operands each operator that sets a state or builds a path takes at most: those a viewer passes over say nothing of what it paints.</summary>
+    private static int? MostTaken(string name) => name switch
+    {
+        "h" or "W" or "W*" => 0,
+        "w" or "J" or "j" or "M" or "ri" or "i" or "gs" or "g" or "G" or "cs" or "CS" or "Tc" or "Tw" or "Tz" or "TL" or "Tr" or "Ts" => 1,
+        "m" or "l" or "d" or "Td" or "TD" or "Tf" or "d0" => 2,
+        "rg" or "RG" => 3,
+        "v" or "y" or "re" or "k" or "K" => 4,
+        "c" or "cm" or "Tm" or "d1" => 6,
+        "sc" or "SC" or "scn" or "SCN" => 33,
+        _ => null,
+    };
+
     private void Do(string name, PdfObject[] operands)
     {
+        if (MostTaken(name) is { } most)
+        {
+            operands = [.. operands.TakeLast(most).Where(each => each.AsNumber() is not null || each is PdfName || (each is PdfArray && name == "d"))
+                .Select(each => each is PdfArray dashes ? new PdfArray(dashes.Where(static dash => dash.AsNumber() is not null)) : each)];
+        }
+
         var line = ContentLines.Line(name, operands);
 
         switch (name)

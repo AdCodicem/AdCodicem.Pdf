@@ -37,6 +37,9 @@ internal static class PdfVersionRequirements
     /// <summary>Layers (ISO 32000-1, 8.11, optional content): PDF 1.5.</summary>
     public const int OptionalContent = 15;
 
+    /// <summary>A visibility expression, what a content waits on said with and, or and not (ISO 32000-1, 8.11.2.2): PDF 1.6.</summary>
+    public const int LayerExpression = 16;
+
     /// <summary>A watermark annotation (ISO 32000-1, 12.5.6.22): PDF 1.6.</summary>
     public const int WatermarkAnnotation = 16;
 

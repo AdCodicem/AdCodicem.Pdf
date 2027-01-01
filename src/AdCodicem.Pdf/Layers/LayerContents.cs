@@ -484,7 +484,7 @@ internal sealed class LayerContents
 
         if (!_pages.TryGetValue(key, out var edited))
         {
-            edited = Edit(contents, [source], out var use) is { } made ? new Edited(Written(contents, made.Patch), made.EmptiedMarks) : null;
+            edited = Edit(contents, [source], PdfContentTextState.Initial, out var use) is { } made ? new Edited(Written(contents, made.Patch), made.EmptiedMarks) : null;
             _pages.Add(key, edited);
             Follow(use, number => _roots.Add(number));
         }
@@ -522,13 +522,13 @@ internal sealed class LayerContents
     {
         var whole = ours;
         var last = pieces is null ? contents : pieces[^1];
-        var edited = Edit(contents, [source], out var use);
+        var edited = Edit(contents, [source], PdfContentTextState.Initial, out var use);
 
         if (edited is { } around && Between(ours, around.Patch) is null && ours.Without(pieces ?? new PdfArray([contents]), gone) is var (left, without))
         {
             // The marks that stay become content, which no save takes one out of: those that go are left out of it. Where they alone are changed, the save takes them out.
             _marks.Weigh(left.Prefix.Length + (long)left.Suffix.Length);
-            edited = Edit(without, [source], out var used);
+            edited = Edit(without, [source], PdfContentTextState.Initial, out var used);
 
             (ours, contents) = (left, without);
 
@@ -579,7 +579,7 @@ internal sealed class LayerContents
     }
 
     /// <summary>Goes through a form, a pattern or a glyph, which draws with its own resources, or with those of what draws it where it has none.</summary>
-    private void GoThroughStream(PdfObjectId id, Source inherited)
+    private void GoThroughStream(PdfObjectId id, Source inherited, PdfContentTextState start)
     {
         if (_document.GetObject(id) is not PdfStream stream)
         {
@@ -595,7 +595,7 @@ internal sealed class LayerContents
 
         var heir = raw is null ? _inheriting[id.Number] : null;
         heir?.Original = stream;
-        var edited = Edit(stream, [source], out var use);
+        var edited = Edit(stream, [source], start, out var use);
         heir?.IsLeft = source.Scope.IsAffected && use is Use.Whole;
         heir?.Emptied = edited?.EmptiedMarks;
         _uses.Add(id.Number, use);
@@ -769,7 +769,7 @@ internal sealed class LayerContents
     /// <summary>
     /// Edits a content that draws with the first of <paramref name="sources"/>, the others naming the same things; null where it stays as it is. Gives what it draws with then.
     /// </summary>
-    private PdfContentEdited.Rewritten? Edit(PdfObject contents, List<Source> sources, out Use use)
+    private PdfContentEdited.Rewritten? Edit(PdfObject contents, List<Source> sources, PdfContentTextState start, out Use use)
     {
         use = new Use.Whole(sources[0]);
 
@@ -789,7 +789,7 @@ internal sealed class LayerContents
             return null;
         }
 
-        var edited = PdfContentEditor.Edit(data, new Decisions(sources[0].Scope, ValueAt(sources[0].Place), _fonts), new PdfDiagnostics());
+        var edited = PdfContentEditor.Edit(data, new Decisions(sources[0].Scope, ValueAt(sources[0].Place), _fonts), start, new PdfDiagnostics());
 
         if (edited is PdfContentEdited.Uncertain)
         {
@@ -812,7 +812,7 @@ internal sealed class LayerContents
 
         if (rewritten.IsTextGuessed)
         {
-            Report(PdfOperationCode.LayerTextPlaceGuessed, "has text that follows text taken out, whose font does not say how wide it is: it may have moved along its line.");
+            Report(PdfOperationCode.LayerTextPlaceGuessed, "has text that follows text taken out, of a width that its font, or the form it is in, does not say: it may have moved along its line.");
         }
 
         if (rewritten.IsClipWidened)
@@ -1054,7 +1054,7 @@ internal sealed class LayerContents
     {
         foreach (var (_, glyph) in Entries(glyphs))
         {
-            Alone(glyph, source, givers);
+            Alone(glyph, source, givers, isGlyph: true);
         }
     }
 
@@ -1094,10 +1094,10 @@ internal sealed class LayerContents
     }
 
     /// <summary>Goes through what a stream drawn otherwise than by its name in a content, which cannot be left out where it is drawn: one that is hidden draws nothing.</summary>
-    private void Alone(PdfObject value, Source inherited, Givers givers)
+    private void Alone(PdfObject value, Source inherited, Givers givers, bool isGlyph = false)
     {
         // One is hidden, and emptied, once: many names may lead to it.
-        if (value is PdfReference reference && Drawn(reference, inherited, givers) is LayerVerdict.Hidden && !_written.ContainsKey(reference.Target().Number)
+        if (value is PdfReference reference && Drawn(reference, inherited, givers, isGlyph) is LayerVerdict.Hidden && !_written.ContainsKey(reference.Target().Number)
             && _document.GetObject(reference.Target()) is PdfStream { Data.Length: > 0 } hidden)
         {
             var dictionary = hidden.Dictionary.Clone();
@@ -1109,7 +1109,7 @@ internal sealed class LayerContents
     }
 
     /// <summary>Says what becomes of a stream, once, and has what it draws gone through; one that is shown waits on nothing any more.</summary>
-    private LayerVerdict Drawn(PdfReference reference, Source inherited, Givers givers)
+    private LayerVerdict Drawn(PdfReference reference, Source inherited, Givers givers, bool isGlyph = false)
     {
         var id = reference.Target();
 
@@ -1146,7 +1146,9 @@ internal sealed class LayerContents
                 _inheriting.Add(id.Number, new Heir(givers));
             }
 
-            _pending.Push(() => GoThroughStream(id, inherited));
+            // A pattern starts afresh, and so does an appearance.
+            var start = (isGlyph || stream.Dictionary.GetName(PdfName.Subtype) == Form) && !ReferenceEquals(givers, _giveNone) ? PdfContentTextState.OfForm : PdfContentTextState.Initial;
+            _pending.Push(() => GoThroughStream(id, inherited, start));
         }
 
         return verdict;

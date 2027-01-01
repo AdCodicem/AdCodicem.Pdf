@@ -107,10 +107,27 @@ public class ContentEditorTests
     [InlineData("/OC /R BDC /Im Do 1 2 3", "", "and what no operator follows with it")]
     [InlineData("q EMC /OC /R BDC EMC EMC Q 1", "q EMC| EMC Q 1", "an end that answers nothing ends nothing")]
     [InlineData("50 0 d0 /OC /R BDC 50 0 0 0 9 9 d1 EMC", "50 0 d0|50 0 0 0 9 9 d1")]
+    [InlineData("/OC /R BDC (secret) 1 w 7 1 0 0 rg EMC q", "1|w|1|0|0|rg| q", "an operand its operator does not take goes")]
+    [InlineData("/OC /R BDC 1 % secret\n 0 0 rg /G% secret\ngs EMC q", "1|0|0|rg|/G|gs| q", "and a comment before one")]
+    [InlineData("/OC /R BDC (secret) g 1 (secret) w EMC q", "g|w| q", "one of another kind sets nothing")]
+    [InlineData("/OC /R BDC [3 (secret) 2.5 % secret\n] 1 d EMC q", "[3 2.5 ]|1|d| q", "and nothing but lengths is in a dash pattern")]
+    [InlineData("/OC /R BDC [0.00004 0.33333333] 0 d EMC q", "[0.00004 0.33333333 ]|0|d| q", "each as it was")]
+    [InlineData("/OC /R BDC (x) 0.5 /P scn 1 2 3 4 5 (x) 6 7 re W n EMC q", "0.5|/P|scn|5|6|7|re|W|n| q")]
+    [InlineData("/OC /R BDC 9 BT 9 T* (x) ET EMC q", "BT|T*|ET| q")]
+    [InlineData("/OC /R BDC (secret) (secret) (a) \" EMC q", "T*| q")]
+    [InlineData("/OC /R BDC (secret) 1 (a) \" EMC q", "T*| q")]
+    [InlineData("/OC /R BDC 1 (secret) (a) \" EMC q", "T*| q")]
     public void What_a_section_paints_goes_and_the_rest_stays(string content, string expected, string because = "")
     {
         Written(content).Should().Be(expected, because);
     }
+
+    /// <summary>A length past what a number holds is no length: the pattern is written without it.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("-")]
+    public void A_dash_longer_than_any_number_goes(string sign) =>
+        Written($"/OC /R BDC [{sign}{new string('9', 400)}.5 2] 0 d EMC q").Should().Be("[2 ]|0|d| q");
 
     [Theory]
     [InlineData("(ab) Tj", "[-1100] TJ")]
