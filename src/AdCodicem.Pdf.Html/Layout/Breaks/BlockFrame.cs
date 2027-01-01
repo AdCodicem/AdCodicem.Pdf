@@ -346,7 +346,7 @@ internal sealed class BlockFrame
     {
         var (orphans, widows) = (Box.Style.Text.Orphans, Box.Style.Text.Widows);
         var last = more > 0 ? flow.Count : flow.Count - 1;
-        var best = (int)Math.Min(last, (long)flow.Count + more - widows);
+        var best = Math.Min(last, flow.Count - (widows - more));
         var isBest = best >= orphans;
 
         if (isBest)
@@ -457,8 +457,8 @@ internal sealed class BlockFrame
                 height = LayoutUnit.Shorter(height, LayoutUnit.Longer(least, room - _clonedTop + (least - end)));
             }
 
-            // Nothing but margins, it has room wherever they put it: they come to an end where the page does.
-            if (_clonedTop + height > room && !(height == LayoutUnit.Zero && flow.IsOpen))
+            // With no height it has room wherever the margins put it: they come to an end where the page does.
+            if (height > LayoutUnit.Zero && _clonedTop + height > room)
             {
                 if (_from is null)
                 {

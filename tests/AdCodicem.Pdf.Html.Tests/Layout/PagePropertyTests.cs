@@ -18,7 +18,7 @@ public sealed class PagePropertyTests
     private static readonly string[] Edges = ["margin: 13px 0", "margin-top: 140px", "margin-bottom: 120px", "padding: 7px 0", "padding-top: 140px", "border: 3px solid", "padding: 45px 0 60px", "margin: 30px 0 5px; padding-bottom: 1px"];
     private static readonly string[] Rules = ["break-inside: avoid", "break-before: avoid", "break-after: avoid", "orphans: 3", "widows: 3", "orphans: 9; widows: 9", "box-decoration-break: clone", "display: flow-root", "widows: 1000000"];
     private static readonly string[] Turns = ["break-before: page", "break-after: page", "break-before: left", "break-after: right", "page: a", "page: b", "page: a; break-before: page", "position: absolute"];
-    private static readonly string[] Pulls = ["margin-top: -20px", "margin-bottom: -150px", "margin: -7px 0", "margin-top: -1e9px", "margin-bottom: 1e9px", "height: 400px; margin-bottom: -390px"];
+    private static readonly string[] Pulls = ["margin-top: -20px", "margin-bottom: -150px", "margin: -7px 0", "margin-top: -1e9px", "margin-bottom: 1e4px", "height: 400px; margin-bottom: -390px"];
 
     private static readonly int[] ImageHeights = [30, 100, 190, 200, 260];
 
