@@ -86,6 +86,38 @@ public sealed class PaginatorTests
     public void A_line_under_a_marker_higher_than_pages_comes_to_an_end(string style) =>
         new PageBench().PagesOf($"<div data-marker='line-height: 300px' style='display: list-item; list-style-type: decimal; {style}'>x</div>").Should().HaveCount(16);
 
+    /// <summary>The page ends before all the blocks that start where a margin in them puts them, wherever they were before it.</summary>
+    [Theory]
+    [InlineData("<div id=a style='margin-top: 10px'><div id=e style='margin-top: 30px'></div><img id=g style='display: block; height: 80px'></div>", " | a 0 80, e 0 0, g 0 80")]
+    [InlineData("<div id=a style='margin-top: 10px'><div id=b><div id=e style='margin-top: 30px'></div><img id=g style='display: block; height: 80px'></div></div>", " | a 0 80, b 0 80, e 0 0, g 0 80")]
+    [InlineData("<div id=f style='break-inside: avoid; padding-bottom: 60px'><div id=c style='height: 20px'><div id=e style='margin-top: 30px'></div></div></div>", " | f 0 80, c 0 20, e 0 0")]
+    public void A_page_ends_before_the_blocks_that_a_margin_in_them_moves(string body, string pages)
+    {
+        var bench = new PageBench();
+
+        bench.SayAll(body).Should().Be(pages);
+        bench.Findings.Should().BeEmpty();
+    }
+
+    /// <summary>The marker of a list item with no line is what that of the one around it stands on, and moves it down as a line would be.</summary>
+    [Fact]
+    public void A_marker_with_no_line_is_moved_down_by_that_of_the_list_item_around() =>
+        PageBench.Say("<div data-marker='line-height: 80px' style='display: list-item; list-style-type: decimal'><div id=a data-marker='line-height: 30px' style='display: list-item; list-style-type: decimal; min-height: 110px'></div></div>")
+            .Should().Be("a 25 75 | a 0 35");
+
+    /// <summary>A page lower than what a marker moves the one in it by has both, and the next what is left.</summary>
+    [Fact]
+    public void A_marker_on_a_page_lower_than_it_is_not_on_the_next() =>
+        new PageBench { HeightOf = _ => 7 }.SayAll("<div id=o data-marker='line-height: 80px' style='display: list-item; list-style-type: decimal'><div id=a data-marker='line-height: 30px' style='display: list-item; list-style-type: decimal'></div></div>")
+            .Should().Be("o 0 7, a 25 0" + string.Concat(Enumerable.Repeat(" | o 0 7, a 0 7", 4)) + " | o 0 2, a 0 2");
+
+    /// <summary>A line may be lower than its letters, and what is left of it on a page have no baseline for the marker to stand on.</summary>
+    [Theory]
+    [InlineData(3)]
+    [InlineData(6)]
+    public void A_line_lower_than_its_letters_under_a_high_marker_comes_to_an_end(int height) =>
+        new PageBench().PagesOf($"<div style='box-decoration-break: clone; padding-bottom: 70px'><div data-marker='line-height: 80px' style='display: list-item; list-style-type: decimal; font-size: 10px; line-height: {height}px'>a</div></div>").Should().HaveCountLessThan(12);
+
     /// <summary>A page that has room for more than the one a block starts on has what is left of it, and no more.</summary>
     [Fact]
     public void A_block_cut_to_a_height_goes_on_where_it_stopped_on_a_page_that_is_higher() =>
@@ -187,6 +219,8 @@ public sealed class PaginatorTests
     [InlineData("<div style='padding: 10px 0; box-decoration-break: clone'><div id=a style='padding: 42px 0; height: 80px; box-decoration-break: clone'></div></div>", "a 10 80 | a 10 80 | a 10 4")]
     [InlineData("<div style='padding-top: 10px'><div id=a style='padding: 70px 0 25px; height: 10px; box-decoration-break: clone'></div></div>", "a 10 90 | a 0 85")]
     [InlineData("<div id=z>x</div><div data-marker='line-height: 200px' style='display: list-item; list-style-type: decimal'><div id=a style='height: 1px; line-height: 1px; overflow: hidden'>x</div></div>", "z 0 20 | a 0 1 | ")]
+    [InlineData("<div id=a style='height: 99.5px; overflow: hidden'></div><img id=g style='display: block; height: 1px'><div id=z>z</div>", "a 0 99.5 | g 0 1, z 1 20")]
+    [InlineData("<div id=p style='height: 20px'><div id=a style='height: 99.5px; overflow: hidden'></div><img id=g style='display: block; height: 1px'></div>", "p 0 20, a 0 99.5 | p 0 0, g 0 1")]
     public void What_just_fits_is_on_the_page(string body, string pages) => PageBench.Say(body).Should().Be(pages);
 
     /// <summary>A margin above the document that takes a page does so once, whatever asks for another page.</summary>
