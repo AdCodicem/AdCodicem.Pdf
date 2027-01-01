@@ -7,30 +7,37 @@ namespace AdCodicem.Pdf.Benchmarks;
 
 /// <summary>Measures what reading a stylesheet costs: its tokens alone, which allocate nothing, then its rules and declarations; then what finding the rules of a document's elements does.</summary>
 /// <remarks>
-/// The stylesheet is the one of a source of the corpus, the largest it has, alone as most templates have it, and a hundred times over, the
-/// size of a framework's.
+/// The stylesheet is the one of a source of the corpus, the largest it has, with its own document, as most templates have it; or Bootstrap's, over the body of
+/// that document a hundred times, its tables given the classes of Bootstrap's.
 /// </remarks>
 [MemoryDiagnoser]
 public class CssBenchmarks
 {
-    private static readonly CssSource Source = new("report-fr.html");
+    private const string Report = "report-fr.html";
+    private const string Bootstrap = "bootstrap.css";
+    private static readonly CssSource Source = new(Report);
     private readonly List<CssMatch> _matches = [];
     private string _text = string.Empty;
     private ElementTree _tree = null!;
     private CssRuleIndex _index = null!;
     private CssSelectorMatcher _matcher = null!;
 
-    /// <summary>Gets or sets how many times over the stylesheet is.</summary>
-    [Params(1, 100)]
-    public int Copies { get; set; }
+    /// <summary>Gets or sets the stylesheet.</summary>
+    [Params(Report, Bootstrap)]
+    public string Sheet { get; set; } = Report;
 
     [GlobalSetup]
     public void Setup()
     {
-        var html = File.ReadAllText(Path.Combine(Corpus.Root, "sources", "report-fr.html"));
-        var start = html.IndexOf("<style>", StringComparison.Ordinal) + "<style>".Length;
-        var style = html[start..html.IndexOf("</style>", StringComparison.Ordinal)];
-        _text = new StringBuilder().Insert(0, style, Copies).ToString();
+        var sources = Path.Combine(Corpus.Root, "sources");
+        var html = File.ReadAllText(Path.Combine(sources, Report));
+        _text = Between("<style>", "</style>");
+
+        if (Sheet == Bootstrap)
+        {
+            _text = File.ReadAllText(Path.Combine(sources, "third-party", "bootstrap", Bootstrap));
+            html = new StringBuilder("<!DOCTYPE html>").Insert("<!DOCTYPE html>".Length, Between("<body>", "</body>").Replace("<table", "<table class='table table-striped'", StringComparison.Ordinal), 100).ToString();
+        }
 
         using var tokens = CssTokenList.Read(_text);
         Console.WriteLine($"// {_text.Length} characters, {tokens.Count} tokens");
@@ -56,6 +63,12 @@ public class CssBenchmarks
 
         _matcher = new CssSelectorMatcher(_tree, selectors, int.MaxValue, SilentCssReport.Instance);
         Console.WriteLine($"// {_tree.Count} elements, {count} selectors, {Match()} matches");
+
+        string Between(string start, string end)
+        {
+            var from = html.IndexOf(start, StringComparison.Ordinal) + start.Length;
+            return html[from..html.IndexOf(end, from, StringComparison.Ordinal)];
+        }
     }
 
     /// <summary>Reads the tokens, and keeps none.</summary>
