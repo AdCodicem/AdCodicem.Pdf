@@ -908,7 +908,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// An HTML document, or one of its sections, has more elements and attributes than <see cref="Html.PdfRenderLimits.MaxNodes"/>, those HTML adds to what was
-    /// written counted: what comes after is not read. Warning, once for each part that has, at its start.
+    /// written counted, or more comments: what comes after is not read. Warning, once for each part that has, at its start.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitNodes = Known(PdfDiagnosticCodes.LimitNodes);

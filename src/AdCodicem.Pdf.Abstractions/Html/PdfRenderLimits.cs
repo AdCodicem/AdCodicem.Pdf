@@ -47,11 +47,12 @@ public sealed record PdfRenderLimits
     } = 32 * 1024 * 1024;
 
     /// <summary>
-    /// Gets how many elements and attributes a document may have, or each of its sections where it is given in sections; 1,000,000 by default. What comes
-    /// after is not read, and <see cref="Diagnostics.PdfDiagnosticCode.LimitNodes"/> reported.
+    /// Gets how many elements and attributes a document may have, or each of its sections where it is given in sections, and how many comments beside them;
+    /// 1,000,000 by default. What comes after is not read, and <see cref="Diagnostics.PdfDiagnosticCode.LimitNodes"/> reported.
     /// </summary>
     /// <remarks>
     /// Those HTML adds count too: where <c>&lt;b&gt;</c> is not closed, each paragraph after it has one of its own. So a short document can ask for millions.
+    /// Comments are counted apart: a document may have as many of them as of the others.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxNodes

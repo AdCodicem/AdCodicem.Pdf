@@ -11,7 +11,7 @@ and set where no ordinary document comes near.
 | Limit | Default | What it bounds | When it is reached | Code |
 |---|---|---|---|---|
 | `MaxDocumentLength` | 33,554,432 | The length of a document, or of each of its sections: characters of a text, bytes of a file or a stream | What comes after is not read | `limit.document-length` |
-| `MaxNodes` | 1,000,000 | The elements and attributes of a document, or of each of its sections, [those HTML adds](#elements-html-adds) counted | What comes after is not read | `limit.nodes` |
+| `MaxNodes` | 1,000,000 | The elements and attributes of a document, or of each of its sections, [those HTML adds](#elements-html-adds) counted; and, apart, its comments | What comes after is not read | `limit.nodes` |
 | `MaxBoxDepth` | 512 | How deep elements are nested, `html` being the first level and `body` the second | The elements too deep are laid out side by side, under the last allowed | `limit.box-depth` |
 | `MaxPages` | 100,000 | The pages of a document | What comes after the last page is left out | `limit.pages` |
 | `MaxSelectorMatchingSteps` | 50,000,000 | [What matching the selectors takes](api/AdCodicem.Pdf.Html.PdfRenderLimits.md#AdCodicem_Pdf_Html_PdfRenderLimits_MaxSelectorMatchingSteps) of a document's stylesheets: `:has()` asks for the most | Selectors with a combinator or others in them match nothing from there on, and none does past twice as many steps | `limit.selector-cost` |

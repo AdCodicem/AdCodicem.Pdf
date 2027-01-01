@@ -2,6 +2,8 @@ using System.Runtime.InteropServices;
 using AngleSharp;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
+using AngleSharp.Html.Parser;
+using AngleSharp.Html.Parser.Tokens;
 using AngleSharp.Html.Parser.Tokens.Struct;
 using AngleSharp.Mathml.Dom;
 using AngleSharp.Svg.Dom;
@@ -9,14 +11,15 @@ using AngleSharp.Text;
 
 namespace AdCodicem.Pdf.Html.Parsing;
 
-/// <summary>Counts the elements and the attributes the parser makes, and stops it past the most allowed; those it makes do nothing of their own.</summary>
+/// <summary>Counts the elements and the attributes the parser makes, and the comments, and stops it past the most allowed; those it makes do nothing of their own.</summary>
 /// <remarks>
 /// The length of a document does not bound them: after a <c>&lt;b&gt;</c> that is not closed, each paragraph starts with a copy of it, and so for hundreds of
 /// them (HTML Standard, 13.2.4.3, The list of active formatting elements). The parser makes most elements through the factories of its context, which this is, copies
 /// among them, and says which it makes of a tag, those the factories do not see among them: each is counted once. It does neither for a fragment, where the
-/// factories are its own and an <c>svg</c> is told by nothing: so a section is read as a document (<see cref="DocumentReader"/>).
+/// factories are its own and an <c>svg</c> is told by nothing: so a section is read as a document (<see cref="DocumentReader"/>). Where the parser starts again, at a
+/// <c>meta</c> that names another encoding, what it read before counts still.
 /// </remarks>
-/// <param name="limit">The most elements and attributes of a part of the document.</param>
+/// <param name="limit">The most elements and attributes of a part of the document, and the most comments.</param>
 internal sealed class NodeBudget(int limit)
     : IElementFactory<Document, HtmlElement>, IElementFactory<Document, SvgElement>, IElementFactory<Document, MathElement>
 {
@@ -28,7 +31,11 @@ internal sealed class NodeBudget(int limit)
     /// <summary>The most attributes an HTML element of each name was written with: what a copy of one may have, which the factory is not told. None is made of another element.</summary>
     private readonly Dictionary<string, int> _attributes = new(StringComparer.Ordinal);
 
+    /// <summary>The characters of the shortest comment, <c>&lt;!&gt;</c> or <c>&lt;?&gt;</c>; only the last of a document may lack its end.</summary>
+    private const int ShortestComment = 3;
+
     private long _count;
+    private long _comments;
     private IElement? _made;
     private int _copied;
 
@@ -48,7 +55,7 @@ internal sealed class NodeBudget(int limit)
     /// <summary>Ends a part of the document, and lets go of it.</summary>
     public void Reset()
     {
-        (_count, _made, _copied, _tag, Document) = (0, null, 0, default, null);
+        (_count, _comments, _made, _copied, _tag, Document) = (0, 0, null, 0, default, null);
         _attributes.Clear();
         _html.Clear();
     }
@@ -81,6 +88,24 @@ internal sealed class NodeBudget(int limit)
         if (element is HtmlElement && _tag.Position.Equals(position) && _tag.Attributes > _attributes.GetValueOrDefault(element.LocalName))
         {
             _attributes[element.LocalName] = _tag.Attributes;
+        }
+    }
+
+    /// <summary>Gives whether a document may have more comments than allowed: one that is shorter has no need of <see cref="AddToken"/>.</summary>
+    /// <param name="length">The length of the document.</param>
+    public bool MayHaveTooManyComments(long length) => length > (long)limit * ShortestComment;
+
+    /// <summary>
+    /// Counts a comment, which the parser makes a node of, and another of the text after it. They are apart from the elements, so that whether they are counted
+    /// changes nothing for a document with few of them.
+    /// </summary>
+    /// <param name="token">What was read.</param>
+    /// <param name="range">Where it is.</param>
+    public void AddToken(HtmlToken token, TextRange range)
+    {
+        if (token.Type == HtmlTokenType.Comment && ++_comments > limit)
+        {
+            throw new SpentException();
         }
     }
 

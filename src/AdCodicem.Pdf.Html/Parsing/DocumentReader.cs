@@ -20,29 +20,17 @@ internal sealed class DocumentReader
     private readonly NodeBudget _budget;
     private readonly HtmlParser _parser;
 
+    /// <summary>One that counts the comments, which costs a token more for each of a document.</summary>
+    private readonly Lazy<HtmlParser> _countingParser;
+
     /// <summary>Makes a reader for one render.</summary>
     /// <param name="guard">The limits, and what is told when one is reached.</param>
     public DocumentReader(LimitGuard guard)
     {
         _guard = guard;
         _budget = new NodeBudget(guard.Limits.MaxNodes);
-        _parser = new HtmlParser(
-            new HtmlParserOptions
-            {
-                // Scripts are not run, so the content of a noscript is the document's.
-                IsScripting = false,
-                IsKeepingSourceReferences = true,
-
-                // Its lines and its columns stop being right at 65,536: SourceLines has them of the index.
-                DisableElementPositionTracking = true,
-                SkipComments = true,
-                OnCreated = _budget.AddElement,
-                ShouldEmitAttribute = _budget.AddAttribute,
-
-                // One more than allowed, so that what is too deep is seen where it is (DocumentPart.Depth), and never so few that a section is beside its body.
-                MaximumDepth = (int)Math.Clamp((long)guard.Limits.MaxBoxDepth + 1, 3, int.MaxValue),
-            },
-            BrowsingContext.New(_budget.Configure()));
+        _parser = NewParser(countsComments: false);
+        _countingParser = new Lazy<HtmlParser>(() => NewParser(countsComments: true), LazyThreadSafetyMode.None);
     }
 
     /// <summary>Reads a source, a part at a time, each of which its caller is done with before the next is read.</summary>
@@ -84,6 +72,31 @@ internal sealed class DocumentReader
         }
     }
 
+    private HtmlParser NewParser(bool countsComments) => new(
+        new HtmlParserOptions
+        {
+            // Scripts are not run, so the content of a noscript is the document's.
+            IsScripting = false,
+            IsKeepingSourceReferences = true,
+
+            // Its lines and its columns stop being right at 65,536: SourceLines has them of the index.
+            DisableElementPositionTracking = true,
+
+            // Of their text alone: the parser makes a node of each all the same.
+            SkipComments = true,
+            OnToken = countsComments ? _budget.AddToken : null,
+            OnCreated = _budget.AddElement,
+            ShouldEmitAttribute = _budget.AddAttribute,
+
+            // One more than allowed, so that what is too deep is seen where it is (DocumentPart.Depth), and never so few that a section is beside its body.
+            MaximumDepth = (int)Math.Clamp((long)_guard.Limits.MaxBoxDepth + 1, 3, int.MaxValue),
+        },
+        BrowsingContext.New(_budget.Configure()));
+
+    /// <summary>Gives the parser for a document: the one that counts comments where its length leaves room for too many.</summary>
+    /// <param name="length">Its length, in characters, or in bytes, of which each of these characters takes one or more.</param>
+    private HtmlParser ParserOf(long length) => _budget.MayHaveTooManyComments(length) ? _countingParser.Value : _parser;
+
     private static DocumentPart PartOf(IHtmlDocument document, string source) => new(document.ChildNodes, source, new SourceLines(() => document.Source.Text, SourceLines.HtmlEnds), document.CharacterSet ?? string.Empty);
 
     private async Task<DocumentPart> ReadSectionAsync(string? section, int number, string lead, CancellationToken cancellationToken)
@@ -102,7 +115,7 @@ internal sealed class DocumentReader
     {
         try
         {
-            return await _parser.ParseDocumentAsync(text, cancellationToken).ConfigureAwait(false);
+            return await ParserOf(text.Length).ParseDocumentAsync(text, cancellationToken).ConfigureAwait(false);
         }
         catch (NodeBudget.SpentException)
         {
@@ -148,9 +161,12 @@ internal sealed class DocumentReader
     {
         var capped = new CappedStream(stream, _guard.Limits.MaxDocumentLength);
 
+        // One that says less than it gives, as a file that grows, is read by the parser that does not count: it is the application's.
+        var length = stream.CanSeek ? stream.Length : _guard.Limits.MaxDocumentLength;
+
         try
         {
-            var document = await _parser.ParseDocumentAsync(capped, cancellationToken).ConfigureAwait(false);
+            var document = await ParserOf(length).ParseDocumentAsync(capped, cancellationToken).ConfigureAwait(false);
             ReportLength(capped.IsCut, "bytes", part);
             return document;
         }
@@ -208,7 +224,7 @@ internal sealed class DocumentReader
             PdfDiagnosticCode.LimitNodes,
             nameof(PdfRenderLimits.MaxNodes),
             limit,
-            string.Create(CultureInfo.InvariantCulture, $"The document, or a section of it, has more than {limit} elements and attributes: what comes after is not read."),
+            string.Create(CultureInfo.InvariantCulture, $"The document, or a section of it, has more than {limit} elements and attributes, or comments: what comes after is not read."),
             new HtmlLocation(part, 1, 1));
     }
 }

@@ -1,6 +1,7 @@
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Parsing;
+using AdCodicem.Pdf.Html.Rendering;
 
 namespace AdCodicem.Pdf.Html.Tests;
 
@@ -102,6 +103,92 @@ public class DocumentLimitTests
             cut.Lines().Should().Equal(lines);
             Reported(cut, PdfDiagnosticCode.LimitNodes, "*PdfRenderLimits.MaxNodes *").Location.Should().Be(new HtmlLocation(part, 1, 1));
         }
+    }
+
+    /// <param name="comment">A comment, or what HTML reads as one.</param>
+    [Theory]
+    [InlineData("<!>")]
+    [InlineData("<?>")]
+    [InlineData("<!-->")]
+    [InlineData("<!--a-->")]
+    [InlineData("</ >")]
+    [InlineData("<![CDATA[a]]>")]
+    public async Task Comments_past_the_limit_and_what_follows_are_not_read(string comment)
+    {
+        foreach (var inHead in new[] { false, true })
+        {
+            var text = (inHead ? comment : string.Empty) + "<p>a" + string.Concat(Enumerable.Repeat(comment, inHead ? 7 : 8)) + "b";
+
+            foreach (var (source, part) in Sources(text))
+            {
+                var all = await Rendered.Of(source(string.Empty), options => options.Limit(limits => limits.CapNodes(8)).ThrowOnLimit());
+                var cut = await Rendered.Of(source(comment), options => options.Limit(limits => limits.CapNodes(8)));
+
+                all.Lines().Should().Equal("ab");
+                cut.Lines().Should().Equal("a");
+                Reported(cut, PdfDiagnosticCode.LimitNodes, "*comments*PdfRenderLimits.MaxNodes *").Location.Should().Be(new HtmlLocation(part, 1, 1));
+            }
+        }
+
+        (Func<string, HtmlSource> Of, string Part)[] Sources(string text) =>
+        [
+            (more => HtmlSource.FromText(Insert(text, more)), "document"),
+            (more => HtmlSource.FromStream(() => new MemoryStream(Encoding.UTF8.GetBytes(Insert(text, more)))), "document"),
+            (more => HtmlSource.FromStream(() => new TrickleStream(Encoding.UTF8.GetBytes(Insert(text, more)))), "document"),
+            (more => HtmlSource.FromStream(() => new MemoryStream(Encoding.Unicode.GetBytes(Insert(text, more))), Encoding.Unicode), "document"),
+            (more => HtmlSource.FromSections(string.Empty, [Insert(text, more)]), "section 1"),
+        ];
+
+        static string Insert(string text, string more) => text[..^1] + more + text[^1];
+    }
+
+    [Fact]
+    public async Task Comments_are_counted_apart_from_elements_and_for_each_section()
+    {
+        // Four elements and an attribute, and five comments.
+        const string Section = "<p>a<i b>c</i><!><!><!><!><!>";
+
+        var rendered = await Rendered.Of(HtmlSource.FromSections(string.Empty, [Section, Section]), options => options.Limit(limits => limits.CapNodes(6)).ThrowOnLimit());
+
+        rendered.Lines().Should().Equal("ac", "ac");
+    }
+
+    [Theory]
+    [InlineData(8, 24, false)]
+    [InlineData(8, 25, true)]
+    [InlineData(int.MaxValue, int.MaxValue, false)]
+    public void Comments_are_counted_where_there_is_room_for_too_many(int limit, int length, bool mayHave) => new NodeBudget(limit).MayHaveTooManyComments(length).Should().Be(mayHave);
+
+    [Fact]
+    public async Task A_short_stream_that_says_its_length_has_no_comment_counted()
+    {
+        var html = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("<p>a</p>", 20_000)));
+        await AllocatedFor(new MemoryStream(html));
+
+        var said = await AllocatedFor(new MemoryStream(html));
+        var unsaid = await AllocatedFor(new UnsizedStream(html));
+
+        (said + (20_000 * 3 * 24)).Should().BeLessThan(unsaid, "each tag and text read makes an object more where comments are counted");
+
+        static async Task<long> AllocatedFor(Stream stream)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+
+            await foreach (var part in new DocumentReader(new LimitGuard(new PdfRenderOptions(), new RenderFindings(1))).ReadAsync(HtmlSource.FromStream(() => stream), TestContext.Current.CancellationToken))
+            {
+                part.Nodes.Should().NotBeEmpty();
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+    }
+
+    [Fact]
+    public async Task A_long_document_of_comments_stops_at_the_limit_by_default()
+    {
+        var rendered = await Rendered.Of(string.Concat(Enumerable.Repeat("a<!-->", 1_100_000)));
+
+        rendered.Result.Report.Contains(PdfDiagnosticCode.LimitNodes).Should().BeTrue();
     }
 
     [Fact]
@@ -365,8 +452,14 @@ public class DocumentLimitTests
         return finding;
     }
 
+    /// <summary>Does not say its length, as that of a network does not.</summary>
+    private class UnsizedStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override bool CanSeek => false;
+    }
+
     /// <summary>Gives a byte a read, as a network may.</summary>
-    private sealed class TrickleStream(byte[] bytes) : MemoryStream(bytes)
+    private sealed class TrickleStream(byte[] bytes) : UnsizedStream(bytes)
     {
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => base.ReadAsync(buffer[..Math.Min(buffer.Length, 1)], cancellationToken);
     }

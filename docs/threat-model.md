@@ -1302,6 +1302,7 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
 - **What is read is bounded** by `PdfRenderLimits.MaxDocumentLength`, for a document or each of its sections: a text is cut, and a stream read no further (`DocumentReader`, `CappedStream`).
 - **What is made of it is bounded** by `PdfRenderLimits.MaxNodes`, since the length is no bound: HTML has the elements left open copied in each block after them, with their attributes, so that 60 KB ask for two
   million elements. Elements and attributes are counted as the parser makes them, and stop it (`NodeBudget`); a section is read as a document, where none escapes the count.
+  Comments are counted too, apart, each being a node that splits the text around it: only in a document long enough to have too many, as counting them makes an object of each thing read (`DocumentReader`).
 - **The elements do nothing of their own**: AngleSharp's resolve their addresses as they are made, open the documents that frames hold, and look through all the options of a choice at each
   one more, whatever is switched off. `NodeBudget` makes plain ones, with the same name and attributes, but for the four it has to make of AngleSharp's types, `html`, `head`, `body` and `table`, which do none of it. Those
   AngleSharp makes without asking, `meta`, `script`, `form`, `noscript`, `template`, and those of SVG and MathML, do none of it either; the address of a `frame`, which would, is left out as it is read.
@@ -1312,8 +1313,7 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
   resource, in printable ASCII and cut at 127 characters (`AddressQuote`), and at most the code points its fonts lack (`ScriptFinder`). Why a file could not be opened is not said, since the system's message has the server's path.
 - **Cancellation is seen** once for each page and every 4,096 nodes (`RenderOperation`).
 
-Open until M12.1 closes: comments are counted by nothing, and each leaves the text around it in two nodes, so that 32 MB of them take 2 GB (#1524). Open until M12.2 closes: a word is held whole while it is measured,
-and one of 32 million characters takes 5 GB.
+Open until M12.2 closes: a word is held whole while it is measured, and one of 32 million characters takes 5 GB.
 
 `DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these, and for the resources `HtmlResourceAddressTests`, `AddressResolverTests`, `FolderPlaceTests`, `DataDecoderTests` and `ResourceLoadingTests`.
 
