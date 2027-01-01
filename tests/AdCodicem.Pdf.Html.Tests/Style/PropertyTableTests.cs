@@ -32,7 +32,7 @@ public partial class PropertyTableTests
     public void A_property_takes_every_value_of_its_grammar_and_reads_back_what_it_writes(string name)
     {
         var property = PropertyTable.Find(name)!;
-        var bench = new StyleBench();
+        var bench = new StyleBench(isOfPage: property is LonghandProperty { Group: StyleGroupId.Sheet });
 
         Prop.ForAll(
             Gen.Choose(int.MinValue, int.MaxValue).ToArbitrary(),

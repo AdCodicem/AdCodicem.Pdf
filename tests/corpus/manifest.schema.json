@@ -847,6 +847,7 @@
               "css.value-unsupported",
               "css.invalid-at-computed-value-time",
               "css.custom-property-cycle",
+              "layout.page-adjusted",
               "resource.refused",
               "resource.not-found",
               "resource.failed",

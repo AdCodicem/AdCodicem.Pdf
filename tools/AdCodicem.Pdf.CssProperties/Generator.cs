@@ -336,6 +336,7 @@ internal static partial class Generator
         "border" => "Borders and outlines.",
         "background" => "Backgrounds.",
         "effect" => "What a box is painted through: its opacity, its shadows, its transformation.",
+        "sheet" => "The sheet of a page, which <c>@page</c> alone sets.",
         "page" => "Breaks, pages, columns and footnotes.",
         "flex" => "Flexible boxes, grids and alignment.",
         "content" => "Generated content, counters, named strings and bookmarks.",

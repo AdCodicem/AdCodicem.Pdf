@@ -6,10 +6,10 @@ namespace AdCodicem.Pdf.Documents;
 public sealed record PdfPageSize
 {
     /// <summary>The least side a page has, in points: what readers take (ISO 32000-1, Annex C).</summary>
-    private const double Least = 3;
+    internal const double Least = 3;
 
     /// <summary>The greatest side a page has, in points: 200 inches, what readers take (ISO 32000-1, Annex C).</summary>
-    private const double Greatest = 14_400;
+    internal const double Greatest = 14_400;
 
     /// <summary>Gives a size.</summary>
     /// <param name="width">The width, in points, from 3 to 14,400.</param>

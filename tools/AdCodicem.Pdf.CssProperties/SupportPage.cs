@@ -8,6 +8,9 @@ internal static class SupportPage
 {
     private const string NotYet = "Not yet";
 
+    /// <summary>The group of what <c>@page</c> alone takes.</summary>
+    private const string Sheet = "sheet";
+
     private const string Start = """
         ---
         title: CSS support
@@ -28,7 +31,7 @@ internal static class SupportPage
         | Not supported | It has no effect, and is reported |
 
         **Applied** says whether a render does something with it today. What is *not yet* applied is read and checked as the table says, and the page is drawn as if it were not there,
-        which no report says. Of `@page`, neither the selectors nor what is in the rule is checked yet, but for its syntax.
+        which no report says.
 
         What is not supported never stops a render: it is a finding of the [report](diagnostics.md#codes-a-stylesheet-reports), once for each place a render comes to, or
         for the `style` attributes with the same text, and the rest applies. Nothing but a fault of syntax is said of what a condition leaves out, such as the rules for screens, and nothing of the `style` of what is in an element that is not
@@ -50,10 +53,9 @@ internal static class SupportPage
         var logical = file.Logical.ToDictionary(property => property.Name, StringComparer.Ordinal);
         List<(string Name, string Row)> rows = [];
 
-        foreach (var property in file.Longhands.Where(property => property.Status != "parsed"))
+        foreach (var property in file.Longhands.Where(property => property.Status != "parsed" && property.Group != Sheet))
         {
-            var isPartial = property.Status == "partial";
-            rows.Add((property.Name, $"{(isPartial ? $"Partial: {property.Note}. {Code(property.Grammar)}" : "Supported")} | {property.Applied ?? NotYet}"));
+            rows.Add((property.Name, RowOf(property)));
         }
 
         foreach (var property in file.Logical)
@@ -103,6 +105,14 @@ internal static class SupportPage
                 """);
 
         AddFeatures(text, "At-rules", "At-rule", file.AtRules, hasApplied: true);
+        text.Append("### What @page alone takes\n\n`@page` takes every property as well, those that have nothing to do with a page having no effect. These are its own: anywhere else, they are not supported.\n\n| Descriptor | What the engine reads | Applied |\n|---|---|---|\n");
+
+        foreach (var property in file.Longhands.Where(property => property.Group == Sheet).OrderBy(property => property.Name, StringComparer.Ordinal))
+        {
+            text.Append(CultureInfo.InvariantCulture, $"| {Link(property.Name, property.Spec)} | {RowOf(property)} |\n");
+        }
+
+        text.Append('\n');
         AddFeatures(text, "Selectors", "Selector", file.Selectors, hasApplied: true);
         text.Append("A list with a selector that is not supported is dropped with its rule, as a browser drops it, but for a few that browsers read, such as `:valid`, `:host` and `::part()`: these match nothing, and the rest of the list applies. In `:not()`, they drop the rule as well. In `:is()` and `:where()`, only the selector that is not supported is lost.\n\n");
         AddFeatures(text, "Selectors of pages", "Selector", file.PageSelectors, hasApplied: true);
@@ -112,6 +122,9 @@ internal static class SupportPage
 
         return text.Remove(text.Length - 1, 1).ToString();
     }
+
+    private static string RowOf(Longhand property) =>
+        $"{(property.Status == "partial" ? $"Partial: {property.Note}. {Code(property.Grammar)}" : "Supported")} | {property.Applied ?? NotYet}";
 
     private static void AddFeatures(StringBuilder text, string title, string header, List<Feature> features, bool hasApplied)
     {

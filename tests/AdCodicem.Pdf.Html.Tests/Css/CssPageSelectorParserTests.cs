@@ -3,7 +3,7 @@ using AdCodicem.Pdf.Html.Css;
 
 namespace AdCodicem.Pdf.Html.Tests.Css;
 
-/// <summary>What reads as the selectors of <c>@page</c> (CSS Paged Media 3, sections 4.2 to 4.4; CSS GCPM 4, section 3.1).</summary>
+/// <summary>What reads as the selectors of <c>@page</c> (CSS Paged Media 3, sections 4.2 to 4.4; CSS GCPM 3, section 3.1).</summary>
 public class CssPageSelectorParserTests
 {
     [Theory]

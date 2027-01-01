@@ -13,10 +13,10 @@ internal sealed class StyleBench
     private readonly RenderFindings _limits = new(100);
     private readonly DeclarationReader _reader;
 
-    internal StyleBench(string registrations = "", PdfRenderOptions? options = null, IFontMeasures? fonts = null)
+    internal StyleBench(string registrations = "", PdfRenderOptions? options = null, IFontMeasures? fonts = null, bool isOfPage = false)
     {
         Environment = new StyleEnvironment(new LimitGuard(options ?? PdfRenderOptions.Default, _limits), Findings);
-        _reader = new DeclarationReader(Findings);
+        _reader = new DeclarationReader(Findings, isOfPage: isOfPage);
 
         using var tree = CssParser.ParseStylesheet(registrations, new CssSource("registrations"), Findings);
 

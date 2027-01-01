@@ -17,7 +17,7 @@ The HTML engine reads more of CSS than a render applies: **the engine is in prog
 | Not supported | It has no effect, and is reported |
 
 **Applied** says whether a render does something with it today. What is *not yet* applied is read and checked as the table says, and the page is drawn as if it were not there,
-which no report says. Of `@page`, neither the selectors nor what is in the rule is checked yet, but for its syntax.
+which no report says.
 
 What is not supported never stops a render: it is a finding of the [report](diagnostics.md#codes-a-stylesheet-reports), once for each place a render comes to, or
 for the `style` attributes with the same text, and the rest applies. Nothing but a fault of syntax is said of what a condition leaves out, such as the rules for screens, and nothing of the `style` of what is in an element that is not
@@ -398,28 +398,38 @@ What the engine adds to CSS starts with `-adcp-`. There is none yet. Another eng
 | [`@supports`](https://drafts.csswg.org/css-conditional-3/#at-ruledef-supports) | Supported | Yes |
 | [`@font-face`](https://drafts.csswg.org/css-fonts-5/#at-font-face-rule) | Partial: What is in it is not read yet | Not yet |
 | [`@counter-style`](https://drafts.csswg.org/css-counter-styles-3/#at-ruledef-counter-style) | Partial: What is in it is not read yet | Not yet |
-| [`@page`](https://drafts.csswg.org/css-page-3/#at-ruledef-page) | Partial: What is in it is not read yet | Not yet |
-| [`@top-left-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left-corner) | Partial: What is in it is not read yet | Not yet |
-| [`@top-left`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left) | Partial: What is in it is not read yet | Not yet |
-| [`@top-center`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-center) | Partial: What is in it is not read yet | Not yet |
-| [`@top-right`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-right) | Partial: What is in it is not read yet | Not yet |
-| [`@top-right-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-right-corner) | Partial: What is in it is not read yet | Not yet |
-| [`@right-top`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-top) | Partial: What is in it is not read yet | Not yet |
-| [`@right-middle`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-middle) | Partial: What is in it is not read yet | Not yet |
-| [`@right-bottom`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-bottom) | Partial: What is in it is not read yet | Not yet |
-| [`@bottom-right-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-right-corner) | Partial: What is in it is not read yet | Not yet |
-| [`@bottom-right`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-right) | Partial: What is in it is not read yet | Not yet |
-| [`@bottom-center`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-center) | Partial: What is in it is not read yet | Not yet |
-| [`@bottom-left`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-left) | Partial: What is in it is not read yet | Not yet |
-| [`@bottom-left-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-left-corner) | Partial: What is in it is not read yet | Not yet |
-| [`@left-bottom`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-bottom) | Partial: What is in it is not read yet | Not yet |
-| [`@left-middle`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-middle) | Partial: What is in it is not read yet | Not yet |
-| [`@left-top`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-top) | Partial: What is in it is not read yet | Not yet |
-| [`@footnote`](https://drafts.csswg.org/css-gcpm-3/#footnote-area) | Partial: What is in it is not read yet | Not yet |
+| [`@page`](https://drafts.csswg.org/css-page-3/#at-ruledef-page) | Supported | Not yet |
+| [`@top-left-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left-corner) | Supported | Not yet |
+| [`@top-left`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left) | Supported | Not yet |
+| [`@top-center`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-center) | Supported | Not yet |
+| [`@top-right`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-right) | Supported | Not yet |
+| [`@top-right-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-right-corner) | Supported | Not yet |
+| [`@right-top`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-top) | Supported | Not yet |
+| [`@right-middle`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-middle) | Supported | Not yet |
+| [`@right-bottom`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-bottom) | Supported | Not yet |
+| [`@bottom-right-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-right-corner) | Supported | Not yet |
+| [`@bottom-right`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-right) | Supported | Not yet |
+| [`@bottom-center`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-center) | Supported | Not yet |
+| [`@bottom-left`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-left) | Supported | Not yet |
+| [`@bottom-left-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-left-corner) | Supported | Not yet |
+| [`@left-bottom`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-bottom) | Supported | Not yet |
+| [`@left-middle`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-middle) | Supported | Not yet |
+| [`@left-top`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-top) | Supported | Not yet |
 
 **Without effect**: `@-webkit-keyframes`, `@keyframes`
 
-**Not supported**: `@apply`, `@color-profile`, `@container`, `@contents`, `@custom-media`, `@custom-selector`, `@else`, `@environment-map`, `@font-feature-values`, `@font-palette-values`, `@function`, `@location`, `@mixin`, `@navigation`, `@position-try`, `@scope`, `@starting-style`, `@supports-condition`, `@view-transition`, `@when`
+**Not supported**: `@apply`, `@color-profile`, `@container`, `@contents`, `@custom-media`, `@custom-selector`, `@else`, `@environment-map`, `@font-feature-values`, `@font-palette-values`, `@footnote`, `@function`, `@location`, `@mixin`, `@navigation`, `@position-try`, `@scope`, `@starting-style`, `@supports-condition`, `@view-transition`, `@when`
+
+### What @page alone takes
+
+`@page` takes every property as well, those that have nothing to do with a page having no effect. These are its own: anywhere else, they are not supported.
+
+| Descriptor | What the engine reads | Applied |
+|---|---|---|
+| [`bleed`](https://drafts.csswg.org/css-page-3/#descdef-page-bleed) | Partial: nothing is drawn around the page yet. `auto` | Not yet |
+| [`marks`](https://drafts.csswg.org/css-page-3/#descdef-page-marks) | Partial: no mark is drawn yet. `none` | Not yet |
+| [`page-orientation`](https://drafts.csswg.org/css-page-3/#descdef-page-page-orientation) | Supported | Not yet |
+| [`size`](https://drafts.csswg.org/css-page-3/#descdef-page-size) | Supported | Not yet |
 
 ## Selectors
 
@@ -496,7 +506,7 @@ A list with a selector that is not supported is dropped with its rule, as a brow
 
 | Selector | Status | Applied |
 |---|---|---|
-| [`:first`](https://drafts.csswg.org/css-page-3/#first-pseudo) | Supported | Not yet |
+| [`:first`](https://drafts.csswg.org/css-page-3/#first-pseudo) | Supported: The first page of the document alone, as the specification has it: `:nth(1 of chapter)` is the first page of each chapter, where some print engines read `chapter:first` so | Not yet |
 | [`:left`](https://drafts.csswg.org/css-page-3/#left-right-first) | Supported | Not yet |
 | [`:right`](https://drafts.csswg.org/css-page-3/#left-right-first) | Supported | Not yet |
 | [`:blank`](https://drafts.csswg.org/css-page-3/#blank-pseudo) | Supported | Not yet |

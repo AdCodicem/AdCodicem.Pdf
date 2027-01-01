@@ -158,8 +158,9 @@ public class HostileCssTests
 
     private static string Families(int count) => string.Join(',', Enumerable.Range(0, count).Select(index => $"a{index}"));
 
-    /// <summary>A declaration of each property there is, with one value.</summary>
-    private static string All(string value) => string.Concat(Enumerable.Range(0, PropertyTable.LonghandCount).Select(index => $"{PropertyTable.Get((PropertyId)index).Name}:{value};"));
+    /// <summary>A declaration of each property an element has, with one value.</summary>
+    private static string All(string value) => string.Concat(
+        Enumerable.Range(0, PropertyTable.LonghandCount).Select(index => PropertyTable.GetLonghand((PropertyId)index)).Where(property => property.Group != StyleGroupId.Sheet).Select(property => $"{property.Name}:{value};"));
 
     private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
 
