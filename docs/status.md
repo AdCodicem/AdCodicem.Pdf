@@ -10,7 +10,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 - **Current milestone**: **M12 — HTML → PDF engine** (`docs/milestones/M12.md`), opened on 2027-01-01. The maintainer settled the frame of its public API that day
   (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, is in flight: its slices are [#1517] to [#1524], its adversarial review [#1525].
-  - **What is there**, on the branch of the milestone: the contract of the renderer, `IPdfRenderer`, in the abstractions; the package `AdCodicem.Pdf.Html`, whose `PdfRenderer` puts the text of a document
+    The first three have landed. **M12.2, layout, text and pagination**, is opened by what needs no CSS, its names settled: its slices are [#1535] to [#1546], its review [#1547].
+  - **What is there**: the contract of the renderer, `IPdfRenderer`, in the abstractions; the package `AdCodicem.Pdf.Html`, whose `PdfRenderer` puts the text of a document
     on pages, its headings, its bold and its italic with it, with no CSS yet; `AddPdfRenderer`; and the guards of a document's length, elements, depth and pages ([#1517]).
     Beside it, and not read by a render yet: CSS in tokens, rules and declarations ([#1518]), and selectors matched as Chromium matches them, under a guard of their own ([#1519]).
   - **The regression threshold** of the visual references (`tests/visual`): rendered at 150 dpi, a pixel differs when a channel is more than 2 of 255 away; at most 0.01 % of the
@@ -3058,3 +3059,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1519]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1519
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
 [#1525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1525
+[#1535]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1535
+[#1546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1546
+[#1547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1547

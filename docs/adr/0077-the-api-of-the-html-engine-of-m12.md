@@ -101,7 +101,9 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
 - The guards of the document, or of each of its sections, what comes after being left out: `MaxDocumentLength`, 32 M characters or bytes, and `MaxNodes`, 1,000,000 elements and attributes,
   `limit.nodes`, which the length does not bound. Of its CSS: `MaxImportDepth`, 8,
   `limit.import-depth`; `MaxCustomPropertyExpansion`, 65,536, `limit.custom-property-expansion`; `MaxSelectorMatchingSteps`, 50 million, `limit.selector-cost`;
-  `MaxTotalStylesheetLength`, 8,388,608 characters, `limit.stylesheet-total-length`: each stylesheet counts as often as it is named or imported, and one that goes past is left out whole. A file of
+  `MaxSelectorDepth`, 32, `limit.selector-depth`: how deep selectors and rules nest, what is deeper being left out;
+  `MaxTotalStylesheetLength`, 8,388,608, `limit.stylesheet-total-length`: the characters of a text, the bytes of what is loaded, which are counted before they are decoded; each stylesheet counts as
+  often as it is named or imported, and one that goes past is left out whole. A file of
   200 KB named a thousand times took 4.2 GB within every other guard; the largest framework measured, Tailwind 2 with its dark variants, has 6.1 million.
   Of its resources, those past a guard being left out whole: `MaxResourceCount`, 1,024; `MaxResourceLength`, 32 MB; `MaxTotalResourceLength`, 512 MB: a report of three hundred photographs needs
   no setting, and what a document can ask for is the application's own.
@@ -111,6 +113,15 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
 - `AddPdfRenderer` draws with the Liberation fonts where the application registered none.
 - `PdfRenderOptions.FindingCapacity` and `HtmlResourceOptions.Places`; `HtmlStylesheet.FromText` and `FromFile`; what the cases hold, `Html`, `Css`, `Path`, `Open`, `Encoding`, `Head`, `Sections`, `Prefix`,
   `Resolver`, `Reason` and `Length`; `PdfRenderReport.Empty`, `IsEmpty` and `WriteTo`; `PdfRenderLimits.Unbounded`; the section `Renderer` of the configuration.
+
+**M12.2's own names**, the maintainer's answers of the same day:
+
+- Hyphenation is a service, `IPdfHyphenator`, in `AdCodicem.Pdf.Abstractions`; `PdfHyphenator`, its patterns and `AddPdfHyphenator` are the package `AdCodicem.Pdf.Hyphenation`, which depends on the
+  abstractions alone. A renderer takes one by its options, `HyphenateWith(hyphenator)` / `HyphenateNothing`*: without one, `hyphens: auto` cuts a word at its soft hyphens only.
+- The package ships seven languages: French, American and British English, German in its 1996 orthography, Spanish, Italian and Dutch. Each file's license, read at a pinned commit, lets an MIT package
+  carry it with its notice. `AddPatterns(language, patterns)` adds or replaces a language, from a text in TeX's format; the record holds a `PdfLanguage`.
+- `PdfRenderOptions.ReservedCounterDigits`, 4, `ReserveCounterDigits(count)`: the width kept for a total known only at the end. A wider one is condensed into it, and reported.
+- `PdfRenderLimits.MaxLayoutPasses`, 4, `CapLayoutPasses(count)`: the last pass writes, and the references that did not settle are reported.
 
 ## Added here
 
