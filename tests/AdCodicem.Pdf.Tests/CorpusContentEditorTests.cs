@@ -23,7 +23,7 @@ public class CorpusContentEditorTests
     {
         Assert.SkipUnless(File.Exists(Corpus.PathOf(file)), $"{file} is remote and was not fetched for this run");
         using var document = new PdfReader(CorpusReadingTests.OptionsFor(Corpus.Get(file)) with { ThrowOnEncrypted = false }).Open(Corpus.PathOf(file));
-        var number = 0;
+        var (number, sections, rewritten) = (0, 0, 0);
 
         foreach (var (content, resources) in ContentsOf(document))
         {
@@ -33,9 +33,14 @@ public class CorpusContentEditorTests
             {
                 var sectioned = WithSections(content, seed);
                 var edited = EditedContent.Edit(sectioned, resources: resources);
+                sections += sectioned.AsSpan().IndexOf("\n/OC /R BDC\n"u8) >= 0 ? 1 : 0;
+                rewritten += edited is PdfContentEdited.Rewritten ? 1 : 0;
                 EditedContent.Difference(sectioned, edited, resources).Should().BeNull($"page {number}, sections {seed}");
             }
         }
+
+        // What is left as it is, or not understood, is compared with nothing.
+        rewritten.Should().BeGreaterThanOrEqualTo(sections - (sections / 4), $"{sections} of the contents edited have a section to take out");
     }
 
     /// <summary>Gives the content of the first pages, and the resources it names.</summary>

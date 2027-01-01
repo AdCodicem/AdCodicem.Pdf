@@ -16,6 +16,8 @@ public partial class MuPdfRenderRefereeTests
         "vendor/opf-format-corpus/pdfmaker7-powerpoint-va-cancer-database-course.pdf",
         "vendor/us-federal/docusign-pdfkit-gsa-sf30-contract-modification.pdf",
         "vendor/pdf-association/handwritten-compacted-syntax.pdf",
+        "documents/invoice/chromium-invoice-fr.pdf",
+        "vendor/uk-ogl/word2019-ccs-contract-schedule.pdf",
         "CROPPED",
     ];
 

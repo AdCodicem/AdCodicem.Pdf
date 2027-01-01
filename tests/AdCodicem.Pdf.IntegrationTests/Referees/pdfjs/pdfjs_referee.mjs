@@ -32,8 +32,8 @@
 //                     state it gives and the model the state belongs to, each null where pdf.js says nothing of it
 //   drawn             the first page as it is drawn on a screen and as it is printed, each a hash of its pixels
 //
-// render LIST         draws each page LIST names, a line each - the document, the page from 0, and the PNG file to write, parted by
-//                     tabs -, at 150 dpi, its annotations with it
+// render LIST         draws each page LIST names, a line each - the document, the page from 0, the PNG file to write, and what it is drawn
+//                     for, display or print, parted by tabs -, at 150 dpi, its annotations with it
 import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { AnnotationMode, getDocument, OPS, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -432,11 +432,11 @@ async function answer(command, file) {
   }
 }
 
-async function render(document, page, target) {
+async function render(document, page, target, intent) {
   const drawn = await document.getPage(page + 1);
   const viewport = drawn.getViewport({ scale: 150 / 72 });
   const { canvas, context } = document.canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
-  await drawn.render({ canvas, canvasContext: context, viewport, annotationMode: AnnotationMode.ENABLE }).promise;
+  await drawn.render({ canvas, canvasContext: context, viewport, intent, annotationMode: AnnotationMode.ENABLE }).promise;
   await writeFile(target, canvas.toBuffer("image/png"));
   return { width: canvas.width, height: canvas.height };
 }
@@ -445,7 +445,7 @@ const [name, ...operands] = process.argv.slice(2);
 const lines = name === "render" ? (await readFile(operands[0], "utf8")).split("\n").filter(Boolean).map((line) => line.split("\t")) : null;
 const files = lines?.map(([file]) => file) ?? operands;
 let asked = 0;
-const command = lines ? (document) => render(document, Number(lines[asked][1]), lines[asked][2]) : commands[name];
+const command = lines ? (document) => render(document, Number(lines[asked][1]), lines[asked][2], lines[asked][3]) : commands[name];
 
 if (command === undefined || files.length === 0) {
   process.stderr.write(`usage: pdfjs_referee.mjs <${Object.keys(commands).join("|")}> <file>... | render <list>\n`);

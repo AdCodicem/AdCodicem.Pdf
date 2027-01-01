@@ -111,10 +111,16 @@ public sealed class PdfJsReferee(PdfJsRefereeContainer container)
     /// <summary>Draws pages as PNG files at 150 dpi, with their annotations, in one run.</summary>
     /// <param name="list">A file of the output directory to list them in.</param>
     /// <param name="pages">The document, the page and the file to write of each.</param>
-    public async Task RenderAsync(string list, params (string Document, int Page, string Target)[] pages)
+    public Task RenderAsync(string list, params (string Document, int Page, string Target)[] pages) =>
+        RenderAsync(list, [.. pages.Select(static page => (page.Document, page.Page, page.Target, false))]);
+
+    /// <summary>Draws pages as <see cref="RenderAsync(string, ValueTuple{string, int, string}[])"/> does, each as on a screen or as on paper.</summary>
+    /// <param name="list">A file of the output directory to list them in.</param>
+    /// <param name="pages">The document, the page and the file to write of each, and whether it is drawn as on paper.</param>
+    public async Task RenderAsync(string list, params (string Document, int Page, string Target, bool IsPrinted)[] pages)
     {
         await File.WriteAllLinesAsync(list, pages.Select(page => string.Create(
-            CultureInfo.InvariantCulture, $"{container.Map(page.Document)}\t{page.Page}\t{container.Map(page.Target)}"))).ConfigureAwait(false);
+            CultureInfo.InvariantCulture, $"{container.Map(page.Document)}\t{page.Page}\t{container.Map(page.Target)}\t{(page.IsPrinted ? "print" : "display")}"))).ConfigureAwait(false);
         var (exitCode, stdout, stderr) = await container.RunScriptAsync("render", container.Map(list)).ConfigureAwait(false);
         exitCode.Should().Be(0, stderr);
         stdout.Should().NotContain("\"error\"", stderr);

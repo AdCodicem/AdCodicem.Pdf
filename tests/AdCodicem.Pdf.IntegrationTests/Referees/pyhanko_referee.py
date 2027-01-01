@@ -18,7 +18,7 @@ it can vouch for —, which is what an incremental update must leave as it was.
                        stamp is validated as one
     attached PATH      each file of the document's /EmbeddedFiles name tree, as pikepdf reads it, with the integrity of
                        each signature it embeds
-    certify PATH       the file certified at DocMDP P=3 in an invisible field, "Certification", with a key made for it, in
+    certify PATH P     the file certified at DocMDP P, 1 to 3, in an invisible field, "Certification", with a key made for it, in
                        base64: what a test changes afterwards
     unexplained PATH   for each embedded signature, the numbers of the objects its difference analysis finds changed after
                        it without an explanation: no rule of its default policy explains a change of annotations, so those
@@ -102,7 +102,7 @@ def integrity(path):
         return {"signatures": validated(PdfFileReader(stream, strict=False))}
 
 
-def certify(path):
+def certify(path, permission):
     import base64
     import datetime
     import io
@@ -128,7 +128,7 @@ def certify(path):
         signing_cert=x509.Certificate.load(certificate.public_bytes(der)),
         signing_key=keys.PrivateKeyInfo.load(key.private_bytes(der, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())),
         cert_registry=SimpleCertificateStore())
-    meta = signers.PdfSignatureMetadata(field_name="Certification", md_algorithm="sha256", certify=True, docmdp_permissions=fields.MDPPerm.ANNOTATE)
+    meta = signers.PdfSignatureMetadata(field_name="Certification", md_algorithm="sha256", certify=True, docmdp_permissions=fields.MDPPerm(int(permission)))
     with open(path, "rb") as stream:
         writer = IncrementalPdfFileWriter(io.BytesIO(stream.read()), strict=False)
     signed = signers.sign_pdf(writer, meta, signer=signer, new_field_spec=fields.SigFieldSpec(sig_field_name="Certification"))
@@ -199,7 +199,7 @@ def main(arguments):
     elif command == "attached":
         answer = attached(arguments[1])
     elif command == "certify":
-        answer = certify(arguments[1])
+        answer = certify(arguments[1], arguments[2])
     elif command == "unexplained":
         answer = unexplained(arguments[1])
     else:

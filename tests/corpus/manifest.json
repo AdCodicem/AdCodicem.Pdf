@@ -5968,6 +5968,7 @@
         "third-party",
         "xfa",
         "acroform",
+        "optional-content",
         "ur3-usage-rights",
         "encryption-aes128",
         "empty-user-password",
@@ -17293,6 +17294,7 @@
         "ink-annotation",
         "annotation-with-popup",
         "annotation-date-malformed",
+        "optional-content",
         "xref-stream",
         "object-streams"
       ],

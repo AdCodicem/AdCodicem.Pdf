@@ -1,15 +1,17 @@
+using System.Globalization;
 using System.Text.Json;
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
+using AwesomeAssertions.Execution;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
 /// <summary>
-/// Annotations flattened, drawn by MuPDF before and after, and beside what qpdf flattens in the same mode, within the threshold of
-/// <see cref="MuPdfRenderRefereeTests"/>.
+/// Annotations flattened, drawn by MuPDF and by poppler or pdf.js before and after, and beside what qpdf flattens in the same mode, within the
+/// threshold of <see cref="MuPdfRenderRefereeTests"/>.
 /// </summary>
 [Collection(PythonRefereeCollection.Name)]
 public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeContainer viewer, RefereeOutput output) : IClassFixture<PdfJsRefereeContainer>
@@ -17,7 +19,7 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
     private const double MostDiffering = 0.01;
     private const int LargestRegion = 144;
 
-    /// <summary>Three applications' ink, fifteen annotations on a page: one for each combination of the flags but for none.</summary>
+    /// <summary>Three applications' ink, fifteen annotations on a page: at least one for each combination of three flags.</summary>
     private const string Inks = "vendor/pdfjs/acrobat23-ink-three-editors.pdf";
 
     /// <summary>A page turned, whose note says it stays upright: qpdf turns it, which no viewer does.</summary>
@@ -26,8 +28,14 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
     /// <summary>A highlight and a note of Adobe Reader, each with its popup.</summary>
     private const string Reviewed = "vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf";
 
+    /// <summary>The same with its offsets shifted, which poppler does not open.</summary>
+    private const string Damaged = "documents/damaged/reader10-openoffice32-annotated-object-streams-shifted-offsets.pdf";
+
     /// <summary>How many of the annotations of <see cref="Reviewed"/> are drawn.</summary>
     private const int Marks = 2;
+
+    /// <summary>A form with a layer shown on screen and not in print, which two of its links are in.</summary>
+    private const string Form = "documents/form/qpdf-uscis-ar11-xfa-form-decrypted.pdf";
 
     /// <summary>The committed documents with annotations flattening draws, the encrypted ones waiting for M16.</summary>
     private static string[] Annotated =>
@@ -49,15 +57,19 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
     {
         var files = Annotated;
         var written = new List<string>();
+        var annotated = new List<(string Before, string After, PdfPageIndex Page)>();
 
         foreach (var file in files)
         {
             using var document = Open(file);
             var kept = document.Annotations.Count(static annotation => annotation is PdfLinkAnnotation or PdfWidgetAnnotation);
 
+            PdfPageIndex[] pages = [.. document.Annotations.Where(static annotation => annotation is not (PdfLinkAnnotation or PdfWidgetAnnotation or PdfPopupAnnotation)).Select(static annotation => annotation.Page).Distinct()];
+
             // A viewer draws in its own way what has no appearance: those stay, so that the two drawings compare.
             _ = new PdfAnnotator().Flatten(document, static options => options.LeaveMissingAppearances());
             written.Add(output.PathOf($"flattened-{written.Count}.pdf"));
+            annotated.AddRange(pages.Where(_ => file != Damaged).Select(page => (file, written[^1], page)));
             var report = Save(document, written[^1]);
 
             if (Lost.TryGetValue(file, out var lost))
@@ -70,12 +82,15 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
         written.Should().HaveCountGreaterThan(5);
         var answers = await AskAsync([.. files.Zip(written, static (before, after) => (before, after, "all"))]);
 
+        var inPoppler = await ApartInPopplerAsync("flattened", annotated);
+
         foreach (var (file, answer) in files.Zip(answers))
         {
-            // MuPDF shows a screen and leaves out what is printed alone, which everything draws.
+            // MuPDF shows a screen and leaves out what is printed alone, which everything draws. Poppler has no Helvetica in its container to write that one's word in.
             using var document = Open(file);
             var hidden = document.Annotations.Any(static annotation => annotation.Flags.HasFlag(PdfAnnotationFlags.NoView) && annotation.Flags.HasFlag(PdfAnnotationFlags.Print) && !annotation.Flags.HasFlag(PdfAnnotationFlags.Hidden));
             Differing(answer.Shown).Should().HaveCount(hidden ? 1 : 0, $"{file} is shown as before");
+            Differing([.. annotated.Zip(inPoppler).Where(page => !hidden && page.First.Before == file).Select(static page => page.Second)]).Should().BeEmpty($"poppler shows {file} as before");
             Differing(answer.Qpdf).Should().HaveCount(file == Turned ? 1 : 0, $"{file} is shown as qpdf flattens it");
 
             if (Lost.ContainsKey(file))
@@ -85,10 +100,56 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
         }
     }
 
+    /// <summary>Every annotation we create, then every shape, on pages turned, scaled by a unit of their own or not: MuPDF and poppler draw each page as before.</summary>
+    [Fact]
+    public async Task Flattening_keeps_the_appearance_of_every_annotation_we_create()
+    {
+        var flattened = new List<(string Before, string After, string Mode)>();
+
+        foreach (var file in CorpusAnnotationTests.Pages)
+        {
+            foreach (var (name, put) in new (string, Action<PdfDocument>)[] { ("each", CorpusAnnotationTests.PutEach), ("shapes", CorpusAnnotationTests.PutShapes) })
+            {
+                var (before, after) = (output.PathOf($"put-{name}-{Path.GetFileName(file)}"), output.PathOf($"put-{name}-flattened-{Path.GetFileName(file)}"));
+
+                using (var document = Open(file))
+                {
+                    document.Pages.Only(0);
+                    put(document);
+                    _ = Save(document, before);
+                }
+
+                using (var document = new PdfReader().Open(before, cancellationToken: TestContext.Current.CancellationToken))
+                {
+                    var marks = document.Annotations.Count(static annotation => annotation is PdfMarkupAnnotation);
+                    marks.Should().BeGreaterThan(10, before);
+                    new PdfAnnotator().Flatten(document).Should().Be(marks, before);
+                    document.Annotations.Should().NotContain(static annotation => annotation is PdfMarkupAnnotation, before);
+                    _ = Save(document, after);
+                }
+
+                flattened.Add((before, after, "all"));
+            }
+        }
+
+        var answers = await AskAsync([.. flattened]);
+        var inPoppler = await ApartInPopplerAsync("put", [.. flattened.Select(static one => (one.Before, one.After, (PdfPageIndex)0))]);
+        using var scope = new AssertionScope();
+
+        for (var at = 0; at < flattened.Count; at++)
+        {
+            var name = Path.GetFileName(flattened[at].Before);
+            Differing(answers[at].Shown).Should().BeEmpty($"MuPDF shows {name} as before");
+            Differing(answers[at].Qpdf).Should().BeEmpty($"{name} is shown as qpdf flattens it");
+            Differing([inPoppler[at]]).Should().BeEmpty($"poppler shows {name} as before");
+        }
+    }
+
     [Fact]
     public async Task Flattening_honors_flags_as_qpdf_does()
     {
-        Assert.SkipUnless(Corpus.Paths.Contains(Inks), $"{Inks} is not in the corpus yet");
+        // Not Invisible: it hides only what is of no standard type (ISO 32000-1, 12.5.3, table 165), as we and pdf.js read it, and qpdf hides whatever has it. The
+        // unit tests hold every combination, that one's among them.
         PdfAnnotationFlags[] flags = [PdfAnnotationFlags.Hidden, PdfAnnotationFlags.Print, PdfAnnotationFlags.NoView];
         var flagged = output.PathOf("flags.pdf");
         var pages = new List<(string Before, string After, string Mode)>();
@@ -117,14 +178,18 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
         var answers = await AskAsync([.. pages]);
         answers.Should().OnlyContain(static answer => Differing(answer.Qpdf).Count == 0, "each mode draws what qpdf's draws");
         Differing(answers[1].Shown).Should().BeEmpty("a screen shows the page as before");
+
+        Assert.SkipWhen(viewer.Unavailable is not null, viewer.Unavailable ?? string.Empty);
+        var drawn = await ApartInPdfJsAsync(
+            "flags", [(flagged, true), (pages[0].After, true), (flagged, false), (pages[1].After, false)], (0, 1), (2, 3), (0, 2));
+        Differing(drawn[..2]).Should().BeEmpty("pdf.js prints what was flattened as printed, and shows what was as shown, as before");
+        Differing(drawn[2..]).Should().ContainSingle("the flags have it print otherwise than it shows");
     }
 
     /// <summary>Two links on a layer shown on screen and not in print: they stay, and a mark put in that layer is drawn as it says.</summary>
     [Fact]
     public void Links_of_a_layer_stay_in_it_whatever_is_flattened()
     {
-        const string Form = "documents/form/qpdf-uscis-ar11-xfa-form-decrypted.pdf";
-
         foreach (var (mode, keeps, drawn) in new[] { (PdfFlattenMode.AsShown, false, 1), (PdfFlattenMode.AsPrinted, false, 0), (PdfFlattenMode.AsPrinted, true, 1) })
         {
             using var document = Open(Form);
@@ -174,6 +239,10 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
         (await FarthestAsync(0, 3)).Should().BeGreaterThan(200, "what a shown one has is drawn");
         (await FarthestAsync(3, 4)).Should().BeLessThan(4, "in the layer or out of it");
 
+        var printed = await ApartInPdfJsAsync("layer-printed", [.. pages.Select(static page => (page.Path, true))], (0, 1), (0, 2), (3, 4), (0, 3));
+        Differing(printed[..3]).Should().BeEmpty("what holds on a screen holds on paper");
+        Differing(printed[3..]).Should().ContainSingle("a shown layer is printed");
+
         async Task<int> FarthestAsync(int one, int other)
         {
             var (exitCode, stdout, stderr) = await referee.RunScriptAsync("annotation_rendering.py", "farthest", Image(one), Image(other));
@@ -182,6 +251,28 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
         }
 
         static string Image(int at) => $"{RefereeOutput.MountPoint}/layer-{at}-drawn.png";
+    }
+
+    /// <summary>A mark in a layer the form has on screen alone is drawn into its page as pdf.js showed it, there and on paper.</summary>
+    [Fact]
+    public async Task What_is_flattened_in_a_layer_seen_on_screen_alone_is_not_printed()
+    {
+        Assert.SkipWhen(viewer.Unavailable is not null, viewer.Unavailable ?? string.Empty);
+        var (marked, flattened) = (output.PathOf("form-marked.pdf"), output.PathOf("form-flattened.pdf"));
+
+        using (var document = Open(Form))
+        {
+            var layer = document.Annotations.OfType<PdfLinkAnnotation>().First(static link => link.Layer is not null).Layer!;
+            _ = new PdfAnnotator().Add(document, (PdfPageIndex)0, PdfHighlight.Over(new PdfRectangle(100, 100, 200, 112), mark => mark.InLayer(layer)));
+            _ = Save(document, marked);
+            new PdfAnnotator().Flatten(document, static options => options.KeepLayers()).Should().Be(1);
+            _ = Save(document, flattened);
+        }
+
+        var drawn = await ApartInPdfJsAsync(
+            "form", [(Form, false), (marked, false), (flattened, false), (Form, true), (marked, true), (flattened, true)], (1, 2), (4, 5), (3, 5), (0, 2));
+        Differing(drawn[..3]).Should().BeEmpty("the mark is seen as before, and on paper as if there were none");
+        Differing(drawn[3..]).Should().ContainSingle("a screen shows it");
     }
 
     /// <summary>Puts every annotation of a document that has no layer in one, shown by default or not.</summary>
@@ -222,6 +313,46 @@ public class CorpusFlatteningTests(PythonRefereeContainer referee, PdfJsRefereeC
         var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pymupdf_referee.py", ["flattened", referee.Map(list)]);
         exitCode.Should().Be(0, stderr);
         return JsonSerializer.Deserialize<Answer[]>(stdout, JsonSerializerOptions.Web)!;
+    }
+
+    /// <summary>Has pdf.js draw the first page of documents, each as on paper or as on a screen, and says how those of each pair differ.</summary>
+    private async Task<Difference[]> ApartInPdfJsAsync(string name, (string Document, bool IsPrinted)[] drawn, params (int One, int Other)[] pairs)
+    {
+        string Image(int at) => output.PathOf(string.Create(CultureInfo.InvariantCulture, $"{name}-{at}-pdfjs.png"));
+        await new PdfJsReferee(viewer).RenderAsync(output.PathOf($"{name}-render.txt"), [.. drawn.Select((one, at) => (one.Document, 0, Image(at), one.IsPrinted))]);
+        return await ApartAsync(name, pairs.Select(pair => (Image(pair.One), Image(pair.Other))));
+    }
+
+    /// <summary>Has poppler draw a page of two documents, pair by pair, and says how they differ.</summary>
+    private async Task<Difference[]> ApartInPopplerAsync(string name, IReadOnlyList<(string Before, string After, PdfPageIndex Page)> pairs)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        string Image(int at, string of) => output.PathOf(string.Create(CultureInfo.InvariantCulture, $"{name}-{at}-{of}-poppler"));
+
+        await Parallel.ForEachAsync(pairs.Index(), TestContext.Current.CancellationToken, async (pair, _) =>
+        {
+            var page = (pair.Item.Page.Value + 1).ToString(CultureInfo.InvariantCulture);
+
+            foreach (var (document, image) in new[] { (pair.Item.Before, Image(pair.Index, "before")), (pair.Item.After, Image(pair.Index, "after")) })
+            {
+                var (exitCode, _, stderr) = await referee.RunAsync("pdftoppm", "-r", "150", "-png", "-singlefile", "-f", page, "-l", page, referee.Map(document), referee.Map(image));
+                exitCode.Should().Be(0, stderr);
+            }
+        });
+
+        return await ApartAsync(name, pairs.Index().Select(pair => ($"{Image(pair.Index, "before")}.png", $"{Image(pair.Index, "after")}.png")));
+    }
+
+    private async Task<Difference[]> ApartAsync(string name, IEnumerable<(string One, string Other)> images)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var list = output.PathOf($"{name}-images.txt");
+        await File.WriteAllLinesAsync(list, images.Select(pair => $"{referee.Map(pair.One)}\t{referee.Map(pair.Other)}"), TestContext.Current.CancellationToken);
+        var (exitCode, stdout, stderr) = await referee.RunScriptAsync("pymupdf_referee.py", ["images", referee.Map(list)]);
+        exitCode.Should().Be(0, stderr);
+        var answers = JsonSerializer.Deserialize<Difference?[]>(stdout, JsonSerializerOptions.Web)!;
+        answers.Should().NotContainNulls("the two images are of one size");
+        return answers!;
     }
 
     private static List<string> Differing(Difference[]? pages)

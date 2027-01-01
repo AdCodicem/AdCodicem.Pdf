@@ -11,13 +11,14 @@ namespace AdCodicem.Pdf.IntegrationTests;
 public class LayerMergeRefereeTests(PdfJsRefereeContainer container, RefereeOutput output)
 {
     /// <summary>Two layers both named <c>Watermark</c>, groups off by default with UTF-16LE names, a group absent from an
-    /// empty <c>/Order</c> (docs/milestones/M06.md, the layers row).</summary>
+    /// empty <c>/Order</c> (docs/milestones/M06.md, the layers row), then one group printed only and one shown only.</summary>
     private static readonly string[] Files =
     [
         "vendor/uk-ogl/indesign-acrobat-hmcts-n208-form.pdf",
         "vendor/uk-ogl/pdfmaker21-ozev-sample-invoice.pdf",
         "vendor/pdf-association/handwritten-utf16le-strings.pdf",
         "vendor/opf-format-corpus/pdfmaker707-word-law-library-iraq-legal-history.pdf",
+        "documents/form/qpdf-uscis-ar11-xfa-form-decrypted.pdf",
     ];
 
     [Fact]
@@ -48,6 +49,11 @@ public class LayerMergeRefereeTests(PdfJsRefereeContainer container, RefereeOutp
 
         tree.Listed.Should().Equal(expected, "each part's tree is shown under its title, as pdf.js showed it alone");
         tree.Unlisted.Should().Equal(parts.SelectMany(part => part.Unlisted), "a group its part's /Order left out stays out of the tree");
+
+        var states = await new PdfJsReferee(container).LayerStatesAsync([.. Files, merged]);
+        states[^1].Groups.Should().Equal(states.Take(Files.Length).SelectMany(static part => part.Groups), "each group is seen on a screen and on paper as in its part");
+        states[^1].Pages.Should().BeEquivalentTo(states.Take(Files.Length).SelectMany(static part => part.Pages), static options => options.WithStrictOrdering(), "and so is each content that waits on one");
+        states[^1].Groups.Should().Contain(static group => group.Display != group.Print);
     }
 
     /// <summary>A letterhead with layers, replaced and then removed (#1353), on a document that hides and orders its own, and holds no signature a save would invalidate.</summary>

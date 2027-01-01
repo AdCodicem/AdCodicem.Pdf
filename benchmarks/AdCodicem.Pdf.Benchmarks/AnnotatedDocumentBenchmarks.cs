@@ -9,13 +9,14 @@ namespace AdCodicem.Pdf.Benchmarks;
 /// <summary>
 /// Measures annotations and layers (M11) on the corpus's largest document, 1,000 pages: a note and a highlight written on every page, a stamp on every page as an annotation, a
 /// thousand notes on one page, and, from a document that has the note and the highlight, the layer of the highlights taken out, every annotation taken out, and every annotation drawn into its page, the
-/// layers applied or not, each in the save given; and their listing, walked and as JSON. The same save with no
+/// layers applied or not, each in the save given; from a guide of 49 pages that Word wrote a section of its layer on each of, that layer taken out of the content; and their listing, walked and as JSON. The same save with no
 /// edit is the baseline. <c>AnnotationMemoryTests</c> holds what these saves retain.
 /// </summary>
 [MemoryDiagnoser]
 public class AnnotatedDocumentBenchmarks
 {
     private static readonly string s_journal = Path.Combine(Corpus.Root, "documents", "stress", "reportlab-journal-1000-pages.pdf");
+    private static readonly string s_guide = Path.Combine(Corpus.Root, "vendor", "opf-format-corpus", "pdfmaker707-word-va-esig-developer-guide.pdf");
     private readonly PdfAnnotator _annotator = new();
     private readonly PdfStamp _stamp = PdfStamp.CreateBuilder().Line("RECEIVED {page}").AtTopRight().Build();
     private byte[] _annotated = [];
@@ -53,6 +54,9 @@ public class AnnotatedDocumentBenchmarks
 
     [Benchmark]
     public long RemoveLayer() => Annotated(static document => document.Layers.Remove(document.Layers.First()));
+
+    [Benchmark]
+    public long RemoveLayerOfContent() => Saved(s_guide, static document => document.Layers.Remove(document.Layers.First()));
 
     [Benchmark]
     public long RemoveAnnotations() => Annotated(document => _ = _annotator.Remove(document, PdfAnnotationFilter.Default));

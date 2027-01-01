@@ -13,6 +13,7 @@ Run inside the Python referee container (PythonRefereeContainer.cs); every answe
                        parted by tabs -, each page of the two drawn at the same size, the first at DPI scaled alike: the share of the pixels that differ, and how many the
                        largest region of touching ones holds. The cross-engine threshold of docs/milestones/M09.md: a pixel differs
                        when a channel does by more than FAR, and none within a pixel of it in the other drawing matches it
+    images LIST        for each line of LIST - two images of one page, parted by a tab -, how they differ, as compare says it
     uncut PATH...      for each document, how many pixels of its first page change where each annotation's rectangle and its appearance's box
                        are grown alike by 40 points, which draws what they cut, and how many of each annotation's do where they are two points smaller,
                        which cuts it; and the text each draws
@@ -157,12 +158,21 @@ def compare(line):
             if max(abs(drawn.shape[0] - redrawn.shape[0]), abs(drawn.shape[1] - redrawn.shape[1])) > 1:
                 return None
 
-            height, width = min(drawn.shape[0], redrawn.shape[0]), min(drawn.shape[1], redrawn.shape[1])
-            drawn, redrawn = drawn[:height, :width], redrawn[:height, :width]
-            differs = unmatched(drawn, redrawn) | unmatched(redrawn, drawn)
-            pages.append({"share": float(differs.mean()), "region": largest_region(differs), "blank": bool((drawn == 255).all())})
+            pages.append(apart(drawn, redrawn))
 
     return pages
+
+
+def apart(drawn, redrawn):
+    height, width = min(drawn.shape[0], redrawn.shape[0]), min(drawn.shape[1], redrawn.shape[1])
+    drawn, redrawn = drawn[:height, :width], redrawn[:height, :width]
+    differs = unmatched(drawn, redrawn) | unmatched(redrawn, drawn)
+    return {"share": float(differs.mean()), "region": largest_region(differs), "blank": bool((drawn == 255).all())}
+
+
+def images(line):
+    first, second = (image_of(path) for path in line.split("\t"))
+    return apart(first, second) if first.shape == second.shape else None
 
 
 def corners_of(document, number, key):
@@ -387,9 +397,9 @@ def main(arguments):
         answer = picture(paths)
     elif command == "flatten":
         answer = flatten(*paths)
-    elif command in ("compare", "found", "covered"):
+    elif command in ("compare", "images", "found", "covered"):
         with open(paths[0], encoding="utf-8") as lines:
-            answer = [{"compare": compare, "found": found, "covered": covered}[command](line) for line in lines.read().splitlines()]
+            answer = [{"compare": compare, "images": images, "found": found, "covered": covered}[command](line) for line in lines.read().splitlines()]
     elif command == "flattened":
         with open(paths[0], encoding="utf-8") as lines:
             answer = [flattened(line) for line in lines.read().splitlines()]

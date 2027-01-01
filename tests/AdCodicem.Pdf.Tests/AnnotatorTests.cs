@@ -397,7 +397,7 @@ public sealed class AnnotatorTests
     }
 
     [Fact]
-    public void What_is_written_is_the_same_in_every_culture_and_every_time()
+    public void What_is_written_is_the_same_in_every_culture()
     {
         static byte[] Written(string culture)
         {

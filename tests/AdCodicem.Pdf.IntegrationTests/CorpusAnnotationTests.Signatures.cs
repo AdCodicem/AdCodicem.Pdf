@@ -16,7 +16,7 @@ public partial class CorpusAnnotationTests
         "vendor/fr-licence-ouverte/fop-dictao-dila-signed-joafe-notice.pdf",
     ];
 
-    /// <summary>Under a certification that allows no change, each is refused, or written with the certification it voids reported; after an approval signature, each is an update.</summary>
+    /// <summary>Under a certification that allows no change, an annotation is refused, or written with the certification it voids reported; after an approval signature, one put, taken out or flattened is an update.</summary>
     [Fact]
     public async Task Removing_from_a_signed_document_stays_within_its_permissions()
     {
@@ -62,6 +62,35 @@ public partial class CorpusAnnotationTests
         {
             (await hanko.IntegrityAsync(path)).Should().NotBeEmpty().And.OnlyContain(static signature => signature.Intact && signature.Valid, path);
             (await hanko.CoverageAsync(path)).Should().OnlyContain(static signature => signature.Coverage != PyHankoCoverage.EntireFile && signature.Coverage != PyHankoCoverage.Unclear, path);
+        }
+    }
+
+    /// <summary>
+    /// A review certified with what it says, under each permission that lets no comment change: none is taken out nor flattened, unless the certification may be voided,
+    /// which is reported, the bytes it signed staying as they were.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Removing_and_flattening_are_refused_where_the_certification_forbids_them(int permission)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        var hanko = new PyHankoReferee(referee);
+        var annotator = new PdfAnnotator();
+        var cancellation = TestContext.Current.CancellationToken;
+        var certified = await hanko.CertifiedAsync(Thread, permission);
+
+        foreach (var (name, edit) in new (string, Func<IPdfDocument, int>)[] { ("removed", document => annotator.Remove(document, PdfAnnotationFilter.Default)), ("flattened", document => annotator.Flatten(document)) })
+        {
+            var path = output.PathOf($"certified-{permission}-{name}.pdf");
+            using var document = new PdfReader().Open(certified, cancellationToken: cancellation);
+            edit(document).Should().BePositive(name);
+
+            FluentActions.Invoking(() => document.Save(Stream.Null, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: cancellation)).Should().Throw<PdfSignatureInvalidationException>(name);
+            document.Save(path, new PdfSaveOptions { Mode = PdfSaveMode.Incremental, Signatures = PdfSignaturePolicy.AllowInvalidatingSignatures }, cancellationToken: cancellation)
+                .Diagnostics.Select(static report => report.Code).Should().Contain(PdfDiagnosticCode.WriteSignatureInvalidated, name);
+
+            (await hanko.IntegrityAsync(path)).Should().Equal(("Certification", true, true));
         }
     }
 

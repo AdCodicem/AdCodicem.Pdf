@@ -47,6 +47,16 @@ public partial class CorpusFeatureTests
         }
     }
 
+    /// <summary>What chooses the documents that have layers for a test goes by the feature: one without it is read by none.</summary>
+    [Fact]
+    public void Each_committed_document_declares_optional_content_exactly_where_the_manifest_records_its_layers()
+    {
+        var layered = Corpus.PathsWhere(static document => document.Origin != "remote" && document.Expect.Layers is { Length: > 0 });
+
+        layered.Should().NotBeEmpty();
+        Corpus.PathsWhere(static document => document.Origin != "remote" && document.Features.Contains("optional-content")).Should().BeEquivalentTo(layered);
+    }
+
     /// <summary>Gets each committed PDF document of the manifest, every one but those whose origin is remote, with its features.</summary>
     private static List<(string File, HashSet<string> Features)> CommittedDocuments()
     {

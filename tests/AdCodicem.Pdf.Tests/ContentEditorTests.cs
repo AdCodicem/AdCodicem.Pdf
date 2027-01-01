@@ -259,12 +259,18 @@ public class ContentEditorTests
                        from drawn in Gen.ArrayOf(Gen.Elements(pieces), count)
                        select drawn;
 
-        Check.One(PropertyTests.Settings.WithMaxTest(PropertyTests.Settings.MaxTest * 20), Prop.ForAll(Arb.From(contents, Shorter), drawn =>
+        var (tests, rewritten) = (PropertyTests.Settings.MaxTest * 20, 0);
+        Check.One(PropertyTests.Settings.WithMaxTest(tests), Prop.ForAll(Arb.From(contents, Shorter), drawn =>
         {
             var content = Encoding.Latin1.GetBytes(string.Join(' ', drawn));
-            var difference = EditedContent.Difference(content, EditedContent.Edit(content));
+            var edited = EditedContent.Edit(content);
+            rewritten += edited is PdfContentEdited.Rewritten ? 1 : 0;
+            var difference = EditedContent.Difference(content, edited);
             return (difference is null).Label(difference ?? "");
         }));
+
+        // What is left as it is, or not understood, is compared with nothing.
+        rewritten.Should().BeGreaterThan(tests / 2);
     }
 
     [Fact]
@@ -294,6 +300,17 @@ public class ContentEditorTests
         Encoding.Latin1.GetString(patch.Without(start, end)!.Apply(bytes).Span).Trim().Should().Be(expected);
         patch.Without(at + changed.Length - 1, end).Should().BeNull("a section starts there");
         patch.Without(start, content.Length).Should().BeNull("or ends");
+    }
+
+    [Fact]
+    public void Sections_nested_without_end_are_taken_out()
+    {
+        const int depth = 100_000;
+        var content = Encoding.ASCII.GetBytes($"q {string.Concat(Enumerable.Repeat("/OC /R BDC ", depth))}/Im Do {string.Concat(Enumerable.Repeat("EMC ", depth))}Q");
+
+        var edited = EditedContent.Edit(content).Should().BeOfType<PdfContentEdited.Rewritten>().Subject;
+
+        ContentLines.Of(edited.Patch.Apply(content), new PdfDiagnostics()).Should().Equal("q", "Q");
     }
 
     [Fact]
