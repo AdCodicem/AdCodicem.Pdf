@@ -117,9 +117,15 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
 **M12.2's own names**, the maintainer's answers of the same day:
 
 - Hyphenation is a service, `IPdfHyphenator`, in `AdCodicem.Pdf.Abstractions`; `PdfHyphenator`, its patterns and `AddPdfHyphenator` are the package `AdCodicem.Pdf.Hyphenation`, which depends on the
-  abstractions alone. A renderer takes one by its options, `HyphenateWith(hyphenator)` / `HyphenateNothing`*: without one, `hyphens: auto` cuts a word at its soft hyphens only.
+  abstractions alone. A renderer takes one by its options, `HyphenateWith(hyphenator)` / `HyphenateNothing`; where they name none, `AddPdfRenderer` takes the one the application registered, as it does
+  the fonts. Without one, `hyphens: auto` cuts a word at its soft hyphens only.
+- `IPdfHyphenator` has `Supports(language)` and `Hyphenate(word, language, positions)`, which writes where the word may be cut and returns how many places there are: none for a language it does not
+  know, which the render reports. `PdfHyphenator` has `Languages` besides; its options, `PdfHyphenatorOptions`, hold `Patterns`, each a `PdfHyphenationPatterns`.
+- A language takes the nearest patterns: `en` and the territories of the United States the American ones, every other region of English the British. German in its old orthography, `de-1901`, is not
+  known: the patterns of 1996 would cut it wrong.
 - The package ships seven languages: French, American and British English, German in its 1996 orthography, Spanish, Italian and Dutch. Each file's license, read at a pinned commit, lets an MIT package
-  carry it with its notice. `AddPatterns(language, patterns)` adds or replaces a language, from a text in TeX's format; the record holds a `PdfLanguage`.
+  carry it with its notice. `AddPatterns(language, patterns, minimumBefore, minimumAfter)` adds or replaces a language, from a text in TeX's format, which does not say how many letters stay on each
+  side: 2 and 2 unless told. A malformed text is a `FormatException` that names the line; its length, 4,194,304 characters, and that of a pattern, 63 letters as TeX's, are bounded by constants.
 - `PdfRenderOptions.ReservedCounterDigits`, 4, `ReserveCounterDigits(count)`: the width kept for a total known only at the end. A wider one is condensed into it, and reported.
 - `PdfRenderLimits.MaxLayoutPasses`, 4, `CapLayoutPasses(count)`: the last pass writes, and the references that did not settle are reported.
 
