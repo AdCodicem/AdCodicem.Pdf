@@ -24,7 +24,7 @@ public partial class CorpusAnnotationTests
         "pypdf-contract-fr-annotated-without-appearances Square", "pypdf-contract-fr-annotated-without-appearances Circle",
         "pypdf-contract-fr-annotated-without-appearances Polygon", "pdfium-ink-annot Ink", "pdfium-polygon-annot Polygon",
         "pdfium-annotation-markup-multiline-no-ap Underline", "pdfium-annotation-markup-multiline-no-ap Squiggly", "pdfium-annotation-markup-multiline-no-ap StrikeOut",
-        "okular-libreoffice62-underline-without-appearance Underline", "pikepdf-contract-fr-review-thread StrikeOut", "pikepdf-contract-fr-review-thread Caret",
+        "pikepdf-contract-fr-review-thread StrikeOut", "pikepdf-contract-fr-review-thread Caret",
     ];
 
     [Fact]

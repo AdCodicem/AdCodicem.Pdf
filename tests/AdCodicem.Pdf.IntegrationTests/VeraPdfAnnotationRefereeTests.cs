@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Annotations;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -8,7 +9,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 public class VeraPdfAnnotationRefereeTests(VeraPdfContainer referee, RefereeOutput output)
 {
     [Fact]
-    public async Task Notes_carets_answers_and_pins_keep_every_pdfa_claim()
+    public async Task The_annotations_we_create_keep_every_pdfa_claim()
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
         string[] files = [.. VeraPdfRoundTripTests.Upheld.Select(row => row.Data)];
@@ -38,6 +39,13 @@ public class VeraPdfAnnotationRefereeTests(VeraPdfContainer referee, RefereeOutp
                 var note = annotator.Add(document, (PdfPageIndex)0, PdfNote.At(60, 60, note => note.Saying("Vérifier").Colored(ink)));
                 var reply = annotator.Reply(document, note, reply => reply.Saying("Vérifié").By("A"));
                 _ = annotator.Review(document, reply, PdfReviewState.Accepted);
+
+                PdfPoint[] stroke = [new(60, 140), new(80, 160), new(100, 140)];
+                _ = annotator.Add(document, (PdfPageIndex)0, PdfFreeText.In(new PdfRectangle(60, 180, 180, 210), "À vérifier"));
+                _ = annotator.Add(document, (PdfPageIndex)0, PdfSquare.In(new PdfRectangle(120, 140, 160, 170), square => square.Colored(ink)));
+                _ = annotator.Add(document, (PdfPageIndex)0, PdfLine.Between(new PdfPoint(60, 120), new PdfPoint(160, 120), line => line.Colored(ink)));
+                _ = annotator.Add(document, (PdfPageIndex)0, PdfInk.Along([stroke], line => line.Colored(ink)));
+                annotator.Stamp(document, PdfStamp.CreateBuilder().Line("PAYÉ").OnPages(0).Build()).Should().ContainSingle(file);
 
                 notes++;
 

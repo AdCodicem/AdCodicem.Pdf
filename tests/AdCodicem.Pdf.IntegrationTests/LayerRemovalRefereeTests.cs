@@ -19,6 +19,9 @@ public class LayerRemovalRefereeTests(RefereeContainer referee, RefereeOutput ou
     /// <summary>What a comparison allows: text that follows text taken out is placed by a number the font's widths give, which may fall a hair apart.</summary>
     private const int MostPixels = 40;
 
+    /// <summary>A layer that hides a form by the form's own <c>/OC</c>: poppler draws none of it hidden, and <c>pdftotext</c> reads its words all the same, which MuPDF does not.</summary>
+    private const string ReadHidden = "vendor/pdfjs/acrobat23-ink-three-editors.pdf, without 269 0 R";
+
     /// <summary>Compares a document with another. Each pair is a command of its own: a map takes a good part of the time one has.</summary>
     private const string Script = """
         work=$(mktemp -d)
@@ -77,7 +80,7 @@ public class LayerRemovalRefereeTests(RefereeContainer referee, RefereeOutput ou
 
         judged.Where(static line => int.Parse(line[1], CultureInfo.InvariantCulture) is 0 or > Pages).Select(static line => line[0]).Should().BeEmpty("poppler draws the pages compared");
         judged.Where(static line => int.Parse(line[2], CultureInfo.InvariantCulture) > MostPixels).Select(static line => $"{line[0]}: {line[2]}").Should().BeEmpty("a page shows what it showed");
-        judged.Where(static line => line[3] != "1").Select(static line => line[0]).Should().BeEmpty("poppler reads the text it read");
+        judged.Where(static line => line[3] != "1").Select(static line => line[0]).Should().Equal([ReadHidden], "poppler reads the text it read, and what it reads though hidden goes with its layer");
         judged.Where(static line => line[4] != "0").Select(static line => line[0]).Should().BeEmpty("qpdf finds no fault that the document did not have");
     }
 

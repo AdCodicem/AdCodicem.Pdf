@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
@@ -240,7 +241,7 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
     }
 
     /// <summary>The pages the annotations we make are drawn on: upright, turned a quarter either way, and with a unit of their own.</summary>
-    private static readonly string[] Pages =
+    internal static readonly string[] Pages =
     [
         "documents/invoice/chromium-invoice-fr.pdf",
         "documents/contract/chromium-contract-fr.pdf",
@@ -308,6 +309,23 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
             var ours = Read(path).Where(IsWritten).Select(annotation => annotation with { Id = null, Source = null }).ToList();
             ours.Should().HaveCount(Kinds.Length * places[file].Count, file);
             Read(rewritten).Where(IsWritten).Select(annotation => annotation with { Id = null, Source = null }).Should().Equal(ours, file);
+
+            await SurvivesAsync("each", at =>
+            {
+                using var document = new PdfReader().Open(Corpus.PathOf(file), cancellationToken: TestContext.Current.CancellationToken);
+                PutEach(document);
+                _ = document.Save(at, new PdfSaveOptions { Mode = PdfSaveMode.Incremental }, cancellationToken: TestContext.Current.CancellationToken);
+            });
+            await SurvivesAsync("answered", at => _ = Answer(file, at));
+
+            async Task SurvivesAsync(string name, Action<string> write)
+            {
+                var (given, again) = (output.PathOf($"annotations-{name}-{file.Replace('/', '_')}"), output.PathOf($"annotations-{name}-rewritten-{file.Replace('/', '_')}"));
+                write(given);
+                await pikepdf.RewriteAsync(given, again);
+                Read(given).Should().HaveCountGreaterThan(Read(file).Count + States.Length, file);
+                Listed(again).Should().Be(Listed(given), $"{file}, {name}");
+            }
             (await pikepdf.NavigationAsync(path))[0].Problems.Should().BeLessThanOrEqualTo((await pikepdf.NavigationAsync(Corpus.PathOf(file)))[0].Problems, file);
         }
     }
@@ -411,6 +429,16 @@ public partial class CorpusAnnotationTests(PythonRefereeContainer referee, PdfJs
             }
         }
     }
+
+    /// <summary>Gives what a document lists of its annotations, the answers under what they answer, but the numbers of the objects.</summary>
+    private static string Listed(string path)
+    {
+        using var document = new PdfReader().Open(path, cancellationToken: TestContext.Current.CancellationToken);
+        return ObjectNumber().Replace(document.Annotations.ToJson(), "{}");
+    }
+
+    [GeneratedRegex(@"\{\s*""number"":\s*\d+,\s*""generation"":\s*\d+\s*\}")]
+    private static partial Regex ObjectNumber();
 
     private static readonly string[] Written = ["Highlight", "Underline", "StrikeOut", "Squiggly"];
 

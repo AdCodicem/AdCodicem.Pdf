@@ -7,6 +7,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 public partial class CorpusAnnotationTests
 {
     private const string Reviewed = "vendor/opf-format-corpus/reader10-openoffice32-annotated-object-streams.pdf";
+    private const string Thread = "documents/contract/pikepdf-contract-fr-review-thread.pdf";
     private const string Attached = "vendor/opf-format-corpus/pdfmaker10-word-file-attachment-annotation.pdf";
 
     /// <summary>What is taken out of a document, how many annotations go, and how the listing of those that stay is told from that of all.</summary>
@@ -14,6 +15,7 @@ public partial class CorpusAnnotationTests
     [
         (Reviewed, filter => filter.OfSubtype(PdfAnnotationSubtype.Highlight), 2, static all => all.Take(2), []),
         (Reviewed, filter => filter.By("AnJackson"), 4, static _ => [], []),
+        (Thread, filter => filter.OfSubtype(PdfAnnotationSubtype.Highlight), 8, static all => all.Where(static annotation => annotation.Subtype is "Caret" or "StrikeOut"), [PdfOperationCode.AnnotateRepliesRemoved]),
         (Attached, filter => filter.OfSubtype(PdfAnnotationSubtype.FileAttachment), 1, static _ => [], [PdfOperationCode.AnnotateAttachmentRemoved]),
         (Chapter, filter => filter.OnPages(0, 3).OfSubtype(PdfAnnotationSubtype.Link), 28, static all => all.Where(static annotation => annotation.Page is not (0 or 3)), []),
         (Chapter, filter => filter.OfSubtype(PdfAnnotationSubtype.Link), 49, static _ => [], []),

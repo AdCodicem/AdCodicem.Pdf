@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace AdCodicem.Pdf.IntegrationTests;
@@ -154,10 +155,12 @@ public sealed class PyHankoReferee(PythonRefereeContainer container)
         return attached;
     }
 
-    /// <summary>Gives the file as pyHanko certifies it, annotations being the only change it then allows (DocMDP, P 3).</summary>
-    public async Task<byte[]> CertifiedAsync(string path)
+    /// <summary>Gives the file as pyHanko certifies it.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="permission">What it then allows (DocMDP, P): 1, no change; 2, fields filled in and signed; 3, annotations too.</param>
+    public async Task<byte[]> CertifiedAsync(string path, int permission = 3)
     {
-        var (exitCode, stdout, stderr) = await container.RunScriptAsync("pyhanko_referee.py", "certify", container.Map(path)).ConfigureAwait(false);
+        var (exitCode, stdout, stderr) = await container.RunScriptAsync("pyhanko_referee.py", "certify", container.Map(path), permission.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
 
         if (exitCode != 0)
         {

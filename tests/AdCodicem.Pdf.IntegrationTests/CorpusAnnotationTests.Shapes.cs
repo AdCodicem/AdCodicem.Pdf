@@ -130,6 +130,15 @@ public partial class CorpusAnnotationTests
         return path;
     }
 
+    /// <summary>Puts each of <see cref="Shapes"/> on the first page.</summary>
+    internal static void PutShapes(IPdfDocument document)
+    {
+        foreach (var shape in Shapes(document.Pages[(PdfPageIndex)0].CropBox))
+        {
+            _ = Annotator.Add(document, (PdfPageIndex)0, shape);
+        }
+    }
+
     /// <summary>Gives a shape of every kind, and a line with every ending, spread over what a page shows.</summary>
     private static IEnumerable<PdfShape> Shapes(PdfRectangle page)
     {

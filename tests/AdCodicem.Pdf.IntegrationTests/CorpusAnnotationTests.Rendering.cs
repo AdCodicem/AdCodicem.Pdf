@@ -44,7 +44,7 @@ public partial class CorpusAnnotationTests
     }
 
     /// <summary>Puts each annotation we create on the first page, apart from one another.</summary>
-    private static void PutEach(IPdfDocument document)
+    internal static void PutEach(IPdfDocument document)
     {
         var annotator = new PdfAnnotator();
         var page = (PdfPageIndex)0;
