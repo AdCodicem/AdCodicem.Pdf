@@ -125,7 +125,8 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
   known: the patterns of 1996 would cut it wrong.
 - The package ships seven languages: French, American and British English, German in its 1996 orthography, Spanish, Italian and Dutch. Each file's license, read at a pinned commit, lets an MIT package
   carry it with its notice. `AddPatterns(language, patterns, minimumBefore, minimumAfter)` adds or replaces a language, from a text in TeX's format, which does not say how many letters stay on each
-  side: 2 and 2 unless told. A malformed text is a `FormatException` that names the line; its length, 4,194,304 characters, and that of a pattern, 63 letters as TeX's, are bounded by constants.
+  side: 2 and 2 unless told. A malformed text is refused by a
+  `PdfHyphenationPatternsException`, a `FormatException` whose `Line` says where; its length, 4,194,304 characters, and that of a pattern, 63 letters as TeX's, are bounded by constants.
 - `PdfRenderOptions.ReservedCounterDigits`, 4, `ReserveCounterDigits(count)`: the width kept for a total known only at the end. A wider one is condensed into it, and reported.
 - `PdfRenderLimits.MaxLayoutPasses`, 4, `CapLayoutPasses(count)`: the last pass writes, and the references that did not settle are reported.
 

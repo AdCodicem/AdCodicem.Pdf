@@ -7,6 +7,21 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-01 — M12.2: where lines may end, two directions, and hyphenation, before any layout ([#1537], [#1538], [#1539])
+
+- **Unicode's own test files are vendored and run whole**: 861,948 cases of two directions, 1,093 of clusters, 16,672 of line breaks. Where CSS departs from UAX #14, the test counts each departure, so
+  that a new one fails it.
+- **One conformance file is not enough.** `BidiCharacterTest` had passed whole when `BidiTest` found a sign that one rule had turned into a number read by the rule before it.
+- **Chromium was asked wherever CSS leaves the choice.** It breaks after every space, even before a closing mark: UAX #14 is kept there. Thai, Lao, Khmer and Burmese, which need a
+  dictionary, are cut between any two clusters.
+- **A line in two directions is reordered by joining its runs once each**, not by reversing them at every level, so that depth costs nothing.
+- **Hyphenation is a service of the abstractions, and its patterns a package of their own**: an application that hyphenates nothing carries none. A language is read with its first word; a word
+  is cut with no allocation. Patterns given by the caller may come from anyone: bounded, read without recursion, refused with the line that is wrong.
+- **The runtime's normalization was the one flaw of the hyphenator, twice**: quadratic on a run of accents, then refusing characters it should have let through, which the first fix had
+  brought. Accents are composed from a table of our own.
+- **Pyphen cuts 138,293 words in the same places**, from the same patterns.
+- **The limit of 63 letters a pattern is TeX's**: checked in its source, where it had been written from memory.
+
 ## 2027-01-01 — M12: resources loaded, stylesheets read, the style of an element computed, and M12.2 opened ([#1521], [#1522])
 
 - **Each property is described once**, in `properties.json`, from which a tool writes the C#; a test holds the two together. Values, shorthands, logical properties, `calc()`, `var()` and
@@ -7744,6 +7759,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1519]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1519
 [#1521]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1521
 [#1522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1522
+[#1537]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1537
+[#1538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1538
+[#1539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1539
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
 [#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
 [#1502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1502
