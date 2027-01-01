@@ -7,6 +7,23 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2026-12-31 — M11's adversarial review ([#1446])
+
+- **Run by a session that worked on none of M11**, as `docs/milestone-review.md` describes, over `6db64548`..`97abed95`. Report: `docs/reviews/M11.md`. It began with six known debts
+  of the milestone open, being paid beside it.
+- **77 findings kept of 85**: five blockers, three majors, 22 minors, 47 nits. 38 are fixed with it; 37 are filed under M11, [#1492] to [#1499] and [#1486], moved from M23; two are
+  recorded on [#1450].
+- **The blockers are all of one kind**, a small file that costs or crashes: a list of layers written once for each membership that shares it ([#1492]), the same list read again on a page
+  that cannot be read ([#1486]), and in the reading of annotations ([#1493]) rich text nested by the million, a number weighed without its indentation, and a count of pages read before
+  the index was rebuilt. The last needs one byte changed in a committed file.
+- **A blocker had been filed under M23** because only a hand-made file reaches it. ADR 54 says the contrary: what crashes or exhausts is a blocker whoever made the file.
+- **What two engines agree on is not always right**: the caption of a line is upside down on a turned page in pdf.js and in MuPDF alike, since both draw what we wrote.
+- **A fuzz target would have found R-04 in a minute**: 6,408 mutants, 50 seconds. The threat model said that none reached annotations, and nobody had weighed it.
+- **The maintainer decided** that the check of a merge's layers is built, that a caret stands upright on a turned page, and that the builders of M11 gain the verbs that take an option
+  back, whose names are theirs to settle.
+- **Tests the acceptance table asked for and lacked** are written: flattening in poppler and as pdf.js prints it, every annotation we create under veraPDF, removal and flattening refused
+  under a certification, a differential test that counts what it compares. None found a defect.
+
 ## 2026-12-31 — M11: annotations removed and flattened, layers added, and their verbs
 
 - **Four parallel sessions**, landed as one group: removing and flattening ([#1439], [#1440]), adding layers and marks seen on paper or on the screen alone ([#1442]), the debts of what
@@ -7651,3 +7668,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1471]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1471
 [#1473]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1473
 [#73]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/73
+[#1446]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1446
+[#1450]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1450
+[#1486]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1486
+[#1492]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1492
+[#1493]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1493
+[#1499]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1499
