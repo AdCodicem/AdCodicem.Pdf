@@ -46,7 +46,7 @@ public class CssBenchmarks
         var names = new CssNames();
         var selectors = new CssSelectors(names);
         _tree = ElementTree.Read(new HtmlParser().ParseDocument(html), names);
-        _index = new CssRuleIndex(selectors, _tree);
+        _index = new CssRuleIndex(selectors, _tree.IsQuirky);
         var parser = new CssSelectorParser(selectors, new CssNamespaces(), PdfRenderLimits.Default.MaxSelectorDepth, SilentCssReport.Instance);
         var list = new List<int>();
         using var sheet = CssParser.ParseStylesheet(_text, Source, SilentCssReport.Instance);

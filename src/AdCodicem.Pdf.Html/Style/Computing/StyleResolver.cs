@@ -20,7 +20,7 @@ internal sealed class StyleResolver
     private readonly StyleEnvironment _environment;
     private readonly LengthContext _lengths;
     private readonly CustomPropertyScope _scope;
-    private readonly PropertyReader _reader = new();
+    private readonly PropertyReader _reader;
     private readonly StyleInterner _interner = new();
     private readonly Dictionary<(VariableValue Variable, object With), List<(PropertyId Property, DeclaredValue Value)>> _expanded = new(new SameReferences());
     private readonly Dictionary<CustomKey, CustomPropertyMap> _maps = [];
@@ -36,14 +36,17 @@ internal sealed class StyleResolver
 
     private readonly StyleValue[] _values = new StyleValue[PropertyTable.LonghandCount];
     private bool _isRightToLeft;
+    private FontSizeOrigin _sizeOrigin = KeywordOrigin.Medium;
 
     /// <summary>Makes a resolver.</summary>
     /// <param name="environment">What the styles are computed with, where custom properties are already registered.</param>
     /// <param name="fonts">Gives the measures of fonts.</param>
     /// <param name="pageWidth">The width of the first page's area, in CSS pixels, which <c>vw</c> is a hundredth of.</param>
     /// <param name="pageHeight">Its height, in CSS pixels.</param>
-    internal StyleResolver(StyleEnvironment environment, IFontMeasures fonts, double pageWidth, double pageHeight)
+    /// <param name="isQuirky">Whether the document is in quirks mode.</param>
+    internal StyleResolver(StyleEnvironment environment, IFontMeasures fonts, double pageWidth, double pageHeight, bool isQuirky = false)
     {
+        _reader = new PropertyReader(isQuirky);
         _environment = environment;
         _lengths = new LengthContext(fonts, pageWidth, pageHeight);
         _scope = new CustomPropertyScope(environment);
@@ -73,6 +76,7 @@ internal sealed class StyleResolver
         var properties = ResolveCustom(declarations, from);
         FindWinners(declarations, from, properties);
 
+        _sizeOrigin = from.FontSizeOrigin;
         var groups = new StyleGroup[ComputedStyle.GroupCount];
         groups[(int)StyleGroupId.Font] = ResolveFont(declarations, from, ref properties);
 
@@ -81,7 +85,7 @@ internal sealed class StyleResolver
             groups[index] = ResolveGroup((StyleGroupId)index, declarations, from, properties, isRoot: parent is null);
         }
 
-        return new ComputedStyle(groups, properties, parent);
+        return new ComputedStyle(groups, properties, _sizeOrigin, parent);
     }
 
     private ComputedStyle CreateInitial()
@@ -101,7 +105,7 @@ internal sealed class StyleResolver
             groups[index] = Finish(group, from: null, isRoot: false);
         }
 
-        return new ComputedStyle(groups, _environment.InitialProperties, parent: null);
+        return new ComputedStyle(groups, _environment.InitialProperties, KeywordOrigin.Medium, parent: null);
     }
 
     /// <summary>Gives the custom properties of an element, those that depend on its font having no value yet.</summary>
@@ -206,7 +210,7 @@ internal sealed class StyleResolver
         }
 
         // What logical properties stand for depends on the element's own direction.
-        _isRightToLeft = Specify(PropertyId.Direction, declarations, from, properties) is KeywordValue { Keyword: Keyword.Rtl };
+        _isRightToLeft = Specify(PropertyId.Direction, declarations, from, properties, out _) is KeywordValue { Keyword: Keyword.Rtl };
         var all = -1;
 
         for (var index = declarations.Length - 1; index >= 0; index--)
@@ -241,8 +245,9 @@ internal sealed class StyleResolver
 
     /// <summary>Gives the value a property is specified: what its strongest declaration says, once its variables are known and what it goes back to is found.</summary>
     /// <returns>The value; the parent's own, which is computed already, where it is inherited.</returns>
-    private StyleValue Specify(PropertyId property, ReadOnlySpan<CascadedDeclaration> declarations, ComputedStyle from, CustomPropertyMap properties)
+    private StyleValue Specify(PropertyId property, ReadOnlySpan<CascadedDeclaration> declarations, ComputedStyle from, CustomPropertyMap properties, out bool isInherited)
     {
+        isInherited = false;
         Rollback? rollback = null;
         var keyword = WideKeyword.Unset;
 
@@ -278,7 +283,9 @@ internal sealed class StyleResolver
             keyword = WideKeyword.Unset;
         }
 
-        return keyword == WideKeyword.Inherit || (keyword != WideKeyword.Initial && PropertyTable.GetLonghand(property).IsInherited) ? from[property] : InitialValues.Of(property);
+        isInherited = keyword == WideKeyword.Inherit || (keyword != WideKeyword.Initial && PropertyTable.GetLonghand(property).IsInherited);
+
+        return isInherited ? from[property] : InitialValues.Of(property);
     }
 
     private bool Sets(StyleDeclaration declaration, PropertyId property) => declaration switch
@@ -363,13 +370,14 @@ internal sealed class StyleResolver
             _values[(int)property] = from[property];
         }
 
-        Set(PropertyId.FontSize, declarations, from, properties);
+        Set(PropertyId.FontFamily, declarations, from, properties);
+        _sizeOrigin = SetSize(declarations, from, properties);
         _lengths.FontSize = ((LengthValue)_values[(int)PropertyId.FontSize]).Pixels;
         properties = Await(FontStep.Size, properties);
 
         foreach (var property in members)
         {
-            if (property is not (PropertyId.FontSize or PropertyId.LineHeight or PropertyId.LetterSpacing or PropertyId.WordSpacing))
+            if (property is not (PropertyId.FontFamily or PropertyId.FontSize or PropertyId.LineHeight or PropertyId.LetterSpacing or PropertyId.WordSpacing))
             {
                 Set(property, declarations, from, properties);
             }
@@ -386,6 +394,31 @@ internal sealed class StyleResolver
         return _interner.Intern(StyleGroupId.Font, Gather(StyleGroupId.Font));
     }
 
+    /// <summary>Computes the size of the font, smaller where it is that of code and no length.</summary>
+    /// <returns>Where it comes from.</returns>
+    private FontSizeOrigin SetSize(ReadOnlySpan<CascadedDeclaration> declarations, ComputedStyle from, CustomPropertyMap properties)
+    {
+        Set(PropertyId.FontSize, declarations, from, properties, out var specified);
+        var isCode = FontValues.IsCode(_values[(int)PropertyId.FontFamily]);
+        var wasCode = FontValues.IsCode(from[PropertyId.FontFamily]);
+        var origin = specified is null ? from.FontSizeOrigin : FontValues.OriginOf(specified, from.FontSizeOrigin);
+
+        switch (origin)
+        {
+            case KeywordOrigin { Size: var size }:
+                _values[(int)PropertyId.FontSize] = LengthValue.Of(FontValues.SizeOf(size, isCode));
+                break;
+            case ShareOrigin when isCode != wasCode:
+                var computed = ((LengthValue)_values[(int)PropertyId.FontSize]).Pixels;
+                _values[(int)PropertyId.FontSize] = LengthValue.Of(isCode ? computed * FontValues.CodeScale : computed / FontValues.CodeScale);
+                break;
+            case ShareOrigin or LengthOrigin:
+                break;
+        }
+
+        return origin;
+    }
+
     private CustomPropertyMap Await(FontStep step, CustomPropertyMap properties)
     {
         if (!_scope.IsWaiting)
@@ -398,8 +431,14 @@ internal sealed class StyleResolver
         return _scope.ToMap();
     }
 
-    private void Set(PropertyId property, ReadOnlySpan<CascadedDeclaration> declarations, ComputedStyle from, CustomPropertyMap properties)
+    private void Set(PropertyId property, ReadOnlySpan<CascadedDeclaration> declarations, ComputedStyle from, CustomPropertyMap properties) =>
+        Set(property, declarations, from, properties, out _);
+
+    /// <summary>Gives a property its value where a declaration does, and that value before it is computed, null where it is the parent's.</summary>
+    private void Set(PropertyId property, ReadOnlySpan<CascadedDeclaration> declarations, ComputedStyle from, CustomPropertyMap properties, out StyleValue? specified)
     {
+        specified = null;
+
         if (_winners[(int)property] is >= 0 and var winner)
         {
             if (_scope.IsWaiting && ValueOf(declarations[winner].Declaration) is VariableValue variable && _scope.DropCycle(variable.Template))
@@ -408,7 +447,9 @@ internal sealed class StyleResolver
                 ReportInvalid(variable);
             }
 
-            _values[(int)property] = Compute(property, Specify(property, declarations, from, properties), from);
+            var value = Specify(property, declarations, from, properties, out var isInherited);
+            specified = isInherited ? null : value;
+            _values[(int)property] = Compute(property, value, from);
         }
     }
 
@@ -437,7 +478,7 @@ internal sealed class StyleResolver
 
         foreach (var property in members)
         {
-            _values[(int)property] = Compute(property, _winners[(int)property] >= 0 || !isInherited ? Specify(property, declarations, from, properties) : from[property], from);
+            _values[(int)property] = Compute(property, _winners[(int)property] >= 0 || !isInherited ? Specify(property, declarations, from, properties, out _) : from[property], from);
         }
 
         return Finish(group, from, isRoot);

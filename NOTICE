@@ -116,6 +116,45 @@ license and the notices of each are licenses/hyph-utf8/NOTICES.txt in the
 package, and tools/AdCodicem.Pdf.HyphenationPatterns/source/NOTICES.txt in the
 source repository.
 
+This product includes style rules derived from the Rendering section of the
+HTML Standard (https://html.spec.whatwg.org/multipage/rendering.html), as read
+on 2026-12-31: the stylesheets of src/AdCodicem.Pdf.Html/Style/Cascade/,
+embedded in the AdCodicem.Pdf.Html assembly. They were changed: adapted to
+print, regrouped and added to, as the head of each says.
+
+  HTML Standard. Copyright (c) WHATWG (Apple, Google, Mozilla, Microsoft).
+
+What is incorporated into source code of the standard, which is otherwise
+under the Creative Commons Attribution 4.0 International License, is under the
+license below:
+
+  BSD 3-Clause License
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice, this
+     list of conditions and the following disclaimer.
+
+  2. Redistributions in binary form must reproduce the above copyright notice,
+     this list of conditions and the following disclaimer in the documentation
+     and/or other materials provided with the distribution.
+
+  3. Neither the name of the copyright holder nor the names of its
+     contributors may be used to endorse or promote products derived from
+     this software without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+  DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+  FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+  OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 The AdCodicem.Pdf.Fonts package, and with it adpdf, the AdCodicem.Pdf.Tool
 packages and the Native AOT executables, hold the twelve faces of the
 Liberation fonts 2.1.5

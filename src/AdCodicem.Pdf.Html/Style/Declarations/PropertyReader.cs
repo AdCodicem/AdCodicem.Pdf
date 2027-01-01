@@ -4,17 +4,15 @@ using AdCodicem.Pdf.Html.Css;
 namespace AdCodicem.Pdf.Html.Style;
 
 /// <summary>Reads the value of a property whose variables, if it had any, are known: into one value for each longhand it sets.</summary>
-internal sealed class PropertyReader
+/// <param name="isQuirky">Whether the document is in quirks mode.</param>
+internal sealed class PropertyReader(bool isQuirky = false)
 {
     /// <summary>What a value of <c>all</c> is received for, which <c>all</c> itself does not set.</summary>
     internal const PropertyId AllStandsFor = PropertyId.Direction;
 
     private readonly ValueReader _reader = new();
-    private readonly ShorthandReader _shorthands;
+    private ShorthandReader? _shorthands;
     private readonly List<(PropertyId Property, StyleValue Value)> _values = [];
-
-    /// <summary>Makes a reader, used for one value after the other.</summary>
-    internal PropertyReader() => _shorthands = new ShorthandReader(_reader);
 
     /// <summary>Reads a value.</summary>
     /// <param name="property">The property.</param>
@@ -24,7 +22,7 @@ internal sealed class PropertyReader
     /// <returns>Whether the property takes the value; nothing is received where it does not.</returns>
     internal bool TryRead(PropertyDefinition property, CssComponentValues value, string source, List<(PropertyId Property, DeclaredValue Value)> into)
     {
-        _reader.Start(value, source);
+        _reader.Start(value, source, isQuirky ? Quirks.Of(property.Name) : Quirk.None);
 
         if (WideValue.Of(_reader.Keyword) is { } wide)
         {
@@ -51,7 +49,7 @@ internal sealed class PropertyReader
             case ShorthandProperty shorthand:
                 _values.Clear();
 
-                if (!_shorthands.TryRead(shorthand, _values) || !_reader.IsAtEnd)
+                if (!(_shorthands ??= new ShorthandReader(_reader)).TryRead(shorthand, _values) || !_reader.IsAtEnd)
                 {
                     return false;
                 }

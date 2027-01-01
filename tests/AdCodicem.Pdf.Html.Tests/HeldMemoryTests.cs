@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Html.Tests.Resources;
 
 namespace AdCodicem.Pdf.Html.Tests;
 
@@ -32,6 +33,27 @@ public class HeldMemoryTests
         (held[^1] - held[0]).Should().BeLessThan(10_000_000);
     }
 
+    /// <summary>What is read of a <c>style</c> attribute is kept for the sections that come after, and an image of each section's own is not.</summary>
+    [Fact]
+    public async Task The_attributes_of_a_section_are_let_go_however_long_they_are()
+    {
+        List<long> held = [];
+        var image = new string('A', 500_000);
+
+        IEnumerable<string> Sections()
+        {
+            for (var section = 0; section < 40; section++)
+            {
+                held.Add(GC.GetTotalMemory(forceFullCollection: true));
+                yield return string.Create(CultureInfo.InvariantCulture, $"<p style='background-image: url(data:image/png;base64,{section}{image})'>a");
+            }
+        }
+
+        await Rendered.Of(HtmlSource.FromSections("<title>a</title>", Sections()));
+
+        (held[^1] - held[0]).Should().BeLessThan(20_000_000);
+    }
+
     /// <summary>The document takes a hundred megabytes, by its elements.</summary>
     [Theory]
     [InlineData(false)]
@@ -51,6 +73,24 @@ public class HeldMemoryTests
         (held - before).Should().BeLessThan(30_000_000);
         GC.KeepAlive(html);
         GC.KeepAlive(bytes);
+    }
+
+    /// <summary>A stylesheet of seven million characters, which its rules are read from once: a text of fourteen megabytes, and seven of bytes, which are kept.</summary>
+    [Fact]
+    public async Task The_stylesheets_of_a_document_are_let_go_before_its_pages_are_written()
+    {
+        // Before the text is made, which would count as held until then.
+        var before = GC.GetTotalMemory(forceFullCollection: true);
+        using var folder = new TemplateFolder();
+        folder.Write("templates/site.css", $"/*{new string('x', 7_000_000)}*/ p {{ top: 0 }}");
+        var renderer = new PdfRenderer(options => options.LoadResources(resources => resources.AllowFolder(folder.Allowed)));
+        long held = 0;
+        var progress = new Watch(report => held = held == 0 && report.Stage == PdfProgressStage.Writing ? GC.GetTotalMemory(forceFullCollection: true) : held);
+
+        await renderer.RenderAsync(HtmlSource.FromText("<link rel=stylesheet href=site.css><p>a"), Stream.Null, progress, TestContext.Current.CancellationToken);
+
+        held.Should().BePositive();
+        (held - before).Should().BeLessThan(14_000_000);
     }
 
     private sealed class Watch(Action<PdfProgress> report) : IProgress<PdfProgress>

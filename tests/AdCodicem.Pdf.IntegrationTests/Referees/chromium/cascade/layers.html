@@ -1,0 +1,22 @@
+<!doctype html>
+<style>
+@layer reset, base, theme.dark, theme.light;
+@layer theme { @layer light { p { color: rgb(1, 1, 1); margin-top: 1px !important } } p { color: rgb(2, 2, 2); padding-top: 2px !important } }
+@layer base { p { color: rgb(3, 3, 3) !important; margin-top: 3px !important; padding-top: 3px !important; text-indent: 3px; width: 3px } #a { text-indent: 30px } }
+@layer reset { p { color: rgb(4, 4, 4) !important; width: 4px !important; margin-left: 4px } }
+@layer theme.dark { p { margin-left: 5px; padding-top: 5px !important } #b { margin-left: revert-layer; text-indent: revert } }
+p { color: rgb(6, 6, 6) !important; text-indent: 6px; margin-right: 6px }
+#b { text-indent: revert-layer; margin-right: revert; width: unset }
+@layer { #c { text-indent: 7px } p { padding-left: 7px } }
+@layer { p { padding-left: 8px; padding-right: 8px } }
+#d { all: revert-layer } #e { all: revert } #f { all: unset } #g { all: initial; color: inherit }
+#h { margin-left: 9px; margin: 1px 2px; margin-left: 10px } #h { margin-inline-start: 11px }
+div#i { color: rgb(7, 7, 7) } .i { color: rgb(8, 8, 8) } .i.i.i { text-indent: 8px } :where(#i) { text-indent: 9px }
+:is(#nothing, .i) { padding-left: 12px } div.i { padding-left: 13px }
+h1 { margin-top: revert; font-size: revert-layer }
+</style>
+<p>x</p><p id="a">x</p><p id="b">x</p><p id="c">x</p><p id="d">x</p><p id="e">x</p><p id="f">x</p><p id="g">x</p>
+<p id="h" dir="rtl">x</p><div id="i" class="i">x</div><h1>x</h1>
+<p style="color: rgb(9, 9, 9); text-indent: 20px; margin-top: 21px !important">x</p>
+<p id="b" style="text-indent: revert-layer; margin-left: revert; margin-right: revert-layer">x</p>
+<p style="color: rgb(9, 9, 9) !important; width: 22px !important">x</p>

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Rendering;
 using AngleSharp;
@@ -57,8 +58,7 @@ internal sealed class DocumentReader
                 var head = await ReadTextAsync(sections.Head, Head, cancellationToken).ConfigureAwait(false);
                 yield return PartOf(head, Head);
 
-                // A document with no doctype is read as the browsers of the 1990s did, its sections with it.
-                var lead = head.CompatMode == "CSS1Compat" ? "<!DOCTYPE html><body>" : "<body>";
+                var lead = LeadOf(head);
                 var count = 0;
 
                 await foreach (var section in sections.Sections.WithCancellation(cancellationToken).ConfigureAwait(false))
@@ -97,7 +97,35 @@ internal sealed class DocumentReader
     /// <param name="length">Its length, in characters, or in bytes, of which each of these characters takes one or more.</param>
     private HtmlParser ParserOf(long length) => _budget.MayHaveTooManyComments(length) ? _countingParser.Value : _parser;
 
-    private static DocumentPart PartOf(IHtmlDocument document, string source) => new(document.ChildNodes, source, new SourceLines(() => document.Source.Text, SourceLines.HtmlEnds), document.CharacterSet ?? string.Empty);
+    private static DocumentPart PartOf(IHtmlDocument document, string source) => new(document, source, new SourceLines(() => document.Source.Text, SourceLines.HtmlEnds), document.CharacterSet ?? string.Empty);
+
+    /// <summary>
+    /// Gives what is read before each section: it is in the body of the document the head starts, whose class, language and direction selectors see from it. A
+    /// document with no doctype is read as the browsers of the 1990s did, its sections with it.
+    /// </summary>
+    private static string LeadOf(IHtmlDocument head)
+    {
+        var lead = new StringBuilder(head.CompatMode == "CSS1Compat" ? "<!DOCTYPE html>" : string.Empty);
+        AppendTag(lead, TagNames.Html, head.DocumentElement);
+        AppendTag(lead, TagNames.Body, head.Body);
+
+        return lead.ToString();
+    }
+
+    private static void AppendTag(StringBuilder lead, string name, IElement? element)
+    {
+        lead.Append('<').Append(name);
+
+        foreach (var attribute in element?.Attributes ?? Enumerable.Empty<IAttr>())
+        {
+            // A name is read again as it was, whatever is in it. A line break the parser would make another is one that was written as a reference.
+            lead.Append(' ').Append(attribute.Name).Append("=\"");
+            lead.Append(attribute.Value.Replace("&", "&amp;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal).Replace("\r", "&#13;", StringComparison.Ordinal));
+            lead.Append('"');
+        }
+
+        lead.Append('>');
+    }
 
     private async Task<DocumentPart> ReadSectionAsync(string? section, int number, string lead, CancellationToken cancellationToken)
     {
@@ -106,7 +134,7 @@ internal sealed class DocumentReader
         var document = await ParseAsync(lead + text, part, cancellationToken).ConfigureAwait(false);
 
         // No body where the limits leave no room for one: nothing is shown of what comes before it.
-        return PartOf(document, part) with { Nodes = (document.Body ?? (INode)document).ChildNodes, Depth = 3, Lead = lead.Length };
+        return PartOf(document, part) with { Body = document.Body, Lead = lead.Length };
     }
 
     private Task<IHtmlDocument> ReadTextAsync(string html, string part, CancellationToken cancellationToken) => ParseAsync(Cut(html, part), part, cancellationToken);

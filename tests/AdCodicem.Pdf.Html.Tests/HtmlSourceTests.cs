@@ -1,4 +1,6 @@
 using System.Text;
+using AdCodicem.Pdf.Html.Parsing;
+using AdCodicem.Pdf.Html.Rendering;
 
 namespace AdCodicem.Pdf.Html.Tests;
 
@@ -116,5 +118,53 @@ public sealed class HtmlSourceTests : IDisposable
         var rendering = async () => await Rendered.Of(HtmlSource.FromSections(string.Empty, ["a", null!]));
 
         (await rendering.Should().ThrowExactlyAsync<InvalidOperationException>()).WithMessage("Section 2 *");
+    }
+
+    [Fact]
+    public async Task A_section_is_in_the_body_of_the_document_its_head_starts()
+    {
+        var reader = new DocumentReader(new LimitGuard(PdfRenderOptions.Default, new RenderFindings(1)));
+        var source = HtmlSource.FromSections("<!doctype html><html lang=fr class=dark><body class=print dir=rtl>", ToAsync(["<p>a</p>", "<html class=own><body id=b><p>c</p>"]));
+        List<string> found = [];
+
+        await foreach (var part in reader.ReadAsync(source, TestContext.Current.CancellationToken))
+        {
+            var body = part.Nodes[0].ParentElement;
+            found.Add($"{body?.ParentElement?.GetAttribute("lang")} {body?.ParentElement?.ClassName} {body?.ClassName} {body?.Id} {body?.GetAttribute("dir")}");
+        }
+
+        found.Skip(1).Should().Equal("fr dark print  rtl", "fr dark print b rtl");
+    }
+
+    /// <summary>The parser takes names no script may give: what is left of a template in a tag, or a quote too many.</summary>
+    [Fact]
+    public async Task The_attributes_of_a_head_may_have_any_name_and_value_the_parser_takes()
+    {
+        var reader = new DocumentReader(new LimitGuard(PdfRenderOptions.Default, new RenderFindings(1)));
+        var source = HtmlSource.FromSections("<html xmlns:v=urn:x {{y}}><body class=\"a\"\" 1x=2 =z=3 title='&#13;&amp;lt;\"'>", ToAsync(["<p>a</p>"]));
+        List<string> found = [];
+
+        await foreach (var part in reader.ReadAsync(source, TestContext.Current.CancellationToken))
+        {
+            var body = part.Nodes.FirstOrDefault()?.ParentElement;
+
+            if (body is null)
+            {
+                continue;
+            }
+
+            found.Add(string.Join(' ', body.ParentElement!.Attributes.Concat(body.Attributes).Select(attribute => $"{attribute.Name}={attribute.Value}")));
+        }
+
+        found[^1].Should().Be("xmlns:v=urn:x {{y}}= class=a \"= 1x=2 =z=3 title=\r&lt;\"");
+    }
+
+    private static async IAsyncEnumerable<string> ToAsync(string[] sections)
+    {
+        foreach (var section in sections)
+        {
+            await Task.Yield();
+            yield return section;
+        }
     }
 }

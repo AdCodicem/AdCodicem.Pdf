@@ -49,6 +49,45 @@ internal sealed class CssLayers
         }
     }
 
+    /// <summary>Gives layers of the same names in the same order, which others can be added to without these having them.</summary>
+    /// <param name="copies">Receives each of these layers, and what it is there.</param>
+    /// <returns>The layers.</returns>
+    internal CssLayers Copy(out Dictionary<CssLayer, CssLayer> copies)
+    {
+        var copy = new CssLayers();
+        copies = new Dictionary<CssLayer, CssLayer> { [None] = copy.None };
+
+        for (var layer = Following(None); layer is not null; layer = Following(layer))
+        {
+            copies.Add(layer, copies[layer.Parent!].AddLayer());
+        }
+
+        foreach (var ((parent, name), layer) in _named)
+        {
+            copy._named.Add((copies[parent], name), copies[layer]);
+        }
+
+        return copy;
+    }
+
+    /// <summary>Gives the layer after another, each being before those nested in it; null after the last. A stylesheet chooses how deep they are nested.</summary>
+    private static CssLayer? Following(CssLayer layer)
+    {
+        if (layer.First is { } first)
+        {
+            return first;
+        }
+
+        var around = layer;
+
+        while (around is { Next: null })
+        {
+            around = around.Parent;
+        }
+
+        return around?.Next;
+    }
+
     private static CssLayer Deepest(CssLayer layer)
     {
         while (layer.First is { } first)

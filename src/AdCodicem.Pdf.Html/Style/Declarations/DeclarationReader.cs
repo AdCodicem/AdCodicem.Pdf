@@ -5,12 +5,13 @@ namespace AdCodicem.Pdf.Html.Style;
 
 /// <summary>Reads the declarations of a rule, or of a <c>style</c> attribute, for the cascade.</summary>
 /// <param name="report">Receives what the declared level does not have.</param>
-internal sealed class DeclarationReader(ICssReport report)
+/// <param name="isQuirky">Whether the document is in quirks mode.</param>
+internal sealed class DeclarationReader(ICssReport report, bool isQuirky = false)
 {
     private const string UnknownProperty = "A declaration was ignored: its property is not supported.";
     private const string InvalidValue = "A declaration was ignored: its property does not support its value.";
 
-    private readonly PropertyReader _reader = new();
+    private readonly PropertyReader _reader = new(isQuirky);
     private readonly List<(PropertyId Property, DeclaredValue Value)> _values = [];
 
     /// <summary>Reads declarations.</summary>

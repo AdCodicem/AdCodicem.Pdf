@@ -4,7 +4,7 @@ using AdCodicem.Pdf.Html.Rendering;
 
 namespace AdCodicem.Pdf.Html.Style;
 
-/// <summary>What the styles of a document are computed with, the same for every element.</summary>
+/// <summary>What the styles of a document, or of a section of it, are computed with, the same for every element.</summary>
 /// <param name="guard">Says that a limit was reached.</param>
 /// <param name="report">Receives the other findings.</param>
 internal sealed class StyleEnvironment(LimitGuard guard, ICssReport report)
@@ -24,6 +24,12 @@ internal sealed class StyleEnvironment(LimitGuard guard, ICssReport report)
     private readonly Dictionary<string, CustomPropertyRegistration> _registrations = new(StringComparer.Ordinal);
     private CustomPropertyRegistration[]? _notInherited;
     private long _spent;
+
+    /// <summary>Gets the limits.</summary>
+    internal PdfRenderLimits Limits => guard.Limits;
+
+    /// <summary>Gets what receives the findings that reach no limit of this class.</summary>
+    internal ICssReport Findings => report;
 
     /// <summary>Gets what the document may still spend.</summary>
     private long Left => ((long)ExpansionsAtLimit * guard.Limits.MaxCustomPropertyExpansion) - _spent;

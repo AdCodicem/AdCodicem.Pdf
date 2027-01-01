@@ -167,5 +167,10 @@ internal static class NamedColors
     /// <param name="token">The name.</param>
     /// <returns>The color; null where it is none.</returns>
     internal static ColorValue? Find(CssTokenList tokens, in CssToken token) =>
-        tokens.TryDecode(token, stackalloc char[CssTokenList.NameLength], out var name) && Ascii.IsValid(name) && Names.TryGetValue(name, out var color) ? color : null;
+        tokens.TryDecode(token, stackalloc char[CssTokenList.NameLength], out var name) ? Find(name) : null;
+
+    /// <summary>Finds the color a name is, the case of ASCII letters aside.</summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The color; null where it is none.</returns>
+    internal static ColorValue? Find(ReadOnlySpan<char> name) => Ascii.IsValid(name) && Names.TryGetValue(name, out var color) ? color : null;
 }

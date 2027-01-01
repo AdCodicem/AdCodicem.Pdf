@@ -4,12 +4,12 @@ namespace AdCodicem.Pdf.Html.Css;
 internal interface ICssSupport
 {
     /// <summary>
-    /// Gives whether a declaration is applied, its property and its value (CSS Conditional Rules 3, section 6.1): a custom property always is; one the declared
-    /// level reads and gives no effect is not. Whether it is <c>!important</c> does not count.
+    /// Gives whether the declared level has a declaration, its property and its value (CSS Conditional Rules 3, section 6.1): a custom property always is in it, and
+    /// so is one that rightly does nothing on paper, such as <c>cursor</c>, as in a browser that prints. Whether it is <c>!important</c> does not count.
     /// </summary>
     /// <param name="tree">A tree that has the declaration.</param>
     /// <param name="declaration">The declaration.</param>
-    /// <returns>Whether it is.</returns>
+    /// <returns>Whether it has.</returns>
     bool SupportsDeclaration(CssSyntaxTree tree, in CssNode declaration);
 
     /// <summary>

@@ -60,6 +60,9 @@ internal sealed class CssSelectorMatcher
         _places = new int[]?[2 * selectors.MemoryCount];
     }
 
+    /// <summary>Gets the document.</summary>
+    internal ElementTree Tree => _tree;
+
     /// <summary>Gets whether nothing matches any more: the steps were all taken, and as many again.</summary>
     internal bool IsSpent => _units < _least;
 

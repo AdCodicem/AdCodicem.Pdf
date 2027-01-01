@@ -11,9 +11,11 @@ internal sealed partial class ComputedStyle
     /// <summary>Makes a style.</summary>
     /// <param name="groups">Its groups, in the order of <see cref="StyleGroupId"/>, which are the style's from then on.</param>
     /// <param name="customProperties">Its custom properties.</param>
+    /// <param name="fontSizeOrigin">Where its font size comes from.</param>
     /// <param name="parent">The style of its parent; null for the root.</param>
-    internal ComputedStyle(StyleGroup[] groups, CustomPropertyMap customProperties, ComputedStyle? parent)
+    internal ComputedStyle(StyleGroup[] groups, CustomPropertyMap customProperties, FontSizeOrigin fontSizeOrigin, ComputedStyle? parent)
     {
+        FontSizeOrigin = fontSizeOrigin;
         _groups = groups;
         CustomProperties = customProperties;
         Root = parent?.Root ?? this;
@@ -23,6 +25,9 @@ internal sealed partial class ComputedStyle
 
     /// <summary>Gets the custom properties.</summary>
     internal CustomPropertyMap CustomProperties { get; }
+
+    /// <summary>Gets where the font size comes from.</summary>
+    internal FontSizeOrigin FontSizeOrigin { get; }
 
     /// <summary>Gets the style of the root element, its own for that element.</summary>
     internal ComputedStyle Root { get; }

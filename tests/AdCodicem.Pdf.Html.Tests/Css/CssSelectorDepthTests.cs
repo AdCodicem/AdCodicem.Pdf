@@ -73,7 +73,7 @@ public sealed class CssSelectorDepthTests
     public void A_caller_with_no_stack_left_is_given_another()
     {
         var bed = new SelectorBed("<p>", maxSteps: 1);
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         bed.Parse("p")!.ForEach(selector => index.Add(selector, rule: 0));
         var caller = 0;
         var thread = new Thread(
@@ -130,7 +130,7 @@ public sealed class CssSelectorDepthTests
     public void An_element_is_asked_of_all_its_selectors_by_one_thread_where_one_may_take_the_stack(int depth, bool hasItsOwn)
     {
         var bed = new SelectorBed("<p>", maxSteps: 1, maxDepth: int.MaxValue);
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         bed.Parse(Nest(":is(", depth))!.ForEach(selector => index.Add(selector, rule: 0));
         bed.Parse("b").Should().NotBeNull("one after it that is not deep");
 
@@ -143,7 +143,7 @@ public sealed class CssSelectorDepthTests
     public void No_thread_is_started_once_the_steps_are_spent()
     {
         var bed = new SelectorBed("<p>", maxSteps: 1, maxDepth: int.MaxValue);
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         bed.Parse(Nest(":is(", OwnStack.MostShared + 1))!.ForEach(selector => index.Add(selector, rule: 0));
         var matcher = bed.Matcher();
 

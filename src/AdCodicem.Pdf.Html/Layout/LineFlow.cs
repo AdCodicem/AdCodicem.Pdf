@@ -2,8 +2,11 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Rendering;
+using AdCodicem.Pdf.Html.Style;
 using AngleSharp.Dom;
 
 namespace AdCodicem.Pdf.Html.Layout;
@@ -20,13 +23,17 @@ internal sealed class LineFlow(PageFlow pages, PdfFontRegistry fonts, PdfRenderO
     /// <summary>What HTML and CSS take for a space (HTML, 12.1; CSS Text 3, 4.1). A no-break space is none.</summary>
     private static readonly SearchValues<char> Spaces = SearchValues.Create(" \t\n\f\r");
 
+    /// <summary>The least size a text is drawn at, in points, and the most: one a PDF holds, and one larger than any page a printer takes.</summary>
+    private const double Least = 1;
+    private const double Most = 10_000;
+
     private readonly double _width = options.PageSize.Width - options.Margins.Left - options.Margins.Right;
-    private readonly Dictionary<TextLook, PdfTextStyle> _styles = [];
+    private readonly Dictionary<StyleGroup, PdfTextStyle> _styles = [];
 
     /// <summary>The line under way, whose last piece takes no space after it.</summary>
     private readonly List<LinePiece> _line = [];
 
-    /// <summary>The word under way, which nothing allows a break in yet, in as many pieces as it has looks.</summary>
+    /// <summary>The word under way, which nothing allows a break in yet, in as many pieces as it has styles.</summary>
     private readonly List<(StringBuilder Text, PdfTextStyle Style, INode? Start)> _word = [];
 
     private double _lineWidth;
@@ -34,7 +41,7 @@ internal sealed class LineFlow(PageFlow pages, PdfFontRegistry fonts, PdfRenderO
     /// <summary>What the walk is at.</summary>
     private INode? _current;
 
-    /// <summary>The look of the space met since the last word of the line, or null where there is none.</summary>
+    /// <summary>The style of the space met since the last word of the line, or null where there is none.</summary>
     private PdfTextStyle? _space;
 
     /// <summary>Gets what the line under way starts with, or the last line given to the pages where there is none; null before any.</summary>
@@ -48,9 +55,11 @@ internal sealed class LineFlow(PageFlow pages, PdfFontRegistry fonts, PdfRenderO
         _current = walk.Current;
         return walk switch
         {
-            { Current: IText text } => AddAsync(text.Data, StyleOf(walk.Look)),
+            // Mails hide the line that introduces them, and close the gaps between what they set side by side, with a size of nothing.
+            { Current: IText, Style.Font.FontSize: 0 } => ValueTask.FromResult(true),
+            { Current: IText text } => AddAsync(text.Data, StyleOf(walk.Style!)),
             { Display: ElementDisplay.Block } => EndLineAsync(),
-            { Current: IElement { LocalName: "br" }, IsEnd: false } => BreakAsync(StyleOf(walk.Look)),
+            { Current: IElement { LocalName: "br" }, IsEnd: false } => BreakAsync(StyleOf(walk.Style!)),
             _ => ValueTask.FromResult(true),
         };
     }
@@ -226,9 +235,14 @@ internal sealed class LineFlow(PageFlow pages, PdfFontRegistry fonts, PdfRenderO
         return joined;
     }
 
-    private PdfTextStyle StyleOf(TextLook look)
+    /// <summary>Gives the font and the size of a text. Its color waits for the backgrounds: white on none, it would not be seen.</summary>
+    private PdfTextStyle StyleOf(ComputedStyle computed)
     {
-        ref var style = ref CollectionsMarshal.GetValueRefOrAddDefault(_styles, look, out _);
-        return style ??= look.ToStyle();
+        ref var style = ref CollectionsMarshal.GetValueRefOrAddDefault(_styles, computed[StyleGroupId.Font], out _);
+        return style ??= new PdfTextStyle
+        {
+            Font = RegisteredFontMeasures.ToTextFont(computed.Font),
+            Size = (PdfLength)Math.Clamp(computed.Font.FontSize / CssMedia.PixelsPerPoint, Least, Most),
+        };
     }
 }

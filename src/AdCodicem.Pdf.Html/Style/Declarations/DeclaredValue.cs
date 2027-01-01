@@ -9,6 +9,9 @@ internal sealed record WideValue(WideKeyword Keyword)
 {
     private static readonly WideValue[] Values = [.. Enum.GetValues<WideKeyword>().Select(keyword => new WideValue(keyword))];
 
+    /// <summary>Gets <c>inherit</c>.</summary>
+    internal static WideValue Inherit => Values[(int)WideKeyword.Inherit];
+
     /// <summary>Gets <c>unset</c>.</summary>
     internal static WideValue Unset => Values[(int)WideKeyword.Unset];
 

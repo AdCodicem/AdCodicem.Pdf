@@ -1,6 +1,7 @@
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Css;
+using AdCodicem.Pdf.Html.Style;
 using AdCodicem.Pdf.Tests;
 
 namespace AdCodicem.Pdf.Html.Tests.Css;
@@ -214,7 +215,7 @@ public class CssNestedSelectorsTests
     public void A_rule_that_asks_what_the_one_around_does_is_tried_where_that_one_is(string selector, int tried)
     {
         var bed = new SelectorBed("<p></p>", maxSteps: 0);
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         bed.Nest("main .x", "&", selector)!.ForEach(nested => index.Add(nested, 1));
 
         index.Match(bed.Matcher(), bed.Tree.Count - 1, []);
@@ -228,7 +229,7 @@ public class CssNestedSelectorsTests
     public void Of_two_names_as_rare_the_first_is_the_one_looked_for(string selector, int tried)
     {
         var bed = new SelectorBed("<p class=a></p>", maxSteps: 0);
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         bed.Nest(selector)!.ForEach(each => index.Add(each, 1));
 
         index.Match(bed.Matcher(), bed.Tree.Count - 1, []);
@@ -240,7 +241,7 @@ public class CssNestedSelectorsTests
     public void A_rule_nested_in_one_of_two_selectors_is_tried_on_the_elements_of_both()
     {
         var bed = new SelectorBed("<i></i><p></p>");
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         bed.Nest("i, p", "&")!.ForEach(selector => index.Add(selector, 1));
         var matches = new List<CssMatch>();
 
@@ -271,7 +272,7 @@ public class CssNestedSelectorsTests
     public void Many_rules_nested_in_a_long_selector_take_no_more_than_their_number()
     {
         var bed = new SelectorBed("<p>");
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         var selectors = new CssNestedSelectors(bed.Parser);
         var rule = bed.Rule(new StringBuilder().Insert(0, ":root", 80_000).ToString());
         selectors.TryRead(bed.Rule("&", rule), out var nested).Should().BeTrue();
@@ -319,6 +320,6 @@ public class CssNestedSelectorsTests
         values.PassWhiteSpace();
 
         CssSelectorParser.Supports(values.Inside, namespaces, maxDepth: 2).Should().Be(isSupported);
-        new UnwrittenCssSupport(maxSelectorDepth: 2).SupportsSelector(values.Inside, namespaces).Should().Be(isSupported);
+        new DeclaredCssSupport(maxSelectorDepth: 2).SupportsSelector(values.Inside, namespaces).Should().Be(isSupported);
     }
 }

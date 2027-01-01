@@ -9,25 +9,51 @@ internal static class FontValues
     /// <summary>What <c>larger</c> multiplies by, and <c>smaller</c> divides by.</summary>
     private const double Step = 1.2;
 
+    /// <summary>What the size of code is to that of the text around it.</summary>
+    internal const double CodeScale = 13d / 16;
+
+    /// <summary>Gives whether a family is that of code: <c>monospace</c> with no other, which authors name twice to keep the size.</summary>
+    /// <param name="family">The value of <c>font-family</c>.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool IsCode(StyleValue family) => family is KeywordValue { Keyword: Keyword.Monospace };
+
+    /// <summary>Gives where a size comes from.</summary>
+    /// <param name="value">The value of <c>font-size</c>, before it is computed.</param>
+    /// <param name="parent">Where the parent's comes from.</param>
+    /// <returns>Where: a share of the parent's comes from a length where that does, and any other relative length is one.</returns>
+    internal static FontSizeOrigin OriginOf(StyleValue value, FontSizeOrigin parent) => value switch
+    {
+        KeywordValue { Keyword: not (Keyword.Larger or Keyword.Smaller) and var size } => new KeywordOrigin(size),
+        KeywordValue or PercentageValue or RelativeLengthValue { Unit: LengthUnit.Em or LengthUnit.Ex or LengthUnit.Ch or LengthUnit.Cap or LengthUnit.Ic } =>
+            parent is LengthOrigin ? parent : ShareOrigin.Instance,
+        _ => LengthOrigin.Instance,
+    };
+
+    /// <summary>Gives the size a keyword names, which is smaller in the font of code.</summary>
+    /// <param name="size">The keyword.</param>
+    /// <param name="isCode">Whether it is for that font.</param>
+    /// <returns>The size, in CSS pixels, as browsers have it.</returns>
+    internal static double SizeOf(Keyword size, bool isCode) => size switch
+    {
+        Keyword.XxSmall => 9,
+        Keyword.XSmall => 10,
+        Keyword.Small => isCode ? 12 : 13,
+        Keyword.Large => isCode ? 16 : 18,
+        Keyword.XLarge => isCode ? 20 : 24,
+        Keyword.XxLarge => isCode ? 26 : 32,
+        Keyword.XxxLarge => isCode ? 39 : 48,
+        _ => isCode ? MediumSize * CodeScale : MediumSize,
+    };
+
     /// <summary>Gives a size.</summary>
     /// <param name="value">The value of <c>font-size</c>.</param>
     /// <param name="lengths">What its units are worth, the font size being the parent's.</param>
     /// <returns>The size, a length.</returns>
     internal static StyleValue SizeOf(StyleValue value, LengthContext lengths) => value.Compute(lengths) switch
     {
-        KeywordValue { Keyword: var size } => LengthValue.Of(size switch
-        {
-            Keyword.XxSmall => 9,
-            Keyword.XSmall => 10,
-            Keyword.Small => 13,
-            Keyword.Large => 18,
-            Keyword.XLarge => 24,
-            Keyword.XxLarge => 32,
-            Keyword.XxxLarge => 48,
-            Keyword.Larger => lengths.FontSize * Step,
-            Keyword.Smaller => lengths.FontSize / Step,
-            _ => MediumSize,
-        }),
+        KeywordValue { Keyword: Keyword.Larger } => LengthValue.Of(lengths.FontSize * Step),
+        KeywordValue { Keyword: Keyword.Smaller } => LengthValue.Of(lengths.FontSize / Step),
+        KeywordValue { Keyword: var size } => LengthValue.Of(SizeOf(size, isCode: false)),
         PercentageValue share => LengthValue.Of(share.Percent * lengths.FontSize / 100),
         MathValue math => LengthValue.Of(math.PixelsOf(lengths.FontSize)),
         var length => length,

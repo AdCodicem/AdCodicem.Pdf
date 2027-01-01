@@ -539,7 +539,7 @@ public class CssSelectorMatcherTests
         // Sixteen questions a step: few enough steps for the bound on time to hold while the runtime has not optimized the code yet, which a busy suite delays.
         // With nothing to stop them, they would be four billion.
         var bed = new SelectorBed(new StringBuilder().Insert(0, "<b>x</b>", 20_000).ToString(), maxSteps: 200_000);
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         var all = bed.Parse("*")![0];
         var used = ThreadCpuTime.Used;
 
@@ -740,7 +740,7 @@ public class CssSelectorMatcherTests
     public void Matching_allocates_nothing_once_each_selector_was_asked()
     {
         var bed = new SelectorBed(List);
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         var list = bed.Parse("li, .x, #p, [id], ul > li:has(p), :nth-child(2 of .x), :nth-of-type(2), :lang(fr), :dir(rtl), :checked, [class~=Y i], :not(:is(p))")!;
         list.ForEach(selector => index.Add(selector, selector));
         var matcher = bed.Matcher();

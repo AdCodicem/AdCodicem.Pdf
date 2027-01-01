@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.Html.Css;
 
 namespace AdCodicem.Pdf.Html.Style;
@@ -18,11 +19,51 @@ internal static class ColorFunctions
     /// <returns>The color; null where it is none.</returns>
     internal static ColorValue? ReadHexadecimal(CssTokenList tokens, in CssToken token)
     {
-        if (!tokens.TryDecode(token, stackalloc char[CssTokenList.NameLength], out var digits) || digits.Length is not (3 or 4 or 6 or 8))
+        return tokens.TryDecode(token, stackalloc char[CssTokenList.NameLength], out var digits) && digits.Length is 3 or 4 or 6 or 8 ? ReadDigits(digits) : null;
+    }
+
+    /// <summary>Reads a color in hexadecimal without its number sign, as documents in quirks mode have (CSS Color 4, appendix B): 3 or 6 digits, where a number that starts has lost its zeros.</summary>
+    /// <param name="tokens">The tokens.</param>
+    /// <param name="token">The color's.</param>
+    /// <returns>The color; null where it is none.</returns>
+    internal static ColorValue? ReadQuirky(CssTokenList tokens, in CssToken token)
+    {
+        if (!(token.Kind == CssTokenKind.Ident || (token is { Kind: CssTokenKind.Number or CssTokenKind.Dimension, IsInteger: true, Number: >= 0 and < 1_000_000 })))
         {
             return null;
         }
 
+        if (!tokens.TryDecode(token, stackalloc char[CssTokenList.NameLength], out var written))
+        {
+            return null;
+        }
+
+        // The value of a number is its text, which the number already says.
+        written = token.Kind == CssTokenKind.Number ? [] : written;
+
+        if (token.Kind == CssTokenKind.Ident)
+        {
+            return written.Length is 3 or 6 ? ReadDigits(written) : null;
+        }
+
+        Span<char> digits = stackalloc char[6];
+        ((int)token.Number).TryFormat(digits, out var count, default, CultureInfo.InvariantCulture);
+
+        if (count + written.Length > digits.Length)
+        {
+            return null;
+        }
+
+        written.CopyTo(digits[count..]);
+        count += written.Length;
+        digits[..count].CopyTo(digits[^count..]);
+        digits[..^count].Fill('0');
+
+        return ReadDigits(digits);
+    }
+
+    private static ColorValue? ReadDigits(ReadOnlySpan<char> digits)
+    {
         foreach (var digit in digits)
         {
             if (!char.IsAsciiHexDigit(digit))
