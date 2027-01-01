@@ -51,6 +51,9 @@ internal sealed class BlockBox(ComputedStyle style, BoxSource source, BlockKind 
     /// <summary>Gets whether what goes out of it is cut, on the sides its style says.</summary>
     internal bool IsClipped { get; } = isClipped;
 
+    /// <summary>Gets whether its style makes its height, whatever it holds.</summary>
+    internal bool IsHeightGiven { get; init; }
+
     /// <summary>Gets what it holds.</summary>
     internal BlockContent Content { get; } = content;
 

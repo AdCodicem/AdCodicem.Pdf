@@ -148,12 +148,13 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
         Check();
         var box = frame.Box;
 
-        if (frame.IsWhole)
+        var sizing = new BoxSizing(box, around.Width, around.Height);
+
+        if (frame.IsWhole(sizing))
         {
             return frame.PlaceWhole(LayOut(BlockFrame.Alone(box), around, fits));
         }
 
-        var sizing = new BoxSizing(box, around.Width, around.Height);
         var (edges, margins) = (sizing.Edges, sizing.Margins);
         var width = sizing.WidthIn(LayoutUnit.Longer(around.Width - margins.Across, edges.Across), fits || box is ReplacedBox, this);
         var given = sizing.HeightFor(width);

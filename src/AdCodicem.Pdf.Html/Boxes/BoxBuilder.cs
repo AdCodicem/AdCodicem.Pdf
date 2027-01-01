@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Html.Css;
+using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Style;
 using AngleSharp.Dom;
 
@@ -111,7 +112,11 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             Keyword.Contents => new ContentsLevel(source, style, around!),
             Keyword.Inline => new InlineBoxLevel(source, style, around!),
-            _ => new BlockLevel(source, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder()) { FixedBefore = _fixed.Count },
+            _ => new BlockLevel(source, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder()) 
+            {
+                FixedBefore = _fixed.Count,
+                IsHeightGiven = BoxSizing.GivesHeight(style, around?.Block.IsHeightGiven ?? true),
+            },
         };
 
         if (level is InlineBoxLevel)
@@ -141,7 +146,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             case BlockLevel block:
                 var content = Finish(block);
                 _spare.Push(block.Lines);
-                Place(new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker), block.Outer?.Block, block.IsInLine, block.FixedBefore);
+                Place(new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker) { IsHeightGiven = block.IsHeightGiven }, block.Outer?.Block, block.IsInLine, block.FixedBefore);
                 break;
         }
     }
@@ -233,7 +238,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 var content = ContentOf(own, style);
                 _spare.Push(own);
                 var isClipped = Overflows(style);
-                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker), level.Block, IsInLine(style.Box.Display), _fixed.Count);
+                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightGiven) }, level.Block, IsInLine(style.Box.Display), _fixed.Count);
                 break;
         }
     }
@@ -383,6 +388,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         public BlockKind Kind { get; } = kind;
 
         public bool IsClipped { get; } = isClipped;
+
+        /// <summary>Gets whether its style makes its height, whatever it holds.</summary>
+        public bool IsHeightGiven { get; init; }
 
         /// <summary>Gets whether it is in a line of the block around it.</summary>
         public bool IsInLine { get; } = isInLine;

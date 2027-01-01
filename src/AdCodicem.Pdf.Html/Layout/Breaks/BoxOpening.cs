@@ -77,7 +77,7 @@ internal readonly record struct BoxOpening(BreakValue Break, string? Page)
     /// </summary>
     /// <param name="box">The box.</param>
     /// <returns>Whether it is.</returns>
-    internal static bool IsWhole(Box box) => box is not BlockBox block || (block.IsClipped && box.Style.Box.OverflowY != Keyword.Visible && box.Style.Box.Height is not KeywordValue);
+    internal static bool IsWhole(Box box) => box is not BlockBox { IsHeightGiven: false } and not BlockBox { IsClipped: false } && (box is not BlockBox || box.Style.Box.OverflowY != Keyword.Visible);
 
     /// <summary>Gives whether what is said of breaks and of pages is said of a box: it is not of one that is out of the flow.</summary>
     /// <param name="box">The box.</param>

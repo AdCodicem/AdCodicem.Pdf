@@ -14,18 +14,18 @@ internal static partial class WebPlatformTests
     /// <summary>Gives each document that is laid out on pages, or on columns, with the page it is compared with.</summary>
     internal static IEnumerable<(string Name, string Html, string Reference)> Paged() => All().Where(one => one.Reference is not null && IsPaged(one.Name)).Select(one => (one.Name, one.Html, one.Reference!));
 
-    /// <summary>Gives the documents that have none there, which are held to what Chromium makes of them.</summary>
+    /// <summary>Gives the documents that have none there, which are held to what Chromium makes of them, and those that many share one with: it says less than where each block is.</summary>
     internal static IEnumerable<(string Name, string Html)> Alone()
     {
         var all = All().ToList();
         var references = all.Select(one => one.Reference).ToHashSet();
 
-        return all.Where(one => one.Reference is null && !IsPaged(one.Name) && !references.Contains(one.Html)).Select(one => (one.Name, one.Html));
+        return all.Where(one => (one.Reference is null || one.IsShared) && !IsPaged(one.Name) && !references.Contains(one.Html)).Select(one => (one.Name, one.Html));
     }
 
     private static bool IsPaged(string name) => name.Split(Path.DirectorySeparatorChar) is [_, "css-break" or "css-page" or "reference", ..] or [_, _, "pagination", ..];
 
-    private static IEnumerable<(string Name, string Html, string? Reference)> All()
+    private static IEnumerable<(string Name, string Html, string? Reference, bool IsShared)> All()
     {
         foreach (var file in Directory.EnumerateFiles(Path.Combine(Suite, "css"), "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
@@ -34,7 +34,7 @@ internal static partial class WebPlatformTests
             var address = link.Success ? Address().Match(link.Value).Groups[1].Value : string.Empty;
             var reference = Path.Combine(Path.GetDirectoryName(file)!, address);
 
-            yield return (Path.GetRelativePath(Suite, file), html, File.Exists(reference) ? File.ReadAllText(reference) : null);
+            yield return (Path.GetRelativePath(Suite, file), html, File.Exists(reference) ? File.ReadAllText(reference) : null, address.Contains("/reference/", StringComparison.Ordinal));
         }
     }
 
