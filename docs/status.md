@@ -18,7 +18,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     Its CSS is read in tokens, rules and declarations ([#1518]), its selectors matched as Chromium matches them, under guards of their own ([#1519]), its rules cascaded with the engine's own
     stylesheet, HTML's presentational attributes and the `style` of each element ([#1520]), and the style of each element computed, each property of the declared level described once in a data
     file, with `var()`, `calc()` and `@property` ([#1521]), which the site's page *CSS support* is written from, with what a render applies of it ([#1523]).
-    Of M12.2, what no page shows yet: the tree of boxes and the layout of blocks, held to Chromium over 74 fixtures and 211 documents of the W3C's tests ([#1535]); where a line may end, by UAX #14 with what CSS changes of it, never inside a cluster (part of [#1537]); a text of two directions in the order it
+    Of M12.2, what no page shows yet: the tree of boxes and the layout of blocks, held to Chromium over 74 fixtures and 211 documents of the W3C's tests ([#1535]); the fonts of a text and its glyphs, shaped by HarfBuzz under a guard ([#1536]); counters, the styles of `@counter-style`, markers and quotes, but for the numbers of pages (part of [#1543]); where a line may end, by UAX #14 with what CSS changes of it, never inside a cluster (part of [#1537]); a text of two directions in the order it
     is drawn in, by UAX #9 (part of [#1538]); and the package `AdCodicem.Pdf.Hyphenation`, which cuts the words of seven languages, and of any other whose patterns are given (part of [#1539]).
   - **The regression threshold** of the visual references (`tests/visual`): rendered at 150 dpi, a pixel differs when a channel is more than 2 of 255 away; at most 0.01 % of the
     pixels of a page may, and no region of them over 3 pixels. A removed word is a region of 136.
@@ -3071,6 +3071,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
 [#1525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1525
 [#1535]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1535
+[#1536]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1536
+[#1543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1543
 [#1537]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1537
 [#1538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1538
 [#1539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1539

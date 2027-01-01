@@ -105,10 +105,13 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
   `MaxTotalStylesheetLength`, 8,388,608, `limit.stylesheet-total-length`: the characters of a text, the bytes of what is loaded, which are counted before they are decoded; each stylesheet counts as
   often as it is named or imported, and one that goes past is left out whole. A file of
   200 KB named a thousand times took 4.2 GB within every other guard; the largest framework measured, Tailwind 2 with its dark variants, has 6.1 million.
+  Of its text: `MaxShapingStepsPerCharacter`, 2,000, `limit.shaping-cost`, with the verb `CapShapingStepsPerCharacter`, what the layout tables of a font may ask for, for each character:
+  four times what the heaviest real font asks for.
   Of its resources, those past a guard being left out whole: `MaxResourceCount`, 1,024; `MaxResourceLength`, 32 MB; `MaxTotalResourceLength`, 512 MB: a report of three hundred photographs needs
   no setting, and what a document can ask for is the application's own.
 - `css.selector-unsupported`, `css.property-unsupported`, `css.value-unsupported`, `css.at-rule-unsupported`, `css.invalid-at-computed-value-time`, `css.custom-property-cycle`,
-  `resource.refused`, `resource.not-found` and `resource.failed`, each constant named as its code.
+  `resource.refused`, `resource.not-found` and `resource.failed`, each constant named as its code; `text.layout-tables-ignored`, for a font whose
+  layout tables are set aside because they drew nothing for a text that shows.
 - `HtmlResourceAddress` has `IsAbsolute` and `Names`, the names of the path of a relative one, decoded and held to its rule, which a resolver joins to a folder; an absolute one has none.
 - `AddPdfRenderer` draws with the Liberation fonts where the application registered none.
 - `PdfRenderOptions.FindingCapacity` and `HtmlResourceOptions.Places`; `HtmlStylesheet.FromText` and `FromFile`; what the cases hold, `Html`, `Css`, `Path`, `Open`, `Encoding`, `Head`, `Sections`, `Prefix`,
