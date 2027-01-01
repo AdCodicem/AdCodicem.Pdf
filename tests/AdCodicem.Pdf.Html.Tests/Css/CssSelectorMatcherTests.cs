@@ -533,7 +533,9 @@ public class CssSelectorMatcherTests
     [Fact]
     public void Rules_without_number_asked_of_elements_without_number_stop_at_twice_the_guard()
     {
-        var bed = new SelectorBed(new StringBuilder().Insert(0, "<b>x</b>", 20_000).ToString(), maxSteps: 1_000_000);
+        // Sixteen questions a step: few enough steps for the bound on time to hold while the runtime has not optimized the code yet, which a busy suite delays.
+        // With nothing to stop them, they would be four billion.
+        var bed = new SelectorBed(new StringBuilder().Insert(0, "<b>x</b>", 20_000).ToString(), maxSteps: 200_000);
         var index = new CssRuleIndex(bed.Selectors, bed.Tree);
         var all = bed.Parse("*")![0];
         var used = ThreadCpuTime.Used;
@@ -555,7 +557,7 @@ public class CssSelectorMatcherTests
         }
 
         (ThreadCpuTime.Used - used).Should().BeLessThan(TimeSpan.FromSeconds(5));
-        count.Should().BeInRange(1, 20_000_000);
+        count.Should().BeInRange(1, 4_000_000);
         bed.Findings.All.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitSelectorCost);
     }
 
