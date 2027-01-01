@@ -134,6 +134,19 @@ public class BoxBuilderTests
     public void White_space_collapses_across_elements_as_their_styles_say(string body, string expected) => BoxTree.Write(new LayoutBench().BodyOf(body).Content).Should().Be(expected);
 
     [Fact]
+    public void Each_text_has_its_language_as_the_parts_of_its_element_do()
+    {
+        var content = (InlineContent)new LayoutBench().BodyOf("a<b lang=tr data-before='content: \"b\"'>c<i>d</i><br></b><b lang=''>e</b>").Content.Value!;
+
+        content.Items.OfType<InlineText>().Select(text => (content.Text.Substring(text.Start, text.Length), text.Source.Language))
+            .Should().Equal(("a", ""), ("b", "tr"), ("c", "tr"), ("d", "tr"), ("\n", "tr"), ("e", ""));
+    }
+
+    [Fact]
+    public void Letters_are_those_of_the_document_whatever_their_style_makes_of_them() =>
+        ((InlineContent)new LayoutBench().BodyOf("<b style='text-transform: uppercase'>stra\u00DFe</b>").Content.Value!).Text.Should().Be("stra\u00DFe");
+
+    [Fact]
     public void The_text_of_lines_is_what_its_parts_say_it_is()
     {
         var content = (InlineContent)BlocksIn("<p>a <b> \nb</b> <img> c<br> d </p>").Single().Content.Value!;

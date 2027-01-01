@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Html.Boxes;
 /// </summary>
 /// <remarks>
 /// The white space of the text is processed but for what depends on where the lines end (CSS Text 3, section 4.1.1): every line feed left in it ends a line. A
-/// box it holds is there as U+FFFC.
+/// box it holds is there as U+FFFC. Letters are those of the document: <c>text-transform</c> is left to what shapes them.
 /// </remarks>
 /// <param name="style">The style of the block the lines are in.</param>
 /// <param name="text">The text.</param>
