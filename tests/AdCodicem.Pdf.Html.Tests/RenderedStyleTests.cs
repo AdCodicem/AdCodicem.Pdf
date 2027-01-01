@@ -49,6 +49,23 @@ public class RenderedStyleTests
         Sizes(rendered).Should().Equal(60, 15, 30);
     }
 
+    /// <summary>The rules of pages are read with the others, and once for all the sections: what is not known in them is said where it is.</summary>
+    [Fact]
+    public async Task What_a_page_rule_has_that_is_not_known_is_reported_once()
+    {
+        const string Head = $"{Doctype}<style>@page {{ size: A6; margin: 1cm; @top-left {{ foo: 1 }} @footnote {{ margin: 0 }} }}</style>";
+        var document = await Rendered.Of($"{Head}a");
+        var sections = await Rendered.Of(HtmlSource.FromSections(Head, ["a", "<style>@page { bar: 1 }</style>b"]));
+
+        document.Result.Report.Findings.Select(finding => (finding.Code, finding.Count)).Should().Equal(
+            (PdfDiagnosticCode.CssValueUnsupported, 1), (PdfDiagnosticCode.CssPropertyUnsupported, 1), (PdfDiagnosticCode.CssAtRuleUnsupported, 1));
+        sections.Result.Report.Findings.Select(finding => (finding.Code, finding.Count)).Should().Equal(
+            (PdfDiagnosticCode.CssValueUnsupported, 1),
+            (PdfDiagnosticCode.CssPropertyUnsupported, 1),
+            (PdfDiagnosticCode.CssAtRuleUnsupported, 1),
+            (PdfDiagnosticCode.CssPropertyUnsupported, 1));
+    }
+
     [Fact]
     public async Task The_rules_of_the_options_and_of_the_head_hold_for_every_section_and_those_of_a_section_for_it_alone()
     {

@@ -449,6 +449,7 @@ p { wrap-through: initial }
 p { z-align-items: initial }
 p { z-align-self: initial }
 p { zoom: initial }
+@page { @footnote { border-top: 1px solid } }
 p { @apply --m; }
 @color-profile --c { src: url(c.icc) }
 @container (min-width: 1px) { p { font-size: 40px } }

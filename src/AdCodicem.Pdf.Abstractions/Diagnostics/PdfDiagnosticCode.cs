@@ -1436,8 +1436,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// Matching the selectors of a document and styling its elements took more steps than the guard allows, <see cref="Html.PdfRenderLimits.MaxSelectorMatchingSteps"/>,
-    /// which the message names and which says what does not match from there on: some rules do not apply to the elements left. Warning, once for a
-    /// document, or for each section of one.
+    /// which the message names and which says what does not match from there on: some rules do not apply to the elements left, or no <c>@page</c>
+    /// rule to the pages left. Warning, once for a document, or for each section of one; once more where it is reached for its pages too.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitSelectorCost = Known(PdfDiagnosticCodes.LimitSelectorCost);
@@ -1476,6 +1476,15 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode CssCustomPropertyCycle = Known(PdfDiagnosticCodes.CssCustomPropertyCycle);
+
+    /// <summary>
+    /// The <c>@page</c> rules ask for a page that cannot be, and it is another, which the message says. One whose margins, border, padding or size leave its content no
+    /// room, or more than a page may have, keeps its sheet, with no border nor padding and the margins of the options, or none where these leave no room
+    /// either; one whose <c>size</c> is under the 3 points a PDF may have has the sheet and the margins of the options; one over the 14,400 it may have is cut to that.
+    /// Warning, at the strongest rule that says something of the sizes of the page, once for each of these and for the pages that have the same rules.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LayoutPageAdjusted = Known(PdfDiagnosticCodes.LayoutPageAdjusted);
 
     /// <summary>
     /// Selectors are within each other, or rules nested in each other, deeper than <see cref="Html.PdfRenderLimits.MaxSelectorDepth"/>: what is deeper is left

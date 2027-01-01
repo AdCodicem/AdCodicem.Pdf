@@ -161,7 +161,7 @@ public class DeclaredLevelTests
 
         for (var count = 0; count < 12 && !isApplied; count++)
         {
-            isApplied = await Changes($"* {{ {name}: {sampler.Sample(property.Grammar)} !important }}");
+            isApplied = await Changes($"{(IsOfPage(name) ? "@page" : "*")} {{ {name}: {sampler.Sample(property.Grammar)} !important }}");
         }
 
         isApplied.Should().Be(property.Applied is not null, Advice, name, isApplied ? "applies" : "does not apply", "longhands", isApplied ? "give it" : "take from it");
@@ -191,12 +191,14 @@ public class DeclaredLevelTests
             var findings = new CssFindings();
             using var tree = CssParser.ParseDeclarations($"{property}: {value}", new CssSource("style"), findings);
             List<StyleDeclaration> read = [];
-            new DeclarationReader(findings).Read(tree, tree.Roots, read);
+            new DeclarationReader(findings, isOfPage: IsOfPage(property)).Read(tree, tree.Roots, read);
 
             read.Should().BeEmpty("{0} does not take {1}", property, value);
             findings.All.Should().ContainSingle("{0} does not take {1}", property, value).Which.Code.Should().Be(PdfDiagnosticCode.CssValueUnsupported);
         }
     }
+
+    private static bool IsOfPage(string property) => Table.Longhands.Exists(longhand => longhand.Name == property && longhand.Group == "sheet");
 
     private static Feature Find(string kind, string name)
     {
@@ -276,13 +278,7 @@ public class DeclaredLevelTests
             }
         }
 
-        foreach (var index in tree.Roots)
-        {
-            if (tree[index].Kind == CssNodeKind.AtRule && tree.Tokens.ValueOf(tree.NameOf(tree[index])) == "page")
-            {
-                CssPageSelectorParser.TryParse(tree, tree.ValueOf(tree[index]), findings, []);
-            }
-        }
+        PageRuleTable.Read(rules, isQuirky: false, findings, known: 0, TestContext.Current.CancellationToken);
 
         if (findings.All.Count > 0)
         {

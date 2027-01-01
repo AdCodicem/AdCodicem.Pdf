@@ -57,6 +57,7 @@ internal sealed class DocumentRules
         sheets.Layers.Rank();
         Origins = [.. own, StyleRuleTable.Read(sheets, names, isQuirky, maxSelectorDepth, report, known.Styles, cancellationToken)];
         Registrations = Register(sheets, known.Descriptors);
+        Pages = PageRuleTable.Read(sheets, isQuirky, report, known.Descriptors, cancellationToken);
         _read = (sheets.Styles.Count, sheets.Descriptors.Count);
         _nameCount = nameCount ?? names.Count;
     }
@@ -72,6 +73,9 @@ internal sealed class DocumentRules
 
     /// <summary>Gets the custom properties registered, of two of a name the later one saying.</summary>
     internal IReadOnlyList<CustomPropertyRegistration> Registrations { get; }
+
+    /// <summary>Gets the rules of pages.</summary>
+    internal PageRuleTable Pages { get; }
 
     /// <summary>Gives these rules with those of a section after them, what was reported of these not being so again.</summary>
     /// <param name="sheets">A copy of the stylesheets these were read from, with the section's added.</param>

@@ -2,7 +2,7 @@ using AdCodicem.Pdf.Diagnostics;
 
 namespace AdCodicem.Pdf.Html.Css;
 
-/// <summary>Parses the selectors of <c>@page</c>, which no white space parts within one (CSS Paged Media 3, section 4.3; CSS GCPM 4, section 3.1).</summary>
+/// <summary>Parses the selectors of <c>@page</c>, which no white space parts within one (CSS Paged Media 3, section 4.3; CSS GCPM 3, section 3.1).</summary>
 internal static class CssPageSelectorParser
 {
     private const string NotSelector = "A selector of @page does not read as one.";

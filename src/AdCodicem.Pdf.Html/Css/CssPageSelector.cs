@@ -1,6 +1,6 @@
 namespace AdCodicem.Pdf.Html.Css;
 
-/// <summary>A selector of <c>@page</c>: what a page must be for the rule to be its own (CSS Paged Media 3, section 4; CSS GCPM 4, section 3.1).</summary>
+/// <summary>A selector of <c>@page</c>: what a page must be for the rule to be its own (CSS Paged Media 3, section 4; CSS GCPM 3, section 3.1).</summary>
 /// <param name="Name">The name of the page, whose case counts, or nothing where it may have any: <c>auto</c>, in any case, is no page's.</param>
 /// <param name="Sides">What the page must be, all at once.</param>
 /// <param name="Places">The places it must have, all at once.</param>

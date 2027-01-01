@@ -28,6 +28,15 @@ internal enum Keyword : ushort
     /// <summary><c>-webkit-right</c>.</summary>
     WebkitRight,
 
+    /// <summary><c>A3</c>.</summary>
+    A3,
+
+    /// <summary><c>A4</c>.</summary>
+    A4,
+
+    /// <summary><c>A5</c>.</summary>
+    A5,
+
     /// <summary><c>abs</c>.</summary>
     Abs,
 
@@ -120,6 +129,12 @@ internal enum Keyword : ushort
 
     /// <summary><c>avoid-page</c>.</summary>
     AvoidPage,
+
+    /// <summary><c>B4</c>.</summary>
+    B4,
+
+    /// <summary><c>B5</c>.</summary>
+    B5,
 
     /// <summary><c>backwards</c>.</summary>
     Backwards,
@@ -598,6 +613,12 @@ internal enum Keyword : ushort
     /// <summary><c>italic</c>.</summary>
     Italic,
 
+    /// <summary><c>JIS-B4</c>.</summary>
+    JISB4,
+
+    /// <summary><c>JIS-B5</c>.</summary>
+    JISB5,
+
     /// <summary><c>jis04</c>.</summary>
     Jis04,
 
@@ -628,6 +649,9 @@ internal enum Keyword : ushort
     /// <summary><c>keep-all</c>.</summary>
     KeepAll,
 
+    /// <summary><c>landscape</c>.</summary>
+    Landscape,
+
     /// <summary><c>large</c>.</summary>
     Large,
 
@@ -640,11 +664,20 @@ internal enum Keyword : ushort
     /// <summary><c>leader</c>.</summary>
     Leader,
 
+    /// <summary><c>ledger</c>.</summary>
+    Ledger,
+
     /// <summary><c>left</c>.</summary>
     Left,
 
     /// <summary><c>legacy</c>.</summary>
     Legacy,
+
+    /// <summary><c>legal</c>.</summary>
+    Legal,
+
+    /// <summary><c>letter</c>.</summary>
+    Letter,
 
     /// <summary><c>light</c>.</summary>
     Light,
@@ -946,6 +979,9 @@ internal enum Keyword : ushort
     /// <summary><c>polygon</c>.</summary>
     Polygon,
 
+    /// <summary><c>portrait</c>.</summary>
+    Portrait,
+
     /// <summary><c>position</c>.</summary>
     Position,
 
@@ -1053,6 +1089,12 @@ internal enum Keyword : ushort
 
     /// <summary><c>rotate</c>.</summary>
     Rotate,
+
+    /// <summary><c>rotate-left</c>.</summary>
+    RotateLeft,
+
+    /// <summary><c>rotate-right</c>.</summary>
+    RotateRight,
 
     /// <summary><c>round</c>.</summary>
     Round,
@@ -1399,6 +1441,9 @@ internal enum Keyword : ushort
     /// <summary><c>uppercase</c>.</summary>
     Uppercase,
 
+    /// <summary><c>upright</c>.</summary>
+    Upright,
+
     /// <summary><c>url</c>.</summary>
     Url,
 
@@ -1485,6 +1530,9 @@ internal static partial class Keywords
         "-webkit-left",
         "-webkit-match-parent",
         "-webkit-right",
+        "A3",
+        "A4",
+        "A5",
         "abs",
         "absolute",
         "accumulate",
@@ -1516,6 +1564,8 @@ internal static partial class Keywords
         "avoid",
         "avoid-column",
         "avoid-page",
+        "B4",
+        "B5",
         "backwards",
         "balance",
         "base",
@@ -1675,6 +1725,8 @@ internal static partial class Keywords
         "isolate",
         "isolate-override",
         "italic",
+        "JIS-B4",
+        "JIS-B5",
         "jis04",
         "jis78",
         "jis83",
@@ -1685,12 +1737,16 @@ internal static partial class Keywords
         "jump-start",
         "justify",
         "keep-all",
+        "landscape",
         "large",
         "larger",
         "last",
         "leader",
+        "ledger",
         "left",
         "legacy",
+        "legal",
+        "letter",
         "light",
         "lighten",
         "lighter",
@@ -1791,6 +1847,7 @@ internal static partial class Keywords
         "plaintext",
         "pointer",
         "polygon",
+        "portrait",
         "position",
         "pow",
         "pre",
@@ -1827,6 +1884,8 @@ internal static partial class Keywords
         "ridge",
         "right",
         "rotate",
+        "rotate-left",
+        "rotate-right",
         "round",
         "row",
         "row-resize",
@@ -1942,6 +2001,7 @@ internal static partial class Keywords
         "unset",
         "up",
         "uppercase",
+        "upright",
         "url",
         "verso",
         "vertical",
