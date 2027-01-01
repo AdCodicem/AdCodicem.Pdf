@@ -62,6 +62,10 @@ converts the job, so the PDF is untouched. The Microsoft driver offers no such i
 overwrites its `/Author` token in place with a neutral value of the same length, so no offset moves, and
 records the file as derived. Any output that still names the account is deleted.
 
+**What Chromium does with the lines of a text** — `build/chromium_lines.mjs` and `build/chromium_line_boxes.mjs`, run with Node.js
+and Playwright — writes `chromium-lines.txt`, from the HTML sources of the corpus, and `chromium-line-boxes.txt`, in
+`tests/AdCodicem.Pdf.Html.Tests/Fixtures`: the tests of the lines read them, with no browser.
+
 **Rebuilding the signed variants only** — `python3 tests/corpus/build/build_corpus.py --signed` — writes the files
 `build_corpus.py` signs under `documents/signed/` again from the committed contract and ZUGFeRD invoice, with qpdf and the packages of
 `requirements.txt`, and replaces their entries; nothing else is rebuilt, and the same pins give the same bytes. A variant renamed or

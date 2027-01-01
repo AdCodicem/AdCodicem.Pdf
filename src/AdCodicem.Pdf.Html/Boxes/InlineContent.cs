@@ -32,6 +32,12 @@ internal sealed class InlineContent(ComputedStyle style, string text, IReadOnlyL
     /// <summary>Gets the places, in order, where a line may end after a space whose own style does not let it: a space that is lost came after it, whose style does.</summary>
     internal IReadOnlyList<int> Wraps { get; init; } = [];
 
+    /// <summary>Gets the styles of the blocks around the text, and of what those are in, that have lines drawn along it; null for none.</summary>
+    internal DecoratedStyle? Decorated { get; init; }
+
+    /// <summary>Gets a value indicating whether nothing of the element the lines are in is before them: its first line is theirs.</summary>
+    internal bool IsFirst { get; init; } = true;
+
     /// <summary>
     /// Gets the innermost of the inline boxes that a block cut and that go on here: they have no start here, as one that has no end here goes on after another
     /// block. Null where there is none.

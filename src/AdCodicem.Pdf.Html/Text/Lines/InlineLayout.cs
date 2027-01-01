@@ -30,10 +30,11 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
     public IntrinsicSizes Measure(InlineContent content, LayoutUnit? height, BlockLayout boxes)
     {
         var text = content.Lines ?? new LineText(content);
-        var sizes = new IntrinsicSizes(Widest(isLeast: true), Widest(isLeast: false));
+        var (least, most) = (Widest(isLeast: true), Widest(isLeast: false));
         Tell();
 
-        return sizes;
+        // A line set in because it does not start the text may be the widest.
+        return new IntrinsicSizes(least, LayoutUnit.Longer(least, most));
 
         LayoutUnit Widest(bool isLeast)
         {
@@ -42,7 +43,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
 
             for (int? place = 0; place is { } start;)
             {
-                var indent = IndentOf(text, start, isFirst: start == 0, width: null);
+                var indent = IndentOf(text, start, isFirst: start == 0 && content.IsFirst, width: null);
 
                 if ((isLeast ? finder.FindLeast(start, indent) : finder.Find(start, double.PositiveInfinity, indent)) is not { } end)
                 {
@@ -68,13 +69,14 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
         var (style, width) = (content.Style, around.Width.Pixels);
         var clamp = style.Decoration.LineClamp is NumberValue { Number: var most } ? (int)Math.Min(most, int.MaxValue) : int.MaxValue;
         var place = from.Text > content.Text.Length ? default(int?) : text.Find(from.Text);
+        var hyphens = from.Hyphens;
         var (number, top, wraps) = (from.Lines, LayoutUnit.Zero, default(double?));
 
         while (place is { } start && number < clamp)
         {
             cancellationToken.ThrowIfCancellationRequested();
             wraps ??= style.Text.TextWrapStyle == Keyword.Balance ? Balance(finder, text, around.Width, width) : width;
-            var indent = IndentOf(text, start, isFirst: number == 0, around.Width);
+            var indent = IndentOf(text, start, isFirst: number == 0 && content.IsFirst, around.Width);
 
             if (finder.Find(start, wraps.Value, indent) is not { } end)
             {
@@ -82,6 +84,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
             }
 
             number++;
+            hyphens = end.Kind == LineBreakKind.Hyphen ? hyphens + 1 : 0;
             var next = end.IsLast ? default(int?) : end.Place;
             IReadOnlyList<TextRun> ellipsis = [];
 
@@ -95,7 +98,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
             }
 
             end = ellipsis.Count == 0 ? end : Shorten(finder, text, start, end, width, indent, LineFonts.WidthOf(ellipsis));
-            var line = builder.Build(start, end, indent, ellipsis, new InlinePlace(next is { } place2 ? text.PlaceOf(place2) : content.Text.Length + 1, number));
+            var line = builder.Build(start, end, indent, ellipsis, new InlinePlace(next is { } place2 ? text.PlaceOf(place2) : content.Text.Length + 1, number, hyphens));
             Tell();
             place = next;
 
@@ -169,7 +172,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
         {
             var (lines, place) = (0, 0);
 
-            while (finder.Find(place, available, IndentOf(text, place, isFirst: lines == 0, around)) is { } end)
+            while (finder.Find(place, available, IndentOf(text, place, isFirst: lines == 0 && text.Content.IsFirst, around)) is { } end)
             {
                 lines++;
 
@@ -228,12 +231,12 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
             + (align is Keyword.Center or Keyword.WebkitCenter ? new LayoutUnit(room.Count / 2) : isRight ? room : LayoutUnit.Zero);
     }
 
-    private static string NameOf(PdfFontFace face) => face.PostScriptName ?? face.Family?.ToString() ?? "a face without a name";
+    private static string NameOf(PdfFontFace face) => face.PostScriptName ?? "without a name";
 
     private IReadOnlyList<TextRun> WriteEllipsis(StyleValue value, ComputedStyle style) => value switch
     {
         KeywordValue { Keyword: Keyword.Ellipsis } => WriteEllipsis(Ellipsis, style),
-        StringValue { Text: var text } => WriteEllipsis(text, style),
+        StringValue { Text: var text } => WriteEllipsis(text.Length <= LineFonts.LongestMark ? text : Ellipsis, style),
         _ => [],
     };
 

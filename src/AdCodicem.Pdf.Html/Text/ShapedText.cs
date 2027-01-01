@@ -98,11 +98,6 @@ internal sealed class ShapedText
     /// <returns>The glyphs.</returns>
     public ShapedText Slice(int start, int length)
     {
-        if (start == 0 && length == Run.Text.Length)
-        {
-            return this;
-        }
-
         var glyphs = Run.Glyphs;
         var (first, last) = (PlaceOf(start), PlaceOf(start + length));
         (first, last) = first <= last ? (first, last) : (last, first);

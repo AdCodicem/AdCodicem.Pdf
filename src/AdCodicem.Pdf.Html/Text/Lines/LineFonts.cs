@@ -12,6 +12,9 @@ internal sealed class LineFonts(IPdfFontRegistry fonts, TextShaper shaper)
     /// <summary>How many of each are kept at most.</summary>
     internal const int MostKept = 1024;
 
+    /// <summary>How long what a style has written at the end of a line may be, in UTF-16 units: a longer one would be written again on each, and the usual sign is in its place.</summary>
+    internal const int LongestMark = 32;
+
     private const string Hyphen = "\u2010";
 
     private readonly Dictionary<StyleGroup, LineFont> _fonts = [];
@@ -60,7 +63,7 @@ internal sealed class LineFonts(IPdfFontRegistry fonts, TextShaper shaper)
     /// <param name="style">The style of the word.</param>
     /// <param name="language">Its language.</param>
     /// <returns>Its glyphs.</returns>
-    public IReadOnlyList<TextRun> HyphenOf(ComputedStyle style, string language) => style.Text.HyphenateCharacter is StringValue { Text: var text }
+    public IReadOnlyList<TextRun> HyphenOf(ComputedStyle style, string language) => style.Text.HyphenateCharacter is StringValue { Text: { Length: <= LongestMark } text }
         ? Write(text, text, style, language, isSoft: true)
         : Write(Hyphen, "-", style, language, isSoft: true);
 
@@ -102,7 +105,8 @@ internal sealed class LineFonts(IPdfFontRegistry fonts, TextShaper shaper)
 
         for (var index = 0; isSoft && index < runs.Count; index++)
         {
-            runs[index] = runs[index] with { Length = 1, Shaped = runs[index].Shaped.As("\u00AD") };
+            // Nothing comes after it that its letters would be spaced from.
+            runs[index] = runs[index] with { Length = 1, LetterSpacing = 0, Shaped = runs[index].Shaped.As("\u00AD") };
         }
 
         if (_texts.Count == MostKept)

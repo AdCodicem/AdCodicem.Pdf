@@ -1,0 +1,407 @@
+# Chromium 159.0.8154.112
+== contract-fr.html
+-- 642.515625
+Contrat de prestation de services
+-- 642.515625
+Entre les soussignés :
+-- 642.515625
+AdCodicem SAS, société par actions simplifiée au capital de 50 000 €, dont le siège social est situé 12 rue de
+la Paix, 75002 Paris, immatriculée au registre du commerce et des sociétés de Paris sous le numéro 123 456
+824, ci-après « le Prestataire »,
+-- 642.515625
+Et l'Étude Noailles & Associés, société civile professionnelle, dont le siège est situé 48 boulevard
+Haussmann, 75009 Paris, ci-après « le Client ».
+-- 642.515625
+Article 1 — Objet
+-- 642.515625
+Le Prestataire s'engage à concevoir, développer et maintenir une chaîne de génération documentaire
+conforme aux exigences d'accessibilité et d'archivage applicables à l'activité du Client.
+-- 642.515625
+Article 2 — Durée
+-- 642.515625
+Le contrat prend effet le premier jour du mois suivant sa signature, pour une durée de trente-six mois,
+reconductible tacitement par périodes de douze mois, sauf dénonciation notifiée trois mois avant le terme.
+-- 642.515625
+Article 3 — Obligations du Prestataire
+-- 642.515625
+Le Prestataire garantit que les documents produits par la chaîne sont conformes au niveau PDF/A-3b et
+comportent un arbre de structure logique complet. Il s'engage à corriger, dans un délai de dix jours ouvrés,
+tout écart de conformité qui lui serait notifié.
+-- 642.515625
+Article 4 — Obligations du Client
+-- 642.515625
+Le Client met à disposition les jeux de données nécessaires aux essais, et désigne un interlocuteur unique
+habilité à prononcer la recette de chaque lot.
+-- 642.515625
+Article 5 — Conditions financières
+-- 642.515625
+La rémunération est fixée à quinze mille six cent dix-neuf euros et soixante-quinze centimes toutes taxes
+comprises pour la phase initiale, puis à deux mille quatre cents euros hors taxes par an au titre du support
+prioritaire. Les factures sont réglées à trente jours date d'émission.
+-- 642.515625
+Article 6 — Propriété intellectuelle
+-- 642.515625
+Les développements spécifiques réalisés pour le Client lui sont cédés à compter du paiement intégral. Les
+composants génériques du Prestataire demeurent sa propriété et sont concédés sous licence non exclusive.
+-- 642.515625
+Article 7 — Confidentialité
+-- 642.515625
+Chaque partie s'interdit de divulguer les informations reçues de l'autre, pendant la durée du contrat et les cinq
+années suivant son terme.
+-- 642.515625
+Article 8 — Droit applicable
+-- 642.515625
+Le présent contrat est régi par le droit français. Tout différend relève de la compétence exclusive du tribunal
+de commerce de Paris.
+-- 226.765625
+Pour le Prestataire
+Fait à Paris, le 12 février 2026
+-- 226.765625
+Pour le Client
+Fait à Paris, le 12 février 2026
+== invoice-fr.html
+-- fit
+AD CODICEM
+-- fit
+Édition logicielle · 12 rue de la Paix, 75002 Paris
+-- fit
+Facture n° F-2026-0481
+Émise le 12 février 2026
+Échéance le 14 mars 2026
+TVA intracommunautaire FR40123456824
+-- 672.75
+Facture
+-- 281.484375
+Émetteur
+-- 281.466925
+AdCodicem SAS
+12 rue de la Paix
+75002 Paris, France
+SIREN 123 456 824
+-- 281.484375
+Client
+-- 281.466925
+Étude Noailles & Associés
+48 boulevard Haussmann
+75009 Paris, France
+SIREN 552 041 319
+-- 288.117985
+Désignation
+-- 66.305485
+Quantité
+-- 92.399235
+Prix unitaire
+-- 43.242985
+TVA
+-- 88.19611
+Montant HT
+-- 288.117985
+Licence annuelle — édition Entreprise
+-- 66.305485
+3
+-- 92.399235
+1 250,00 €
+-- 43.242985
+20 %
+-- 88.19611
+3 750,00 €
+-- 288.117985
+Intégration et reprise de données
+-- 66.305485
+6
+-- 92.399235
+780,00 €
+-- 43.242985
+20 %
+-- 88.19611
+4 680,00 €
+-- 288.117985
+Formation des utilisateurs (journée)
+-- 66.305485
+2
+-- 92.399235
+950,00 €
+-- 43.242985
+20 %
+-- 88.19611
+1 900,00 €
+-- 288.117985
+Support prioritaire — 12 mois
+-- 66.305485
+1
+-- 92.399235
+2 400,00 €
+-- 43.242985
+20 %
+-- 88.19611
+2 400,00 €
+-- 288.117985
+Frais de déplacement (refacturation)
+-- 66.305485
+1
+-- 92.399235
+312,50 €
+-- 43.242985
+10 %
+-- 88.19611
+312,50 €
+-- 105.57111
+Total HT
+-- 121.19611
+13 042,50 €
+-- 105.57111
+TVA 20 %
+-- 121.19611
+2 546,00 €
+-- 105.57111
+TVA 10 %
+-- 121.19611
+31,25 €
+-- 105.57111
+Total TTC
+-- 121.19611
+15 619,75 €
+-- 672.75
+Règlement par virement sous 30 jours. Pénalités de retard : trois fois le taux d'intérêt légal. Indemnité forfaitaire pour frais de
+recouvrement : 40 €. Escompte pour paiement anticipé : néant.
+-- 674
+AdCodicem SAS au capital de 50 000 € · RCS Paris 123 456 824 · IBAN FR76 3000 4008 2800 0123 4567 890
+== report-fr.html
+-- 657.625
+Audit de la chaîne documentaire
+-- 657.625
+Rapport de synthèse — février 2026
+-- 595.15625
+Sommaire
+-- 595.15625
+1. Périmètre de la mission
+-- 595.15625
+2. Méthode
+-- 595.15625
+3. Constats sur la génération documentaire
+-- 595.15625
+4. Constats sur l'archivage
+-- 595.15625
+5. Recommandations
+-- 595.15625
+6. Trajectoire proposée
+-- 595.15625
+7. Tableau des mesures
+-- 595.15625
+8. Annexe — note de lecture
+-- 657.625
+1. Périmètre de la mission
+-- 657.625
+Le présent rapport rend compte de l'audit technique conduit entre le 6 janvier et le 4 février 2026 sur la plateforme de
+gestion documentaire de l'établissement. L'analyse a porté sur l'architecture applicative, la tenue en charge, la
+conformité réglementaire des documents produits et la maîtrise des coûts d'exploitation.
+-- 657.625
+Trois environnements ont été examinés : la production, la préproduction et l'environnement de recette. Les mesures
+présentées dans ce document ont toutes été relevées sur la production, aux heures ouvrées, sur une période glissante
+de vingt jours.
+-- 657.625
+2. Méthode
+-- 657.625
+L'audit s'appuie sur trois sources : l'instrumentation applicative existante, une campagne de mesures dédiée, et des
+entretiens avec les équipes d'exploitation et de développement.
+-- 657.625
+Les seuils retenus sont ceux du contrat de service en vigueur. Lorsqu'un écart est constaté, il est qualifié selon sa
+gravité, son antériorité et le coût estimé de sa correction.
+-- 657.625
+3. Constats sur la génération documentaire
+-- 657.625
+La chaîne de génération repose aujourd'hui sur un navigateur sans interface, piloté par un service dédié. Cette
+approche garantit une fidélité visuelle excellente mais consomme entre 180 et 320 Mo de mémoire vive par instance,
+pour une durée moyenne de génération de 1,9 seconde par document.
+-- 657.625
+Aux volumes constatés — 42 000 documents par mois, avec des pointes à 4 100 documents par heure en fin de
+trimestre — cette consommation impose un dimensionnement dont le coût annuel dépasse largement celui du reste
+de la plateforme.
+-- 657.625
+Les documents produits ne sont pas balisés. L'arbre de structure logique est absent, ce qui les rend inexploitables par
+un lecteur d'écran et non conformes aux obligations d'accessibilité applicables aux organismes publics.
+-- 657.625
+4. Constats sur l'archivage
+-- 657.625
+Les documents destinés à l'archivage ne déclarent pas de niveau de conformité PDF/A. Les polices sont embarquées
+de façon inconstante : sur un échantillon de 500 documents, 37 comportent au moins une police non embarquée, ce
+qui compromet leur lisibilité à long terme.
+-- 657.625
+Les métadonnées XMP sont absentes ou incohérentes avec le dictionnaire d'informations dans 12 % des cas
+examinés.
+-- 657.625
+5. Recommandations
+-- 657.625
+Remplacer la chaîne de génération par un moteur managé, dont la consommation suit la complexité de la page et non
+la taille du document, et qui produise nativement une structure balisée.
+-- 657.625
+Imposer la conformité PDF/A-3 pour tout document destiné à l'archivage, et contrôler cette conformité par un
+validateur automatisé intégré à la chaîne de publication.
+-- 657.625
+Instrumenter la production pour suivre, document par document, le temps de génération, la mémoire consommée et
+le niveau de conformité obtenu.
+-- 657.625
+6. Trajectoire proposée
+-- 657.625
+La bascule peut être conduite en trois phases sur neuf mois, sans interruption de service, en faisant coexister les deux
+chaînes le temps de la comparaison documentaire.
+-- 657.625
+Le retour sur investissement est atteint au douzième mois selon l'hypothèse basse, au huitième selon l'hypothèse
+haute.
+-- 657.625
+7. Tableau des mesures
+-- 657.625
+Les valeurs observées sont des médianes sur vingt jours ouvrés. La colonne « projeté » correspond à l'estimation
+obtenue après bascule vers un moteur managé.
+-- 283.88188
+Indicateur
+-- 70.460005
+Observé
+-- 59.63188
+Seuil
+-- 60.50688
+Projeté
+-- 107.553755
+Verdict
+-- 283.88188
+Génération d'une facture
+-- 70.460005
+1,9 s
+-- 59.63188
+2,0 s
+-- 60.50688
+820 ms
+-- 107.553755
+Écart au seuil
+-- 283.88188
+Génération d'un rapport de 40 pages
+-- 70.460005
+14,2 s
+-- 59.63188
+8,0 s
+-- 60.50688
+3,1 s
+-- 107.553755
+Non conforme
+-- 283.88188
+Mémoire par instance
+-- 70.460005
+312 Mo
+-- 59.63188
+256 Mo
+-- 60.50688
+48 Mo
+-- 107.553755
+Non conforme
+-- 283.88188
+Documents par heure et par cœur
+-- 70.460005
+310
+-- 59.63188
+600
+-- 60.50688
+1 450
+-- 107.553755
+Non conforme
+-- 283.88188
+Taux d'échec de génération
+-- 70.460005
+0,42 %
+-- 59.63188
+0,10 %
+-- 60.50688
+0,01 %
+-- 107.553755
+Non conforme
+-- 283.88188
+Documents balisés
+-- 70.460005
+0 %
+-- 59.63188
+100 %
+-- 60.50688
+100 %
+-- 107.553755
+Non conforme
+-- 283.88188
+Documents conformes PDF/A
+-- 70.460005
+0 %
+-- 59.63188
+100 %
+-- 60.50688
+100 %
+-- 107.553755
+Non conforme
+-- 283.88188
+Polices intégralement embarquées
+-- 70.460005
+92,6 %
+-- 59.63188
+100 %
+-- 60.50688
+100 %
+-- 107.553755
+Écart au seuil
+-- 283.88188
+Taille moyenne d'une facture
+-- 70.460005
+241 Ko
+-- 59.63188
+150 Ko
+-- 60.50688
+88 Ko
+-- 107.553755
+Écart au seuil
+-- 283.88188
+Délai de démarrage à froid
+-- 70.460005
+3,4 s
+-- 59.63188
+1,0 s
+-- 60.50688
+40 ms
+-- 107.553755
+Non conforme
+-- 283.88188
+Coût mensuel d'infrastructure
+-- 70.460005
+4 180 €
+-- 59.63188
+2 000 €
+-- 60.50688
+610 €
+-- 107.553755
+Non conforme
+-- 283.88188
+Incidents liés à la génération (12 mois)
+-- 70.460005
+23
+-- 59.63188
+4
+-- 60.50688
+—
+-- 107.553755
+Non conforme
+-- 657.625
+8. Annexe — note de lecture
+-- 313.6875
+Les mesures de mémoire correspondent à l'empreinte
+résidente maximale observée sur la durée de génération
+d'un document, instance de navigateur comprise. Elles
+ne tiennent pas compte de la mémoire consommée par
+le service d'orchestration.
+-- 313.6875
+Les temps de génération incluent la mise en page et
+l'écriture du fichier, mais excluent la récupération des
+données métier, dont la variabilité relève d'un autre
+périmètre.
+-- 313.6875
+Le taux de conformité PDF/A a été établi à l'aide d'un
+validateur indépendant, sur un échantillon aléatoire de
+cinq cents documents tirés de la production sur trois
+mois.
+-- 313.6875
+Le coût d'infrastructure retenu est le coût facturé, hors
+amortissement des licences et hors temps d'exploitation
+humain, dont l'estimation figure au chapitre six.

@@ -179,7 +179,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         if (!block.Lines.IsEmpty)
         {
             block.AnonymousStyle ??= styles.AnonymousIn(block.Style);
-            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle)));
+            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, isFirst: block.Boxes.Count == 0)));
         }
     }
 
@@ -187,7 +187,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     {
         if (block.Boxes.Count == 0)
         {
-            return ContentOf(block.Lines, block.Style);
+            return ContentOf(block.Lines, block.Style, block.Decorated);
         }
 
         EndLines(block);
@@ -195,7 +195,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         return new BlockChildren(block.Boxes);
     }
 
-    private static BlockContent ContentOf(InlineContentBuilder lines, ComputedStyle style) => lines.IsEmpty ? new BlockChildren([]) : lines.Finish(style);
+    private static BlockContent ContentOf(InlineContentBuilder lines, ComputedStyle style, DecoratedStyle? decorated) => lines.IsEmpty ? new BlockChildren([]) : lines.Finish(style, decorated, isFirst: true);
 
     private void AddPart(Level level, CssPseudoElement part)
     {
@@ -235,7 +235,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 // What the part says is said before what is in it, where the marker is.
                 generated.Leave(depth);
                 generated.Write(style, source, language, depth, own);
-                var content = ContentOf(own, style);
+                var content = ContentOf(own, style, DecoratedStyle.In(style, level.Decorated));
                 _spare.Push(own);
                 var isClipped = Overflows(style);
                 Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown) }, level.Block, IsInLine(style.Box.Display), _fixed.Count);
@@ -298,7 +298,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             return null;
         }
 
-        var marker = own.IsEmpty ? null : new BlockBox(style, source, BlockKind.Root, own.Finish(style));
+        var marker = own.IsEmpty ? null : new BlockBox(style, source, BlockKind.Root, own.Finish(style, decorated: null, isFirst: true));
         _spare.Push(own);
 
         return marker;
@@ -362,6 +362,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         /// those around: the specification counts it, browsers and their tests do not.
         /// </summary>
         public int Inside { get; } = (outer?.Inside ?? 0) + (style.Box.Display == Keyword.Contents ? 0 : 1);
+
+        /// <summary>Gets the styles whose lines are drawn along the text in it, its own first; null for none. What is out of the flow, or in a line as a character is, has none of those around it.</summary>
+        public DecoratedStyle? Decorated { get; } = DecoratedStyle.In(style, outer?.Decorated);
 
         /// <summary>Gets or sets the place of the node that comes next.</summary>
         public int Next { get; set; }

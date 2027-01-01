@@ -14,10 +14,10 @@ internal sealed class LineBench : IDisposable
 {
     private readonly RenderFindings _findings = new(100);
 
-    public LineBench(PdfFontRegistry? fonts = null, PdfRenderOptions? options = null)
+    public LineBench(PdfFontRegistry? fonts = null, PdfRenderOptions? options = null, CancellationToken cancellationToken = default)
     {
-        Lines = new InlineLayout(fonts ?? ShapingBench.Fonts, new LimitGuard(options ?? PdfRenderOptions.Default, _findings), _findings, cache: null, CancellationToken.None);
-        Boxes = new BlockLayout(Lines, CancellationToken.None);
+        Lines = new InlineLayout(fonts ?? ShapingBench.Fonts, new LimitGuard(options ?? PdfRenderOptions.Default, _findings), _findings, cache: null, cancellationToken);
+        Boxes = new BlockLayout(Lines, cancellationToken);
     }
 
     /// <summary>Gets what was found wrong.</summary>
