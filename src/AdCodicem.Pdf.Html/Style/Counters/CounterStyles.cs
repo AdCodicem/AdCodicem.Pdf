@@ -24,14 +24,19 @@ internal sealed class CounterStyles(IEnumerable<CounterStyleRule> rules)
 
     /// <summary>Reads the <c>@counter-style</c> rules of stylesheets, in the order the cascade has them (CSS Cascade 5, section 6.4).</summary>
     /// <param name="sheets">The stylesheets, their layers ranked.</param>
+    /// <param name="known">How many of the rules with descriptors were read before, what is wrong with them reported then.</param>
     /// <param name="report">Receives the rules that define nothing.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>What they define, from the weakest.</returns>
-    internal static IReadOnlyList<CounterStyleRule> Read(CssRuleSet sheets, ICssReport report)
+    internal static IReadOnlyList<CounterStyleRule> Read(CssRuleSet sheets, int known, ICssReport report, CancellationToken cancellationToken)
     {
         List<(CounterStyleRule Rule, int Rank)> read = [];
 
-        foreach (var (sheet, node, layer) in sheets.Descriptors)
+        for (var index = 0; index < sheets.Descriptors.Count; index++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (sheet, node, layer) = sheets.Descriptors[index];
+
             if (!sheet.Tokens.ValueIsKeyword(sheet.NameOf(sheet[node]), "counter-style"))
             {
                 continue;
@@ -41,7 +46,7 @@ internal sealed class CounterStyles(IEnumerable<CounterStyleRule> rules)
             {
                 read.Add((rule, layer.Rank));
             }
-            else
+            else if (index >= known)
             {
                 var (line, column) = sheet.PositionOf(sheet[node]);
                 report.Report(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.CssAtRuleUnsupported, Undefined, sheet.Source, line, column);

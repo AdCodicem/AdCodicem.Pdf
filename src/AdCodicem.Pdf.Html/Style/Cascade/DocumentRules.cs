@@ -58,6 +58,7 @@ internal sealed class DocumentRules
         Origins = [.. own, StyleRuleTable.Read(sheets, names, isQuirky, maxSelectorDepth, report, known.Styles, cancellationToken)];
         Registrations = Register(sheets, known.Descriptors);
         Pages = PageRuleTable.Read(sheets, isQuirky, report, known.Descriptors, cancellationToken);
+        CounterStyles = Style.CounterStyles.Read(sheets, known.Descriptors, report, cancellationToken);
         _read = (sheets.Styles.Count, sheets.Descriptors.Count);
         _nameCount = nameCount ?? names.Count;
     }
@@ -76,6 +77,9 @@ internal sealed class DocumentRules
 
     /// <summary>Gets the rules of pages.</summary>
     internal PageRuleTable Pages { get; }
+
+    /// <summary>Gets the counter styles the stylesheets define, from the weakest, which <see cref="Style.CounterStyles"/> is made of for a document, or for each section.</summary>
+    internal IReadOnlyList<CounterStyleRule> CounterStyles { get; }
 
     /// <summary>Gives these rules with those of a section after them, what was reported of these not being so again.</summary>
     /// <param name="sheets">A copy of the stylesheets these were read from, with the section's added.</param>

@@ -128,7 +128,7 @@ public class DocumentStylesTests
     public void The_marker_of_a_part_inherits_from_it_and_is_there_with_it()
     {
         var bench = new DocumentBench(
-            $"{Doctype}<style>p::before, p::after {{ content: 'x'; color: red }} p::after {{ color: blue }} #y::before, #y::after {{ content: none }} p::before::marker, p::after::marker {{ width: 1px }}</style><p id=x><p id=y>");
+            $"{Doctype}<style>p::before, p::after {{ content: 'x'; color: red; display: list-item }} p::after {{ color: blue }} #y::before, #y::after {{ content: none }} p::before::marker, p::after::marker {{ width: 1px }}</style><p id=x><p id=y>");
         var (x, y) = (bench.IndexOf("#x"), bench.IndexOf("#y"));
 
         bench[x, CssPseudoElement.BeforeMarker]!.ValueOf("color").Should().Be("rgb(255, 0, 0)");

@@ -47,8 +47,8 @@ internal sealed class StyleResolver
     /// <summary>Which properties have a declaration of their own, beside <c>all</c>.</summary>
     private readonly bool[] _hasOwn = new bool[PropertyTable.LonghandCount];
 
-    /// <summary>What <c>all</c> gives the properties that have none, and the custom properties and the circles it was found with.</summary>
-    private (WideKeyword Keyword, CustomPropertyMap Properties, int Cyclic)? _all;
+    /// <summary>What <c>all</c> gives the properties that have none, and the custom properties it was found with.</summary>
+    private (WideKeyword Keyword, CustomPropertyMap Properties)? _all;
 
     private readonly StyleValue[] _values = new StyleValue[PropertyTable.LonghandCount];
     private bool _isRightToLeft;
@@ -78,9 +78,10 @@ internal sealed class StyleResolver
     /// and because a logical property and the one it stands for take part in one order.
     /// </param>
     /// <param name="parent">The style of the parent, or for a pseudo-element, of its element; null for the root.</param>
+    /// <param name="isMarker">Whether it is that of the marker of a list item, which has only what applies to one (<see cref="PropertyTable.NotOfMarkers"/>).</param>
     /// <returns>The style.</returns>
     /// <exception cref="PdfLimitExceededException">A limit is reached, and the options ask for an exception.</exception>
-    internal ComputedStyle Resolve(ReadOnlySpan<CascadedDeclaration> declarations, ComputedStyle? parent)
+    internal ComputedStyle Resolve(ReadOnlySpan<CascadedDeclaration> declarations, ComputedStyle? parent, bool isMarker = false)
     {
         var from = parent ?? Initial;
         _lengths.Root = parent?.Root;
@@ -93,6 +94,11 @@ internal sealed class StyleResolver
         _environment.Steps.TrySpendOwn((long)declarations.Length * Declared);
         var properties = ResolveCustom(declarations, from);
         FindWinners(declarations, from, properties);
+
+        foreach (var property in isMarker ? PropertyTable.NotOfMarkers : [])
+        {
+            _winners[(int)property] = -1;
+        }
 
         _sizeOrigin = from.FontSizeOrigin;
         var groups = new StyleGroup[ComputedStyle.GroupCount];
@@ -292,11 +298,11 @@ internal sealed class StyleResolver
     /// <summary>Gives what <c>all</c> says of every property that has no declaration of its own, found once for them all: it may go back far.</summary>
     private WideKeyword ReadAll(int winner, ReadOnlySpan<CascadedDeclaration> declarations, CustomPropertyMap properties)
     {
-        if (_all is not { } all || all.Properties != properties || all.Cyclic != _cyclic.Count)
+        if (_all is not { } all || all.Properties != properties)
         {
             // Any of them may be asked about.
             GoBack(winner, PropertyReader.AllStandsFor, declarations, properties, out var keyword, isAllAlone: true);
-            _all = all = (keyword, properties, _cyclic.Count);
+            _all = all = (keyword, properties);
         }
 
         return all.Keyword;

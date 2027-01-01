@@ -24,6 +24,7 @@ internal sealed class DocumentStyles
     private readonly SharedStyles _shared = new();
 
     private static readonly DeclarationBlock Started = BlockOf(PropertyId.TextAlign, Keywords.ValueOf(Keyword.Start));
+    private static readonly DeclarationBlock Blocked = BlockOf(PropertyId.Display, Keywords.ValueOf(Keyword.Block));
     private static readonly DeclarationBlock Centered = BlockOf(PropertyId.TextAlign, Keywords.ValueOf(Keyword.Center));
 
     /// <summary>The stylesheets, from the weakest to the strongest of normal declarations: the engine's, that of hints, the document's.</summary>
@@ -112,7 +113,7 @@ internal sealed class DocumentStyles
                 continue;
             }
 
-            // The marker of ::before inherits from it, which is found first.
+            // The marker of ::before inherits from it, which is found first. What is no list item has none, though the engine's own rule is of every element's.
             var origin = part switch
             {
                 CssPseudoElement.BeforeMarker => StyleOfPart(found, CssPseudoElement.Before),
@@ -120,7 +121,7 @@ internal sealed class DocumentStyles
                 _ => style,
             };
 
-            if (origin is null)
+            if (origin is null || (IsMarker(part) && origin.Box.Display != Keyword.ListItem))
             {
                 continue;
             }
@@ -142,6 +143,28 @@ internal sealed class DocumentStyles
 
         return new ElementStyle(style, found);
     }
+
+    /// <summary>Computes the style of a block of no element: what is inherited, and <c>display: block</c>.</summary>
+    /// <param name="parent">The style of the box it is in.</param>
+    /// <returns>Its style.</returns>
+    /// <exception cref="PdfLimitExceededException">A limit is reached, and the options ask for an exception.</exception>
+    internal ComputedStyle AnonymousIn(ComputedStyle parent)
+    {
+        // No element has an origin less.
+        _numbers.Clear();
+
+        if (_shared.Find(parent, Blocked, DeclarationBlock.Empty, DeclarationBlock.Empty, _numbers) is { } shared)
+        {
+            return shared;
+        }
+
+        _declarations.Clear();
+        Add(Blocked.Normal, CascadeLevels.UserAgent);
+
+        return Compute(parent, isMarker: false);
+    }
+
+    private static bool IsMarker(CssPseudoElement part) => part is CssPseudoElement.Marker or CssPseudoElement.BeforeMarker or CssPseudoElement.AfterMarker;
 
     private static ComputedStyle? StyleOfPart(List<PartStyle> parts, CssPseudoElement part)
     {
@@ -230,6 +253,12 @@ internal sealed class DocumentStyles
             _numbers.Add(-1);
         }
 
+        if (IsMarker(part))
+        {
+            // The same rule may be of another part, which has all it says.
+            _numbers.Add(-1);
+        }
+
         if (_shared.Find(parent, byDefault, hints, attribute, _numbers) is { } shared)
         {
             return shared;
@@ -262,7 +291,13 @@ internal sealed class DocumentStyles
             Add(origin, 0, _rules[origin].Count, isImportant: true);
         }
 
-        var style = _resolver.Resolve(CollectionsMarshal.AsSpan(_declarations), parent);
+        return Compute(parent, IsMarker(part));
+    }
+
+    /// <summary>Computes the style of the declarations gathered, which was looked for and is kept.</summary>
+    private ComputedStyle Compute(ComputedStyle? parent, bool isMarker)
+    {
+        var style = _resolver.Resolve(CollectionsMarshal.AsSpan(_declarations), parent, isMarker);
         _shared.Add(style);
 
         return style;

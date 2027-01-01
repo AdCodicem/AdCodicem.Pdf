@@ -620,6 +620,7 @@ p { width: calc(1px * progress(1, 0, 2)) }
 p { width: random(1px, 2px) }
 p { width: random-item(auto, 1px, 2px) }
 p { offset-path: ray(1deg) }
+p { counter-reset: reversed(c) }
 p { transform: rotate3d(1, 1, 1, 1deg) }
 p { transform: rotatex(1deg) }
 p { transform: rotatey(1deg) }
