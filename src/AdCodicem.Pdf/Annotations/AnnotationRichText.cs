@@ -22,21 +22,40 @@ internal static class AnnotationRichText
         CheckCharacters = false,
     };
 
-    /// <summary>Gives the text of <paramref name="value"/>, a string or a stream, a line for each paragraph; null where it is not well-formed XML.</summary>
+    /// <summary>How many bytes of markup are read whatever they hold, and weigh nothing against the guard: more than any annotation of a real document says.</summary>
+    private const int FreeLength = 1 << 18;
+
+    /// <summary>How many elements and attributes are read whatever they hold.</summary>
+    private const int FreeNames = 256;
+
+    /// <summary>What a byte of markup takes, in bytes, with room to spare: held as characters, read, and copied into the text.</summary>
+    private const int ByteCost = 16;
+
+    /// <summary>
+    /// What an element or an attribute takes, in bytes, with room to spare: <see cref="XmlReader"/> keeps each element left open and each attribute of the
+    /// element it reads, some 300 bytes for as few as three characters, and the names it met.
+    /// </summary>
+    private const int NameCost = 512;
+
+    /// <summary>Gives the text of <paramref name="value"/>, a string or a stream, a line for each paragraph; null where it is not well-formed XML, or takes too much.</summary>
     /// <param name="value">The value.</param>
     /// <param name="guards">What is told of a guard its decoding reaches.</param>
-    /// <param name="decoded">How many bytes decoding it produced, whatever is left of them.</param>
-    public static string? Read(PdfObject? value, PdfDiagnostics guards, out long decoded)
+    /// <param name="takes">Tells whether to read markup that takes so many bytes past what is read of any.</param>
+    /// <param name="decoded">How many bytes decoding it produced, whatever is left of them; 0 where nothing encodes it.</param>
+    /// <param name="isIllFormed">Whether what the file holds, no guard having cut it, is not well-formed XML.</param>
+    public static string? Read(PdfObject value, PdfDiagnostics guards, Func<long, bool> takes, out long decoded, out bool isIllFormed)
     {
         decoded = 0;
-        var markup = value switch
+        isIllFormed = false;
+        var reached = guards.LimitsReached;
+        var held = value switch
         {
-            PdfString text => text.ToText(),
-            PdfStream stream => new PdfString(ConformanceClaims.DecodeWeighed(stream, out _, out decoded, guards)).ToText(),
+            PdfString text => text,
+            PdfStream stream => new PdfString(ConformanceClaims.DecodeWeighed(stream, out _, out decoded, guards)),
             _ => null,
         };
 
-        if (string.IsNullOrEmpty(markup))
+        if (held is not { Length: > 0 } || (CostOf(held.Bytes.Span) is > 0 and var cost && !takes(cost)))
         {
             return null;
         }
@@ -45,7 +64,7 @@ internal static class AnnotationRichText
 
         try
         {
-            using var reader = XmlReader.Create(new StringReader(markup), Settings);
+            using var reader = XmlReader.Create(new StringReader(held.ToText()), Settings);
 
             var paragraphs = 0;
             var isParted = false;
@@ -83,9 +102,20 @@ internal static class AnnotationRichText
         }
         catch (XmlException)
         {
+            isIllFormed = guards.LimitsReached == reached && value is not PdfStream { Data.CutByGuard: true };
             return null;
         }
 
         return read.ToString().TrimEnd('\n');
+    }
+
+    /// <summary>
+    /// Gives what reading <paramref name="markup"/> takes at most, past what is read of any. Each element has a <c>&lt;</c> and each attribute an <c>=</c>, whose byte every
+    /// encoding of a text string writes: counted before any is read, since the reader takes all the attributes of an element at once.
+    /// </summary>
+    private static long CostOf(ReadOnlySpan<byte> markup)
+    {
+        var names = (long)markup.Count((byte)'<') + markup.Count((byte)'=');
+        return (ByteCost * Math.Max(0L, markup.Length - FreeLength)) + (NameCost * Math.Max(0, names - FreeNames));
     }
 }

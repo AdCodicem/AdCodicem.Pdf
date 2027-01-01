@@ -764,7 +764,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// resource they had (<see cref="Documents.PdfOperationCode.ResourcesKept"/>). Or the removal of a page did, to find whether the pages
     /// left use the layers its marks had brought: those layers stay listed. Or the embedded font programs did, for <c>adpdf fonts</c>:
     /// those of the fonts left are not read. Or the annotations did: those left are not listed
-    /// (<see cref="Documents.IPdfDocument.Annotations"/>).
+    /// (<see cref="Documents.IPdfDocument.Annotations"/>); or a rich text of theirs, read as none, takes more memory to read.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitContentCheck = Known(PdfDiagnosticCodes.LimitContentCheck);
@@ -1104,7 +1104,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A page's <c>/Annots</c> is no array, or has an entry that is no dictionary, which <see cref="Documents.IPdfDocument.Annotations"/> leaves out; or an
-    /// entry is a stream, whose dictionary is read as the annotation. Warning, with no position, reported once for each page.
+    /// entry is a stream, whose dictionary is read as the annotation. Or the rich text of an annotation is not well-formed XML, or declares a document type, and is read as none. Warning, with no position,
+    /// reported once for each page, and once more for the rich text of a page.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode AnnotationEntryIgnored = Known(PdfDiagnosticCodes.AnnotationEntryIgnored);
