@@ -37,10 +37,10 @@ internal sealed class ChildReader(BlockChildren children)
     }
 
     /// <summary>Lets go of the blocks before one.</summary>
-    /// <param name="index">How many they are.</param>
+    /// <param name="index">How many they are: they were all read.</param>
     internal void LetGoBefore(int index)
     {
-        _read.RemoveRange(0, Math.Min(index - _gone, _read.Count));
+        _read.RemoveRange(0, index - _gone);
         _gone = index;
     }
 }

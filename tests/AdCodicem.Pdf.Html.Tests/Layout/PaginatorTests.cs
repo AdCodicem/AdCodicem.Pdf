@@ -110,6 +110,7 @@ public sealed class PaginatorTests
     [InlineData("<div id=z style='height: 50px'></div><div id=a style='width: 60px; aspect-ratio: 1; overflow: hidden'></div>", "z 0 50 | a 0 60")]
     [InlineData("<div id=z>x</div><div id=a style='max-height: 25px; overflow: hidden; white-space: pre'>1\n2\n3\n4\n5\n6\n7\n8</div><div id=c>x</div>", "z 0 20, a 20 25, c 45 20")]
     [InlineData("<div id=z>x</div><div id=a style='width: 50px; aspect-ratio: 1; overflow: clip; white-space: pre'>1\n2\n3\n4\n5\n6</div>", "z 0 20, a 20 80 | a 0 40")]
+    [InlineData("<div id=z style='height: 50px'></div><div style='width: 80px; aspect-ratio: 1'><div id=a style='height: 75%; overflow: hidden; white-space: pre'>1\n2\n3</div></div>", "z 0 50 | a 0 60")]
     [InlineData("<div id=a style='max-height: 50px; overflow: hidden'><div id=b style='page: q; height: 30px'></div></div><div id=c>x</div>", "a 0 30, b 0 30 | c 0 20")]
     [InlineData("<div id=a style='max-height: 125px; overflow: hidden'><div id=b style='height: 60px'></div><div id=c style='height: 60px'></div></div>", "a 0 100, b 0 60, c 60 40 | a 0 20, c 0 20")]
     public void What_is_cut_to_its_height_goes_whole_on_a_page(string body, string pages) => PageBench.Say(body).Should().Be(pages);
@@ -138,6 +139,7 @@ public sealed class PaginatorTests
     [InlineData("<div id=a><img style='height: 200px; width: 9px'><br>x</div>", "a 0 100 | a 0 100 | a 0 20", "a")]
     [InlineData("<div id=a style='white-space: pre'><img style='height: 190px; width: 9px'>\n2\n3</div>", "a 0 100 | a 0 100 | a 0 40", "a")]
     [InlineData("<div id=z style='padding: 20px 0; box-decoration-break: clone'><img id=a style='display: block; height: 70px; width: 9px'></div>", "z 0 100, a 20 70 | z 0 50, a -40 70", "a")]
+    [InlineData("<div id=z style='padding: 20px 0; box-decoration-break: clone'><div><img id=a style='display: block; height: 70px; width: 9px'></div></div>", "z 0 100, a 20 70 | z 0 50, a -40 70", "a")]
     [InlineData("<div id=z style='margin: 8px'><img id=a style='display: block; height: 250px; width: 9px'></div>", "z 8 92, a 8 250 | z 0 100, a -92 250 | z 0 58, a -192 250", "a")]
     public void What_no_page_has_room_for_is_cut_and_said_once(string body, string pages, string element)
     {
@@ -148,19 +150,73 @@ public sealed class PaginatorTests
         (finding.Code, finding.Location!.Source, finding.Count).Should().Be((PdfDiagnosticCode.LayoutMonolithicOverflow, element, 1));
     }
 
+    /// <summary>What just fits is on the page, and what has just no room is not (CSS Fragmentation 3, section 4.4).</summary>
+    [Theory]
+    [InlineData("<div id=a style='padding-top: 100px'></div>", "a 0 100")]
+    [InlineData("<div id=a style='margin-top: 100px; padding: 5px'>x</div>", " | a 0 30")]
+    [InlineData("<div id=a style='margin-top: 100px; height: 10px'></div>", " | a 0 10")]
+    [InlineData("<div id=a style='padding-top: 90px'>x</div>", "a 0 100 | a 0 20")]
+    [InlineData("<img id=a style='display: block; height: 100px'>", "a 0 100")]
+    [InlineData("<img id=a style='display: block; height: 200px'>", "a 0 200 | a -100 200")]
+    [InlineData("<img id=a style='display: block; margin-top: 100px; height: 150px'>", " | a 0 150 | a -100 150")]
+    [InlineData("<img id=a style='display: block; margin-top: 100px; height: 1px'>", " | a 0 1")]
+    [InlineData("<div id=z style='height: 100px'></div><img id=a style='display: block; height: 1px'>", "z 0 100 | a 0 1")]
+    [InlineData("<div id=z style='padding-top: 10px'><img id=a style='display: block; height: 100px'></div>", "z 0 100 | z 0 100, a 0 100")]
+    [InlineData("<div id=z style='height: 90px'></div><div id=a style='display: flow-root; margin-top: 20px; height: 0'></div>", "z 0 90 | a 0 0")]
+    [InlineData("<div id=z>x</div><div id=a style='max-height: 100px; overflow: hidden; white-space: pre'>1\n2\n3\n4\n5\n6</div>", "z 0 20 | a 0 100")]
+    [InlineData("<div id=z style='padding: 10px 0; box-decoration-break: clone'><div id=a style='max-height: 90px; overflow: hidden; white-space: pre'>1\n2\n3\n4\n5\n6</div></div>", "z 0 100, a 10 80 | z 0 30, a 10 10")]
+    [InlineData("<div id=a style='padding: 49px 0 50px; height: 3px; box-decoration-break: clone'></div>", "a 0 100 | a 0 100 | a 0 100")]
+    [InlineData("<div id=a style='padding: 10px 0; height: 165px; box-decoration-break: clone'></div>", "a 0 100 | a 0 100 | a 0 25")]
+    [InlineData("<div id=a style='white-space: pre; padding: 10px 0 15px; box-decoration-break: clone'>1\n2\n3\n4\n5</div>", "a 0 100 | a 0 65")]
+    public void What_just_fits_is_on_the_page(string body, string pages) => PageBench.Say(body).Should().Be(pages);
+
+    /// <summary>A margin above the document that takes a page does so once, whatever asks for another page.</summary>
+    [Theory]
+    [InlineData("margin-top: 100px")]
+    [InlineData("margin-top: 130px")]
+    public void A_page_that_the_margin_of_the_document_takes_has_nothing(string style) =>
+        new PageBench().SayAll("<div id=a>x</div><div id=b style='break-before: page'>x</div>", $"style='{style}'").Should().Be("- | a 0 20 | b 0 20");
+
+    /// <summary>What a place costs is told for four blocks that are to stay whole, one in the other, and no more.</summary>
+    [Fact]
+    public void Blocks_to_stay_whole_are_told_apart_up_to_four()
+    {
+        var body = string.Concat(Enumerable.Range(1, 6).Select(level => $"<div style='break-inside: avoid'><div id=l{level} style='height: 10px'></div>"));
+
+        PageBench.Say(body + "<div id=z style='height: 100px; overflow: hidden'></div>").Should().Be("l1 0 10 | l2 0 10 | l3 0 10 | l4 0 10, l5 10 10, l6 20 10 | z 0 100");
+    }
+
+    /// <summary>As many as fill a page are as many as <c>widows</c> can have, were it more than can be counted.</summary>
+    [Theory]
+    [InlineData("<div id=z style='height: 60px'></div><div id=a style='white-space: pre; widows: 6'>1\n2\n3\n4\n5\n6\n7</div>", "z 0 60, a 60 40 | a 0 100 | a 0 20", 1)]
+    [InlineData("<div id=a style='white-space: pre; widows: 2147483647'>1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12</div>", "a 0 100 | a 0 100 | a 0 40", 1)]
+    public void Lines_that_fill_a_page_are_enough_for_widows(string body, string pages, int relaxed)
+    {
+        var bench = new PageBench();
+
+        bench.SayAll(body).Should().Be(pages);
+        bench.Findings.Sum(finding => finding.Count).Should().Be(relaxed);
+    }
+
+    /// <summary>What may not be cut has no break in it, and asks for none around.</summary>
+    [Fact]
+    public void What_is_in_a_block_put_whole_asks_nothing_of_pages() =>
+        PageBench.Say("<div id=z>x</div><div id=a style='height: 60px; overflow: hidden'><div id=b style='break-before: page'>x</div></div>").Should().Be("z 0 20, a 20 60, b 20 20");
+
     /// <summary>What a page puts off, and what is read ahead of it, is of no more than a few pages: each line is laid out a few times, whatever asks for more.</summary>
     [Theory]
     [InlineData(40, "break-inside: avoid", "line-height: 0", 7)]
     [InlineData(0, "", "box-decoration-break: clone; padding-top: 90px; widows: 1000000; line-height: 1px", 3)]
     [InlineData(0, "", "widows: 1000000; orphans: 1000000; line-height: 1px", 3)]
-    public void Lines_are_laid_out_a_few_times_whatever_is_asked(int depth, string around, string style, int times)
+    [InlineData(0, "", "widows: 1", 1.25)]
+    public void Lines_are_laid_out_a_few_times_whatever_is_asked(int depth, string around, string style, double times)
     {
         const int Count = 1000;
         var bench = new PageBench();
 
         bench.PagesOf($"{string.Concat(Enumerable.Repeat($"<div style='{around}'><div style='height: 1px'></div>", depth))}<div style='white-space: pre; {style}'>{string.Concat(Enumerable.Repeat("a\n", Count))}</div><div style='height: 100px'></div>");
 
-        bench.Lines.LaidOut.Should().BeInRange(Count, times * Count);
+        bench.Lines.LaidOut.Should().BeInRange(Count, (int)(times * Count));
     }
 
     /// <summary>However many pages are before the line it stands on.</summary>
@@ -331,6 +387,7 @@ public sealed class PaginatorTests
     [InlineData("<div style='padding-bottom: 1e9px'>x</div>", 100)]
     [InlineData("<div style='border-top: 1e9px solid; box-decoration-break: clone'>x</div>", 100)]
     [InlineData("<div style='padding: 49px 0; box-decoration-break: clone; height: 1e9px'></div>", 100)]
+    [InlineData("<div style='padding: 50px 0; box-decoration-break: clone; height: 1e9px'></div>", 100)]
     [InlineData("<div data-marker='line-height: 1e9px' style='display: list-item; list-style-type: decimal; height: 1e9px; box-decoration-break: clone; padding: 10px'>x</div>", 100)]
     [InlineData("<div style='break-inside: avoid; orphans: 1000000; widows: 1000000; height: 1e9px'>x</div>", 100)]
     [InlineData("<div style='height: 10px; margin-bottom: 1e9px'></div><div>x</div>", 100)]
