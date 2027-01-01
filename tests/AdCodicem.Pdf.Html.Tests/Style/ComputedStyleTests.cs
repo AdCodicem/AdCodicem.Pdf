@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Reflection;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Style;
 
 namespace AdCodicem.Pdf.Html.Tests.Style;
@@ -231,5 +233,100 @@ public class ComputedStyleTests
 
         child.Root.Should().BeSameAs(root);
         bench.Resolve("", child).Root.Should().BeSameAs(root);
+    }
+
+    [Theory]
+    [InlineData("color: hsl(-90 100% 50%)", "color", "rgb(128, 0, 255)")]
+    [InlineData("color: hsl(none none 50%)", "color", "rgb(128, 128, 128)")]
+    [InlineData("font: small monospace", "font-size", "12px")]
+    [InlineData("font: x-large monospace", "font-size", "20px")]
+    [InlineData("font: xx-large monospace", "font-size", "26px")]
+    [InlineData("font: xxx-large monospace", "font-size", "39px")]
+    [InlineData("font-size: small", "font-size", "13px")]
+    [InlineData("font-variant: none", "font-variant-ligatures", "none")]
+    [InlineData("font-variant: small-caps sub ruby ordinal", "font-variant-caps", "small-caps")]
+    [InlineData("font-variant: small-caps sub ruby ordinal", "font-variant-position", "sub")]
+    [InlineData("font-variant: small-caps sub ruby ordinal", "font-variant-east-asian", "ruby")]
+    [InlineData("font-variant: small-caps sub ruby ordinal", "font-variant-numeric", "ordinal")]
+    [InlineData("font-feature-settings: 'smcp' off, 'kern' on", "font-feature-settings", "\"smcp\" 0, \"kern\" 1")]
+    [InlineData("font-family: fantasy, system-ui, cursive, ui-serif, ui-rounded, math", "font-family", "fantasy, system-ui, cursive, ui-serif, ui-rounded, math")]
+    [InlineData("stroke-dasharray: 1 2, 3%", "stroke-dasharray", "1px, 2px, 3%")]
+    [InlineData("stroke-dasharray: none", "stroke-dasharray", "none")]
+    [InlineData("opacity: calc(0.5 * sign(1em))", "opacity", "0.5")]
+    [InlineData("counter-reset: \\31 a", "counter-reset", "\\31 a 0")]
+    [InlineData("counter-reset: -\\31 a", "counter-reset", "-\\31 a 0")]
+    [InlineData("grid-area: a", "grid-column-end", "a")]
+    [InlineData("grid-row: 2", "grid-row-end", "auto")]
+    public void A_value_is_computed_as_browsers_do(string declarations, string property, string expected) => StyleBench.Compute(declarations, property).Should().Be(expected);
+
+    /// <summary>A color is settled before the fonts are, and takes no unit of theirs.</summary>
+    [Theory]
+    [InlineData("color: hsl(calc(1deg * sign(1em)) 1% 50%)")]
+    [InlineData("color: hsl(0 calc(1% * sign(1em)) 50%)")]
+    [InlineData("color: hsl(0 1% calc(50% * sign(1em)))")]
+    [InlineData("color: rgb(calc(1 * sign(1em)) 0 0)")]
+    [InlineData("color: rgb(0 calc(1 * sign(1em)) 0)")]
+    [InlineData("color: rgb(0 0 calc(1 * sign(1em)))")]
+    [InlineData("color: \\61 VeryLongNameThatIsNoColorAndThatNoKeywordOfTheLanguageIsAsLongAsSoThatItIsNotEvenLookedForAmongThem")]
+    [InlineData("font-variant: bogus")]
+    [InlineData("font-synthesis: bogus")]
+    [InlineData("grid-template: 1px / bogus")]
+    [InlineData("grid-template: 1px 'a'")]
+    [InlineData("counter-reset: default 1")]
+    [InlineData("counter-reset: initial 1")]
+    [InlineData("counter-reset: 3")]
+    [InlineData("text-shadow: 1px 1px,")]
+    public void A_value_its_property_does_not_take_is_reported_and_left_out(string declaration)
+    {
+        var bench = new StyleBench();
+
+        bench.Read(declaration).Should().BeEmpty();
+        bench.Findings.All.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.CssValueUnsupported);
+    }
+
+    [Fact]
+    public void A_declaration_taken_back_gives_way_to_that_of_the_level_under_it()
+    {
+        var style = new StyleBench().Resolve(
+            parent: null,
+            (new CascadeLevel(CascadeOrigin.UserAgent, 1), "color: red; --a: 1"),
+            (new CascadeLevel(CascadeOrigin.Author, 1), "color: revert"));
+
+        style.ValueOf("color").Should().Be("rgb(255, 0, 0)");
+    }
+
+    [Fact]
+    public void Values_are_compared_by_what_they_are()
+    {
+        static StyleValue[] Values(double number) =>
+        [
+            new RelativeLengthValue(number, LengthUnit.Em), new AngleValue(number), new TimeValue(number), new ResolutionValue(number), new FlexibleValue(number),
+            new ListValue(ListSeparator.Space, new NumberValue(number)), new LineNamesValue([number.ToString(CultureInfo.InvariantCulture)]),
+        ];
+
+        foreach (var (value, same, other) in Values(1).Zip(Values(1), Values(2)))
+        {
+            new StyleGroup([value]).Equals((object)new StyleGroup([same])).Should().BeTrue();
+            new StyleGroup([value]).Equals((object)new StyleGroup([other])).Should().BeFalse();
+            value.GetHashCode().Should().Be(same.GetHashCode());
+            value.Equals(other).Should().BeFalse();
+        }
+
+        new StyleGroup([]).Equals((object)string.Empty).Should().BeFalse();
+        new ListValue(ListSeparator.Space).Equals((ListValue?)null).Should().BeFalse();
+        new LineNamesValue([]).Equals((LineNamesValue?)null).Should().BeFalse();
+    }
+
+    /// <summary>The next value is read as if none had been.</summary>
+    [Fact]
+    public void A_value_of_thousands_of_parts_is_read_and_so_is_the_one_after()
+    {
+        var families = string.Join(", ", Enumerable.Range(0, 10_000).Select(index => string.Create(CultureInfo.InvariantCulture, $"f{index}")));
+        var bench = new StyleBench();
+        var style = bench.Resolve($"font-family: {families}; margin: 1px 2px");
+
+        style.ValueOf("font-family").Should().Be(families);
+        style.ValueOf("margin-right").Should().Be("2px");
+        bench.Findings.All.Should().BeEmpty();
     }
 }

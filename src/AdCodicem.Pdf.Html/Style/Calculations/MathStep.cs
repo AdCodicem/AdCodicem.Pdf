@@ -13,7 +13,6 @@ internal readonly record struct MathStep(MathOperation Operation, MathUnit Unit,
     /// <returns>Its result, infinite or not a number as IEEE 754 has it.</returns>
     internal static double Compute(MathOperation operation, ReadOnlySpan<double> values) => operation switch
     {
-        MathOperation.Value => values[0],
         MathOperation.Add => values[0] + values[1],
         MathOperation.Multiply => values[0] * values[1],
         MathOperation.Divide => values[0] / values[1],

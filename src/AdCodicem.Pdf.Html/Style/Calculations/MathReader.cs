@@ -281,9 +281,9 @@ internal sealed class MathReader
         var values = CollectionsMarshal.AsSpan(_values)[frame.FirstValue..];
         var node = frame switch
         {
-            { HasNoLeast: true, HasNoMost: true } => values.Length == 1 ? values[0] : null,
+            { HasNoLeast: true, HasNoMost: true } => values[0],
             { HasNoLeast: true } => values.Length == 2 ? MathNode.Apply(MathOperation.Min, values) : null,
-            { HasNoMost: true } => values.Length == 2 ? MathNode.Apply(MathOperation.Max, values) : null,
+            { HasNoMost: true } => MathNode.Apply(MathOperation.Max, values),
             { HasStrategy: true } => MathNode.Apply(frame.Strategy, values),
             _ => MathNode.Apply(frame.Function.Operation, values),
         };
