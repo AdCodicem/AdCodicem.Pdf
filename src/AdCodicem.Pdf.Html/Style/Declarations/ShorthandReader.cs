@@ -691,8 +691,7 @@ internal sealed class ShorthandReader(ValueReader reader)
 
         for (var index = 0; index < lines.Length; index++)
         {
-            lines[index] ??= lines[Math.Max(0, index - 2)] is IdentValue name ? name : Value(Keyword.Auto);
-            into.Add((property.Longhands[index], lines[index] ?? Value(Keyword.Auto)));
+            into.Add((property.Longhands[index], lines[index] ??= lines[Math.Max(0, index - 2)] is IdentValue name ? name : Value(Keyword.Auto)));
         }
 
         return true;

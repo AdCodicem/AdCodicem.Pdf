@@ -279,20 +279,5 @@ internal static class ValueForms
     private static StyleValue Pair(StyleValue value) => value is ListValue ? value : new ListValue(ListSeparator.Space, value, value);
 
     /// <summary>A number of a shape is in the units of its drawing, which a CSS pixel is one of.</summary>
-    private static StyleValue InPixels(StyleValue value)
-    {
-        if (value is not ListValue list)
-        {
-            return value is NumberValue number ? LengthValue.Of(number.Number) : value;
-        }
-
-        var items = list.Items.ToArray();
-
-        for (var index = 0; index < items.Length; index++)
-        {
-            items[index] = InPixels(items[index]);
-        }
-
-        return new ListValue(list.Separator, items);
-    }
+    private static StyleValue InPixels(StyleValue value) => value is NumberValue number ? LengthValue.Of(number.Number) : value;
 }

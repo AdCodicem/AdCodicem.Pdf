@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using AdCodicem.Pdf.CssProperties;
 using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Style;
+using AdCodicem.Pdf.Html.Tests.Css;
 using FsCheck;
 using FsCheck.Fluent;
 
@@ -90,5 +91,42 @@ public partial class PropertyTableTests
         List<(PropertyId Property, DeclaredValue Value)> values = [];
 
         return new PropertyReader().TryRead(property, new CssComponentValues(tokens, 0, tokens.Count), "source", values) ? values : null;
+    }
+
+    /// <summary>The grammars are the engine's own: one that is written wrong stops the tests, and not a render.</summary>
+    [Theory]
+    [InlineData("auto ]")]
+    [InlineData("[ auto")]
+    [InlineData("nosuchkeyword")]
+    [InlineData("<length")]
+    [InlineData("<nosuchtype>")]
+    [InlineData("auto{2")]
+    public void A_grammar_written_wrong_is_refused(string grammar) => ((Action)(() => GrammarCompiler.Compile(grammar))).Should().Throw<InvalidOperationException>();
+
+    [Theory]
+    [InlineData("<'color'>", "red", "rgb(255, 0, 0)")]
+    [InlineData("<'flex-flow'>", "wrap", "wrap")]
+    [InlineData("auto?", "red", null)]
+    [InlineData("<color>", "", null)]
+    public void A_grammar_reads_what_it_takes_and_nothing_else(string grammar, string text, string? expected)
+    {
+        using var tree = CssParser.ParseDeclarations($"a: {text}", new CssSource("a"), new CssFindings());
+        var reader = new ValueReader();
+        reader.Start(tree.ValueOf(tree[0]), "a");
+
+        (reader.Read(GrammarCompiler.Compile(grammar))?.ToString()).Should().Be(expected);
+    }
+
+    [Fact]
+    public void A_grammar_of_a_property_that_is_not_there_reads_nothing()
+    {
+        using var tree = CssParser.ParseDeclarations("a: b", new CssSource("a"), new CssFindings());
+        var reader = new ValueReader();
+        reader.Start(tree.ValueOf(tree[0]), "a");
+
+        ((Action)(() => reader.Read(GrammarCompiler.Compile("<'nosuchproperty'>")))).Should().Throw<InvalidOperationException>();
+        reader.ReadAnyIdent().Should().BeTrue();
+        reader.ReadAnyIdent().Should().BeFalse();
+        reader.ReadColor().Should().BeFalse();
     }
 }

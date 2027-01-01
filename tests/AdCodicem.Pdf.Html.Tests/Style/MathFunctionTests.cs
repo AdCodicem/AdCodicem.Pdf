@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Style;
 using AdCodicem.Pdf.Tests;
 using FsCheck;
@@ -345,5 +346,76 @@ public class MathFunctionTests
         var function = $"{string.Concat(Enumerable.Range(1, count - 1).Select(index => index % 2 == 0 ? "max(1%, " : "min(9%, "))}3%{new string(')', count - 1)}";
 
         ((MathValue)new StyleBench().Resolve($"width: {function}").Box.Width).PixelsOf(100).Should().Be(3);
+    }
+
+    /// <summary>The steps of section 10.3, for a value and for a step without end.</summary>
+    [Theory]
+    [InlineData("round(5.5)", "6")]
+    [InlineData("round(5, 0)", "0")]
+    [InlineData("round(NaN, 5)", "0")]
+    [InlineData("round(5, NaN)", "0")]
+    [InlineData("round(infinity, infinity)", "0")]
+    [InlineData("round(infinity, 5)", "2147483647")]
+    [InlineData("round(5, infinity)", "0")]
+    [InlineData("round(up, 5, infinity)", "2147483647")]
+    [InlineData("round(up, -5, infinity)", "0")]
+    [InlineData("round(down, 5, infinity)", "0")]
+    [InlineData("round(down, -5, infinity)", "-2147483648")]
+    [InlineData("sign(0)", "0")]
+    [InlineData("sign(-3)", "-1")]
+    [InlineData("sign(NaN)", "0")]
+    public void A_number_is_rounded_or_signed_at_its_ends(string value, string expected) => StyleBench.Compute($"order: {value}", "order").Should().Be(expected);
+
+    [Theory]
+    [InlineData("clamp(none, 5px, none)", "5px")]
+    [InlineData("clamp(7px, 5px, none)", "7px")]
+    [InlineData("calc(1px * sin(90deg * sign(1em)))", "1px")]
+    [InlineData("calc(1px * cos(180deg * sign(1em)))", "0px")]
+    [InlineData("calc(1px * tan(45deg * sign(1em)))", "1px")]
+    public void A_function_of_what_depends_on_the_font_is_worked_out_with_it(string value, string expected) =>
+        StyleBench.Compute($"width: {value}", "width").Should().Be(expected);
+
+    [Theory]
+    [InlineData("calc(1px + 1s + 1px)")]
+    [InlineData("calc(1px +")]
+    [InlineData("calc(1px + 1")]
+    [InlineData("clamp(none, 5px)")]
+    [InlineData("clamp(5px, none)")]
+    [InlineData("clamp(none, none)")]
+    [InlineData("clamp(none, 1px, 2px, 3px)")]
+    [InlineData("clamp(none, 1px, 2px, none)")]
+    [InlineData("round(auto, 5px, 2px)")]
+    [InlineData("calc(1px * asin(1px))")]
+    [InlineData("calc(1px * exp(1px))")]
+    [InlineData("calc(1px * sqrt(1px))")]
+    [InlineData("calc(1px * pow(1px, 2))")]
+    [InlineData("calc(1px * sin(1px))")]
+    public void A_function_of_the_wrong_values_is_none(string value)
+    {
+        var bench = new StyleBench();
+
+        bench.Resolve($"width: {value}").ValueOf("width").Should().Be("auto");
+        bench.Findings.All.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.CssValueUnsupported);
+    }
+
+    [Theory]
+    [InlineData(MathUnit.Number, "calc(2)")]
+    [InlineData(MathUnit.Pixels, "calc(2px)")]
+    [InlineData(MathUnit.Percent, "calc(2%)")]
+    [InlineData(MathUnit.Degrees, "calc(2deg)")]
+    [InlineData(MathUnit.Seconds, "calc(2s)")]
+    [InlineData(MathUnit.Dots, "calc(2dppx)")]
+    internal void A_calculation_of_one_value_is_written_with_its_unit(MathUnit unit, string expected)
+    {
+        var expression = MathExpression.Of(MathNode.Of(2, unit));
+
+        var text = new StringBuilder();
+        expression.WriteTo(text);
+
+        text.ToString().Should().Be(expected);
+        MathType.Of(unit).Unit.Should().Be(unit);
+        expression.Equals((object)MathExpression.Of(MathNode.Of(2, unit))).Should().BeTrue();
+        expression.Equals((object)MathExpression.Of(MathNode.Of(3, unit))).Should().BeFalse();
+        expression.Equals((object)expected).Should().BeFalse();
     }
 }
