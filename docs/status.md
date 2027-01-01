@@ -10,10 +10,12 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 - **Current milestone**: **M12 — HTML → PDF engine** (`docs/milestones/M12.md`), opened on 2027-01-01. The maintainer settled the frame of its public API that day
   (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, is in flight: its slices are [#1517] to [#1524], its adversarial review [#1525].
-    The first three and the fifth have landed. **M12.2, layout, text and pagination**, is opened by what needs no CSS, its names settled: its slices are [#1535] to [#1546], its review [#1547].
+    All have landed but the cascade ([#1520]), the declared level ([#1523]) and the budgets ([#1524]). **M12.2, layout, text and pagination**, is opened by what needs no CSS, its names settled: its slices are [#1535] to [#1546], its review [#1547].
   - **What is there**: the contract of the renderer, `IPdfRenderer`, in the abstractions; the package `AdCodicem.Pdf.Html`, whose `PdfRenderer` puts the text of a document
     on pages, its headings, its bold and its italic with it, with no CSS yet; `AddPdfRenderer`; and the guards of a document's length, elements, depth and pages ([#1517]).
-    Beside it, and not read by a render yet: CSS in tokens, rules and declarations ([#1518]), selectors matched as Chromium matches them, under a guard of their own ([#1519]), and the style of
+    What a document names is loaded from the places allowed, and from nowhere else: folders, embedded files, the application's own resolver; its stylesheets are read with their imports, their
+    conditions answered for paper and their nested rules laid flat ([#1522]), and say what they have that is not supported.
+    Beside it, and not applied by a render yet: CSS in tokens, rules and declarations ([#1518]), selectors matched as Chromium matches them, under a guard of their own ([#1519]), and the style of
     an element computed from its declarations, each property of the declared level described once in a data file, with `var()`, `calc()` and `@property` ([#1521]).
   - **The regression threshold** of the visual references (`tests/visual`): rendered at 150 dpi, a pixel differs when a channel is more than 2 of 255 away; at most 0.01 % of the
     pixels of a page may, and no region of them over 3 pixels. A removed word is a region of 136.
@@ -3058,7 +3060,10 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1517
 [#1518]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1518
 [#1519]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1519
+[#1520]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1520
 [#1521]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1521
+[#1522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1522
+[#1523]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1523
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
 [#1525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1525
 [#1535]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1535

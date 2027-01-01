@@ -7,13 +7,20 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
-## 2027-01-01 — M12: the style of an element computed from its declarations, and M12.2 opened ([#1521])
+## 2027-01-01 — M12: resources loaded, stylesheets read, the style of an element computed, and M12.2 opened ([#1521], [#1522])
 
 - **Each property is described once**, in `properties.json`, from which a tool writes the C#; a test holds the two together. Values, shorthands, logical properties, `calc()`, `var()` and
   `@property` are read by the grammars of their specifications, and Chromium's `getComputedStyle()` referees some 3,500 declarations.
 - **A limit on each value alone was none**: every element expands for itself. The document has a budget of its own, 64 times the limit of a value, which the review found missing.
 - **What `calc()` nests is never read by recursion**; a number it cannot have, `NaN`, reached the style after a simplification, and was found by the review of the next slice, not of this one.
 - **System colors are read**, although of CSS Color 4: Word writes `windowtext` in the HTML it exports.
+- **A limit has to count before the work it bounds.** A stylesheet too long was decoded whole once per encoding, 38 s from 10 KB of HTML; its bytes are counted first now, 0.4 s. The defect came
+  from the fix of the round before, and only a review of the fixes alone, done again, found it.
+- **The same address asked for as two kinds is two resources**; what a `data:` address holds is part of what names it, and counts in none of the limits on resources.
+- **On Linux the file opened is the file checked**; on Windows and macOS a link swapped between the two can escape the folder, which the threat model says.
+- **A second reader of the mutants overturned four verdicts of "equivalent"** over the two parts of the slice, and changing the encoding of a link showed a defect no mutant had: the encoding a
+  caller names did not reach the stylesheets.
+- **The engine's own suite is not enough**: a rule of the core's suite reads every source, and refused a dictionary of both slices.
 - **M12.2 was opened while M12.1 is in flight**, by what needs no CSS: line breaking, bidirectional text and hyphenation. Its names were asked in two calls of questions.
 - **The licenses of the hyphenation patterns were read in the files**, not in the list that sums them up: American English holds Knuth's patterns beside Kuiken's, whose terms are in `hyphen.tex`
   alone. Seven languages ship; any other is the caller's to give.
@@ -7736,6 +7743,7 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1517
 [#1519]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1519
 [#1521]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1521
+[#1522]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1522
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
 [#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
 [#1502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1502
