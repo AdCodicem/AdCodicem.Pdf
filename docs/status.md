@@ -8,7 +8,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 ## At a glance
 
-- **Current milestone**: **M12 — HTML → PDF engine** (`docs/milestones/M12.md`), which has not started: its public API is the maintainer's to settle first.
+- **Current milestone**: **M12 — HTML → PDF engine** (`docs/milestones/M12.md`), opened on 2027-01-01. The maintainer settled the frame of its public API that day
+  (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, is in flight: its slices are [#1517] to [#1524], its adversarial review [#1525].
 - **Last milestone closed**: **M11 — Annotations and optional content** (`docs/milestones/M11.md`), on 2027-01-01: its exit criteria ticked, the remote
   rows on `Remote corpus` run 298, green on the closing group's branch at `ba49869a`, before its last commits, with all 263 remote documents, and every issue filed under the
   [M11 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/12) closed. It opened on 2026-12-31. The maintainer settled its public API
@@ -3045,3 +3046,6 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1509]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1509
 [#1514]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1514
 [#73]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/73
+[#1517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1517
+[#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
+[#1525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1525

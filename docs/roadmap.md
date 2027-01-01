@@ -36,7 +36,7 @@ pull requests use is at the end of this file. What the library deliberately does
 | M09 | Content on existing documents | L | M06, M07, M08 | done |
 | M10 | Barcodes | M | M08, M09 | done |
 | M11 | Annotations and optional content | M | M09 | done |
-| M12 | HTML → PDF engine | XL | M06, M07, M08, M09, M10, M11 | to do |
+| M12 | HTML → PDF engine | XL | M06, M07, M08, M09, M10, M11 | in progress |
 | M13 | Tagged structure and accessibility | M | M12 | to do |
 | M14 | PDF/A-3 and Factur-X | L | M12, M13 | to do |
 | M15 | Extraction and analysis | L | M06, M08, M11, M14 | to do |
