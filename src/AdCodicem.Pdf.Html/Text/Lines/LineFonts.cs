@@ -20,6 +20,9 @@ internal sealed class LineFonts(IPdfFontRegistry fonts, TextShaper shaper)
     private readonly Dictionary<StyleGroup, LineFont> _fonts = [];
     private readonly Dictionary<(StyleGroup Font, string Text, string Language, bool IsSoft), IReadOnlyList<TextRun>> _texts = [];
 
+    /// <summary>Gets how many fonts are kept, and how many texts.</summary>
+    internal (int Fonts, int Texts) Kept => (_fonts.Count, _texts.Count);
+
     /// <summary>Gives the font of a style: the first it names that has a space (CSS Fonts 4, section 5.3), whatever its letters are drawn by.</summary>
     /// <param name="style">The style.</param>
     /// <returns>The font.</returns>

@@ -16,6 +16,7 @@ public sealed class LineBreakingTests
     [InlineData("width: 52px; white-space: pre-wrap", "one two  three", "one two|three")]
     [InlineData("width: 48px; white-space: break-spaces", "one two    three", "one |two    |three")]
     [InlineData("width: 56px; white-space: break-spaces", "one two    three", "one two |   three")]
+    [InlineData("width: 56px; white-space: break-spaces", "one two ", "one two ")]
     [InlineData("width: 1px; white-space: pre-wrap", "a\n\nb", "a||b")]
     [InlineData("width: 60px", "one <b>two</b><i>three</i> four", "one|twothree|four")]
     [InlineData("width: 60px", "one two<br>three<br><br>four", "one two|three||four")]
@@ -47,6 +48,10 @@ public sealed class LineBreakingTests
     [InlineData("<div style=\"white-space-collapse: preserve-spaces\">foo&#13;bar</div>", "foo bar")]
     public void A_carriage_return_is_a_space(string body, string lines) => LineBench.Break(body).Should().Be(lines);
 
+    /// <summary>A part of a text between two blocks in an inline box is in that box from its start to its end.</summary>
+    [Fact]
+    public void A_text_between_blocks_in_a_box_has_its_lines() => LineBench.Break("<span>x<div>b</div>y<div>c</div>z</span>").Should().Be("x|b|y|c|z");
+
     /// <summary>Other ends of a line end it in any style, and take no room (CSS Text 3, section 5.1).</summary>
     [Theory]
     [InlineData("\u2028")]
@@ -67,6 +72,9 @@ public sealed class LineBreakingTests
     [InlineData("width: 26px", "foo&shy;l next", "foo-l|next")]
     [InlineData("width: 24px", "foo&shy;bar", "foo-|bar")]
     [InlineData("width: 26px", "foo&shy;i&shy;i&shy;bar", "foo-|i-i-|bar")]
+    [InlineData("width: 31px; hyphenate-character: '----'", "foo&shy;i&shy;i", "foo-i-i")]
+    [InlineData("width: 26px", "foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i foo&shy;i",
+        "foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i|foo-i")]
     [InlineData("width: 24px", "foo&shy;l&shy;bar", "foo-|l-|bar")]
     [InlineData("width: 22px", "a foo&shy;l next", "a|foo-|l|next")]
     public void A_hyphen_needs_no_room_where_the_word_is_whole(string style, string text, string lines) => LineBench.Break($"<div style=\"{style}\">{text}</div>").Replace('\u2010', '-').Replace('\u00AD', '-').Should().Be(lines);
@@ -258,6 +266,23 @@ public sealed class LineBreakingTests
         LineBench.Break("<div style=\"width: 200px; text-wrap: balance\">one</div>").Should().Be("one");
     }
 
+    /// <summary>Ten lines are balanced at most, of a text whose glyphs are all kept.</summary>
+    [Theory]
+    [InlineData(10, 2, true)]
+    [InlineData(11, 2, false)]
+    [InlineData(3, 150, true)]
+    [InlineData(3, 250, false)]
+    public void A_text_of_few_lines_is_balanced(int lines, int letters, bool isBalanced)
+    {
+        // Each line has room for twenty words, and the last has one: where they are balanced, none has as many. A letter takes 8 pixels, and a space 4.
+        var body = $"width: {20 * ((8 * letters) + 4)}px\">{string.Concat(Enumerable.Repeat(new string('n', letters) + " ", (20 * (lines - 1)) + 1))}</div>";
+
+        var balanced = LineBench.Break($"<div style=\"text-wrap: balance; {body}");
+
+        balanced.Split('|').Should().HaveCount(lines);
+        (balanced != LineBench.Break($"<div style=\"{body}")).Should().Be(isBalanced);
+    }
+
     [Theory]
     [InlineData("width: 60px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap", "one two three", "one tw…")]
     [InlineData("width: 60px; text-overflow: clip; overflow: hidden; white-space: nowrap", "one two three", "one two three")]
@@ -283,6 +308,14 @@ public sealed class LineBreakingTests
     [InlineData(3, "one two|three|four five")]
     [InlineData(9, "one two|three|four five")]
     public void A_block_of_so_many_lines_says_what_it_leaves_out(int most, string lines) => LineBench.Break($"<div style=\"width: 62px; line-clamp: {most}\">one two three four five</div>").Should().Be(lines);
+
+    /// <summary>An end of a line that ends the text leaves out nothing, and a line of a box without a text has no letter to keep.</summary>
+    [Theory]
+    [InlineData("line-clamp: 1", "a<br>", "a")]
+    [InlineData("line-clamp: 1", "a<br><span></span>", "a")]
+    [InlineData("line-clamp: 1", "a<br>b", "a\u2026")]
+    [InlineData("width: 20px; text-overflow: ellipsis; overflow: hidden", "a<br><i style=\"padding: 20px\"></i>", "a|\u2026")]
+    public void A_line_without_a_letter_is_cut_as_others_are(string style, string text, string lines) => LineBench.Break($"<div style=\"{style}\">{text}</div>").Should().Be(lines);
 
     private static List<double> LeftsOf(string body)
     {
