@@ -545,7 +545,10 @@ public sealed record PdfReaderLimits
     /// <para>
     /// An enumeration of the annotations of a document (<see cref="IPdfDocument.Annotations"/>) weighs against it what it reads: 64 for each,
     /// their texts by the character and their points; and their JSON, eight times as much, for each annotation that names it. Once it is spent, the annotations left are not
-    /// listed, reported once by the guard. The JSON of a document with a few hundred thousand annotations may need it raised.
+    /// listed, reported once by the guard. What is written weighs four for each byte at least, its indentation included. Apart, and whatever the annotations are read for, each
+    /// rich text weighs alone the memory it takes to read it, 16 for each byte past 256 K and 512 for each element or attribute past 256: one that weighs more is read as none. Those an edit reads, which it keeps, weigh 512 and four for each byte together: past it, those left are
+    /// read as none. In the JSON, the heaviest weighs besides, once.
+    /// The JSON of a document with a few hundred thousand annotations, or whose drawings have millions of points, may need it raised.
     /// </para>
     /// <para>
     /// <c>adpdf fonts</c> weighs what it decodes of the embedded font programs against it: once it is spent, the programs left are not read.

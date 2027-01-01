@@ -37,7 +37,8 @@ var highlights = document.Annotations.OnPage((PdfPageIndex)0).OfType<PdfTextMark
 ```
 
 An entry of a page that is no annotation is left out and reported in the document's
-[diagnostics](../reference/diagnostics.md) (`annotation.entry-ignored`).
+[diagnostics](../reference/diagnostics.md) (`annotation.entry-ignored`). So is a comment's rich text that is not well-formed
+XML, which some producers write: the comment is listed, and its `RichText` is null.
 
 ## Export them as JSON
 

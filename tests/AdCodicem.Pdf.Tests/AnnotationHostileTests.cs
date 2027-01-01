@@ -61,10 +61,10 @@ public sealed class AnnotationHostileTests
     }
 
     [Theory]
-    [InlineData("[1041 0 R]", "/Subtype /Text /RC 1043 0 R")]
-    [InlineData("[1041 0 R]", "/Subtype /Text /Contents 1042 0 R")]
-    [InlineData("[<< /Subtype /Text /Contents 1042 0 R >>]", "")]
-    public void What_many_pages_name_is_read_up_to_the_guard(string annotations, string entries)
+    [InlineData("[1041 0 R]", "/Subtype /Text /RC 1043 0 R", 4)]
+    [InlineData("[1041 0 R]", "/Subtype /Text /Contents 1042 0 R", 9)]
+    [InlineData("[<< /Subtype /Text /Contents 1042 0 R >>]", "", 9)]
+    public void What_many_pages_name_is_read_up_to_the_guard(string annotations, string entries, int times)
     {
         const int Count = 200;
         var text = new string('a', 100_000);
@@ -74,7 +74,7 @@ public sealed class AnnotationHostileTests
 
         var read = document.Annotations.Cast<PdfMarkupAnnotation>().Count(annotation => (annotation.Contents ?? annotation.RichText)?.Length == text.Length);
 
-        read.Should().BeInRange(5, 11, "a text of 100,000 is read nine times or so");
+        read.Should().BeInRange(times - 1, times + 1, "a text of 100,000 weighs as much, and its markup as much again");
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
         document.Annotations.OnPage((PdfPageIndex)(Count - 1)).Should().ContainSingle("a page read on its own reads nothing again");
     }
@@ -420,6 +420,44 @@ public sealed class AnnotationHostileTests
         document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
     }
 
+    /// <summary>Numbers deep in answers, each on a line indented as deep, and numbers many annotations share: what is written is held to a part of the guard.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void What_is_written_is_held_to_the_guard_however_deep_or_shared_it_is(bool isDeep)
+    {
+        const int Limit = 40_000_000;
+        const int Count = 400;
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = Limit } };
+        using var document = OpenPages(1, _ => $"/Annots [{string.Concat(Enumerable.Range(100, Count).Select(static number => $"{number} 0 R "))}]", options, file =>
+        {
+            _ = file.WithObject(41, $"[{string.Concat(Enumerable.Repeat("1 ", 8000))}]");
+
+            for (var i = 0; i < Count; i++)
+            {
+                _ = file.WithObject(100 + i, $"<< /Subtype /Highlight /QuadPoints 41 0 R {(isDeep && i > 0 ? $"/IRT {99 + Math.Min(i, 15)} 0 R" : "")} >>");
+            }
+        });
+
+        var json = document.Annotations.ToJson();
+
+        json.Length.Should().BeInRange(Limit / 40, Limit / 4);
+        using var parsed = JsonDocument.Parse(json);
+        parsed.RootElement.GetProperty("isComplete").GetBoolean().Should().BeFalse();
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
+    }
+
+    /// <summary>Letters the JSON writes as six: what is written weighs, not what is read.</summary>
+    [Fact]
+    public void A_text_written_longer_than_it_is_read_is_held_to_the_guard()
+    {
+        const int Limit = 10_000_000;
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = Limit } };
+        using var document = OpenPages(1, _ => $"/Annots [{string.Concat(Enumerable.Repeat("<< /Subtype /Text /Contents 41 0 R >>", 1000))}]", options, file => file.WithObject(41, $"({new string('\u0001', 10_000)})"));
+
+        document.Annotations.ToJson().Length.Should().BeInRange(Limit / 40, Limit / 4);
+    }
+
     [Fact]
     public void A_text_longer_than_the_writer_takes_at_once_is_written_whole()
     {
@@ -444,7 +482,8 @@ public sealed class AnnotationHostileTests
             .Stream(41, "/Filter /ASCIIHexDecode", Convert.ToHexString(Encoding.ASCII.GetBytes($"<p>{new string('a', 2000)}</p>"))));
 
         document.Annotations.Single().Should().BeOfType<PdfNoteAnnotation>().Which.RichText.Should().BeNull();
-        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitDecodedStream);
+        document.Annotations.Should().ContainSingle();
+        document.Diagnostics.Should().ContainSingle("what the guard cut is not the file's fault").Which.Code.Should().Be(PdfDiagnosticCode.LimitDecodedStream);
     }
 
     [Fact]
@@ -689,14 +728,281 @@ public sealed class AnnotationHostileTests
         document.Annotations.Single().Should().BeOfType<PdfNoteAnnotation>().Which.RichText.Should().Be(text);
     }
 
-    [Fact]
-    public void Rich_text_of_elements_a_million_deep_ends()
+    /// <summary>Each is a few kilobytes in a file that compresses it, and takes the reader of XML up to a hundred times its length.</summary>
+    [Theory]
+    [InlineData("<b>", 4_000_000, "")]
+    [InlineData("a='' ", 4_000_000, "<p ")]
+    [InlineData("a", 100_000_000, "")]
+    public void Rich_text_that_would_take_more_memory_than_may_be_is_absent_and_reported(string repeated, int count, string before)
     {
-        const int Depth = 1_000_000;
+        foreach (var isEdited in new[] { false, true })
+        {
+            using var document = Open("/Annots [<< /Subtype /Text /RC 41 0 R >> << /Subtype /Text /RC (<p>b</p>) >>]", file => file
+                .Stream(41, "", before + new StringBuilder(repeated.Length * count).Insert(0, repeated, count)));
+            var allocated = GC.GetAllocatedBytesForCurrentThread();
+
+            var read = isEdited ? Edited(document) : [.. document.Annotations.Cast<PdfMarkupAnnotation>().Select(static annotation => annotation.RichText)];
+
+            read.Should().Equal(null, "b");
+            (GC.GetAllocatedBytesForCurrentThread() - allocated).Should().BeLessThan(400L << 20, "its text is held, and nothing is made of it");
+            document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck).Which.Message.Should().Contain(nameof(PdfReaderLimits.MaxContentCheckLength));
+        }
+    }
+
+    [Theory]
+    [InlineData("<i/>", 256 + 20, "")]
+    [InlineData("a", (1 << 18) + 640, "")]
+    [InlineData("a", (1 << 18) + 640 - 3, "\u00EF\u00BB\u00BF")]
+    public void A_rich_text_is_weighed_by_its_elements_and_its_length(string repeated, int count, string mark)
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 20 * 512 } };
+        var most = string.Concat(Enumerable.Repeat(repeated, count));
+        using var heaviest = OpenPages(1, static _ => "/Annots [<< /Subtype /Text /RC 41 0 R >>]", options, file => file.Stream(41, "", mark + most));
+        using var heavier = OpenPages(1, static _ => "/Annots [<< /Subtype /Text /RC 41 0 R >>]", options, file => file.Stream(41, "", mark + most + repeated));
+
+        Edited(heaviest).Should().Equal(repeated == "a" ? most : string.Empty);
+        Edited(heavier).Should().Equal([null]);
+
+        heaviest.Diagnostics.Should().BeEmpty();
+        heavier.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
+    }
+
+    /// <summary>An edit keeps what it read until it ends: each of the texts weighs 512, and four for each of its thousand bytes.</summary>
+    [Theory]
+    [InlineData(2 * 4512, 3)]
+    [InlineData((2 * 4512) - 1, 2)]
+    public void Rich_texts_an_edit_keeps_are_held_to_the_guard(int length, int read)
+    {
+        foreach (var held in new[] { "a string", "a stream", "an encoded stream" })
+        {
+            var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = length } };
+            var text = new string('a', 1000);
+            using var document = OpenPages(
+                2,
+                page => $"/Annots [{string.Concat(Enumerable.Range(41 + (3 * page), 3).Select(number => $"<< /Subtype /Text /RC {(held == "a string" ? $"({text})" : $"{number} 0 R")} >> << /Subtype /Text >> "))}]",
+                options,
+                file =>
+                {
+                    for (var number = 41; number < 47; number++)
+                    {
+                        // Seven runs of 128, and one of 104.
+                        _ = held == "a stream" ? file.Stream(number, "", text) : file.Stream(
+                            number, "/Filter /RunLengthDecode", [.. Enumerable.Repeat<byte[]>([129, (byte)'a'], 7).SelectMany(static run => run), 153, (byte)'a', 128]);
+                    }
+                });
+
+            Edited(document).Where(static (_, index) => index % 2 == 0).Select(static text => text?.Length).Should().Equal([.. Enumerable.Repeat<int?>(text.Length, read), .. Enumerable.Repeat<int?>(null, 6 - read)]);
+            document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitContentCheck);
+        }
+    }
+
+    /// <summary>Each character is read as two bytes, or one, and written as six: what it writes is weighed before, and nothing of it is written.</summary>
+    [Theory]
+    [InlineData("/Subtype /Text /NM 41 0 R")]
+    [InlineData("/Subtype /Text /Contents 41 0 R")]
+    [InlineData("/Subtype /Text /T 41 0 R")]
+    [InlineData("/Subtype /Text /Subj 41 0 R")]
+    [InlineData("/Subtype /Text /RC 42 0 R")]
+    [InlineData("/Subtype /Text /OC << /Type /OCG /Name 41 0 R >>")]
+    [InlineData("/Subtype /FileAttachment /FS << /Type /Filespec /UF 41 0 R >>")]
+    [InlineData("/Subtype /Redact /OverlayText 41 0 R")]
+    [InlineData("/Subtype /Link /Dest 41 0 R")]
+    [InlineData("/Subtype /Link /A << /S /URI /URI 43 0 R >>")]
+    [InlineData("/Subtype /Link /A << /S /GoToR /F 41 0 R /D [0 /Fit] >>")]
+    [InlineData("/Subtype /Link /A << /S /GoToR /F (a) /D 41 0 R >>")]
+    [InlineData("/Subtype /Link /A << /S /GoToE /T << /R /C /N 41 0 R >> /D [0 /Fit] >>")]
+    [InlineData("/Subtype /Link /A << /S /GoToE /T << /R /C /N (a) >> /D 41 0 R >>")]
+    public void A_text_written_as_escapes_is_weighed_before_it_is(string entries)
+    {
+        const int Length = 1 << 16;
+        string Json(int limit)
+        {
+            var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } };
+            var text = string.Concat(Enumerable.Repeat("2028", Length));
+            using var document = OpenPages(1, _ => $"/Annots [<< {entries} >>]", options, file => file
+                .WithObject(41, $"<FEFF{text}>").Stream(42, "", [0xFE, 0xFF, .. Convert.FromHexString(text)])
+                .WithObject(43, $"<{string.Concat(Enumerable.Repeat("01", Length))}>"));
+            return document.Annotations.ToJson();
+        }
+
+        Json(100 * Length).Length.Should().BeGreaterThan(6 * Length);
+        Json((24 * Length) - 1).Length.Should().BeLessThan(500);
+    }
+
+    /// <summary>A line feed is written as two bytes, a letter past ASCII as three at most, and any other control as six; each character is read as one, which weighs 8.</summary>
+    [Theory]
+    [InlineData("\n\u0001", 15)]
+    [InlineData("\u00E9", 11)]
+    public void Each_character_weighs_what_it_writes(string characters, int weight)
+    {
+        const int Length = 1 << 16;
+        string Json(int most)
+        {
+            var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = most * Length } };
+            using var document = OpenPages(1, static _ => "/Annots [<< /Subtype /Text /Contents 41 0 R >>]", options, file => file
+                .WithObject(41, $"({string.Concat(Enumerable.Repeat(characters, Length / characters.Length))})"));
+            return document.Annotations.ToJson();
+        }
+
+        Json(50).Length.Should().BeGreaterThan(Length);
+        Json(weight).Length.Should().BeLessThan(500);
+    }
+
+    /// <summary>A short text is not gone through before it is written: the annotations end after it.</summary>
+    [Fact]
+    public void A_short_text_is_weighed_once_it_is_written()
+    {
+        const int Length = 1000;
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 22_500 } };
+        using var document = OpenPages(1, static _ => "/Annots [<< /Subtype /Text /Contents 41 0 R >> << /Subtype /Text >>]", options, file => file
+            .WithObject(41, $"<FEFF{string.Concat(Enumerable.Repeat("2028", Length))}>"));
+
+        var json = JsonElement.Parse(document.Annotations.ToJson());
+
+        json.GetProperty("annotations").EnumerateArray().Should().ContainSingle().Which.GetProperty("saying").GetString().Should().HaveLength(Length);
+        json.GetProperty("isComplete").GetBoolean().Should().BeFalse();
+    }
+
+    /// <summary>What the longest rich text took to read is still held, or not yet let go of, while the JSON is made: it weighs once.</summary>
+    [Fact]
+    public void Reading_the_heaviest_rich_text_weighs_once_in_the_json()
+    {
+        // Each takes 100 KB to read past what is free, and weighs 8 for each of its characters, and one for each of its bytes.
+        const int Length = (1 << 18) + 6400;
+        string Json(int limit)
+        {
+            var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = limit } };
+            using var document = OpenPages(1, static _ => "/Annots [<< /Subtype /Text /RC 41 0 R >> << /Subtype /Text /RC 42 0 R >>]", options, file => file
+                .Stream(41, "", new string('a', Length)).Stream(42, "", new string('b', Length)));
+            return document.Annotations.ToJson();
+        }
+
+        const int Twice = 2 * 9 * Length;
+        JsonElement.Parse(Json(Twice + 102_400 + 100_000)).GetProperty("annotations").GetArrayLength().Should().Be(2);
+        JsonElement.Parse(Json(Twice + 102_400 - 1)).GetProperty("annotations").GetArrayLength().Should().Be(1);
+    }
+
+    /// <summary>Its markup weighs each time it is read, whatever text it has and whether anything encodes it.</summary>
+    [Theory]
+    [InlineData("<p><!--{0}--></p>", "")]
+    [InlineData("<p>{0}", "")]
+    [InlineData("{1}", "/Filter /ASCIIHexDecode")]
+    public void Markup_many_pages_name_is_read_up_to_the_guard_whatever_its_text(string markup, string filter)
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 1_000_000 } };
+        using var document = OpenPages(200, static _ => "/Annots [<< /Subtype /Text /RC 1043 0 R >>]", options, file => file
+            .Stream(1043, filter, markup.Replace("{0}", new string('a', 100_000), StringComparison.Ordinal).Replace("{1}", new string(' ', 100_000), StringComparison.Ordinal)));
+
+        document.Annotations.Count().Should().BeInRange(7, 10);
+        document.Diagnostics.Should().ContainSingle(entry => entry.Code == PdfDiagnosticCode.LimitContentCheck);
+    }
+
+    /// <summary>A reader of XML is made for each, which the listing weighs.</summary>
+    [Fact]
+    public void Many_short_rich_texts_are_read_up_to_the_guard()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 100_000 } };
+        using var document = OpenPages(1, static _ => $"/Annots [{string.Concat(Enumerable.Repeat("<< /Subtype /Text /RC (a) >> ", 1000))}]", options, static _ => { });
+
+        document.Annotations.Count().Should().BeInRange(100, 100_000 / 512);
+    }
+
+    [Fact]
+    public void Reading_the_heaviest_rich_text_weighs_nothing_in_a_listing()
+    {
+        const int Length = (1 << 18) + 6400;
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = (2 * Length) + 80_000 } };
+        using var document = OpenPages(1, static _ => "/Annots [<< /Subtype /Text /RC 41 0 R >>]", options, file => file.Stream(41, "", new string('a', Length)));
+
+        document.Annotations.Should().ContainSingle("the 100 KB more it takes are let go of");
+    }
+
+    [Fact]
+    public void Rich_text_a_guard_cut_is_not_said_to_be_ill_formed()
+    {
+        var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxStreamLength = 100 } };
+        using var document = OpenPages(1, static _ => "/Annots [<< /Subtype /Text /RC 41 0 R >>]", options, file => file.Stream(41, "", $"<p>{new string('a', 1000)}</p>"));
+
+        for (var time = 0; time < 2; time++)
+        {
+            document.Annotations.Cast<PdfNoteAnnotation>().Single().RichText.Should().BeNull();
+        }
+
+        document.Diagnostics.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitStreamLength);
+    }
+
+    /// <summary>Each point takes 128 to read, and four lines of some 11 characters, which weigh four times as much, to write: they are weighed before they are written.</summary>
+    [Theory]
+    [InlineData("/Subtype /Highlight /QuadPoints 41 0 R", 200)]
+    [InlineData("/Subtype /Redact /QuadPoints 41 0 R", 200)]
+    [InlineData("/Subtype /Link /QuadPoints 41 0 R", 200)]
+    [InlineData("/Subtype /Polygon /Vertices 41 0 R", 200)]
+    [InlineData("/Subtype /PolyLine /Vertices 41 0 R", 200)]
+    [InlineData("/Subtype /Ink /InkList [41 0 R]", 200)]
+    [InlineData("/Subtype /Ink /InkList 42 0 R", 350)]
+    public void The_indentation_of_points_is_weighed_before_it_is_written(string entries, int weight)
+    {
+        const int Points = 8000;
+
+        Json(1000, isIndented: true).Length.Should().BeGreaterThan(45 * Points);
+        Json(weight, isIndented: true).Length.Should().BeLessThan(500);
+        Json(weight, isIndented: false).Should().NotContain("isComplete").And.Contain("[1,1]");
+
+        string Json(int most, bool isIndented)
+        {
+            var options = PdfReaderOptions.Default with { Limits = PdfReaderLimits.Default with { MaxContentCheckLength = most * Points } };
+            using var document = OpenPages(1, _ => $"/Annots [<< {entries} >>]", options, file => file
+                .WithObject(41, $"[{string.Concat(Enumerable.Repeat("1 1 ", Points))}]").WithObject(42, $"[{string.Concat(Enumerable.Repeat("[1 1] ", Points))}]"));
+
+            if (isIndented)
+            {
+                return document.Annotations.ToJson();
+            }
+
+            using var written = new MemoryStream();
+
+            using (var writer = new Utf8JsonWriter(written))
+            {
+                document.Annotations.WriteJson(writer);
+            }
+
+            return Encoding.UTF8.GetString(written.ToArray());
+        }
+    }
+
+    [Fact]
+    public void Rich_text_that_is_neither_a_string_nor_a_stream_is_absent()
+    {
+        using var document = Open("/Annots [<< /Subtype /Text /RC [(<p>a</p>)] >>]", static _ => { });
+
+        document.Annotations.Single().Should().BeOfType<PdfNoteAnnotation>().Which.RichText.Should().BeNull();
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Rich_text_is_nested_a_thousand_deep()
+    {
+        const int Depth = 1000;
         using var document = Open("/Annots [<< /Subtype /Text /RC 41 0 R >>]", file => file
             .Stream(41, "", string.Concat(string.Concat(Enumerable.Repeat("<b>", Depth)), "a", string.Concat(Enumerable.Repeat("</b>", Depth)))));
 
         document.Annotations.Single().Should().BeOfType<PdfNoteAnnotation>().Which.RichText.Should().Be("a");
+        document.Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Rich_text_that_is_not_well_formed_is_reported_once_a_page()
+    {
+        const string Broken = "<< /Subtype /Text /RC (<p>a<br>b</p>) >>";
+        using var document = OpenPages(3, page => page == 2 ? "/Annots [<< /Subtype /Text /RC (<p>c</p>) >>]" : page == 0 ? $"/Annots [{Broken} {Broken} 7]" : $"/Annots [<< /Subtype /Text /RC (<p>a</p>) >> << /Subtype /Text /RC () >> {Broken}]", PdfReaderOptions.Default, static _ => { });
+
+        document.Annotations.Cast<PdfNoteAnnotation>().Select(static note => note.RichText).Should().Equal(null, null, "a", null, null, "c");
+        _ = document.Annotations.Count();
+
+        document.Diagnostics.Where(static entry => entry.Code == PdfDiagnosticCode.AnnotationEntryIgnored).Select(static entry => entry.Message).Should().BeEquivalentTo(
+            "The page at index 0 has annotations that are not written as annotations are: the rich text of one is not well-formed XML, or declares a document type, and is left out.",
+            "The page at index 0 has annotations that are not written as annotations are: an entry of its /Annots is no dictionary, and is left out.",
+            "The page at index 1 has annotations that are not written as annotations are: the rich text of one is not well-formed XML, or declares a document type, and is left out.");
     }
 
     [Theory]
@@ -821,4 +1127,16 @@ public sealed class AnnotationHostileTests
     }
 
     private static PdfDocument Open(string page, Action<TestPdfBuilder> more) => (PdfDocument)new PdfReader().Open(ImposedDocument.Of([page], more: more));
+
+    /// <summary>Gives the rich text of each annotation as an edit reads it.</summary>
+    private static List<string?> Edited(PdfDocument document)
+    {
+        var texts = new List<string?>();
+        _ = new PdfAnnotator().Remove(document, filter => filter.Matching(annotation =>
+        {
+            texts.Add(((PdfMarkupAnnotation)annotation).RichText);
+            return false;
+        }));
+        return texts;
+    }
 }
