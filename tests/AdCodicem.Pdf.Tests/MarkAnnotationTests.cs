@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Annotations;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
@@ -835,6 +836,105 @@ public sealed class MarkAnnotationTests
         }
     }
 
+    public static TheoryData<int, int, string, PdfSaveMode> PagesMarked =>
+        new MatrixTheoryData<int, int, string, PdfSaveMode>([0, 1], [1, 2], ["", "/ParentTreeNextKey 1"], [PdfSaveMode.FullRewrite, PdfSaveMode.Incremental]);
+
+    /// <summary>A page removed takes the marks put on it out of the structure first: what is left is what removing the page alone leaves.</summary>
+    [Theory]
+    [MemberData(nameof(PagesMarked))]
+    public void A_page_removed_leaves_nothing_of_its_marks_in_the_structure(int page, int marks, string next, PdfSaveMode mode)
+    {
+        using var document = Open(Tagged(Apart(next), "/StructParents 0"));
+        using var plain = Open(Tagged(Apart(next), "/StructParents 0"));
+
+        for (var i = 0; i < marks; i++)
+        {
+            Stamper.Stamp(document, Mark($"m{i}").ToBuilder().OnPages(page).Build());
+        }
+
+        document.Pages.RemoveAt((PdfPageIndex)page);
+        plain.Pages.RemoveAt((PdfPageIndex)page);
+
+        document.PendingReport.Entries.Should().BeEquivalentTo(plain.PendingReport.Entries);
+        Written(document).Should().Be(Written(plain));
+
+        // But for the numbers that were given to what is gone, which an update counts.
+        string Written(PdfDocument saved) => Regex.Replace(Encoding.Latin1.GetString(Bytes(saved, mode)), "/Size [0-9]+", "/Size", RegexOptions.None, TimeSpan.FromSeconds(10));
+    }
+
+    /// <summary>The marks of the pages that stay keep their places, whatever pages move or come after, and leave none when they go.</summary>
+    [Theory]
+    [InlineData("", 1)]
+    [InlineData("", 2)]
+    [InlineData("/ParentTreeNextKey 1", 1)]
+    [InlineData("/ParentTreeNextKey 1", 2)]
+    public void A_page_removed_leaves_the_places_of_the_marks_of_others(string next, int marks)
+    {
+        using var document = Open(Tagged(Apart(next), "/StructParents 0"));
+        using var tagged = Open(Tagged(Apart(next), "/StructParents 0"));
+        PdfMarkId[] ids = [.. Enumerable.Range(0, marks).Select(static i => (PdfMarkId)$"m{i}")];
+
+        foreach (var id in ids)
+        {
+            Stamper.Stamp(document, Mark(id.Value).ToBuilder().OnPages(0, 1).Build());
+        }
+
+        document.Pages.RemoveAt(default(PdfPageIndex));
+        MarksIn(document).Should().Be(marks);
+
+        document.Pages.Insert(default, tagged);
+        document.Pages.Move((PdfPageIndex)2, default);
+        Stamper.Stamp(document, Mark("after").ToBuilder().OnPages(1).Build());
+        MarksIn(document).Should().Be(marks + 1);
+        document.Pages.RemoveAt((PdfPageIndex)1);
+
+        using (var saved = Reopened(document, PdfSaveMode.FullRewrite))
+        {
+            MarksIn(saved).Should().Be(marks);
+            Places(saved).Should().NotContain(static place => place is PdfNull);
+        }
+
+        foreach (var id in ids)
+        {
+            Stamper.Remove(document, id);
+        }
+
+        using var left = Reopened(document, PdfSaveMode.FullRewrite);
+        MarksIn(left).Should().Be(0);
+        Places(left).Should().NotContain(static place => place is PdfNull);
+    }
+
+    /// <summary>A structure too long to be gone through again and again keeps the elements of the marks, empty, and the page goes all the same.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_page_is_removed_though_its_marks_are_not_looked_for(bool isThrowing)
+    {
+        var parts = Apart("");
+        parts[1] = $"<< /Type /StructElem /S /Document /P 50 0 R /K [60 0 R {string.Concat(Enumerable.Repeat("<< /Type /StructElem /S /Sect /K 61 0 R >> ", 300))}] >>";
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnLimit = isThrowing, Limits = PdfReaderLimits.Default with { MaxContentCheckLength = 100_000 } })
+            .Open(Tagged([.. parts, $"[{string.Concat(Enumerable.Repeat("0 ", 100))}]"], "/StructParents 0"));
+        Stamper.Stamp(document, Mark("a").ToBuilder().OnPages(0, 1).Build());
+        Stamper.Stamp(document, Mark("b"));
+
+        var removing = () => document.Pages.RemoveAt(default(PdfPageIndex));
+
+        if (isThrowing)
+        {
+            removing.Should().Throw<PdfLimitExceededException>();
+        }
+        else
+        {
+            removing.Should().NotThrow();
+            document.Diagnostics.Should().ContainSingle(static said => said.Code == PdfDiagnosticCode.LimitContentCheck).Which.Message.Should().Contain("structure");
+        }
+
+        document.Pages.Count.Should().Be(1);
+        ((PdfDictionary)document.GetObject(new PdfObjectId(60))).ContainsKey(PdfName.Get("Pg")).Should().BeFalse("what named the page lets go of it all the same");
+        using var saved = Reopened(document, PdfSaveMode.FullRewrite);
+        Stamper.Find(saved).Should().ContainSingle();
+    }
+
     private static PdfStamp Mark(string id) => PdfStamp.CreateBuilder().Line("COPY").StyledAs(Embedded).KnownAs(id).OnPages(0).OnlyWhenPrinted().Build();
 
     /// <summary>A structure whose root, what it holds and its tree are objects apart: a mark changes those alone it has to.</summary>
@@ -843,6 +943,36 @@ public sealed class MarkAnnotationTests
         $"<< /Type /StructTreeRoot /K 51 0 R /ParentTree 52 0 R {next} >>", "<< /Type /StructElem /S /Document /P 50 0 R /K [60 0 R] >>", "<< /Nums [0 [60 0 R]] >>",
         "<< /Type /StructElem /S /P /P 51 0 R /K 0 /Pg 10 0 R >>",
     ];
+
+    /// <summary>Counts the elements of marks in the structure, each of which has its annotation.</summary>
+    private static int MarksIn(PdfDocument document)
+    {
+        var pending = new Stack<PdfDictionary>([document.Catalog.GetDictionary(PdfName.StructTreeRoot)!]);
+        var marks = 0;
+
+        while (pending.TryPop(out var element))
+        {
+            var kids = element.Get(PdfName.Get("K")) switch { PdfArray list => list, PdfDictionary kid => new PdfArray([kid]), _ => [] };
+            kids.Should().NotContain(static kid => kid.Resolve() is PdfNull);
+
+            if (element.GetName(PdfName.Get("S"))?.Value == "Annot")
+            {
+                kids.Should().ContainSingle().Which.AsDictionary().GetDictionary(PdfName.Get("Obj")).Should().NotBeNull();
+                marks++;
+                continue;
+            }
+
+            foreach (var kid in kids)
+            {
+                if (kid.AsDictionary() is { } below)
+                {
+                    pending.Push(below);
+                }
+            }
+        }
+
+        return marks;
+    }
 
     /// <summary>What each place of the parent tree holds.</summary>
     private static List<PdfObject> Places(PdfDocument document)

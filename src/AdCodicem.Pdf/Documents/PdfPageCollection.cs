@@ -776,7 +776,15 @@ public sealed class PdfPageCollection : IPdfPageCollection
 
         try
         {
-            new PageReferenceCleaner(_document, list, removed).Clean();
+            try
+            {
+                // Before what the pages held is taken out of the structure: it is then as the marks left it, and may be what it was before them.
+                _document.TakeMarksOutOfStructure(pages);
+            }
+            finally
+            {
+                new PageReferenceCleaner(_document, list, removed).Clean();
+            }
         }
         finally
         {
