@@ -108,6 +108,16 @@ public class RegisteredFontMeasuresTests
         measures.RatiosOf(font, new CssSteps(1_000, SilentCssReport.Instance)).Should().NotBe(FontRatios.Assumed, "what was assumed is not kept");
     }
 
+    /// <summary>The families past those asked for cost nothing: 64 and the font itself take 2,080 steps, and twice 1,050 are enough for them.</summary>
+    [Fact]
+    public void Families_that_are_not_asked_for_take_no_steps()
+    {
+        var measures = new RegisteredFontMeasures(Fonts);
+        var font = new StyleBench().Resolve($"font-family: serif{string.Concat(Enumerable.Range(0, 500).Select(index => $", a{index}"))}").Font;
+
+        measures.RatiosOf(font, new CssSteps(1_050, SilentCssReport.Instance)).Should().NotBe(FontRatios.Assumed);
+    }
+
     [Fact]
     public void What_a_font_does_not_say_is_assumed()
     {

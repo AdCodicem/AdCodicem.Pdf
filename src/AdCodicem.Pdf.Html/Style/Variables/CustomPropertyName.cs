@@ -21,7 +21,4 @@ internal sealed class CustomPropertyName(string text) : IEquatable<CustomPropert
 
     /// <inheritdoc/>
     public override int GetHashCode() => _text.GetHashCode();
-
-    /// <inheritdoc/>
-    public override string ToString() => _text.ToString();
 }

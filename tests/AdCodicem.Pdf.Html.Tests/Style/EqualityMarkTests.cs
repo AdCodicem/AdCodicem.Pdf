@@ -83,7 +83,71 @@ public class EqualityMarkTests
 
         value.IsLong.Should().Be(length == 300);
         value.GetHashCode().Should().Be(equal.GetHashCode());
+        value.GetHashCode().Should().NotBe(other.GetHashCode());
         StyleValue.AreEqual(value, new NumberValue(1)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Lists_of_values_are_equal_by_each_of_them()
+    {
+        StyleValue[] values = Values(1, 0);
+
+        StyleValue.AreEqual(values, Values(1, 0)).Should().BeTrue();
+        StyleValue.AreEqual(values, values.AsSpan(1)).Should().BeFalse();
+        StyleValue.AreEqual(values.AsSpan(1), values).Should().BeFalse();
+        StyleValue.AreEqual(values, [.. values[..^1], values[0]]).Should().BeFalse();
+    }
+
+    /// <summary>Equal hashes do not make equal values: of enough lists, two have the same one, whatever the process adds to it.</summary>
+    [Fact]
+    public void Long_values_whose_hashes_are_equal_are_still_compared()
+    {
+        Dictionary<int, StyleValue> lists = [];
+
+        for (var index = 1; index < 1_000_000; index++)
+        {
+            ListValue list = new(ListSeparator.Space, [.. Enumerable.Repeat(LengthValue.Zero, 40), new NumberValue(Math.Sqrt(index)), new NumberValue(index)]);
+
+            if (!lists.TryAdd(list.GetHashCode(), list))
+            {
+                StyleValue.AreEqual(list, lists[list.GetHashCode()]).Should().BeFalse();
+                return;
+            }
+        }
+
+        Assert.Fail("No two lists have the same hash.");
+    }
+
+    /// <summary>A name or a text has a mark whatever its length.</summary>
+    [Fact]
+    public void Names_and_texts_are_equal_by_their_characters()
+    {
+        KeptText text = new("--a");
+        CustomPropertyName name = "--a";
+
+        text.Equals(text).Should().BeTrue();
+        text.Equals((object)new KeptText("--a")).Should().BeTrue();
+        text.Equals((object)"--a").Should().BeFalse();
+        text.Equals(new KeptText("--A")).Should().BeFalse();
+        name.Equals((object)new CustomPropertyName("--a")).Should().BeTrue();
+        name.Equals((object)"--a").Should().BeFalse();
+        name.Equals(new CustomPropertyName("--A")).Should().BeFalse();
+    }
+
+    /// <summary>What the address in a value is relative to, and what it weighs, are parts of it.</summary>
+    [Fact]
+    public void Custom_properties_are_equal_by_their_text_their_weight_and_their_base()
+    {
+        CustomPropertyValue value = new("text", 2, "base");
+
+        value.Equals(value).Should().BeTrue();
+        value.Equals(new CustomPropertyValue("text", 2, "base")).Should().BeTrue();
+        value.GetHashCode().Should().Be(new CustomPropertyValue("text", 2, "base").GetHashCode());
+
+        foreach (var other in (CustomPropertyValue?[])[null, new("text", 3, "base"), new("text", 2), new("texts", 2, "base"), new("tent", 2, "base")])
+        {
+            value.Equals(other).Should().BeFalse();
+        }
     }
 
     /// <summary>A copy says something else than what it is made from, which may be known to equal another.</summary>
@@ -126,6 +190,7 @@ public class EqualityMarkTests
             new ListValue(ListSeparator.Comma, [new StringValue(text)]),
             new ListValue(ListSeparator.Comma, [.. Enumerable.Repeat(new NumberValue(1), length), new NumberValue(last + 2)]),
             new FunctionValue(Keyword.Minmax, new StringValue(text)),
+            new StyleBench().Resolve($"width: max({last + 1}px{string.Concat(Enumerable.Range(1, length).Select(share => $", {share}%"))})")[PropertyId.Width],
         ];
     }
 }
