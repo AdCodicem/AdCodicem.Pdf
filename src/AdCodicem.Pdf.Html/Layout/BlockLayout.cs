@@ -169,7 +169,7 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
 
         if (frame.HasMarkerLeft && box is BlockBox { Marker: { } marker })
         {
-            frame.SetMarker(LayOut(BlockFrame.Alone(marker), inside, fits: true).Fragment);
+            frame.Marker ??= LayOut(BlockFrame.Alone(marker), inside, fits: true).Fragment;
         }
 
         var flow = new BlockFlow(frame.Edges, frame.IsOpen);
@@ -322,7 +322,7 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
             Check();
             count++;
 
-            if (made.Current.Top + under + made.Current.Line.Height - first.Top > frame.PageHeight)
+            if (made.Current.Top + under + made.Current.Line.Height - first.Top > frame.RoomForLines)
             {
                 return widows;
             }

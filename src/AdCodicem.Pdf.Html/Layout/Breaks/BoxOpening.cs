@@ -43,21 +43,7 @@ internal readonly record struct BoxOpening(BreakValue Break, string? Page)
     /// <summary>Gives the first block in the flow of a block, where pages can end around it.</summary>
     /// <param name="box">The block.</param>
     /// <returns>The first; null where there is none.</returns>
-    internal static Box? FirstIn(Box box)
-    {
-        if (!IsWhole(box) && box is BlockBox { Content: BlockChildren children })
-        {
-            foreach (var child in children)
-            {
-                if (Applies(child))
-                {
-                    return child;
-                }
-            }
-        }
-
-        return null;
-    }
+    internal static Box? FirstIn(Box box) => !IsWhole(box) && box is BlockBox { Content: BlockChildren children } ? children.FirstInFlow : null;
 
     /// <summary>Gives whether a box starts a group of pages: it asks for a page by its name, and for a break (CSS GCPM 3, section 3.2).</summary>
     /// <param name="box">The box.</param>

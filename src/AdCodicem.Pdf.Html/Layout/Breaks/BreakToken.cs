@@ -8,5 +8,6 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="Done">How much of its height the pages before have, without what <c>box-decoration-break: clone</c> adds to it.</param>
 /// <param name="Children">What reads the blocks in it; null where it holds none.</param>
 /// <param name="HasMarkerLeft">Whether the marker of a list item is still to be put beside its first line.</param>
+/// <param name="Marker">That marker; null where there is none, or none was made yet.</param>
 /// <param name="FirstPage">The number of the page it started on.</param>
-internal sealed record BreakToken(Box Box, ContentPlace Place, LayoutUnit Done, ChildReader? Children, bool HasMarkerLeft, int FirstPage);
+internal sealed record BreakToken(Box Box, ContentPlace Place, LayoutUnit Done, ChildReader? Children, bool HasMarkerLeft, Fragment? Marker, int FirstPage);

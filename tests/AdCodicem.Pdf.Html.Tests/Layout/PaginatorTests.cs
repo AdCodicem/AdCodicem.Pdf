@@ -138,6 +138,58 @@ public sealed class PaginatorTests
         (finding.Code, finding.Location!.Source, finding.Count).Should().Be((PdfDiagnosticCode.LayoutMonolithicOverflow, element, 1));
     }
 
+    /// <summary>What a page puts off, and what is read ahead of it, is of no more than a few pages: each line is laid out a few times, whatever asks for more.</summary>
+    [Theory]
+    [InlineData(40, "break-inside: avoid", "line-height: 0", 7)]
+    [InlineData(0, "", "box-decoration-break: clone; padding-top: 90px; widows: 1000000; line-height: 1px", 3)]
+    [InlineData(0, "", "widows: 1000000; orphans: 1000000; line-height: 1px", 3)]
+    public void Lines_are_laid_out_a_few_times_whatever_is_asked(int depth, string around, string style, int times)
+    {
+        const int Count = 1000;
+        var bench = new PageBench();
+
+        bench.PagesOf($"{string.Concat(Enumerable.Repeat($"<div style='{around}'><div style='height: 1px'></div>", depth))}<div style='white-space: pre; {style}'>{string.Concat(Enumerable.Repeat("a\n", Count))}</div><div style='height: 100px'></div>");
+
+        bench.Lines.LaidOut.Should().BeInRange(Count, times * Count);
+    }
+
+    /// <summary>However many pages are before the line it stands on.</summary>
+    [Fact]
+    public void A_marker_is_laid_out_once()
+    {
+        var bench = new PageBench();
+
+        bench.PagesOf("<div data-marker='white-space: pre' style='display: list-item; list-style-type: decimal'><div style='height: 5000px'></div>x</div>").Should().HaveCount(51);
+
+        // And the line twice: it was tried on the page before.
+        bench.Lines.LaidOut.Should().Be(3);
+    }
+
+    /// <summary>Each page is told what comes first on it: the blocks before that are out of the flow are not read again for each.</summary>
+    [Fact]
+    public void The_first_block_in_the_flow_is_looked_for_once()
+    {
+        var root = (BlockBox)new LayoutBench().Build(LayoutBench.Parse("<html style='padding-top: 5000px'><body style='position: absolute'>"))!;
+        var one = ((BlockChildren)root.Content.Value!).Single();
+        var read = 0;
+        var bench = new PageBench();
+
+        var around = new BlockBox(new LayoutBench().Build(LayoutBench.Parse(string.Empty))!.Style, root.Source, BlockKind.Flow, new BlockChildren(Blocks()));
+        bench.Paginate(new BlockBox(root.Style, root.Source, root.Kind, new BlockChildren([around])), TestContext.Current.CancellationToken).Should().HaveCountGreaterThan(50);
+
+        read.Should().BeLessThanOrEqualTo(300);
+
+        IEnumerable<Box> Blocks()
+        {
+            for (var index = 0; index < 100; index++)
+            {
+                read++;
+
+                yield return one;
+            }
+        }
+    }
+
     /// <summary>A side before all there is moves the first page to it, and no page is left blank before it (CSS Paged Media 3, section 3.3).</summary>
     [Theory]
     [InlineData("x", "", "Right")]

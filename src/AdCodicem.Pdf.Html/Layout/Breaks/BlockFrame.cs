@@ -45,8 +45,6 @@ internal sealed class BlockFrame
     private LayoutUnit _clonedTop;
     private LayoutUnit _clonedBottom;
 
-    private Fragment? _marker;
-
     /// <summary>Whether the place before the block, or before those that start where it does, is taken note of.</summary>
     private bool _hasArrived;
 
@@ -61,6 +59,7 @@ internal sealed class BlockFrame
         Avoided = (parent?.Avoided ?? 0) + (box.Style.Page.BreakInside is Keyword.Avoid or Keyword.AvoidPage ? 1 : 0);
         _page = BoxOpening.NameOf(box) ?? parent?._page ?? string.Empty;
         Last = (from?.Place as NoMore)?.Last;
+        Marker = from?.Marker;
         Children = from is null ? page is not null && box is BlockBox { Content: BlockChildren children } ? new ChildReader(children) : null : from.Children;
     }
 
@@ -73,8 +72,8 @@ internal sealed class BlockFrame
     /// <summary>Gets what reads the blocks in it; null where there is none, or no page.</summary>
     internal ChildReader? Children { get; }
 
-    /// <summary>Gets the height of the page, less what goes around it at its end.</summary>
-    internal LayoutUnit PageHeight => _end;
+    /// <summary>Gets the height there is for lines on a page that has nothing else of the block, nor of those around.</summary>
+    internal LayoutUnit RoomForLines => _end - _clonedBottom - _clonedTop - _repeated;
 
     /// <summary>Gets the border and the padding, those that are above what it holds here.</summary>
     internal BoxEdges Edges { get; private set; }
@@ -90,6 +89,9 @@ internal sealed class BlockFrame
 
     /// <summary>Gets whether the marker of the list item is to be put.</summary>
     internal bool HasMarkerLeft => _from?.HasMarkerLeft ?? true;
+
+    /// <summary>Gets or sets the marker, which stands beside the first line: as the page the block starts on has it, were it put on another. Null where there is none left.</summary>
+    internal Fragment? Marker { get; set; }
 
     /// <summary>Gives whether it is put on a page whole, or cut: the root is the page's.</summary>
     /// <param name="sizing">The sizes its style gives it. One cut to a height that a page has room for is whole too: what it hides would take pages that show nothing.</param>
@@ -199,10 +201,6 @@ internal sealed class BlockFrame
 
         return true;
     }
-
-    /// <summary>Gives the block its marker, which stands beside its first line.</summary>
-    /// <param name="marker">The marker.</param>
-    internal void SetMarker(Fragment marker) => _marker = marker;
 
     /// <summary>Puts a block whole on the page, or cuts it where no page has room for it.</summary>
     /// <param name="whole">The block.</param>
@@ -417,7 +415,7 @@ internal sealed class BlockFrame
         var before = flow;
         var shift = Page?.Shift ?? LayoutUnit.Zero;
 
-        if (_marker is not null)
+        if (Marker is not null)
         {
             var down = AddMarker(ref flow);
             Page?.Shift -= down;
@@ -458,7 +456,7 @@ internal sealed class BlockFrame
                     var isGap = (height > taken || left > edge) && room - _clonedBottom > Edges.Top + flow.End;
 
                     // A marker with no line to stand on is there as a line is: it has no room.
-                    var isCut = _marker is not null && before.FirstLine is null && room < Edges.Top + _marker.Height;
+                    var isCut = Marker is not null && before.FirstLine is null && room < Edges.Top + Marker.Height;
                     _clonedBottom = isGap && !isCut ? _clonedBottom : LayoutUnit.Zero;
                     page.Shift = shift;
                     Offer(before, new NoMore(height, Last), isCut ? BreakRank.Cut : isGap ? Rank : BreakRank.Edge);
@@ -533,9 +531,9 @@ internal sealed class BlockFrame
         var top = TopOf(flow.Before);
 
         // It goes with the line it stands on, on the next page where that one is there.
-        var hasMarkerLeft = HasMarkerLeft && (_marker is null || (flow.FirstLine is null && place is not NoMore));
+        var hasMarkerLeft = HasMarkerLeft && (Marker is null || (flow.FirstLine is null && place is not NoMore));
 
-        if (_marker is not null && !hasMarkerLeft)
+        if (Marker is not null && !hasMarkerLeft)
         {
             shift -= AddMarker(ref flow);
         }
@@ -558,7 +556,7 @@ internal sealed class BlockFrame
 
         return (
             new BlockResult(fragment, _left, Margin.With(flow.Before), After: default, IsPassedThrough: false, Ending: default),
-            new BreakToken(Box, place, done + shown, Children, hasMarkerLeft, _from?.FirstPage ?? Page!.Number));
+            new BreakToken(Box, place, done + shown, Children, hasMarkerLeft, hasMarkerLeft ? Marker : null, _from?.FirstPage ?? Page!.Number));
     }
 
     private void LetGoBefore(ContentPlace place)
@@ -607,7 +605,7 @@ internal sealed class BlockFrame
     }
 
     /// <summary>Puts the marker beside the border, where a reader looks for it, whatever the padding is (CSS Lists 3, section 3.5, which leaves the place open).</summary>
-    private LayoutUnit AddMarker(ref BlockFlow flow) => flow.AddMarker(_marker!, Box.Style.IsRightToLeft ? _width : LayoutUnit.Zero - _marker!.Width);
+    private LayoutUnit AddMarker(ref BlockFlow flow) => flow.AddMarker(Marker!, Box.Style.IsRightToLeft ? _width : LayoutUnit.Zero - Marker!.Width);
 
     /// <summary>Finds how far down the markers of the list items around move their first line, which is this one, and what comes after it.</summary>
     /// <param name="flow">What the block has above the line, or above the block the line is in.</param>
@@ -623,7 +621,7 @@ internal sealed class BlockFrame
         {
             top = around.IsOpen ? top : frame.TopOf(around.Before);
 
-            if (frame._marker?.FirstLine is { Baseline: var rise })
+            if (frame.Marker?.FirstLine is { Baseline: var rise })
             {
                 shift = LayoutUnit.Longer(shift, BlockFlow.DownFor(rise, ascent, line - top - frame.Edges.Top));
             }
@@ -688,7 +686,7 @@ internal sealed class BlockFrame
     {
         flow.Add(whole with { Fragment = new CutFragment(whole.Fragment, shown, room), After = default });
 
-        var isPutOffInVain = !Page!.HasContent && whole.Fragment.Height > _end - _clonedBottom - _clonedTop - _repeated;
+        var isPutOffInVain = !Page!.HasContent && whole.Fragment.Height > RoomForLines;
         Offer(flow, new RestOf(whole, shown + room, then, firstPage), isPutOffInVain ? BreakRank.CutAtTop : BreakRank.Cut);
     }
 }
