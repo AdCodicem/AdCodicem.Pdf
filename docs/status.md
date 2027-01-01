@@ -10,14 +10,15 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 - **Current milestone**: **M12 — HTML → PDF engine** (`docs/milestones/M12.md`), opened on 2027-01-01. The maintainer settled the frame of its public API that day
   (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, is in flight: its slices are [#1517] to [#1524], its adversarial review [#1525].
-    The first three have landed. **M12.2, layout, text and pagination**, is opened by what needs no CSS, its names settled: its slices are [#1535] to [#1546], its review [#1547].
+    The first three and the fifth have landed. **M12.2, layout, text and pagination**, is opened by what needs no CSS, its names settled: its slices are [#1535] to [#1546], its review [#1547].
   - **What is there**: the contract of the renderer, `IPdfRenderer`, in the abstractions; the package `AdCodicem.Pdf.Html`, whose `PdfRenderer` puts the text of a document
     on pages, its headings, its bold and its italic with it, with no CSS yet; `AddPdfRenderer`; and the guards of a document's length, elements, depth and pages ([#1517]).
-    Beside it, and not read by a render yet: CSS in tokens, rules and declarations ([#1518]), and selectors matched as Chromium matches them, under a guard of their own ([#1519]).
+    Beside it, and not read by a render yet: CSS in tokens, rules and declarations ([#1518]), selectors matched as Chromium matches them, under a guard of their own ([#1519]), and the style of
+    an element computed from its declarations, each property of the declared level described once in a data file, with `var()`, `calc()` and `@property` ([#1521]).
   - **The regression threshold** of the visual references (`tests/visual`): rendered at 150 dpi, a pixel differs when a channel is more than 2 of 255 away; at most 0.01 % of the
     pixels of a page may, and no region of them over 3 pixels. A removed word is a region of 136.
   - **Measured**, on the three French sources of the corpus: 20 to 35 ms a document once the code is warm. A hostile document of 32 M characters takes 1 GB and 4 s at the most by its tags, 2.2 GB and 7 s
-    by its comments ([#1524]), and 5 GB and 18 s by one word as long, in the layout M12.2 replaces.
+    by its comments ([#1524]), and 5 GB and 18 s by one word as long, in the layout M12.2 replaces. The values of Bootstrap's stylesheet are read in 1.8 ms and 1.8 MB (`StyleBenchmarks`, a short job).
 - **Last milestone closed**: **M11 — Annotations and optional content** (`docs/milestones/M11.md`), on 2027-01-01: its exit criteria ticked, the remote
   rows on `Remote corpus` run 298, green on the closing group's branch at `ba49869a`, before its last commits, with all 263 remote documents, and every issue filed under the
   [M11 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/12) closed. It opened on 2026-12-31. The maintainer settled its public API
@@ -3057,6 +3058,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1517]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1517
 [#1518]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1518
 [#1519]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1519
+[#1521]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1521
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
 [#1525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1525
 [#1535]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1535
