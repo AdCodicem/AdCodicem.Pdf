@@ -279,6 +279,8 @@ reported at the line and the column of the source it starts at. No public operat
 | Code | Raised when |
 |---|---|
 | `css.syntax-error` | A rule or a declaration does not read as one, or a `style` attribute has a rule: it was dropped, and what is around it applies. Information ([`CssSyntaxError`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssSyntaxError)) |
+| `css.selector-unsupported` | A selector asks for what the engine does not support: it matches nothing, or takes with it its rule, or its place alone in an `:is()` or a `:where()`. Warning ([`CssSelectorUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssSelectorUnsupported)) |
+| `limit.selector-cost` | Matching the selectors of a document took more steps than `PdfRenderLimits.MaxSelectorMatchingSteps` allows: some rules do not apply to the elements left. Warning, once ([`LimitSelectorCost`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitSelectorCost)) |
 
 ### Codes a save reports
 

@@ -114,4 +114,6 @@ internal static class PdfDiagnosticCodes
     internal const string TextStandardFontNotEmbedded = "text.standard-font-not-embedded";
     internal const string HtmlScriptIgnored = "html.script-ignored";
     internal const string CssSyntaxError = "css.syntax-error";
+    internal const string CssSelectorUnsupported = "css.selector-unsupported";
+    internal const string LimitSelectorCost = "limit.selector-cost";
 }

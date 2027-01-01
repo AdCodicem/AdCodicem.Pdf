@@ -89,6 +89,7 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapNodes(0), "MaxNodes");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapBoxDepth(0), "MaxBoxDepth");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapPages(0), "MaxPages");
+        Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapSelectorMatchingSteps(0), "MaxSelectorMatchingSteps");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderOptions.CreateBuilder().KeepMargins(-1), "margin");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderOptions.CreateBuilder().KeepMargins(0, 0, double.NaN, 0), "bottom");
         Refuses<ArgumentException>(() => PdfRenderOptions.CreateBuilder().AssumeResolution(default), "Resolution");

@@ -1,0 +1,193 @@
+*
+p
+P
+section p
+section > p
+section > * > p
+h2 + p
+h2 ~ p
+h2 ~ p + p
+div div > p
+body>main>section:first-child>p
+#top
+#TOP
+#é
+#\31 a
+.a\.b
+.doc
+.Doc
+.DOC
+.s.last
+.s:not(.last)
+.two-columns
+.x ~ .x
+.x + .y
+.y + .x
+:is(h1, h2) ~ p
+:is(h1, h2, , ::before, :unknown, 12) ~ p
+:where(.s > p, #top em)
+:is()
+:where(:unknown)
+:not(:is())
+p:not(section > p)
+p:not(.note, :empty)
+:not(:not(p))
+:not(p, :not(.note))
+:root
+:root > body
+:scope
+:empty
+p:empty
+:first-child
+:last-child
+:only-child
+:first-of-type
+:last-of-type
+:only-of-type
+:nth-child(odd)
+:nth-child(EVEN)
+:nth-child(3n+1)
+:nth-child( -n + 2 )
+:nth-child(-2n-1)
+:nth-child(n)
+:nth-child(0)
+:nth-child(+3)
+:nth-child(999999999n+1)
+:nth-last-child(2)
+:nth-last-child(2n+1)
+:nth-of-type(2)
+:nth-last-of-type(2n)
+li:nth-child(2 of .x)
+:nth-child(2n+1 of .x, .y)
+:nth-child(1 of p.note)
+:nth-last-child(1 of .x)
+:nth-last-child(-n+2 of :not(.x))
+tr:nth-child(odd) > td.num
+td:nth-child(2)
+li:has(ul)
+section:has(> ul)
+section:has(.note)
+section:has(> .note, li)
+:has(> li)
+h2:has(+ p)
+h2:has(+ .note)
+h2:has(~ ul)
+h2:has(~ div p.last)
+h2:has(~ div > div > p)
+p:has(+ p:empty)
+li:has(~ .y)
+li:has(~ .x):not(:has(~ .y))
+:has(:is(li.y, td.num))
+section:has(div > p)
+section:has(body p)
+:has(:checked)
+body:has(main):has(footer)
+body:has(main):not(:has(footer))
+html:has(> body > main) h2
+:not(:has(*))
+[data-kind]
+[DATA-KIND]
+[data-kind=Invoice]
+[data-kind=invoice i]
+[data-kind|=invoice]
+[data-kind|=INVOICE i]
+[data-kind^=inv]
+[data-kind^=inv i]
+[data-kind$=line]
+[data-kind*=oic]
+[data-kind*=OIC i]
+[data-tags~=b-c]
+[data-tags~="a b-c"]
+[data-tags~=""]
+[data-tags=""]
+[data-tags^=""]
+[data-tags*=""]
+[data-tags|=""]
+[title="a]b"]
+[align=right]
+[type=CHECKBOX]
+[scope=COL]
+[viewBox]
+[class~=x]
+[|lang]
+[*|lang]
+[*|lang="de"]
+*|p
+*|*
+|p
+svg
+linearGradient
+svg *
+svg .x
+:lang(fr)
+:lang(en)
+:lang(EN-GB)
+:lang(de-DE)
+:lang(e)
+p:lang(de)
+:dir(rtl)
+:dir(ltr)
+:dir(RTL)
+:dir(auto)
+:link
+:any-link
+a:not(:link)
+:visited
+:hover
+:active
+:focus
+:focus-within
+:focus-visible
+:target
+:fullscreen
+:modal
+:checked
+option:checked
+:disabled
+:enabled
+:required
+:read-only
+:read-write
+:placeholder-shown
+:default
+:indeterminate
+:defined
+:not(:defined)
+input:not([type]):not(:disabled)
+:required:read-write
+fieldset:disabled :enabled
+::before
+p::after, p.note
+:first-line, h2
+p:first-letter
+::-webkit-scrollbar
+::-webkit-made-up
+::selection
+li::marker
+::before::marker
+::placeholder
+::first-letter
+li /* c */ .x
+li/**/.x
+LI:NOT(.X)
+li:is(:nth-child(2 of .x), :has(> ul))
+:n\6ft(p):nth-child(2)
+p, :host
+p, :host(p)
+p, ::part(a)
+p, ::slotted(p)
+p, ::backdrop
+p, ::file-selector-button
+p, :autofill
+p, :-webkit-autofill
+p, :popover-open
+p, :user-invalid
+p, :state(a)
+p, ::highlight(a)
+[*|type=CHECKBOX]
+p, ::cue(b)
+p, ::picker(select)
+p, :-webkit-full-screen
+p, ::-webkit-scrollbar:horizontal
+details:not(:open)
+p:not(:host)

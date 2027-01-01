@@ -14,9 +14,12 @@ and set where no ordinary document comes near.
 | `MaxNodes` | 1,000,000 | The elements and attributes of a document, or of each of its sections, [those HTML adds](#elements-html-adds) counted | What comes after is not read | `limit.nodes` |
 | `MaxBoxDepth` | 512 | How deep elements are nested, `html` being the first level and `body` the second | The elements too deep are laid out side by side, under the last allowed | `limit.box-depth` |
 | `MaxPages` | 100,000 | The pages of a document | What comes after the last page is left out | `limit.pages` |
+| `MaxSelectorMatchingSteps` | 50,000,000 | [What matching the selectors takes](api/AdCodicem.Pdf.Html.PdfRenderLimits.md#AdCodicem_Pdf_Html_PdfRenderLimits_MaxSelectorMatchingSteps) of a document's stylesheets: `:has()` asks for the most | Selectors with a combinator or others in them match nothing from there on, and none does past twice as many steps | `limit.selector-cost` |
 
 A limit reached is a warning of the report, whose message names the property that lifts it. With `PdfRenderOptions.ThrowOnLimit`, it is a
 [`PdfLimitExceededException`](api/AdCodicem.Pdf.Diagnostics.PdfLimitExceededException.md) instead, which ends the render.
+
+Stylesheets are not applied yet, the HTML engine being in progress: nothing reaches `MaxSelectorMatchingSteps` until they are.
 
 `PdfRenderLimits.Unbounded` lifts them all, for documents the application trusts.
 

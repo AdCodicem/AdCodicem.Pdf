@@ -1,13 +1,15 @@
 using System.Text;
 using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Tests;
+using AngleSharp.Dom;
+using AngleSharp.Html.Parser;
 
 namespace AdCodicem.Pdf.Html.Tests.Css;
 
 /// <summary>Mutates the stylesheets of the corpus's own sources: whatever becomes of them, they are read to their end, without an exception.</summary>
 public class FuzzingCssTests
 {
-    private static readonly byte[][] Breaks = [.. new[] { "{", "}", "(", ")", "[", "]", "\"", "'", "\\", "/*", "*/", ";", ":", "@", "!", "url(", "--", "-->", "<!--", "\0", "\n", "1e999", "U+", "unicode-range:U+1-2,", "-n+3 ", "2n- 1 " }.Select(Encoding.UTF8.GetBytes)];
+    private static readonly byte[][] Breaks = [.. new[] { "{", "}", "(", ")", "[", "]", "\"", "'", "\\", "/*", "*/", ";", ":", "@", "!", "url(", "--", "-->", "<!--", "\0", "\n", "1e999", "U+", "unicode-range:U+1-2,", "-n+3 ", "2n- 1 ", ":has(", ":not(", ":is(", ":nth-child(2n of ", "::before", "*", "~", "+", ">", "|", "[a*=", ":lang(" }.Select(Encoding.UTF8.GetBytes)];
 
     public static TheoryData<string> Sources =>
         [.. Directory.EnumerateFiles(Root, "*.html").Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
@@ -20,6 +22,8 @@ public class FuzzingCssTests
     {
         var original = Encoding.UTF8.GetBytes(StyleOf(File.ReadAllText(Path.Combine(Root, source))));
         original.Should().NotBeEmpty();
+
+        var document = new HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(Root, source)));
 
         for (var seed = 0; seed < Campaign.Mutations; seed++)
         {
@@ -39,11 +43,49 @@ public class FuzzingCssTests
                     ReadValue(tree.ValueOf(tree[index]));
                 }
 
+                Match(document, tree, report);
                 report.All.Should().OnlyContain(finding => finding.Line >= 1 && finding.Column >= 1, "{0} with seed {1}", source, seed);
             }
 
             (GC.GetAllocatedBytesForCurrentThread() - allocated).Should().BeLessThan(64L << 20, "{0} with seed {1}", source, seed);
             (ThreadCpuTime.Used - used).Should().BeLessThan(TimeSpan.FromSeconds(5), "{0} with seed {1}", source, seed);
+        }
+    }
+
+    /// <summary>Asks each rule's selectors of each element of the document the stylesheet is from.</summary>
+    private static void Match(IDocument document, CssSyntaxTree tree, CssFindings report)
+    {
+        var names = new CssNames();
+        var elements = ElementTree.Read(document, names);
+        var selectors = new CssSelectors(names);
+        var parser = new CssSelectorParser(selectors, new CssNamespaces(), report);
+        var index = new CssRuleIndex(selectors, elements);
+        var list = new List<int>();
+        var pages = new List<CssPageSelector>();
+
+        for (var rule = 0; rule < tree.Count; rule++)
+        {
+            var values = tree[rule].Kind is CssNodeKind.QualifiedRule or CssNodeKind.AtRule ? tree.ValueOf(tree[rule]) : default;
+
+            if (values.IsEmpty)
+            {
+                continue;
+            }
+
+            CssPageSelectorParser.TryParse(tree, values, report, pages);
+
+            if (parser.TryParse(tree, values, list))
+            {
+                list.ForEach(selector => index.Add(selector, rule));
+            }
+        }
+
+        var matcher = new CssSelectorMatcher(elements, selectors, maxSteps: 1_000_000, report);
+        var matches = new List<CssMatch>();
+
+        for (var element = 0; element < elements.Count; element++)
+        {
+            index.Match(matcher, element, matches);
         }
     }
 

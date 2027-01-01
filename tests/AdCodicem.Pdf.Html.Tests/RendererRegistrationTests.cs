@@ -46,6 +46,7 @@ public class RendererRegistrationTests
             ["Renderer:Limits:MaxNodes"] = "7",
             ["Renderer:Limits:MaxBoxDepth"] = "8",
             ["Renderer:Limits:MaxPages"] = "9",
+            ["Renderer:Limits:MaxSelectorMatchingSteps"] = "10",
         }).Build();
         using var alone = new ServiceCollection().AddPdfRenderer(configuration.GetSection("Renderer")).BuildServiceProvider();
         using var beside = new ServiceCollection().AddAdCodicemPdf(configuration).AddPdfRenderer().BuildServiceProvider();
@@ -56,7 +57,7 @@ public class RendererRegistrationTests
             options.Generation.Version.Should().Be(PdfOutputVersion.Pdf20);
             options.FindingCapacity.Should().Be(7);
             options.ThrowOnLimit.Should().BeTrue();
-            options.Limits.Should().Be(new PdfRenderLimits { MaxDocumentLength = 6, MaxNodes = 7, MaxBoxDepth = 8, MaxPages = 9 });
+            options.Limits.Should().Be(new PdfRenderLimits { MaxDocumentLength = 6, MaxNodes = 7, MaxBoxDepth = 8, MaxPages = 9, MaxSelectorMatchingSteps = 10 });
         }
     }
 

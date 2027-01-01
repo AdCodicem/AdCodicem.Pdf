@@ -21,6 +21,9 @@ public partial class RenovateTests
         { SwissQrBillRefereeContainer.ImageName, "tests/AdCodicem.Pdf.IntegrationTests/SwissQrBillRefereeContainer.cs" },
         { SwissQrBillRefereeContainer.ImageName, ".github/workflows/ci.yml" },
         { SwissQrBillRefereeContainer.ImageName, ".github/workflows/remote-corpus.yml" },
+        { ChromiumRefereeContainer.ImageName, "tests/AdCodicem.Pdf.IntegrationTests/ChromiumRefereeContainer.cs" },
+        { ChromiumRefereeContainer.ImageName, ".github/workflows/ci.yml" },
+        { ChromiumRefereeContainer.ImageName, ".github/workflows/remote-corpus.yml" },
     };
 
     [Theory]
@@ -34,7 +37,7 @@ public partial class RenovateTests
         image.Success.Should().BeTrue($"{name} is written as a name, a tag and a digest");
         manager.FilePatterns.Should().Contain(pattern => pattern.IsMatch(place), $"a file pattern of the manager matches {place}");
 
-        var written = Regex.Count(text, $"{Regex.Escape(image.Groups["name"].Value)}:[^\\s\"]+");
+        var written = Regex.Count(text, $"(?<![\\w./-]){Regex.Escape(image.Groups["name"].Value)}:[^\\s\"]+");
         var matches = manager.MatchStrings.SelectMany(pattern => pattern.Matches(text)).ToList();
 
         written.Should().BePositive($"{place} writes the image");
@@ -52,10 +55,12 @@ public partial class RenovateTests
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/VeraPdfContainer.cs")]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/BarcodeRefereeContainer.cs")]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/SwissQrBillRefereeContainer.cs")]
+    [InlineData("tests/AdCodicem.Pdf.IntegrationTests/ChromiumRefereeContainer.cs")]
     [InlineData(".github/workflows/ci.yml")]
     [InlineData(".github/workflows/remote-corpus.yml")]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/requirements.txt")]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/barcodes/requirements.txt")]
+    [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/chromium/requirements.txt")]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/pdfjs/package.json")]
     [InlineData("tests/AdCodicem.Pdf.IntegrationTests/Referees/gs1/package.json")]
     public void Renovate_ignores_no_file_that_pins_a_referee(string place)
@@ -81,6 +86,7 @@ public partial class RenovateTests
     [InlineData("verapdf/cli")]
     [InlineData("python")]
     [InlineData("eclipse-temurin")]
+    [InlineData("mcr.microsoft.com/playwright/python")]
     public void Renovate_moves_an_image_in_one_pull_request(string image)
     {
         using var configuration = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "renovate.json")));
@@ -101,13 +107,13 @@ public partial class RenovateTests
     {
         using var configuration = JsonDocument.Parse(File.ReadAllText(Path.Combine(RepositoryRoot, "renovate.json")));
         var managers = configuration.RootElement.GetProperty("customManagers").EnumerateArray()
-            .Where(manager => manager.GetProperty("matchStrings").EnumerateArray().Any(pattern => pattern.GetString()!.StartsWith($"(?<depName>{image})", StringComparison.Ordinal)))
+            .Where(manager => manager.GetProperty("matchStrings").EnumerateArray().Any(pattern => pattern.GetString()!.StartsWith($"(?<depName>{Regex.Escape(image)})", StringComparison.Ordinal)))
             .ToList();
 
         managers.Should().ContainSingle("one regex manager reads the image");
         var found = managers[0];
         found.GetProperty("customType").GetString().Should().Be("regex");
-        found.GetProperty("datasourceTemplate").GetString().Should().Be("docker", "the tags are Docker Hub's, and the group's rule matches that datasource");
+        found.GetProperty("datasourceTemplate").GetString().Should().Be("docker", "the tags are a registry's, and the group's rule matches that datasource");
 
         return (
             [.. found.GetProperty("managerFilePatterns").EnumerateArray().Select(pattern => FilePattern(pattern.GetString()!))],

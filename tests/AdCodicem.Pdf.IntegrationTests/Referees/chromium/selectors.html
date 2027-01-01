@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Every kind of element a selector asks for</title>
+<link rel="stylesheet" href="none.css">
+</head>
+<body class="doc Doc">
+<header id="top"><h1>Facture <em>n° 12</em></h1><nav><a href="#a">A</a><a>B</a><a href="">C</a></nav></header>
+<main id="main" class="two-columns wide">
+  <section class="s first" data-kind="Invoice" data-tags="a b-c d"><h2>Un</h2><p>t</p><p class="note">t</p><p></p><p><!-- c --></p><p> </p></section>
+  <section class="s" data-kind="invoice-line" data-tags=""><h2>Deux</h2><p class="note">t<b>b</b></p><div><p>t</p><div><p class="note last">t</p></div></div></section>
+  <section class="s last" title="a]b" data-kind="INVOICE"><h2>Trois</h2><ul><li class="x">1<li>2<li class="x y">3<li class="y">4<li class="x">5<li>6<ul><li class="x">7</ul></ul></section>
+  <table border="1"><caption>c</caption><thead><tr><th scope="col">a<th align="RIGHT">b<th>c<tbody><tr class="odd"><td>1<td colspan="2" class="num">2<tr><td class="num">3<td>4<td class="num">5<tfoot><tr><td>6<td><td class="num">7</table>
+</main>
+<div id="languages"><p lang="en">t</p><p lang="en-GB">t</p><p lang="EN-us">t</p><p lang="de-Latn-CH">t<span>t</span></p><p lang="de-x-DE">t</p><p lang="">t</p><p lang="zh-Hant-TW">t</p></div>
+<div id="directions"><p dir="rtl">t<b>t</b><i dir="ltr">t</i></p><p dir="auto">12 שלום t</p><p dir="auto">t שלום</p><p dir="auto"><bdi>שלום</bdi>t</p><p dir="RTL">t</p><p dir="x">t</p><bdi>سلام</bdi><bdi>12</bdi>
+<p dir="rtl"><input type="tel"><input><input dir="auto" value="שלום"><textarea dir="auto">שלום</textarea><textarea dir="auto"></textarea></p></div>
+<form id="f"><fieldset><legend>l</legend>
+<input name="a" required value="v"><input name="b" placeholder="p"><input placeholder="p" value="v"><input readonly><input disabled><input type="hidden" required>
+<input type="checkbox" checked><input type="checkbox"><input type="radio" name="r"><input type="radio" name="r"><input type="radio" name="q" checked><input type="radio" name="q"><input type="radio">
+<input type="date" required><input type="range" required><input type="submit"><button>b</button><button type="button">b</button>
+<select required><option>a</option><option selected>b</option></select><select multiple><option selected>a<option selected>b<option disabled>c</select><select><option disabled>a<option>b</select>
+<select disabled><optgroup label="g" disabled><option>a</optgroup><option>b</select>
+<textarea placeholder="p"></textarea><textarea placeholder="p">v</textarea><textarea readonly></textarea></fieldset>
+<fieldset disabled><legend><input></legend><legend><input></legend><input><fieldset><input type="text"></fieldset><button>b</button></fieldset>
+<progress></progress><progress value="1" max="2"></progress></form><button form="f">b</button>
+<div contenteditable><p>t</p><p contenteditable="false">t</p></div>
+<svg viewBox="0 0 10 10" width="10" class="chart"><defs><linearGradient id="g"><stop/></linearGradient></defs><a href="#x"><text>t</text></a><a><text lang="de">t</text></a><rect class="bar x"/></svg>
+<x-a></x-a><b is="x-b">t</b>
+<p id="é">t</p><p id="1a" class="a.b">t</p>
+</body>
+</html>
