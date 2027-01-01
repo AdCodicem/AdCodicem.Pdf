@@ -1461,6 +1461,13 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfDiagnosticCode CssCustomPropertyCycle = Known(PdfDiagnosticCodes.CssCustomPropertyCycle);
 
+    /// <summary>
+    /// Selectors are within each other, or rules nested in each other, deeper than <see cref="Html.PdfRenderLimits.MaxSelectorDepth"/>: what is deeper is left
+    /// out, and the list it is in, and so the rule, but in <c>:is()</c> and <c>:where()</c>, where the selector it is in alone is dropped. Warning.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitSelectorDepth = Known(PdfDiagnosticCodes.LimitSelectorDepth);
+
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);
 

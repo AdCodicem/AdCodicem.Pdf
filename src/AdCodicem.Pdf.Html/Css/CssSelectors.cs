@@ -24,6 +24,13 @@ internal sealed class CssSelectors
     /// <summary>Gets how many selectors and places are remembered for elements (<see cref="CssSelector.Memory"/>).</summary>
     internal int MemoryCount { get; private set; }
 
+    /// <summary>Gets how many lists are within each other, where they are the most.</summary>
+    internal int Depth { get; private set; }
+
+    /// <summary>Keeps how many lists are within each other in some of the selectors.</summary>
+    /// <param name="depth">How many.</param>
+    internal void Deepen(int depth) => Depth = Math.Max(Depth, depth);
+
     /// <summary>Gets a selector.</summary>
     /// <param name="index">Its index.</param>
     /// <returns>The selector.</returns>

@@ -22,6 +22,7 @@ public sealed record PdfRenderLimits
         MaxBoxDepth = int.MaxValue,
         MaxPages = int.MaxValue,
         MaxSelectorMatchingSteps = int.MaxValue,
+        MaxSelectorDepth = int.MaxValue,
         MaxCustomPropertyExpansion = int.MaxValue,
         MaxResourceCount = int.MaxValue,
         MaxResourceLength = int.MaxValue,
@@ -114,6 +115,27 @@ public sealed record PdfRenderLimits
             field = value;
         }
     } = 50_000_000;
+
+    /// <summary>
+    /// Gets how deep the selectors of the stylesheets may be within each other, as <c>:not(:is(a))</c> is two deep, and how deep rules may be nested in each
+    /// other; 32 by default. What is deeper is left out, with the selector it is in, and <see cref="Diagnostics.PdfDiagnosticCode.LimitSelectorDepth"/> reported.
+    /// </summary>
+    /// <remarks>
+    /// At most 10,000 levels are read whatever the value, which is more than browsers read; past them,
+    /// <see cref="Diagnostics.PdfDiagnosticCode.CssSelectorUnsupported"/> is reported.
+    /// To <c>@supports selector()</c>, a selector too deep is one that is not supported: that is the answer, and
+    /// nothing is reported.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxSelectorDepth
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxSelectorDepth));
+            field = value;
+        }
+    } = 32;
 
     /// <summary>
     /// Gets how much CSS a value may have once its <c>var()</c> are replaced, in tokens, a long text counting as several; 65,536 by default. A longer one is not

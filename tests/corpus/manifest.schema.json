@@ -851,6 +851,7 @@
               "resource.failed",
               "resource.type-mismatch",
               "css.at-rule-unsupported",
+              "limit.selector-depth",
               "text.style-synthesized"
             ]
           },

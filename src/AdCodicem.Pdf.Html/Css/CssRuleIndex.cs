@@ -50,6 +50,24 @@ internal sealed class CssRuleIndex(CssSelectors selectors, ElementTree tree)
     /// <param name="matches">Receives the matches, after those it has.</param>
     internal void Match(CssSelectorMatcher matcher, int element, List<CssMatch> matches)
     {
+        if (!matcher.IsSpent && (selectors.Depth > OwnStack.MostShared || OwnStack.IsNeeded))
+        {
+            MatchOnOwnStack(matcher, element, matches);
+        }
+        else
+        {
+            MatchHere(matcher, element, matches);
+        }
+    }
+
+    private void MatchOnOwnStack(CssSelectorMatcher matcher, int element, List<CssMatch> matches) => OwnStack.Call(() =>
+    {
+        MatchHere(matcher, element, matches);
+        return true;
+    });
+
+    private void MatchHere(CssSelectorMatcher matcher, int element, List<CssMatch> matches)
+    {
         ref readonly var asked = ref tree[element];
         Match(matcher, First(_ids, asked.Id), element, matches);
         var last = None;

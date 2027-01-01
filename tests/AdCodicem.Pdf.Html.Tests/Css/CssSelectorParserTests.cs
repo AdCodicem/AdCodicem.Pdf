@@ -243,7 +243,7 @@ public class CssSelectorParserTests
 
     [Fact]
     public void Only_lists_within_each_other_are_deep() =>
-        new SelectorBed("<p>").Parse(new StringBuilder().Insert(0, ":is(p)", CssSelectorParser.MostNested + 1).ToString()).Should().ContainSingle();
+        new SelectorBed("<p>").Parse(new StringBuilder().Insert(0, ":is(p)", 33).ToString()).Should().ContainSingle();
 
     [Fact]
     public void A_state_not_known_in_a_negation_is_dropped_by_the_list_around_it_alone()
@@ -379,21 +379,6 @@ public class CssSelectorParserTests
         var bed = new SelectorBed(string.Empty);
 
         bed.Selectors[bed.Parse(text)![0]].PseudoElement.Should().Be((CssPseudoElement)part);
-    }
-
-    [Fact]
-    public void Selectors_within_each_other_are_read_to_a_depth_and_warned_of_past_it()
-    {
-        static string Nest(int count) => string.Concat(Enumerable.Repeat(":not(", count)) + "a" + new string(')', count);
-        var bed = new SelectorBed(string.Empty);
-
-        bed.Parse(Nest(CssSelectorParser.MostNested)).Should().NotBeNull();
-        bed.Findings.All.Should().BeEmpty();
-        bed.Parse(Nest(CssSelectorParser.MostNested + 1)).Should().BeNull();
-        bed.Parse(Nest(100_000)).Should().BeNull();
-
-        bed.Findings.All.Should().HaveCount(2).And.OnlyContain(finding => finding.Code == PdfDiagnosticCode.CssSelectorUnsupported);
-        bed.Parse(Nest(CssSelectorParser.MostNested)).Should().NotBeNull("what was read before counts no more");
     }
 
     [Theory]

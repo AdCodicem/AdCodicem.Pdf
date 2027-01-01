@@ -124,6 +124,16 @@ public sealed class PdfRenderLimitsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxSelectorDepth"/>.</summary>
+    /// <param name="depth">The depth, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxSelectorDepth"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapSelectorDepth(int depth)
+    {
+        _options = _options with { MaxSelectorDepth = depth };
+        return this;
+    }
+
     /// <summary>Gives the limits as this builder holds them; a later call on the builder changes nothing in them.</summary>
     /// <returns>The immutable record.</returns>
     public PdfRenderLimits Build() => _options;
