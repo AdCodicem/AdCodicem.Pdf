@@ -92,7 +92,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
             {
                 (next, ellipsis) = (null, WriteEllipsis(Ellipsis, style));
             }
-            else if (end.Width > width && style.Box.OverflowX != Keyword.Visible)
+            else if (!LineFinder.Fits(end.Width, width) && style.Box.OverflowX != Keyword.Visible)
             {
                 ellipsis = WriteEllipsis(style.Decoration.TextOverflow is ListValue { Items: [_, var last, ..] } ? last : style.Decoration.TextOverflow, style);
             }
@@ -104,7 +104,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
 
             // A space that hangs is drawn where there is no room for it, and is not counted.
             var room = around.Width - LayoutUnit.Of(indent);
-            var taken = end.Width <= width ? LayoutUnit.Shorter(line.Width, room) : line.Width;
+            var taken = LineFinder.Fits(end.Width, width) ? LayoutUnit.Shorter(line.Width, room) : line.Width;
 
             if (next is null)
             {
@@ -142,7 +142,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
             return 0;
         }
 
-        var isIndented = isFirst || (isEachLine && start > 0 && text.Text[start - 1] == '\n');
+        var isIndented = isFirst || (isEachLine && start > 0 && LineText.IsEnd(text.Text[start - 1]));
 
         return isIndented == isHanging ? 0 : (BoxSizing.LengthOf(value, width) ?? LayoutUnit.Zero).Pixels;
     }
@@ -150,7 +150,8 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
     /// <summary>Gives the least width the lines are as many with as with all of it: they are then about as long as each other (CSS Text 4, section 6.3.2).</summary>
     private static double Balance(LineFinder finder, LineText text, LayoutUnit around, double width)
     {
-        var count = Count(width);
+        // A text whose glyphs are not all kept would be shaped again for each width that is tried: ten lines are seldom so long.
+        var count = text.Text.Length > LineText.MostKept ? null : Count(width);
 
         if (count is null or < 2)
         {
@@ -176,7 +177,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
             {
                 lines++;
 
-                if (lines > MostBalanced || (end.Width > available && available < width))
+                if (lines > MostBalanced || (!LineFinder.Fits(end.Width, available) && available < width))
                 {
                     return null;
                 }
@@ -197,7 +198,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
     private static LineEnd Shorten(LineFinder finder, LineText text, int start, in LineEnd end, double width, double indent, double ellipsis)
     {
         // The hyphen of a word that is cut goes with the rest of it.
-        if (end.Width + ellipsis <= width && end.Kind != LineBreakKind.Hyphen)
+        if (LineFinder.Fits(end.Width + ellipsis, width) && end.Kind != LineBreakKind.Hyphen)
         {
             return end;
         }

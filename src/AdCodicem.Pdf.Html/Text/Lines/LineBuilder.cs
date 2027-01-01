@@ -11,14 +11,15 @@ internal sealed class LineBuilder(LaidOutLines context)
     /// <summary>What is on the line, each after the box it is in; the line itself first.</summary>
     private readonly List<LineNode> _nodes = [];
 
-    private readonly List<InlineBox> _open = [];
-
-    /// <summary>The lines drawn along all the text of the block.</summary>
-    private readonly DecorationLevel? _around = DecorationsOf(context.Text.Content.Decorated, context.Fonts);
+    private readonly List<InlineBox> _opened = [];
+    private readonly OpenLevels _levels = new();
 
     /// <summary>The box what comes next is in, and where it is.</summary>
     private int _current;
     private double _across;
+
+    /// <summary>Where the boxes that go over the whole of the line end.</summary>
+    private double _wholeRight;
 
     /// <summary>The last run that an end of the line was in: several texts may share it.</summary>
     private (TextRun Whole, TextRun Part)? _cut;
@@ -37,17 +38,24 @@ internal sealed class LineBuilder(LaidOutLines context)
         context.ShapeTo(Math.Max(end.Shown - 1, start));
         _nodes.Clear();
         (_current, _across, _cut) = (0, indent, null);
-        Open(null, context.Style, default);
+        Open(context.Line, indent);
         var items = text.Content.Items;
         var item = text.ItemAt(start);
-        Reopen(text.Around[item]);
+        var whole = WholeOf(item, end);
+
+        if (whole is not null)
+        {
+            Open(context.OpenOf(whole), indent);
+        }
+
+        var root = _current;
+        Reopen(text.Around[item], whole);
 
         for (; item < items.Count; item++)
         {
             var at = text.Starts[item];
 
-            // A box that ends where the line does ends on it.
-            if (!end.IsLast && (at > end.Place || (at == end.Place && items[item] is not InlineEnd)))
+            if (IsPast(item, end))
             {
                 break;
             }
@@ -56,7 +64,7 @@ internal sealed class LineBuilder(LaidOutLines context)
             {
                 case InlineStart { Box: var box }:
                     var edges = context.EdgesOf(box);
-                    Open(box, box.Style, LineContext.IsCloned(box) ? edges : WithoutRight(edges));
+                    Open(box, box.Style, LineContext.IsCloned(box) ? edges : edges.WithoutRight());
                     break;
 
                 case InlineEnd { Box: var box }:
@@ -83,7 +91,14 @@ internal sealed class LineBuilder(LaidOutLines context)
             }
         }
 
-        CloseAll();
+        while (_current != root)
+        {
+            Leave((BoxNode)_nodes[_current]);
+        }
+
+        // What is written at the end of the line is in none of its boxes.
+        _across += whole is null ? 0 : context.OpenOf(whole).After;
+        (_current, _wholeRight) = (0, _across);
 
         if (ellipsis.Count > 0)
         {
@@ -95,27 +110,29 @@ internal sealed class LineBuilder(LaidOutLines context)
         return Finish(indent, next);
     }
 
-    private static InlineEdges WithoutLeft(in InlineEdges edges) => new(edges.Border with { Left = LayoutUnit.Zero }, edges.Padding with { Left = LayoutUnit.Zero }, LayoutUnit.Zero, edges.MarginRight);
-
-    private static InlineEdges WithoutRight(in InlineEdges edges) => new(edges.Border with { Right = LayoutUnit.Zero }, edges.Padding with { Right = LayoutUnit.Zero }, edges.MarginLeft, LayoutUnit.Zero);
-
-    private static DecorationLevel? DecorationsOf(DecoratedStyle? style, LineFonts fonts)
+    /// <summary>Gives whether an item is after the line: a box that ends where the line does ends on it.</summary>
+    private bool IsPast(int item, in LineEnd end)
     {
-        List<DecorationLevel> levels = [];
+        var at = context.Text.Starts[item];
 
-        for (; style is not null; style = style.Outer)
+        return !end.IsLast && (at > end.Place || (at == end.Place && context.Text.Content.Items[item] is not InlineEnd));
+    }
+
+    /// <summary>Gives the innermost box that goes over the whole of the line: it is open where the line starts, and not ended on it. Null for none.</summary>
+    private InlineLevel? WholeOf(int item, in LineEnd end)
+    {
+        var (items, around) = (context.Text.Content.Items, context.Text.Around);
+        var level = around[item];
+
+        for (; level is not null && item < items.Count && !IsPast(item, end); item++)
         {
-            levels.Add(new DecorationLevel(TextDecoration.Of(style.Style, fonts.Of(style.Style)), null));
+            if (items[item] is InlineEnd && ReferenceEquals(around[item], level))
+            {
+                level = level.Outer;
+            }
         }
 
-        var outer = default(DecorationLevel?);
-
-        for (var index = levels.Count - 1; index >= 0; index--)
-        {
-            outer = levels[index] with { Outer = outer };
-        }
-
-        return outer;
+        return level;
     }
 
     /// <summary>Gives what the item at a place is of.</summary>
@@ -127,31 +144,45 @@ internal sealed class LineBuilder(LaidOutLines context)
         InlineAtomic { Box.Source: var source } => source,
     };
 
-    /// <summary>Opens the boxes that go on from the line before, the outermost first.</summary>
-    private void Reopen(InlineLevel? level)
+    /// <summary>Opens the boxes that go on from the line before and end on this one, the outermost first.</summary>
+    private void Reopen(InlineLevel? level, InlineLevel? whole)
     {
-        _open.Clear();
+        _opened.Clear();
 
-        for (; level is not null; level = level.Outer)
+        for (; !ReferenceEquals(level, whole); level = level!.Outer)
         {
-            _open.Add(level.Box);
+            _opened.Add(level!.Box);
         }
 
-        for (var index = _open.Count - 1; index >= 0; index--)
+        for (var index = _opened.Count - 1; index >= 0; index--)
         {
-            var box = _open[index];
+            var box = _opened[index];
             var edges = context.EdgesOf(box);
-            Open(box, box.Style, LineContext.IsCloned(box) ? edges : WithoutRight(WithoutLeft(edges)));
+            Open(box, box.Style, LineContext.IsCloned(box) ? edges : edges.WithoutLeft().WithoutRight());
         }
     }
 
-    private void Open(InlineBox? box, ComputedStyle style, in InlineEdges edges)
+    /// <summary>Opens the line, or the innermost box that goes over the whole of it.</summary>
+    private void Open(OpenBox open, double indent)
     {
-        var outer = box is null ? _around : ((BoxNode)_nodes[_current]).Decorations;
+        _current = _nodes.Count;
+        _nodes.Add(new BoxNode(0, open.Box, open.Style, open.Font, open.Edges, open.Decorations)
+        {
+            Left = indent + open.Before - open.Edges.Before + open.Edges.MarginLeft.Pixels,
+            Ascent = open.Ascent,
+            Descent = open.Descent,
+            Open = open,
+        });
+        _across = indent + open.Before;
+    }
+
+    private void Open(InlineBox box, ComputedStyle style, in InlineEdges edges)
+    {
+        var outer = ((BoxNode)_nodes[_current]).Decorations;
         var font = context.Fonts.Of(style);
-        var own = box is null ? [] : TextDecoration.Of(style, font);
+        var own = TextDecoration.Of(style, font);
         var node = new BoxNode(_current, box, style, font, edges, own.Count == 0 ? outer : new DecorationLevel(own, outer)) { Left = _across + edges.MarginLeft.Pixels };
-        (node.Ascent, node.Descent) = HeightsOf(style, font);
+        (node.Ascent, node.Descent) = VerticalAlignment.HeightsOf(style, font);
         _current = _nodes.Count;
         _nodes.Add(node);
         _across += edges.Before;
@@ -169,14 +200,6 @@ internal sealed class LineBuilder(LaidOutLines context)
             MarginRight = edges.MarginRight,
         };
         Leave(node);
-    }
-
-    private void CloseAll()
-    {
-        while (_current != 0)
-        {
-            Leave((BoxNode)_nodes[_current]);
-        }
     }
 
     private void Leave(BoxNode node)
@@ -267,32 +290,38 @@ internal sealed class LineBuilder(LaidOutLines context)
         return cut.Part;
     }
 
-    /// <summary>Gives how far up and down a text of a style goes: what its line height adds to its font is shared between above and below.</summary>
-    private static (double Ascent, double Descent) HeightsOf(ComputedStyle style, LineFont font)
-    {
-        var height = LineFonts.LineHeightOf(style, font);
-
-        // Browsers have the half above whole.
-        var ascent = font.Ascent + Math.Floor((height - font.Ascent - font.Descent) / 2);
-
-        return (ascent, height - ascent);
-    }
-
     /// <summary>Puts what is on the line up and down, and makes its boxes.</summary>
     private LineFragment Finish(double indent, InlinePlace next)
     {
         var line = (BoxNode)_nodes[0];
+        var whole = _nodes.Count > 1 && _nodes[1] is BoxNode { Open: { } open } ? open : null;
 
         for (var index = _nodes.Count - 1; index > 0; index--)
         {
-            Align(_nodes[index], (BoxNode)_nodes[_nodes[index].Parent]);
+            if (index == 1 && whole is not null)
+            {
+                var (ascent, descent) = _levels.Align(whole, ((BoxNode)_nodes[1]).Ascent, ((BoxNode)_nodes[1]).Descent);
+                (line.Ascent, line.Descent) = (Math.Max(line.Ascent, ascent), Math.Max(line.Descent, descent));
+            }
+            else
+            {
+                Align(_nodes[index], (BoxNode)_nodes[_nodes[index].Parent]);
+            }
         }
 
-        AlignWithLine(line);
+        AlignWithLine(line, whole);
+        var heights = default(OpenHeights?);
+
+        if (whole is not null)
+        {
+            _levels.Settle(whole.Depth, line.Ascent, line.Descent);
+            _nodes[1].Shift = _levels[whole.Depth].Shift;
+            heights = new OpenHeights(whole, ((BoxNode)_nodes[1]).Ascent, ((BoxNode)_nodes[1]).Descent, line.Ascent, line.Descent);
+        }
 
         var children = new List<PlacedFragment>?[_nodes.Count];
 
-        for (var index = 1; index < _nodes.Count; index++)
+        for (var index = whole is null ? 1 : 2; index < _nodes.Count; index++)
         {
             var node = _nodes[index];
             node.Shift = IsWithLine(node) ? ShiftWithLine(node, line) : node.Shift + _nodes[node.Parent].Shift;
@@ -303,13 +332,38 @@ internal sealed class LineBuilder(LaidOutLines context)
             }
         }
 
-        for (var index = _nodes.Count - 1; index > 0; index--)
+        for (var index = _nodes.Count - 1; index > (whole is null ? 0 : 1); index--)
         {
             var parent = (BoxNode)_nodes[_nodes[index].Parent];
-            (children[_nodes[index].Parent] ??= []).Add(Place(_nodes[index], parent, children[index], line, indent));
+            (children[_nodes[index].Parent] ??= []).Add(Place(_nodes[index], parent, children[index], line, indent, heights));
         }
 
-        return new LineFragment(Wide(indent, line.Right), LayoutUnit.Of(line.Ascent + line.Descent), InOrder(children[0]), LayoutUnit.Of(line.Ascent), next);
+        var (width, height) = (Wide(indent, line.Right), LayoutUnit.Of(line.Ascent + line.Descent));
+        var after = InOrder(children[0]);
+
+        if (heights is null)
+        {
+            return new LineFragment(width, height, after, LayoutUnit.Of(line.Ascent), next);
+        }
+
+        var inside = InOrder(children[1]);
+
+        return new LineFragment(width, height, new OpenFragments(heights, indent, _wholeRight, inside, after), LayoutUnit.Of(line.Ascent), next, ReachOf(whole!.Depth, height, inside, after));
+    }
+
+    /// <summary>Gives how far up and down a line goes with all that is on it, those of the boxes over the whole of it that are not made in.</summary>
+    private (LayoutUnit Top, LayoutUnit Bottom) ReachOf(int depth, LayoutUnit height, IReadOnlyList<PlacedFragment> inside, IReadOnlyList<PlacedFragment> after)
+    {
+        var (top, bottom) = Fragment.ReachOf(height, after);
+
+        for (; depth > 0; depth--)
+        {
+            ref readonly var level = ref _levels[depth];
+            var reach = Fragment.ReachOf(level.Height, inside);
+            (top, bottom, inside) = (LayoutUnit.Shorter(top, level.Top + reach.Top), LayoutUnit.Longer(bottom, level.Top + reach.Bottom), []);
+        }
+
+        return (top, bottom);
     }
 
     private static List<PlacedFragment> InOrder(List<PlacedFragment>? reversed)
@@ -329,7 +383,7 @@ internal sealed class LineBuilder(LaidOutLines context)
         TextNode => null,
     };
 
-    private static bool IsWithLine(LineNode node) => StyleOf(node)?.Box.VerticalAlign is KeywordValue { Keyword: Keyword.Top or Keyword.Bottom };
+    private static bool IsWithLine(LineNode node) => StyleOf(node) is { } style && VerticalAlignment.IsWithLine(style);
 
     private static (double Ascent, double Descent) ReachOf(LineNode node, BoxNode parent) => node switch
     {
@@ -337,7 +391,7 @@ internal sealed class LineBuilder(LaidOutLines context)
         AtomicNode atomic => (atomic.Atomic.Ascent, atomic.Atomic.Descent),
 
         // A text in another font than that of its style has the line as high as both, where the style leaves that to the font.
-        TextNode { Run: var run } when run.Shaped.Run.Face != parent.Font.Face && parent.Style.Font.LineHeight is KeywordValue => HeightsOf(parent.Style, LineFont.Of(run.Shaped.Run.Face, parent.Font.Size)),
+        TextNode { Run: var run } when run.Shaped.Run.Face != parent.Font.Face && parent.Style.Font.LineHeight is KeywordValue => VerticalAlignment.HeightsOf(parent.Style, LineFont.Of(run.Shaped.Run.Face, parent.Font.Size)),
         TextNode => (parent.Ascent, parent.Descent),
     };
 
@@ -353,43 +407,27 @@ internal sealed class LineBuilder(LaidOutLines context)
 
         if (StyleOf(node) is { } style)
         {
-            var (font, size) = (parent.Font, parent.Style.Font.FontSize);
-
-            // A box is put by its height with all that is in it, as browsers have it.
-            node.Shift = style.Box.VerticalAlign switch
-            {
-                KeywordValue { Keyword: Keyword.Sub } => (size / 5) + 1,
-                KeywordValue { Keyword: Keyword.Super } => -(size / 3) - 1,
-                KeywordValue { Keyword: Keyword.Middle } => ((ascent - descent) / 2) - (font.XHeight / 2),
-                KeywordValue { Keyword: Keyword.TextTop } => ascent - font.Ascent,
-                KeywordValue { Keyword: Keyword.TextBottom } => font.Descent - descent,
-                LengthValue length => -length.Pixels,
-                PercentageValue share => -share.Percent * HeightOf(node, style) / 100,
-                MathValue math => -math.PixelsOf(HeightOf(node, style)),
-                _ => 0,
-            };
+            var own = node is BoxNode { Font: var font } ? font : context.Fonts.Of(style);
+            node.Shift = VerticalAlignment.ShiftOf(style, ascent, descent, own, parent.Style, parent.Font);
         }
 
         (parent.Ascent, parent.Descent) = (Math.Max(parent.Ascent, ascent - node.Shift), Math.Max(parent.Descent, descent + node.Shift));
     }
 
-    /// <summary>Gives the line height of something: what a share of it is of.</summary>
-    private double HeightOf(LineNode node, ComputedStyle style) => LineFonts.LineHeightOf(style, node is BoxNode { Font: var font } ? font : context.Fonts.Of(style));
-
     /// <summary>
     /// Puts what is at the top or the bottom of the line there, with all that is aligned with it. Where the rest of the line is not as high, it grows away from the side the highest of those is at, as
     /// browsers have it: CSS 2.2 leaves it open (section 10.8.1).
     /// </summary>
-    private void AlignWithLine(BoxNode line)
+    private void AlignWithLine(BoxNode line, OpenBox? whole)
     {
-        var (top, bottom) = (0d, 0d);
+        var (top, bottom) = whole is null ? (0d, 0d) : _levels.WithLine;
 
-        for (var index = 1; index < _nodes.Count; index++)
+        for (var index = whole is null ? 1 : 2; index < _nodes.Count; index++)
         {
             if (IsWithLine(_nodes[index]))
             {
                 var (ascent, descent) = ReachOf(_nodes[index], line);
-                (top, bottom) = IsAtTop(_nodes[index]) ? (Math.Max(top, ascent + descent), bottom) : (top, Math.Max(bottom, ascent + descent));
+                (top, bottom) = VerticalAlignment.IsAtTop(StyleOf(_nodes[index])!) ? (Math.Max(top, ascent + descent), bottom) : (top, Math.Max(bottom, ascent + descent));
             }
         }
 
@@ -403,17 +441,15 @@ internal sealed class LineBuilder(LaidOutLines context)
         }
     }
 
-    private static bool IsAtTop(LineNode node) => StyleOf(node)!.Box.VerticalAlign is KeywordValue { Keyword: Keyword.Top };
-
     private static double ShiftWithLine(LineNode node, BoxNode line)
     {
         var (ascent, descent) = ReachOf(node, line);
 
-        return IsAtTop(node) ? ascent - line.Ascent : line.Descent - descent;
+        return VerticalAlignment.IsAtTop(StyleOf(node)!) ? ascent - line.Ascent : line.Descent - descent;
     }
 
     /// <summary>Gives the fragment of something that is on the line, which the line itself is not.</summary>
-    private static PlacedFragment Place(LineNode node, BoxNode parent, List<PlacedFragment>? children, BoxNode line, double indent)
+    private static PlacedFragment Place(LineNode node, BoxNode parent, List<PlacedFragment>? children, BoxNode line, double indent, OpenHeights? heights)
     {
         // Each is where it is on the line, to the nearest the layout counts: what is lost of each does not add up.
         var (left, top) = parent == line ? (LayoutUnit.Of(indent), LayoutUnit.Zero) : (LayoutUnit.Of(parent.Left), TopOf(parent, line));
@@ -447,7 +483,7 @@ internal sealed class LineBuilder(LaidOutLines context)
             return new PlacedFragment(
                 LayoutUnit.Of(text.Left) - left,
                 LayoutUnit.Of(baseline - ascent) - top,
-                new TextFragment(text.Run, parent.Style, text.Source, Wide(text.Left, text.Right), LayoutUnit.Of(ascent + descent), LayoutUnit.Of(ascent), parent.Decorations, text.Shift));
+                new TextFragment(text.Run, parent.Style, text.Source, Wide(text.Left, text.Right), LayoutUnit.Of(ascent + descent), LayoutUnit.Of(ascent), parent.Decorations, text.Shift, heights));
         }
     }
 

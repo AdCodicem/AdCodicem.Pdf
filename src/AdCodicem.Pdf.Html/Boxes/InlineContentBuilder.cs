@@ -8,9 +8,12 @@ namespace AdCodicem.Pdf.Html.Boxes;
 internal sealed class InlineContentBuilder
 {
     private const char LineFeed = '\n';
+
+    /// <summary>A space like another (CSS Text 3, section 4): HTML has it where it is written as a reference alone.</summary>
+    private const char CarriageReturn = '\r';
     private const char ZeroWidthSpace = '\u200B';
 
-    private static readonly SearchValues<char> Spaces = SearchValues.Create(" \t\n");
+    private static readonly SearchValues<char> Spaces = SearchValues.Create(" \t\n\r");
 
     private readonly StringBuilder _text = new();
     private List<InlineItem> _items = [];
@@ -99,12 +102,12 @@ internal sealed class InlineContentBuilder
         switch (style.Text.WhiteSpaceCollapse)
         {
             case Keyword.Preserve or Keyword.BreakSpaces:
-                _text.Append(text);
+                _text.Append(text).Replace(CarriageReturn, ' ', start, text.Length);
                 (_isSpaced, _isFeed) = (text[^1] == LineFeed, false);
                 break;
 
             case Keyword.PreserveSpaces:
-                _text.Append(text).Replace('\t', ' ', start, text.Length).Replace(LineFeed, ' ', start, text.Length);
+                _text.Append(text).Replace('\t', ' ', start, text.Length).Replace(LineFeed, ' ', start, text.Length).Replace(CarriageReturn, ' ', start, text.Length);
                 (_isSpaced, _isFeed) = (false, false);
                 break;
 
@@ -198,6 +201,12 @@ internal sealed class InlineContentBuilder
     private int TakeSpace()
     {
         var length = --_text.Length;
+
+        // What it allowed goes with it.
+        if (_wraps.Count > 0 && _wraps[^1] > length)
+        {
+            _wraps.RemoveAt(_wraps.Count - 1);
+        }
 
         if (_items.Count > _lastText && _items[_lastText] is InlineText last && last.Start + last.Length > length)
         {
