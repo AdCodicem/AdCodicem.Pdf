@@ -833,6 +833,7 @@
               "text.shaping-required",
               "text.standard-font-not-embedded",
               "html.script-ignored",
+              "css.syntax-error",
               "text.style-synthesized"
             ]
           },

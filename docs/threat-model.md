@@ -1291,6 +1291,21 @@ and one of 32 million characters takes 5 GB.
 
 `DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these.
 
+## Stylesheets
+
+M12 opened it. A stylesheet comes with the HTML: a `<style>` element, a `style` attribute, or a file the resource policy allows. Its text is
+any text, and its bytes may be in any encoding.
+
+| Threat | Defense | Held by | Fuzzed |
+|---|---|---|---|
+| Blocks, functions or rules that nest without end | Nothing recurses: what opens a block names what closes it (`CssTokenList`), and a rule being read names the one around it (`CssParser.ReadBlocks`), so that depth costs no stack | `CssParserTests` | No: a mutant is too short |
+| A text made for the parser to go back over, as an item that reads as a declaration until its end and then as a rule | A declaration is given up at the first brace that settles it: no token is read more than a few times (`CssParser.ReadDeclaration`), and a fault's line is found by a binary search (`SourceLines`) | `CssParserTests` | No: a mutant is too short |
+| Tokens without number | A token is a character at least, and 24 bytes: memory follows the text, some ten bytes a character in a real stylesheet; the arrays are rented and given back with the tree (`CssTokenList`, `CssSyntaxTree`) | `CssParserTests`, `CssPropertyTests` | Yes |
+| A number past what a `double` holds, or an `An+B` past 32 bits | Held to the nearest one there is: no infinity enters the layout (`CssTokenizer.ParseNumber`, `CssNth`) | `CssTokenizerTests`, `CssPropertyTests`, `CssNthTests` | Yes |
+| Bytes in an encoding that hides what they say | The labels are those of the Encoding Standard, and the ones it withdrew for that are refused (`CssEncoding.Find`) | `CssEncodingTests` | No |
+
+A message of `css.syntax-error` quotes nothing of the stylesheet.
+
 ## The command line
 
 `adpdf` (`AdCodicem.Pdf.Tool`, M06) runs the public API over the files its arguments name: `info` reads the document
@@ -1349,7 +1364,8 @@ prints from them.
   which have no header, are read as its data, not parsed; and make pages of a mutated JPEG, JPEG 2000, TIFF or PNG file, whose
   document must read without a repair, or refuse it as an image; look for blank pages
   in mutated page content, no exception allowed; read all a mutated font states and maps, or refuse it as no font; and decode a mutated web font, its Brotli data
-  mutated decompressed, to a font read as much, or refuse it; and list the annotations and layers of a mutated document that has some, no exception allowed, then edit them in one of eight ways and save. Mutations of a document flip bits, rewrite digits, truncate, overwrite 1 to
+  mutated decompressed, to a font read as much, or refuse it; and list the annotations and layers of a mutated document that has some, no exception allowed, then edit them in one of eight ways and save. The HTML engine's suite has its own, run
+  after them in the same hour: read the mutated stylesheets of the corpus's sources (`FuzzingCssTests`), under the same bounds. Mutations of a document flip bits, rewrite digits, truncate, overwrite 1 to
   64 random bytes, or break an `endstream` or `obj`. Each opening, validation and parse must finish within 5 seconds of
   the thread's processor time, checked once it returns, and allocate under 64 MB. Seeds are unencrypted corpus documents
   of 120 KB at most, read under the default limits. Every commit runs 128 seeds 60 times each; each night runs the
@@ -1441,7 +1457,7 @@ before it writes code.
 | Font programs: Type 1, CMaps | [M15] | ADR 11, 34, 43 | The sfnt container, its outlines, CFF and web fonts are written (*Font programs*). `MaxCharstringOperations` (65,536) joins `PdfReaderLimits` (ADR 34, amended); composite glyphs walked iteratively; fonts fuzzed nightly. |
 | Barcode payloads, and `barcode:` URLs from template data | [M10], [M12] | ADR 38 | The contents of every code, GS1 data, the text of a Swiss QR-bill, and a barcode specification, are written (*Barcodes*). Payloads end in the typed exception or a parse error within a time and allocation budget. |
 | Changes to optional content | [M11] | ADR 34, 37 | Reading annotations, `/RC` and layers is written (*Pages and assembly*, *Validation*), and the removal of layers (*Layers taken out of pages*). So is what adds them (*Marks on received pages*). |
-| HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Scripting disabled. Guards on the length of the document, its elements, box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation. |
+| HTML and CSS | [M12] | ADR 2, 4, 37, 38 | Reading a document (*HTML*) and a stylesheet (*Stylesheets*) is written. Scripting disabled. Guards on the length of the document, its elements, box depth, pages, imports, custom property expansion and selector cost. Open: the length of a `@counter-style` representation. |
 | The resource loader and web fonts | [M12] | ADR 11, 38 | Deny by default; addresses checked after name resolution, redirects kept within an allowed origin, `file:` confined to a root; resource guards apply. Open: how `CachingResourceResolver`, keyed by URL, composes with each render's policy, and which reader options a PDF fetched as a page image opens under. |
 | Native code in `AdCodicem.Pdf.Html`: HarfBuzz reading fonts, Skia decoding images | [M12] | ADR 5, 43 | Images checked against `MaxImagePixels` by our own header parser before Skia sees them. Open: the tables HarfBuzz reads and M08's parser does not (GSUB, GPOS, morx) are neither validated nor bounded. [M25] keeps every font program away from native parsers. |
 | SVG | [M12] | ADR 37, 38 | `MaxSvgElements`; DTDs prohibited in referenced files. Open: group nesting depth, and cycles among `clipPath`, `mask`, `pattern` and `marker`. |

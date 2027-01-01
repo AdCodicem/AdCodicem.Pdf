@@ -23,6 +23,11 @@
     <ProjectReference Include="../AdCodicem.Pdf.TestSupport/AdCodicem.Pdf.TestSupport.csproj" />
   </ItemGroup>
 
+  <!-- A bound on time is on the thread's own, as in the core's suite. -->
+  <ItemGroup>
+    <Compile Include="../AdCodicem.Pdf.Tests/ThreadCpuTime.cs" Link="ThreadCpuTime.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="AwesomeAssertions" />
     <Using Include="NSubstitute" />

@@ -263,5 +263,9 @@ documents/contract/qpdf-word-file-attachment-without-appearance.pdf
     reader10-openoffice32-annotated-object-streams.pdf and pdfmaker10-word-file-attachment-annotation.pdf of
     vendor/opf-format-corpus/, CC0 1.0, their annotations' appearances removed by build/build_corpus.py.
 
+sources/third-party/css-parsing-tests/
+    The JSON files of css-parsing-tests (https://github.com/SimonSapin/css-parsing-tests, commit 203ce36), dedicated to
+    the public domain by Simon Sapin under CC0 1.0 (LICENSE beside them), unmodified.
+
 Everything else under tests/corpus is generated from our own sources, or produced from them on
 Windows by build/build_word.ps1, and is covered by the repository's MIT licence.

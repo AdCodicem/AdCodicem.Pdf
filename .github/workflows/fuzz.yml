@@ -65,3 +65,14 @@ jobs:
         run: |
           dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release \
             -- --filter-method '*PropertyTests*'
+
+      # The suite of the HTML engine, in the same hour, and whatever the suite above found.
+      - name: Fuzz the HTML engine and check its properties
+        if: ${{ !cancelled() }}
+        env:
+          ADCODICEM_FUZZ_ITERATIONS: ${{ github.event.inputs.iterations || '20000' }}
+          ADCODICEM_PROPERTY_TESTS: ${{ github.event.inputs.cases || '50000' }}
+          ADCODICEM_PROPERTY_SEED: ${{ github.run_number }}
+        run: |
+          dotnet test --project tests/AdCodicem.Pdf.Html.Tests/AdCodicem.Pdf.Html.Tests.csproj -c Release \
+            -- --filter-method '*Fuzz*' '*PropertyTests*'

@@ -271,6 +271,15 @@ will.
 | `limit.box-depth` | Elements are nested deeper than `PdfRenderLimits.MaxBoxDepth` allows; those deeper are laid out side by side. Warning, at the first of them ([`LimitBoxDepth`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitBoxDepth)) |
 | `limit.pages` | The document has more pages than `PdfRenderLimits.MaxPages` allows; what comes after the last is left out. Warning, at the element the next page would have started in ([`LimitPages`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitPages)) |
 
+### Codes a stylesheet reports
+
+What a stylesheet or a `style` attribute has that is no CSS, or none the engine reads, is dropped as a browser drops it. Each is
+reported at the line and the column of the source it starts at. No public operation reports them yet: the HTML engine is in progress.
+
+| Code | Raised when |
+|---|---|
+| `css.syntax-error` | A rule or a declaration does not read as one, or a `style` attribute has a rule: it was dropped, and what is around it applies. Information ([`CssSyntaxError`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssSyntaxError)) |
+
 ### Codes a save reports
 
 A save reports in its own diagnostics, `PdfSaveResult.Diagnostics`, never in the document's: what it changed of the
