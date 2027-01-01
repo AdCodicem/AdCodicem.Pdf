@@ -89,6 +89,33 @@ AdCodicem.Pdf.Tool packages, LICENSE-arlington-pdf-model, the same license,
 beside the executables a GitHub Release attaches, and
 tools/AdCodicem.Pdf.Gs1Dictionary/source/LICENSE in the source repository.
 
+The AdCodicem.Pdf.Hyphenation package holds data derived from the hyphenation
+patterns of hyph-utf8 (https://github.com/hyphenation/tex-hyphen), commit
+5684c0f51c0b81133db2efbe60a408b4155a3ff5: the files of
+src/AdCodicem.Pdf.Hyphenation/Patterns/, embedded in its assembly. They were
+changed: compiled into tries. The files themselves are vendored unmodified in
+tools/AdCodicem.Pdf.HyphenationPatterns/source/:
+
+  French: Copyright (C) 1994-2002 Daniel Flipo, Bernard Gaulle,
+    2016 Arthur Reutenauer
+  American English: Copyright (C) 1990, 2004, 2005 Gerard D.C. Kuiken, with
+    the patterns and the exceptions of Donald E. Knuth's hyphen.tex
+  British English: Copyright (C) 1992, 1996, 2005, 2016 Dominik Wujastyk,
+    Graham Toal
+  German: Copyright (c) 2013-2024 Stephan Hennig, Werner Lemberg, Günter
+    Milde, Sander van Geloven, Georg Pfeiffer, Gisbert W. Selke, Tobias
+    Wendorf, Keno Wehr
+  Spanish: Copyright (C) 1993, 1997 Javier Bezos, 2001-2019 Javier Bezos,
+    CervanTeX, with patterns (c) by Francesc Carmona
+  Italian: Copyright (C) 2008-2011 Claudio Beccari
+  Dutch: Copyright (C) 1996 Piet Tutelaers
+
+They are licensed under the MIT License, but for American English, whose
+notices permit copying and distribution, with or without modification. The
+license and the notices of each are licenses/hyph-utf8/NOTICES.txt in the
+package, and tools/AdCodicem.Pdf.HyphenationPatterns/source/NOTICES.txt in the
+source repository.
+
 The AdCodicem.Pdf.Fonts package, and with it adpdf, the AdCodicem.Pdf.Tool
 packages and the Native AOT executables, hold the twelve faces of the
 Liberation fonts 2.1.5

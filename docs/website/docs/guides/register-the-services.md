@@ -70,6 +70,9 @@ builder.Services.AddAdCodicemPdf(builder.Configuration.GetSection("AdCodicem:Pdf
 builder.Services.AddPdfRenderer(renderer => renderer.OnPagesOf(PdfPageSize.Letter));
 ```
 
+`IPdfHyphenator`, which [finds where words may be cut](hyphenation.md), is in a package of its own too, `AdCodicem.Pdf.Hyphenation`, and is registered by
+`AddPdfHyphenator`. It takes options or a callback, and no configuration section.
+
 Options given whole replace every option set before them, by a configuration section or a callback too; a callback
 changes what it names, and a registration without options keeps them all.
 

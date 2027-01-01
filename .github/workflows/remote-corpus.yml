@@ -50,7 +50,7 @@ jobs:
         *.InheritedPageRefereeTests *.OutputVersionRefereeTests *.MuPdfRenderRefereeTests *.PageEditRefereeTests *.PageGeometryRefereeTests *.PikepdfContentRefereeTests
         *.PageInsertPikepdfRefereeTests *.PageTreeRefereeTests *.PngPageRefereeTests
         *.Pdf20MetadataRefereeTests *.PikepdfRefereeTests *.PikepdfRoundTripTests *.PikepdfStampRefereeTests *.PillowRefereeTests *.PyHankoRefereeTests *.PyHankoStampRefereeTests
-        *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.PyMuPdfUpdateRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests
+        *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.PyMuPdfUpdateRefereeTests *.PyphenRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.RevisionRefereeTests
         *.ShapedRunRefereeTests
         *.SignedPartRefereeTests *.SplitPikepdfRefereeTests *.StructurePikepdfRefereeTests *.TiffPageRefereeTests *.VisualRefereeTests *.VisualReferenceTests *.WebFontRefereeTests *.WriteGuardRefereeTests
       # The remote corpus is kept between runs in the Actions cache, encrypted with this key (ADR 32, #204).
