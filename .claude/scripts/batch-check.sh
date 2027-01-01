@@ -49,5 +49,6 @@ step build dotnet build AdCodicem.Pdf.slnx -c Release
 step format dotnet format AdCodicem.Pdf.slnx --verify-no-changes --no-restore
 step inlining dotnet run -c Release --no-build --project tests/AdCodicem.Pdf.InliningCheck
 step unit dotnet test --project tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj -c Release --no-build
+step unit-html dotnet test --project tests/AdCodicem.Pdf.Html.Tests/AdCodicem.Pdf.Html.Tests.csproj -c Release --no-build
 step commits check_subjects
 echo "batch check passed at $(git rev-parse --short HEAD)"

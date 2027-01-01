@@ -4,10 +4,12 @@
     <Project Path="src/AdCodicem.Pdf.Abstractions/AdCodicem.Pdf.Abstractions.csproj" />
     <Project Path="src/AdCodicem.Pdf.Barcodes/AdCodicem.Pdf.Barcodes.csproj" />
     <Project Path="src/AdCodicem.Pdf.Fonts/AdCodicem.Pdf.Fonts.csproj" />
+    <Project Path="src/AdCodicem.Pdf.Html/AdCodicem.Pdf.Html.csproj" />
     <Project Path="src/AdCodicem.Pdf.Tool/AdCodicem.Pdf.Tool.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AdCodicem.Pdf.TestSupport/AdCodicem.Pdf.TestSupport.csproj" />
+    <Project Path="tests/AdCodicem.Pdf.Html.Tests/AdCodicem.Pdf.Html.Tests.csproj" />
     <Project Path="tests/AdCodicem.Pdf.Tests/AdCodicem.Pdf.Tests.csproj" />
     <Project Path="tests/AdCodicem.Pdf.InliningCheck/AdCodicem.Pdf.InliningCheck.csproj" />
     <Project Path="tests/AdCodicem.Pdf.IntegrationTests/AdCodicem.Pdf.IntegrationTests.csproj" />
