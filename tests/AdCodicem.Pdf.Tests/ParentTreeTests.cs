@@ -154,11 +154,11 @@ public sealed class ParentTreeTests
         using var document = Open(
             $"<< /Kids [{string.Concat(Enumerable.Repeat("41 0 R ", 65_000))}] >>", (41, "<< /Nums 42 0 R >>"), (42, $"[{pairs}]"));
         var tree = Tree(document);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         tree.Find(500).Should().BeNull();
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(20));
     }
 
     [Theory]

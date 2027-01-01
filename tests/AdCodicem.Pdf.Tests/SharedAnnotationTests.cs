@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Annotations;
@@ -257,11 +256,11 @@ public sealed class SharedAnnotationTests
                 more: static file => file.WithObject(90_000, $"[{string.Concat(Enumerable.Repeat("90002 0 R ", Many))}]")
                     .WithObject(90_001, "<< /Subtype /Square >>").WithObject(90_002, "<< /Subtype /Square >>"));
         using var document = new PdfReader().Open(file);
-        var clock = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         (isShape ? Annotator.Flatten(document) : Annotator.Remove(document, static filter => filter.OnPages(0))).Should().Be(isShape ? 0 : 1);
 
-        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(20));
     }
 
     /// <summary>One annotation a page lists fifty thousand times, which holds ten thousand actions, is cleaned once.</summary>
@@ -272,11 +271,11 @@ public sealed class SharedAnnotationTests
             [$"/Annots [<< /Subtype /Text >> {string.Concat(Enumerable.Repeat("90000 0 R ", 50_000))}]"],
             more: static file => file.WithObject(90_000, $"<< /Subtype /Square /A << /S /Hide /Next [{string.Concat(Enumerable.Repeat("<< /S /Hide >> ", 10_000))}] >> >>"));
         using var document = new PdfReader().Open(file);
-        var clock = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         Annotator.Remove(document, static filter => filter.OfSubtype(PdfAnnotationSubtype.Text)).Should().Be(1);
 
-        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10));
     }
 
     /// <summary>A page the guard on the object streams decoded again reads as null has annotations the edit would not see, or would lose.</summary>

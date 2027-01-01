@@ -308,13 +308,13 @@ public sealed class AttachmentTests
         using var document = new PdfReader().Open(builder.BuildClassic(rootNumber: 1), cancellationToken: TestContext.Current.CancellationToken);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var attachments = document.Attachments.ToList();
-        watch.Stop();
+        var used = ThreadCpuTime.Used - started;
 
         attachments.Should().HaveCount(Depth, "each node's key names the file specification");
         attachments[0].Key.Should().Be("k020003", "a node's kids come before its own pairs");
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        used.Should().BeLessThan(TimeSpan.FromSeconds(10));
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(Depth * 2_000L, "a node costs what reading it costs");
         document.Diagnostics.Should().ContainSingle(diagnostic => diagnostic.Code == PdfDiagnosticCode.AttachmentTreeEntriesIgnored)
             .Which.Message.Should().Contain("1 node(s) met again");

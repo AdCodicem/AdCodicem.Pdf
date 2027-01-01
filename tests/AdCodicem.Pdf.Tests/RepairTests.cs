@@ -2004,11 +2004,11 @@ public sealed class RepairTests
 
         using var document = new PdfReader().Open(builder.BuildClassic(1, trailerEntries: Id));
         var plan = Rebuild.Analyze(document, cancellationToken: Token);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         _ = Rebuild.Apply(plan, new MemoryStream(), cancellationToken: Token);
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "each node of the chain is resolved once, not once a page");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10), "each node of the chain is resolved once, not once a page");
     }
 
     [Fact]
@@ -2035,11 +2035,11 @@ public sealed class RepairTests
         using var document = new PdfReader().Open(builder.BuildClassic(1, trailerEntries: Id));
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         plan.Remedies.Should().Contain(remedy => remedy.Kind == PdfRepairRemedyKind.ReattachPage);
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         _ = Conservative.Apply(plan, new MemoryStream(), cancellationToken: Token);
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "each node of the chain is resolved once, not once an orphan");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10), "each node of the chain is resolved once, not once an orphan");
     }
 
     [Fact]
@@ -2065,11 +2065,11 @@ public sealed class RepairTests
         var plan = Conservative.Analyze(document, cancellationToken: Token);
         plan.Validation.SuppressedCount.Should().BePositive();
         var output = new MemoryStream();
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         _ = Conservative.Apply(plan, output, cancellationToken: Token);
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10), "each node of the loop is resolved once, not once an orphan");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10), "each node of the loop is resolved once, not once an orphan");
         using var repaired = new PdfReader().Open(output.ToArray());
         var walk = PageTreeWalk.Run(repaired);
         walk.PageCount.Should().Be(Loop + 1);

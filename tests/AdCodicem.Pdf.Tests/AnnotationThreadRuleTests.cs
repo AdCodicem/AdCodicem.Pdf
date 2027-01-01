@@ -83,12 +83,12 @@ public sealed class AnnotationThreadRuleTests
         using var document = new PdfReader().Open(ImposedDocument.Of(
             [.. Enumerable.Repeat("/Annots 40 0 R", 20_000)],
             more: builder => builder.WithObject(30, "<< /Subtype /Text /IRT 30 0 R >>").WithObject(40, $"[{string.Concat(Enumerable.Repeat("30 0 R ", 100_000))}]")));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         new PdfValidator(new PdfValidatorOptions { IncludeContentRules = false, FindingCapacity = int.MaxValue }).Validate(document).Findings
             .Should().ContainSingle(finding => finding.RuleId == PdfValidationRuleId.AnnotationReplyCycle);
 
-        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20), "two billion entries take longer to look at");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(20), "two billion entries take longer to look at");
     }
 
     [Fact]

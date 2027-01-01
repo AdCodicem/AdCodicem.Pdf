@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -88,11 +87,11 @@ public sealed class CorpusImpositionTests
         var entry = Corpus.Get(file);
         Assert.SkipWhen(entry.Expect.IsUnsupportedIn(nameof(Every_document_is_imposed_and_its_sheets_read_back)), $"{entry.Name}: {entry.Expect.Unsupported}");
         using var document = Open(file);
-        var clock = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         var (output, report, plan) = Impose(document, options => options.AsBooklet().DrawBorders().SaveWith(save => save.AllowInvalidatingSignatures()));
 
-        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20), "the corpus's budget for one operation on a document (#193)");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(20), "the corpus's budget for one operation on a document (#193)");
         using var written = new PdfReader(CorpusReadingTests.OptionsFor(entry)).Open(output);
         written.Pages.Count.Should().Be(plan.Sheets.Count).And.Be((document.Pages.Count + 3) / 4 * 2);
         SheetsDraw(document, plan, written);

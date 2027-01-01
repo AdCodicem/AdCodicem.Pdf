@@ -253,11 +253,11 @@ public class ContentReaderTests
         // Each ends at the first EI between white space, and none has text after it: searched apart, the last would be looked for from each.
         var binary = string.Concat(Enumerable.Repeat("BI /F /Fl ID a EI \u00ff ", 40_000));
         var text = string.Concat(Enumerable.Repeat("BI /F /AHx ID a EI \u00ff BI /F /A85 ID a EI \u00ff ", 40_000));
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         Read(binary + text, out _).Split('|').Count(operation => operation == "BI a").Should().Be(120_000);
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20), "a search from each image to the end reads some eighty billion bytes");
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(20), "a search from each image to the end reads some eighty billion bytes");
     }
 
     [Fact]

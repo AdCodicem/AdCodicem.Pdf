@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -874,10 +873,10 @@ public class ChangeSetTests
         document.SetObject(catalogId, catalog);
         document.RemoveInfo();
 
-        var clock = Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
         var after = validator.Validate(document);
 
-        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(30));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(30));
         after.Findings.Select(finding => (finding.RuleId, finding.Message))
             .Should().Equal(before.Findings.Select(finding => (finding.RuleId, finding.Message)));
         document.Catalog.Should().BeSameAs(catalog, "outside a validation, the document reads the change set");

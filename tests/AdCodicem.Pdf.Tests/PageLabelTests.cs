@@ -424,11 +424,11 @@ public class PageLabelTests
 
         using var document = Open(2000, [.. bodies]);
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadCpuTime.Used;
 
         document.Pages.Labels.Ranges.Should().HaveCount(400);
 
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(10));
+        (ThreadCpuTime.Used - started).Should().BeLessThan(TimeSpan.FromSeconds(10));
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(256L * 1024 * 1024);
     }
 
