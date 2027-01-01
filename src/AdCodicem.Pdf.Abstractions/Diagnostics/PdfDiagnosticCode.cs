@@ -1328,6 +1328,13 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     [KnownValue]
     public static readonly PdfDiagnosticCode HtmlScriptIgnored = Known(PdfDiagnosticCodes.HtmlScriptIgnored);
 
+    /// <summary>
+    /// A rule or a declaration of a stylesheet or a <c>style</c> attribute does not read as one, or a <c>style</c> attribute has a rule: it
+    /// was dropped to where CSS resumes, as a browser drops it, and what is around it applies. Information, at the line and the column it starts at.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode CssSyntaxError = Known(PdfDiagnosticCodes.CssSyntaxError);
+
     /// <summary>Gets whether the code is one of the <c>limit.*</c> codes, under which a guard reached is reported.</summary>
     internal bool IsLimit => Value.StartsWith("limit.", StringComparison.Ordinal);
 

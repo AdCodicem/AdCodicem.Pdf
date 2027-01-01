@@ -84,7 +84,7 @@ internal sealed class DocumentReader
         }
     }
 
-    private static DocumentPart PartOf(IHtmlDocument document, string source) => new(document.ChildNodes, source, new SourceLines(() => document.Source.Text));
+    private static DocumentPart PartOf(IHtmlDocument document, string source) => new(document.ChildNodes, source, new SourceLines(() => document.Source.Text, SourceLines.HtmlEnds));
 
     private async Task<DocumentPart> ReadSectionAsync(string? section, int number, string lead, CancellationToken cancellationToken)
     {
