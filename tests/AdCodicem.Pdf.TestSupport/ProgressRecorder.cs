@@ -1,12 +1,12 @@
 using AdCodicem.Pdf.Documents;
 
-namespace AdCodicem.Pdf.Tests;
+namespace AdCodicem.Pdf.TestSupport;
 
 /// <summary>
 /// A reporter that keeps the reports it is given in an array it allocated beforehand, so that reporting allocates nothing,
 /// and that can cancel a token at a given report, so that the next check throws.
 /// </summary>
-internal sealed class ProgressRecorder : IProgress<PdfProgress>
+public sealed class ProgressRecorder : IProgress<PdfProgress>
 {
     private readonly PdfProgress[] _reports;
     private readonly CancellationTokenSource? _cancellation;

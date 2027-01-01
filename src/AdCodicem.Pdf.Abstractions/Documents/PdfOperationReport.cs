@@ -137,9 +137,7 @@ public sealed class PdfOperationReport
     /// A diagnostic's severity is none of <see cref="PdfDiagnosticSeverity"/>'s: one a caller built, the library raising none.
     /// The writer is then left within the object.
     /// </exception>
-    /// <exception cref="ArgumentException">
-    /// A message holds a lone surrogate, which JSON cannot carry: one a caller built, the library's quoting none.
-    /// </exception>
+    /// <remarks>A lone surrogate, in a message a caller built, the library's quoting none, is written as U+FFFD: JSON cannot carry one.</remarks>
     public void WriteTo(Utf8JsonWriter writer)
     {
         ArgumentNullException.ThrowIfNull(writer);
@@ -179,7 +177,7 @@ public sealed class PdfOperationReport
         foreach (var (diagnostic, part) in _diagnostics)
         {
             writer.WriteStartObject();
-            writer.WriteString("severity", Severity(diagnostic.Severity));
+            writer.WriteString("severity", PdfDiagnosticSeverityJson.NameOf(diagnostic.Severity));
             writer.WriteString("code", diagnostic.Code.Value);
 
             if (part is { } index)
@@ -216,13 +214,4 @@ public sealed class PdfOperationReport
 
         return Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
-
-    private static string Severity(PdfDiagnosticSeverity severity) => severity switch
-    {
-        PdfDiagnosticSeverity.Information => "information",
-        PdfDiagnosticSeverity.Repair => "repair",
-        PdfDiagnosticSeverity.Warning => "warning",
-        PdfDiagnosticSeverity.ConformanceLoss => "conformanceLoss",
-        _ => throw new ArgumentOutOfRangeException(nameof(severity), severity, "The severity is not one of PdfDiagnosticSeverity's."),
-    };
 }

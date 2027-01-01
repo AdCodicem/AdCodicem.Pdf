@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Html;
 using AdCodicem.Pdf.Objects;
 using AdCodicem.Pdf.Validation;
 using AdCodicem.ValueObjects;
@@ -84,6 +85,23 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfTextBlockOptions { Alignment = (PdfTextAlignment)9 }, "Alignment");
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfGenerationOptions { Version = (PdfOutputVersion)99 }, "Version");
         Refuses<ArgumentOutOfRangeException>(() => _ = new PdfGenerationOptions { MissingCharacters = (PdfMissingCharacterPolicy)9 }, "MissingCharacters");
+        Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapPages(0), "MaxPages");
+        Refuses<ArgumentOutOfRangeException>(() => PdfRenderOptions.CreateBuilder().KeepMargins(-1), "margin");
+        Refuses<ArgumentOutOfRangeException>(() => PdfRenderOptions.CreateBuilder().KeepMargins(0, 0, double.NaN, 0), "bottom");
+        Refuses<ArgumentException>(() => PdfRenderOptions.CreateBuilder().AssumeResolution(default), "Resolution");
+        Refuses<ArgumentOutOfRangeException>(() => PdfRenderOptions.CreateBuilder().KeepFindings(-1), "FindingCapacity");
+        Refuses<ArgumentException>(() => PdfRenderOptions.CreateBuilder().AddStylesheetFile(string.Empty), "path");
+        Refuses<ArgumentException>(() => _ = new PdfRenderOptions { Stylesheets = [null!] }, "Stylesheets");
+        Refuses<ArgumentNullException>(() => _ = new PdfRenderOptions { Stylesheets = null! }, "Stylesheets");
+        Refuses<ArgumentNullException>(() => _ = new PdfRenderOptions { Resources = null! }, "Resources");
+        Refuses<ArgumentNullException>(() => _ = new PdfRenderOptions { PageSize = null! }, "PageSize");
+        Refuses<ArgumentNullException>(() => _ = new PdfRenderOptions { Margins = null! }, "Margins");
+        Refuses<ArgumentNullException>(() => _ = new PdfRenderOptions { Generation = null! }, "Generation");
+        Refuses<ArgumentNullException>(() => _ = new PdfRenderOptions { Limits = null! }, "Limits");
+        Refuses<ArgumentException>(() => HtmlResourceOptions.CreateBuilder().AllowFolder(string.Empty), "path");
+        Refuses<ArgumentException>(() => HtmlResourceOptions.CreateBuilder().AllowEmbedded(typeof(OptionsBuilderRefusalTests).Assembly, string.Empty), "prefix");
+        Refuses<ArgumentException>(() => _ = new HtmlResourceOptions { Places = [null!] }, "Places");
+        Refuses<ArgumentNullException>(() => _ = new HtmlResourceOptions { Places = null! }, "Places");
     }
 
     [Fact]

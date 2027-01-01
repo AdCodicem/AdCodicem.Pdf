@@ -49,4 +49,7 @@ public enum PdfProgressStage
     /// page, their number unknown until the last part is read.
     /// </summary>
     Analyzing,
+
+    /// <summary>Laying out an HTML document (<see cref="Html.IPdfRenderer"/>), one unit a page, their number unknown until the last.</summary>
+    LayingOut,
 }

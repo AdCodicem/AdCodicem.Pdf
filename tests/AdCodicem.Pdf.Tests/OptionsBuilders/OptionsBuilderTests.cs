@@ -2,6 +2,7 @@ using System.Collections;
 using System.Reflection;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Html;
 
 namespace AdCodicem.Pdf.Tests.OptionsBuilders;
 
@@ -184,6 +185,7 @@ public abstract class OptionsBuilderTests<TOptions, TBuilder>
         (IEnumerable first and not string, IEnumerable second) => Same(first.Cast<object>().ToArray(), second.Cast<object>().ToArray()),
         (KeyValuePair<PdfScript, IReadOnlyList<PdfFontFamily>> first, KeyValuePair<PdfScript, IReadOnlyList<PdfFontFamily>> second) =>
             first.Key == second.Key && Same(first.Value, second.Value),
+        (HtmlResourceOptions first, HtmlResourceOptions second) => Same(first.Places, second.Places),
         (PdfFontData first, PdfFontData second) => Same(first.Bytes, second.Bytes) && first.Options == second.Options,
         _ => Equals(left, right),
     };
