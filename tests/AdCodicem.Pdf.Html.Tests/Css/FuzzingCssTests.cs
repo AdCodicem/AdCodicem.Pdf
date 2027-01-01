@@ -81,7 +81,7 @@ public class FuzzingCssTests
         var elements = ElementTree.Read(document, names);
         var selectors = new CssSelectors(names);
         var parser = new CssSelectorParser(selectors, new CssNamespaces(), PdfRenderLimits.Default.MaxSelectorDepth, report);
-        var index = new CssRuleIndex(selectors, elements);
+        var index = new CssRuleIndex(selectors, elements.IsQuirky);
         var nested = new CssNestedSelectors(parser);
         var around = new Stack<(CssRuleSelectors Rule, int End)>();
         var pages = new List<CssPageSelector>();

@@ -1,16 +1,12 @@
-using AdCodicem.Pdf.Diagnostics;
-using AdCodicem.Pdf.Html.Css;
-using AdCodicem.Pdf.Html.Rendering;
 using AdCodicem.Pdf.Html.Resources;
-using AdCodicem.Pdf.Html.Style;
-using AdCodicem.Pdf.Html.Tests.Css;
-using AdCodicem.Pdf.Html.Tests.Style;
 using AdCodicem.Pdf.Tests;
-using AngleSharp.Html.Parser;
 
 namespace AdCodicem.Pdf.Html.Tests;
 
-/// <summary>Stylesheets made to take the time, the memory or the stack of a render, with the limits as they are by default.</summary>
+/// <summary>Stylesheets made to take the time, the memory or the stack of a render, with the limits as they are by default. They are measured alone: as long as
+/// other tests have code compiled beside them, the runtime leaves the loops measured unoptimized, ten times slower and more.</summary>
+[Collection(nameof(HostileCssTests))]
+[CollectionDefinition(nameof(HostileCssTests), DisableParallelization = true)]
 public class HostileCssTests
 {
     private const int Many = 100_000;
@@ -48,64 +44,15 @@ public class HostileCssTests
         var options = PdfRenderOptions.CreateBuilder().LoadResources(resources => resources.AskResolver(new Sheets())).Build();
 
         var render = new PdfRenderer(options: options).RenderAsync(HtmlSource.FromText($"<!DOCTYPE html><style>{css}</style>{html}"), Stream.Null, cancellationToken: TestContext.Current.CancellationToken);
-        var codes = CodesOf(css, html, options);
 
         // What is counted is this thread's.
         render.IsCompleted.Should().BeTrue();
-        (await render).PageCount.Should().BePositive();
-        (await codes).Where(one => !one.StartsWith("css.", StringComparison.Ordinal)).Should().Equal(code is null ? [] : [code], "of {0}", name);
+        var result = await render;
+        result.PageCount.Should().BePositive();
+        result.Report.Findings.Select(finding => finding.Code.Value).Distinct().Where(one => !one.StartsWith("css.", StringComparison.Ordinal)).Should().Equal(code is null ? [] : [code], "of {0}", name);
         TestContext.Current.SendDiagnosticMessage($"{name}: {(ThreadCpuTime.Used - used).TotalMilliseconds:F0} ms, {(GC.GetAllocatedBytesForCurrentThread() - allocated) >> 20} MB");
         (ThreadCpuTime.Used - used).Should().BeLessThan(TimeSpan.FromSeconds(10), "of {0}", name);
         (GC.GetAllocatedBytesForCurrentThread() - allocated).Should().BeLessThan(2L << 30, "of {0}", name);
-    }
-
-    /// <summary>Gives the codes of the guards reached where the rules are matched and the styles computed, which a render does not do until the cascade is there.</summary>
-    private static async Task<IEnumerable<string>> CodesOf(string css, string html, PdfRenderOptions options)
-    {
-        var findings = new RenderFindings(options.FindingCapacity);
-        var guard = new LimitGuard(options, findings);
-        var report = new CssFindings();
-        using var rules = new CssRuleSet(new CssLayers());
-        using var reader = new StylesheetReader(new ResourceLoader(options.Resources, guard, findings), guard, findings, CssRules.Conditions);
-        await reader.ReadAsync(css, new CssSource("document"), ResourceAddress.Root, "utf-8", rules, TestContext.Current.CancellationToken);
-
-        var names = new CssNames();
-        var tree = ElementTree.Read(new HtmlParser().ParseDocument($"<!DOCTYPE html>{html}"), names);
-        var selectors = new CssSelectors(names);
-        var nested = new CssNestedSelectors(new CssSelectorParser(selectors, new CssNamespaces(), options.Limits.MaxSelectorDepth, report));
-        var index = new CssRuleIndex(selectors, tree);
-        var declared = new List<CascadedDeclaration>[rules.Styles.Count];
-        var declarations = new DeclarationReader(report);
-
-        for (var rule = 0; rule < rules.Styles.Count; rule++)
-        {
-            List<StyleDeclaration> read = [];
-            declarations.Read(rules.Styles[rule].Selectors.Tree, rules.Styles[rule].Declarations, read);
-            declared[rule] = read.ConvertAll(declaration => new CascadedDeclaration(declaration, new CascadeLevel(CascadeOrigin.Author, 1)));
-
-            if (nested.TryRead(rules.Styles[rule].Selectors, out var list))
-            {
-                foreach (var selector in selectors.ListAt(list.Selectors))
-                {
-                    index.Add(selector, rule);
-                }
-            }
-        }
-
-        var matcher = new CssSelectorMatcher(tree, selectors, options.Limits.MaxSelectorMatchingSteps, report);
-        var resolver = new StyleResolver(new StyleEnvironment(guard, report), new AssumedFontMeasures(), 800, 1000);
-        var styles = new ComputedStyle[tree.Count];
-        List<CssMatch> matches = [];
-
-        for (var element = 0; element < tree.Count; element++)
-        {
-            matches.Clear();
-            index.Match(matcher, element, matches);
-            var parent = tree[element].Parent;
-            styles[element] = resolver.Resolve([.. matches.Select(match => match.Rule).Distinct().Order().SelectMany(rule => declared[rule])], parent < 0 ? null : styles[parent]);
-        }
-
-        return findings.ToReport().Findings.Select(finding => finding.Code.Value).Concat(report.All.Select(finding => finding.Code.Value)).Distinct();
     }
 
     private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));

@@ -93,6 +93,37 @@ public sealed class StylesheetTests : IDisposable
             .Equal(("a.css", 2), ("b.css", 1));
     }
 
+    /// <summary>Those of two sections are longer together than what is kept, and are given back.</summary>
+    [Fact]
+    public async Task The_stylesheets_of_the_head_stay_whatever_the_sections_name()
+    {
+        _folder.Write("templates/head.css", $"p {{ font-size: 40px }}{new string(' ', 60)}");
+        _folder.Write("templates/a.css", $"i {{ top: 0 }}{new string(' ', 60)}");
+        _folder.Write("templates/b.css", $"b {{ top: 0 }}{new string(' ', 60)}");
+        const string A = "<link rel=stylesheet href=a.css><p>a";
+        const string B = "<link rel=stylesheet href=b.css><p>b";
+
+        var rendered = await Rendered.Of(HtmlSource.FromSections("<link rel=stylesheet href=head.css>", [A, B, A, B]), options =>
+        {
+            AllowFolder(options);
+            options.Limit(limits => limits.CapTotalStylesheetLength(100));
+        });
+
+        rendered.Result.Report.IsEmpty.Should().BeTrue();
+        rendered.Content().Split(" 30 Tf").Should().HaveCount(5);
+    }
+
+    [Fact]
+    public async Task What_a_stylesheet_of_the_head_has_that_is_not_supported_is_told_again_where_a_section_names_it()
+    {
+        _folder.Write("templates/site.css", "p:nonsense { top: 0 }");
+        const string Link = "<link rel=stylesheet href=site.css>";
+
+        var rendered = await Rendered.Of(HtmlSource.FromSections(Link, [$"{Link}<p>a", "<p>b"]), AllowFolder);
+
+        rendered.Result.Report.Findings.Should().ContainSingle().Which.Count.Should().Be(2);
+    }
+
     /// <summary>In ISO-2022-JP the second has no character but its rule: it counts its bytes, whatever they are read as.</summary>
     [Fact]
     public async Task A_stylesheet_counts_its_bytes_in_whatever_encoding_it_is_read()

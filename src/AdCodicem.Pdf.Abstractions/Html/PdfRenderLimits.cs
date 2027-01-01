@@ -97,7 +97,7 @@ public sealed record PdfRenderLimits
     } = 100_000;
 
     /// <summary>
-    /// Gets how many steps matching the selectors of the stylesheets with the elements of a document may take; 50,000,000 by default. Past it, a selector
+    /// Gets how many steps matching the selectors of the stylesheets with the elements of a document, or of each section of one, may take; 50,000,000 by default. Past it, a selector
     /// with a combinator or with others in it (<c>:has()</c>, <c>:is()</c>, <c>:not()</c>, <c>:nth-child(… of …)</c>, <c>&amp;</c> in a nested rule) matches nothing, and
     /// <see cref="Diagnostics.PdfDiagnosticCode.LimitSelectorCost"/> is reported; once as many more were taken, no selector matches.
     /// </summary>
@@ -142,7 +142,7 @@ public sealed record PdfRenderLimits
     /// valid: its property has its inherited or initial value, and <see cref="Diagnostics.PdfDiagnosticCode.LimitCustomPropertyExpansion"/> is reported.
     /// </summary>
     /// <remarks>
-    /// Custom properties that each name the one before twice double at every step: thirty short lines ask for a billion tokens. All the elements of a document
+    /// Custom properties that each name the one before twice double at every step: thirty short lines ask for a billion tokens. All the elements of a document, or of a section of one,
     /// have 64 times the limit together for the values that are made for each of them, those of 32 tokens or fewer not counted: what <c>var()</c> are replaced
     /// by, the custom properties an element does not share, those registered with a type, and lists in units of the font. A value that is one <c>var()</c> alone
     /// is not made again, and may be as long as what it names.

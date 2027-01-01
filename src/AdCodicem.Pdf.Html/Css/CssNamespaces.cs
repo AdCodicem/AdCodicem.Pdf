@@ -13,6 +13,48 @@ internal sealed class CssNamespaces
     /// <param name="number">The number of its namespace.</param>
     internal void Declare(string prefix, int number) => _numbers[prefix] = number;
 
+    /// <summary>Declares what a <c>@namespace</c> does, over what declared the same prefix before it (CSS Namespaces 3, section 3).</summary>
+    /// <param name="tree">The stylesheet.</param>
+    /// <param name="node">The rule.</param>
+    /// <param name="names">Gives the number of its namespace.</param>
+    /// <returns>Whether it reads as one.</returns>
+    internal bool TryDeclare(CssSyntaxTree tree, in CssNode node, CssNames names)
+    {
+        var values = tree.ValueOf(node);
+        values.PassWhiteSpace();
+        string? prefix = null;
+
+        if (values.Kind == CssTokenKind.Ident)
+        {
+            prefix = tree.Tokens.ValueOf(values.Current);
+            values.Pass();
+            values.PassWhiteSpace();
+        }
+
+        if (node.HasBlock || values.PassAddress() is not { } name)
+        {
+            return false;
+        }
+
+        values.PassWhiteSpace();
+
+        if (!values.IsEmpty)
+        {
+            return false;
+        }
+
+        if (prefix is null)
+        {
+            Default = names.NumberOf(name);
+        }
+        else
+        {
+            Declare(prefix, names.NumberOf(name));
+        }
+
+        return true;
+    }
+
     /// <summary>Finds the namespace of a prefix.</summary>
     /// <param name="prefix">The prefix.</param>
     /// <param name="number">The number of its namespace.</param>

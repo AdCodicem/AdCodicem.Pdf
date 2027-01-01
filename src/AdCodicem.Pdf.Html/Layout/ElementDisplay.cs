@@ -1,7 +1,7 @@
 namespace AdCodicem.Pdf.Html.Layout;
 
-/// <summary>How an element takes part in the layout, as far as its name says.</summary>
-/// <remarks>A stand-in for CSS's <c>display</c>, which takes its place with the cascade and the default stylesheet.</remarks>
+/// <summary>How an element takes part in the layout.</summary>
+/// <remarks>A stand-in for what each value of CSS's <c>display</c> asks for, until there are boxes.</remarks>
 internal enum ElementDisplay
 {
     /// <summary>In the line, with the text around it.</summary>

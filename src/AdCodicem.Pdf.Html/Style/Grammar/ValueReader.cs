@@ -16,8 +16,10 @@ internal sealed class ValueReader
     private readonly List<Piece> _moved = [];
     private CssTokenList _tokens = null!;
     private string _base = string.Empty;
+    private Quirk _quirk;
     private int _position;
     private int _end;
+    private int _wholeEnd;
     private int _keywordPosition = -1;
     private Keyword? _keyword;
 
@@ -59,11 +61,14 @@ internal sealed class ValueReader
     /// <summary>Starts to read a value.</summary>
     /// <param name="value">Its component values.</param>
     /// <param name="source">The name of the source it is written in, which its addresses are relative to.</param>
-    internal void Start(CssComponentValues value, string source)
+    /// <param name="quirk">What its property takes beside, outside functions.</param>
+    internal void Start(CssComponentValues value, string source, Quirk quirk = Quirk.None)
     {
+        _quirk = quirk;
         _tokens = value.Tokens;
         _position = value.Position;
         _end = value.End;
+        _wholeEnd = value.End;
         _base = source;
         _keywordPosition = -1;
         _pieces.Clear();
@@ -242,6 +247,7 @@ internal sealed class ValueReader
                 NumericKind.Number => new NumberValue(number),
                 NumericKind.Integer when token.IsInteger => new NumberValue(Math.Clamp(number, int.MinValue, int.MaxValue)),
                 NumericKind.Length or NumericKind.LengthPercentage when number == 0 => LengthValue.Zero,
+                NumericKind.Length or NumericKind.LengthPercentage when _quirk == Quirk.Side || (_quirk == Quirk.Length && _end == _wholeEnd) => LengthValue.Of(number),
                 _ => null,
             },
             CssTokenKind.Percentage when kind is NumericKind.Percentage or NumericKind.LengthPercentage => new PercentageValue(number),
@@ -339,7 +345,15 @@ internal sealed class ValueReader
         }
 
         ref readonly var token = ref _tokens[_position];
-        StyleValue? color;
+        StyleValue? color = _quirk == Quirk.Color && _end == _wholeEnd ? ColorFunctions.ReadQuirky(_tokens, token) : null;
+
+        if (color is not null)
+        {
+            Add(color);
+            _position++;
+
+            return true;
+        }
 
         switch (token.Kind)
         {

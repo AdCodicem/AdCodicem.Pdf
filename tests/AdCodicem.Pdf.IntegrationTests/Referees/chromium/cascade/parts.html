@@ -1,0 +1,9 @@
+<!doctype html>
+<style>
+p::before { content: "a"; color: rgb(1, 1, 1); font-size: 2em } p::after { content: none } p.a::after { content: counter(x) } p.b::before { content: normal }
+.c::before { content: inherit } .d::before { content: ""; display: table; clear: both } li::marker { color: red } q.e::before { content: "x" }
+.f { --x: "y" } .f::before { content: var(--x) } .g::before { content: attr(title) } .h::after { content: "z"; all: revert } .i:hover::before { content: "no" }
+.j::before { float: left } .k { display: flex } .k::before { content: "i"; display: inline }
+</style>
+<p>x</p><p class="a">x</p><p class="b">x</p><div class="c">x</div><div class="d">x</div><ul><li>x</ul><q>x</q><q class="e">x</q><div class="f">x</div>
+<div class="g" title="t">x</div><div class="h">x</div><div class="i">x</div><div class="j">x</div><div class="k">x</div>

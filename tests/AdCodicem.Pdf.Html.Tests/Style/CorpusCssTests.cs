@@ -35,6 +35,11 @@ public class CorpusCssTests
 
     [Theory]
     [MemberData(nameof(ReferenceSources))]
+    public void The_reference_sources_cascade_with_nothing_to_report(string source) =>
+        new DocumentBench(File.ReadAllText(Path.Combine(Sources, source))).Findings.All.Should().BeEmpty();
+
+    [Theory]
+    [MemberData(nameof(ReferenceSources))]
     public void The_declared_level_has_every_declaration_of_the_reference_sources(string source)
     {
         using var document = new HtmlParser().ParseDocument(File.ReadAllText(Path.Combine(Sources, source)));

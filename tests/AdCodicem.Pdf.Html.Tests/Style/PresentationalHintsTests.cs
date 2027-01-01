@@ -1,0 +1,142 @@
+namespace AdCodicem.Pdf.Html.Tests.Style;
+
+/// <summary>What the attributes of HTML that say how an element looks give it (HTML Standard, section 15.3), with what Chromium has otherwise.</summary>
+public class PresentationalHintsTests
+{
+    [Fact]
+    public void A_padding_of_zero_is_not_none_said()
+    {
+        var bench = new DocumentBench("<!doctype html><table border=1><tr><td id=a>x</table><table border=1 cellpadding=0><tr><td id=b>x</table>");
+
+        bench.ValueOf("a", "padding-left").Should().Be("1px");
+        bench.ValueOf("b", "padding-left").Should().Be("0px");
+    }
+
+    [Theory]
+    [InlineData("<table id=x width=600>", "width", "600px")]
+    [InlineData("<table id=x width='50%'>", "width", "50%")]
+    [InlineData("<table id=x width=0>", "width", "auto")]
+    [InlineData("<table id=x width='99999999999%'>", "width", "33554431%")]
+    [InlineData("<table id=x height=0>", "height", "0px")]
+    [InlineData("<table id=x cellspacing=3>", "border-spacing", "3px 3px")]
+    [InlineData("<table id=x cellspacing=x>", "border-spacing", "2px 2px")]
+    [InlineData("<table id=x border>", "border-top-width", "1px")]
+    [InlineData("<table id=x border=3>", "border-left-style", "outset")]
+    [InlineData("<table id=x border=0>", "border-left-style", "none")]
+    [InlineData("<table id=x border=1 bordercolor=red>", "border-left-color", "rgb(255, 0, 0)")]
+    [InlineData("<table border=1 bordercolor=red><tr><td id=x>", "border-left-color", "rgb(255, 0, 0)")]
+    [InlineData("<table border=1 style='border-color: red'><tbody><tr><td id=x>", "border-top-color", "rgb(255, 0, 0)")]
+    [InlineData("<table border=1 bordercolor=red><tr><td id=x>", "border-left-style", "solid")]
+    [InlineData("<table border=1 bordercolor=red id=x>", "border-left-style", "solid")]
+    [InlineData("<table bordercolor=red><tr><td id=x>", "border-left-style", "none")]
+    [InlineData("<table rules=all border=1 bordercolor=red id=x><tr><td>", "border-left-color", "rgb(255, 0, 0)")]
+    [InlineData("<table rules=all border=1 style='border-color: red'><tr><td id=x>", "border-left-color", "rgb(255, 0, 0)")]
+    [InlineData("<table rules=all><tr><td id=x>", "border-left-color", "rgb(0, 0, 0)")]
+    [InlineData("<center><table id=x>", "text-align", "start")]
+    [InlineData("<div align=left><table id=x>", "text-align", "start")]
+    [InlineData("<embed id=x hspace=5>", "margin-right", "5px")]
+    [InlineData("<object id=x vspace=5>", "margin-top", "5px")]
+    [InlineData("<iframe id=x width=5>", "width", "5px")]
+    [InlineData("<video id=x height=5>", "height", "5px")]
+    [InlineData("<canvas id=x width=5 height=4>", "width", "auto")]
+    [InlineData("<canvas id=x width=5 height=4>", "aspect-ratio", "auto 5 / 4")]
+    [InlineData("<input id=x type=image width=5>", "width", "5px")]
+    [InlineData("<input id=x width=5>", "width", "auto")]
+    [InlineData("<table><thead id=x height=5>", "height", "5px")]
+    [InlineData("<table><tfoot id=x bgcolor=red>", "background-color", "rgb(255, 0, 0)")]
+    [InlineData("<div align=right><table><tr><td id=x>", "text-align", "start")]
+    [InlineData("<div align=right><table><tr><th id=x>", "text-align", "center")]
+    [InlineData("<table><tr><td align=left><table><tr><td><p id=x>", "text-align", "start")]
+    [InlineData("<div align=center><table style='text-align: inherit'><tr><td id=x>", "text-align", "-webkit-center")]
+    [InlineData("<div style='text-align: center'><table id=x>", "text-align", "center")]
+    [InlineData("<table id=x background=a.png>", "background-image", "url(\"a.png\")")]
+    [InlineData("<table id=x background>", "background-image", "none")]
+    [InlineData("<table id=x align=center>", "margin-left", "auto")]
+    [InlineData("<table id=x frame=above>", "border-bottom-style", "hidden")]
+    [InlineData("<table id=x frame=hsides>", "border-top-style", "outset")]
+    [InlineData("<table id=x rules=all>", "border-collapse", "collapse")]
+    [InlineData("<table rules=all><tr><td id=x>", "border-top-style", "solid")]
+    [InlineData("<table rules=cols><tr><td id=x>", "border-top-style", "none")]
+    [InlineData("<table rules=cols><tr><td id=x>", "border-left-style", "solid")]
+    [InlineData("<table rules=rows><tr id=x><td>", "border-top-width", "1px")]
+    [InlineData("<table cellpadding=4 border=1><tr><td id=x>", "padding-left", "4px")]
+    [InlineData("<table cellpadding=4 border=1><tr><td id=x>", "border-left-style", "inset")]
+    [InlineData("<table border=0><tr><td id=x>", "border-left-style", "none")]
+    [InlineData("<table cellpadding=4><tr><td><table cellpadding=5><tr><td></table><tr><td id=x>", "padding-left", "4px")]
+    [InlineData("<table><tr><td id=x><p>", "padding-left", "1px")]
+    [InlineData("<table cellpadding=x><tr><td id=x>", "padding-left", "1px")]
+    [InlineData("<table cellpadding=4><tr><td><table><tr><td id=x>", "padding-left", "1px")]
+    [InlineData("<table><tr><td id=x width=0 height=5 bgcolor=red>", "width", "auto")]
+    [InlineData("<table><tr><td id=x width=0 height=5 bgcolor=red>", "height", "5px")]
+    [InlineData("<table><tr bgcolor=red id=x>", "background-color", "rgb(255, 0, 0)")]
+    [InlineData("<table><col id=x width=5 bgcolor=red>", "background-color", "rgba(0, 0, 0, 0)")]
+    [InlineData("<table><col id=x width=5 bgcolor=red>", "width", "5px")]
+    [InlineData("<table><colgroup id=x width=85>", "width", "85px")]
+    [InlineData("<table><colgroup><col id=x width='2*'>", "width", "auto")]
+    [InlineData("<hr id=x size=1>", "border-bottom-width", "0px")]
+    [InlineData("<hr id=x size=5>", "height", "3px")]
+    [InlineData("<hr id=x size=0>", "height", "auto")]
+    [InlineData("<hr id=x size=6 noshade>", "border-top-width", "3px")]
+    [InlineData("<hr id=x color=red>", "color", "rgb(255, 0, 0)")]
+    [InlineData("<hr id=x color=red>", "border-top-style", "solid")]
+    [InlineData("<hr id=x width=50>", "width", "50px")]
+    [InlineData("<font id=x size=+1>", "font-size", "18px")]
+    [InlineData("<font id=x size=-9>", "font-size", "10px")]
+    [InlineData("<font id=x size=6>", "font-size", "32px")]
+    [InlineData("<font id=x size=x>", "font-size", "16px")]
+    [InlineData("<font id=x face='Arial, sans-serif'>", "font-family", "Arial, sans-serif")]
+    [InlineData("<font id=x face='1'>", "font-family", "serif")]
+    [InlineData("<font id=x color=chucknorris>", "color", "rgb(192, 0, 0)")]
+    [InlineData("<ol id=x start=5>", "counter-reset", "list-item 4")]
+    [InlineData("<ol id=x start=-2147483648>", "counter-reset", "list-item -2147483648")]
+    [InlineData("<ol id=x start=x>", "counter-reset", "list-item 0")]
+    [InlineData("<ol><li id=x value=7>", "counter-set", "list-item 7")]
+    [InlineData("<img id=x width=100 height=50>", "aspect-ratio", "auto 100 / 50")]
+    [InlineData("<img id=x width='50%' height=50>", "aspect-ratio", "auto")]
+    [InlineData("<img id=x hspace=3 vspace=4>", "margin-bottom", "4px")]
+    [InlineData("<img id=x hspace=3 vspace=4>", "margin-right", "3px")]
+    [InlineData("<img id=x border=2>", "border-left-style", "solid")]
+    [InlineData("<img id=x align=right>", "margin-left", "0px")]
+    [InlineData("<img id=x align=middle>", "vertical-align", "middle")]
+    [InlineData("<canvas id=x width=100 height=50>", "width", "auto")]
+    [InlineData("<canvas id=x width=100 height=50>", "aspect-ratio", "auto 100 / 50")]
+    [InlineData("<iframe id=x frameborder=0>", "border-left-width", "0px")]
+    [InlineData("<iframe id=x frameborder=no>", "border-left-width", "0px")]
+    [InlineData("<iframe id=x frameborder=1>", "border-left-width", "2px")]
+    [InlineData("<input id=x type=IMAGE width=5>", "width", "5px")]
+    [InlineData("<p id=x align=right>", "text-align", "right")]
+    [InlineData("<div id=x align=center>", "text-align", "-webkit-center")]
+    [InlineData("<svg><a id=x width=5></a></svg>", "width", "auto")]
+    [InlineData("<p id=x width=5>", "width", "auto")]
+    public void An_attribute_says(string html, string property, string expected)
+    {
+        var bench = new DocumentBench($"<!doctype html>{html}");
+
+        bench.ValueOf("x", property).Should().Be(expected);
+        bench.Findings.All.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("<body marginheight=5 topmargin=6 id=x>", "margin-bottom", "5px")]
+    [InlineData("<body topmargin=6 id=x>", "margin-top", "6px")]
+    [InlineData("<body leftmargin=6 id=x>", "margin-right", "6px")]
+    [InlineData("<body leftmargin=x id=x>", "margin-right", "8px")]
+    [InlineData("<body bgcolor=#eee id=x>", "background-color", "rgb(238, 238, 238)")]
+    [InlineData("<body text=navy id=x>", "color", "rgb(0, 0, 128)")]
+    [InlineData("<body link=green><a href=y id=x>", "color", "rgb(0, 128, 0)")]
+    [InlineData("<body link=green><a id=x>", "color", "rgb(0, 0, 0)")]
+    [InlineData("<body link=green><a href=y id=x style='color: red'>", "color", "rgb(255, 0, 0)")]
+    [InlineData("<body link=transparent><a href=y id=x>", "color", "rgb(0, 0, 238)")]
+    public void The_body_says_for_the_document(string html, string property, string expected) =>
+        new DocumentBench($"<!doctype html>{html}").ValueOf("x", property).Should().Be(expected);
+
+    [Theory]
+    [InlineData("table { width: 1px }", "1px")]
+    [InlineData(":where(table) { width: 1px }", "1px")]
+    [InlineData("@layer a { table { width: 1px } }", "1px")]
+    [InlineData("table { width: revert-layer }", "600px")]
+    [InlineData("table { width: revert }", "auto")]
+    [InlineData("table { height: 1px }", "600px")]
+    public void A_stylesheet_wins_over_attributes(string css, string expected) =>
+        new DocumentBench($"<!doctype html><style>{css}</style><table id=x width=600>").ValueOf("x", "width").Should().Be(expected);
+}

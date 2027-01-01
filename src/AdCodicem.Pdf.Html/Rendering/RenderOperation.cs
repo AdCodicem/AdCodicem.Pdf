@@ -6,6 +6,7 @@ using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Parsing;
 using AdCodicem.Pdf.Html.Resources;
+using AdCodicem.Pdf.Html.Style;
 using AdCodicem.Pdf.IO;
 using AngleSharp.Dom;
 
@@ -25,6 +26,14 @@ internal sealed class RenderOperation : IDisposable
     private readonly LimitGuard _guard;
     private readonly ResourceLoader _resources;
     private readonly StylesheetReader _stylesheets;
+    private readonly CssFindingReport _report;
+    private readonly StylePage _page;
+
+    /// <summary>The stylesheets of the options, then those of the document or of the head of its sections.</summary>
+    private readonly CssRuleSet _sheets = new(new CssLayers());
+
+    /// <summary>The rules of <see cref="_sheets"/>, which hold for each section, and what reads the attributes of them all. Null until these are read.</summary>
+    private (DocumentRules Rules, StyleAttributes Attributes)? _common;
     private OperationMonitor _monitor;
 
     /// <summary>Where the document's addresses start, which is said once: by the document, or by the head of one given in sections. Null until that is read.</summary>
@@ -36,7 +45,12 @@ internal sealed class RenderOperation : IDisposable
         _findings = new RenderFindings(options.FindingCapacity);
         _guard = new LimitGuard(options, _findings);
         _resources = new ResourceLoader(options.Resources, _guard, _findings);
-        _stylesheets = new StylesheetReader(_resources, _guard, _findings, new CssConditions(new CssMediaQueries(CssMedia.Of(options)), new UnwrittenCssSupport(_guard.Limits.MaxSelectorDepth)));
+        _stylesheets = new StylesheetReader(_resources, _guard, _findings, new CssConditions(new CssMediaQueries(CssMedia.Of(options)), new DeclaredCssSupport(_guard.Limits.MaxSelectorDepth)));
+        _report = new CssFindingReport(_findings, _guard);
+        _page = new StylePage(
+            new RegisteredFontMeasures(fonts),
+            (options.PageSize.Width - options.Margins.Left - options.Margins.Right) * CssMedia.PixelsPerPoint,
+            (options.PageSize.Height - options.Margins.Top - options.Margins.Bottom) * CssMedia.PixelsPerPoint);
         _monitor = new OperationMonitor(progress, cancellationToken);
     }
 
@@ -49,17 +63,16 @@ internal sealed class RenderOperation : IDisposable
         var pages = new PageFlow(document, _options, _cancellationToken);
         _monitor.Start(PdfProgressStage.LayingOut, -1);
 
-        using (var rules = new CssRuleSet(new CssLayers()))
-        {
-            await ReadStylesheetsAsync(rules).ConfigureAwait(false);
-        }
+        await ReadStylesheetsAsync(_sheets).ConfigureAwait(false);
 
+        // Those of the document count apart.
+        _sheets.Length = 0;
         var parts = new DocumentReader(_guard).ReadAsync(source, _cancellationToken).GetAsyncEnumerator(_cancellationToken);
 
         await using (parts.ConfigureAwait(false))
         {
             // A part is held by nothing here, where the variable of a foreach would keep it while the next is read.
-            while (await parts.MoveNextAsync().ConfigureAwait(false) && await LayOutNextAsync(parts, pages).ConfigureAwait(false))
+            while (await parts.MoveNextAsync().ConfigureAwait(false) && await LayOutNextAsync(parts, pages, source is HtmlSections).ConfigureAwait(false))
             {
             }
         }
@@ -75,7 +88,11 @@ internal sealed class RenderOperation : IDisposable
     }
 
     /// <inheritdoc/>
-    public void Dispose() => _stylesheets.Dispose();
+    public void Dispose()
+    {
+        _sheets.Dispose();
+        _stylesheets.Dispose();
+    }
 
     /// <summary>Reads the stylesheets of the options, which go before those of every document.</summary>
     private async ValueTask ReadStylesheetsAsync(CssRuleSet rules)
@@ -100,9 +117,8 @@ internal sealed class RenderOperation : IDisposable
     }
 
     /// <summary>Reads the stylesheets a part of the document names or has, in their order.</summary>
-    private async ValueTask ReadStylesheetsAsync(DocumentPart part, CssRuleSet rules)
+    private async ValueTask ReadStylesheetsAsync(DocumentPart part, StyleElements styles, CssRuleSet rules)
     {
-        var styles = StyleElements.Of(part.Nodes);
         _start ??= styles.Base;
 
         foreach (var element in styles.Stylesheets)
@@ -129,23 +145,66 @@ internal sealed class RenderOperation : IDisposable
         }
     }
 
-    /// <summary>Lays out the part of the document its reader is at, which no caller sees.</summary>
-    /// <returns>Whether there was room for it all, under <see cref="PdfRenderLimits.MaxPages"/>.</returns>
-    private async ValueTask<bool> LayOutNextAsync(IAsyncEnumerator<DocumentPart> parts, PageFlow pages)
+    /// <summary>Reads the rules a part of the document has: those of the first hold for the sections that come after it, which may have their own.</summary>
+    private async ValueTask<DocumentRules> ReadRulesAsync(DocumentPart part, bool hasSections)
     {
-        var part = parts.Current;
+        var styles = StyleElements.Of(part.Nodes);
 
-        // No layout reads the rules yet: they are read for what they ask for and for what is said of them.
-        using (var rules = new CssRuleSet(new CssLayers()))
+        if (_common is not { Rules: var common })
         {
-            await ReadStylesheetsAsync(part, rules).ConfigureAwait(false);
+            await ReadStylesheetsAsync(part, styles, _sheets).ConfigureAwait(false);
+            var isQuirky = part.Document.CompatMode == "BackCompat";
+            common = new DocumentRules(new CssNames(), isQuirky, _sheets, _guard.Limits.MaxSelectorDepth, _report, _cancellationToken);
+            _common = (common, new StyleAttributes(isQuirky, _report));
+
+            if (hasSections)
+            {
+                _stylesheets.KeepLoaded();
+            }
+            else
+            {
+                Dispose();
+            }
+
+            return common;
         }
 
+        if (styles.Stylesheets.Count == 0)
+        {
+            return common;
+        }
+
+        using var sheets = _sheets.Copy();
+        await ReadStylesheetsAsync(part, styles, sheets).ConfigureAwait(false);
+        var rules = common.With(sheets, _cancellationToken);
         _stylesheets.EndPart();
+        return rules;
+    }
+
+    /// <summary>Gives the walk through a part of the document, which styles its elements as it comes to them.</summary>
+    private ContentWalk WalkThrough(DocumentPart part, DocumentRules rules)
+    {
+        var tree = ElementTree.Read(part.Document, rules.Names);
+        var styles = new DocumentStyles(tree, rules, _common!.Value.Attributes, Locate, part.Source, new StyleEnvironment(_guard, _report), _page);
+        return new ContentWalk(part, tree, styles);
+
+        CssSource Locate(int element)
+        {
+            var location = part.LocationOf(tree[element].Source);
+            return new CssSource(location.Source, location.Line, location.Column);
+        }
+    }
+
+    /// <summary>Lays out the part of the document its reader is at, which no caller sees.</summary>
+    /// <returns>Whether there was room for it all, under <see cref="PdfRenderLimits.MaxPages"/>.</returns>
+    private async ValueTask<bool> LayOutNextAsync(IAsyncEnumerator<DocumentPart> parts, PageFlow pages, bool hasSections)
+    {
+        var part = parts.Current;
+        var rules = await ReadRulesAsync(part, hasSections).ConfigureAwait(false);
 
         // Its own, since it holds nodes.
         var lines = new LineFlow(pages, _fonts, _options);
-        var walk = new ContentWalk(part.Nodes);
+        var walk = WalkThrough(part, rules);
         var (walked, reported, isTooDeep) = (0, pages.Count, false);
 
         while (walk.MoveNext())
@@ -189,6 +248,7 @@ internal sealed class RenderOperation : IDisposable
             return false;
         }
 
+        rules.EndPart();
         return true;
     }
 

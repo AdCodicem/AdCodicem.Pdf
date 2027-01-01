@@ -8,6 +8,11 @@ compute <questions.json>  the questions are [{"html": ..., "declarations": [...]
                           each text of declarations, set as the style of the element whose id is "subject", what the properties it
                           changes compute to, or null where it takes none of the declarations
 
+cascade <questions.json>  the questions are [{"html": ..., "properties": [...]}]; the answer is for each page {"styles": [...], "elements": [...]}:
+                          what each different style computes to when the page is printed, nothing of it being displayed so that lengths
+                          are not those of boxes, and for each element the places among them of its own style, of that of its ::before
+                          and of that of its ::after, or null where it has none
+
 Nothing is fetched: every request is aborted, and the scripts of a page do not run.
 """
 
@@ -55,6 +60,29 @@ COMPUTE = """({declarations, properties}) => {
 }"""
 
 
+CASCADE = """properties => {
+    document.documentElement.style.setProperty('display', 'none', 'important');
+    const styles = [];
+    const places = new Map();
+    const place = style => {
+        const values = properties.map(name => style.getPropertyValue(name));
+        const key = JSON.stringify(values);
+        if (!places.has(key)) {
+            places.set(key, styles.length);
+            styles.push(Object.fromEntries(properties.map((name, index) => [name, values[index]]).filter(([, value]) => value !== '')));
+        }
+        return places.get(key);
+    };
+    const part = (element, name) => {
+        const style = getComputedStyle(element, name);
+        return style.content === 'none' || style.content === 'normal' ? null : place(style);
+    };
+    const elements = [...document.querySelectorAll('*')].map(element =>
+        [place(getComputedStyle(element)), part(element, '::before'), part(element, '::after')]);
+    return {styles, elements};
+}"""
+
+
 def select(browser, questions):
     context = browser.new_context(java_script_enabled=False, offline=True)
     context.route("**/*", lambda route: route.abort())
@@ -83,9 +111,24 @@ def compute(browser, questions):
     return answers
 
 
+def cascade(browser, questions):
+    context = browser.new_context(java_script_enabled=False, offline=True, viewport={"width": 800, "height": 1000})
+    context.route("**/*", lambda route: route.abort())
+    answers = []
+
+    for question in questions:
+        page = context.new_page()
+        page.emulate_media(media="print")
+        page.set_content(question["html"])
+        answers.append(page.evaluate(CASCADE, question["properties"]))
+        page.close()
+
+    return answers
+
+
 def main():
     command, path = sys.argv[1:]
-    actions = {"select": select, "compute": compute}
+    actions = {"select": select, "compute": compute, "cascade": cascade}
 
     with open(path, encoding="utf-8") as file:
         questions = json.load(file)

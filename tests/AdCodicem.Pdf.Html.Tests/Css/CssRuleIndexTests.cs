@@ -15,7 +15,7 @@ public class CssRuleIndexTests
         [
             "b", "p", "#Id", ".One", ".two", ".Two", "[title]", "*", "#other, .other, i, [other], div *", ":lang(fr)", ".ONE", "P.two[title]:not(b)", "#ID", "[Title=x]", "[TITLE]",
         ];
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
 
         for (var rule = 0; rule < selectors.Length; rule++)
         {
@@ -34,7 +34,7 @@ public class CssRuleIndexTests
     public void An_element_of_svg_has_the_rules_of_its_name_as_it_is_written_and_of_its_attributes(string doctype)
     {
         var bed = new SelectorBed(doctype + "<svg><linearGradient xlink:href=x viewBox=y>");
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         string[] selectors = ["linearGradient", "lineargradient", "[viewBox]", "[viewbox]", "[href]", "[*|href]"];
 
         for (var rule = 0; rule < selectors.Length; rule++)
@@ -52,7 +52,7 @@ public class CssRuleIndexTests
     public void Rules_read_one_after_the_other_take_memory_in_proportion()
     {
         var bed = new SelectorBed("<p>");
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         var allocated = 0L;
 
         for (var rule = 0; rule < 5_000; rule++)
@@ -70,7 +70,7 @@ public class CssRuleIndexTests
     public void A_match_says_how_specific_it_is_and_the_part_it_is_of()
     {
         var bed = new SelectorBed("<p class=a>");
-        var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+        var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
         bed.Parse("p.a::before, body p")!.ForEach(selector => index.Add(selector, 4));
         var matches = new List<CssMatch>();
 

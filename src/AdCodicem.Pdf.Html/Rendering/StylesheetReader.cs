@@ -22,6 +22,9 @@ internal sealed class StylesheetReader : ICssReport, IDisposable
     /// <summary>The stylesheets loaded, by their address and the encoding they are decoded with, which what names them may decide.</summary>
     private readonly Dictionary<(string Address, string Encoding), Parsed> _trees = [];
 
+    /// <summary>Those of them that the rules every section has were read from, which are in use to the end.</summary>
+    private readonly Dictionary<(string Address, string Encoding), Parsed> _common = [];
+
     /// <summary>How long those of <see cref="_trees"/> are together.</summary>
     private long _held;
 
@@ -37,7 +40,7 @@ internal sealed class StylesheetReader : ICssReport, IDisposable
         (_resources, _guard, _findings, _conditions) = (resources, guard, findings, conditions);
 
     /// <summary>Gets how many stylesheets are held, to be read again where they are named again.</summary>
-    internal int Held => _trees.Count;
+    internal int Held => _common.Count + _trees.Count;
 
     /// <summary>Gives whether what a <c>media</c> attribute conditions applies.</summary>
     /// <param name="media">The attribute; null where there is none, which conditions nothing.</param>
@@ -94,15 +97,28 @@ internal sealed class StylesheetReader : ICssReport, IDisposable
         }
     }
 
+    /// <summary>Keeps the stylesheets loaded so far to the end of the render: rules read from them are in use as long.</summary>
+    public void KeepLoaded()
+    {
+        foreach (var (key, sheet) in _trees)
+        {
+            _common.Add(key, sheet);
+        }
+
+        _trees.Clear();
+        _held = 0;
+    }
+
     /// <summary>
-    /// Gives back the stylesheets loaded where they are longer together than those of a set of rules may be: each section of a document may name others. Call it
+    /// Gives back the stylesheets loaded since <see cref="KeepLoaded"/> where they are longer together than those of a set of rules may be: each section of a document may name others. Call it
     /// when no set of rules read from them is in use.
     /// </summary>
     public void EndPart()
     {
         if (_held > _guard.Limits.MaxTotalStylesheetLength)
         {
-            Dispose();
+            GiveBack(_trees);
+            _held = 0;
         }
     }
 
@@ -113,13 +129,19 @@ internal sealed class StylesheetReader : ICssReport, IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        foreach (var sheet in _trees.Values)
+        GiveBack(_trees);
+        GiveBack(_common);
+        _held = 0;
+    }
+
+    private static void GiveBack(Dictionary<(string Address, string Encoding), Parsed> trees)
+    {
+        foreach (var sheet in trees.Values)
         {
             sheet.Tree.Dispose();
         }
 
-        _trees.Clear();
-        _held = 0;
+        trees.Clear();
     }
 
     private async ValueTask ReadAsync(Parsed parsed, ResourceAddress address, CssRuleSet rules, CancellationToken cancellationToken)
@@ -191,7 +213,7 @@ internal sealed class StylesheetReader : ICssReport, IDisposable
     {
         var key = (address, CssEncoding.EncodingOf(bytes.Span, documentLabel: encoding).WebName);
 
-        var isHeld = _trees.TryGetValue(key, out var parsed);
+        var isHeld = _common.TryGetValue(key, out var parsed) || _trees.TryGetValue(key, out parsed);
 
         if (!HasRoom($"The stylesheet {name}", bytes.Length, rules, location))
         {

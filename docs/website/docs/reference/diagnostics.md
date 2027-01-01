@@ -284,15 +284,15 @@ will.
 ### Codes a stylesheet reports
 
 What a stylesheet or a `style` attribute has that is no CSS, or none the engine reads, is dropped as a browser drops it. Each is
-reported at the line and the column of the source it starts at. A render reports the first two; nothing reports the last two yet, the
-selectors of rules not being read: the HTML engine is in progress.
+reported at the line and the column of the source it starts at, and what a `style` attribute has at the first element with that text, once
+as a rule: a document with many of them may have it told again further on.
 
 | Code | Raised when |
 |---|---|
 | `css.syntax-error` | A rule or a declaration does not read as one, or a `style` attribute has a rule: it was dropped, and what is around it applies. Information ([`CssSyntaxError`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssSyntaxError)) |
-| `css.at-rule-unsupported` | A stylesheet has an at-rule this version does not apply, such as `@container`; it is left out with the rules it has. Warning ([`CssAtRuleUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssAtRuleUnsupported)) |
+| `css.at-rule-unsupported` | A stylesheet has an at-rule this version does not apply, such as `@container`, or an `@property` that is not valid; it is left out with the rules it has. Warning ([`CssAtRuleUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssAtRuleUnsupported)) |
 | `css.selector-unsupported` | A selector asks for what the engine does not support: it matches nothing, or takes with it its rule, or its place alone in an `:is()` or a `:where()`. Warning ([`CssSelectorUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssSelectorUnsupported)) |
-| `limit.selector-cost` | Matching the selectors of a document took more steps than `PdfRenderLimits.MaxSelectorMatchingSteps` allows: some rules do not apply to the elements left. Warning, once ([`LimitSelectorCost`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitSelectorCost)) |
+| `limit.selector-cost` | Matching the selectors of a document took more steps than `PdfRenderLimits.MaxSelectorMatchingSteps` allows: some rules do not apply to the elements left. Warning, once for a document, or for each section ([`LimitSelectorCost`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitSelectorCost)) |
 | `limit.selector-depth` | Selectors are within each other, or rules nested in each other, deeper than `PdfRenderLimits.MaxSelectorDepth` allows: what is deeper is left out. Warning ([`LimitSelectorDepth`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_LimitSelectorDepth)) |
 | `css.property-unsupported` | A declaration sets a property the engine does not have; it has no effect. Warning ([`CssPropertyUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssPropertyUnsupported)) |
 | `css.value-unsupported` | A declaration gives a property a value it does not take; it has no effect. Warning ([`CssValueUnsupported`](api/AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode.md#AdCodicem_Pdf_Diagnostics_PdfDiagnosticCode_CssValueUnsupported)) |

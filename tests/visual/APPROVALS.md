@@ -19,11 +19,13 @@ A reference is written on request only, and reviewed as code is:
 
 ## invoice-fr
 
-Two pages where Chromium makes one, whole and in the order of the source. The engine draws text alone so far (M12.1, slice 1): no style of the document is
-read, so its fonts, colors, margins and frames are missing, its columns follow one another, and each cell of its table is a line. The footer comes at the end of
-the text rather than at the foot of the page.
+One page, as Chromium makes, whole and in the order of the source, in the fonts and at the sizes its stylesheet gives. The engine draws text alone so far (M12.1): the
+frames, the lines and the backgrounds are missing, its columns follow one another, and each cell of its table is a line, until the layout has them. No space is left
+between blocks, no text is turned into capitals or spaced out, and the footer comes at the end of the text rather than at the foot of the page. The text is black: the
+head of the table is white on a background that is not drawn yet, and would not be seen.
 
 ## report-fr
 
-Three pages where Chromium makes four, and the same text in the same order. What is said of `invoice-fr` holds here: no style, no table, no space between paragraphs,
-and no page begun where the style asks for one. Lines break elsewhere than in Chromium's, the text being wider at the size HTML starts from.
+Three pages where Chromium makes four, and the same text in the same order, in the fonts and at the sizes of its stylesheet, so that most of its lines break where
+Chromium's do. What is said of `invoice-fr` holds here: no color, no frame, no table, no column in the annex, and no space between lines and paragraphs but that of the font, which
+is why it is shorter. No page begins where the style asks for one.

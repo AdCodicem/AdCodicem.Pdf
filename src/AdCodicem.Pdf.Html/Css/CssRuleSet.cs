@@ -23,6 +23,28 @@ internal sealed class CssRuleSet(CssLayers layers) : IDisposable
     /// <param name="tree">The stylesheet.</param>
     internal void Keep(CssSyntaxTree tree) => _trees.Add(tree);
 
+    /// <summary>
+    /// Gives a set that starts with these rules, for a section of the document to have its own after them: what it adds is not in this one, neither its rules nor
+    /// its layers, nor does it count how long these are. This one keeps its stylesheets, and is disposed of after it.
+    /// </summary>
+    /// <returns>The set.</returns>
+    internal CssRuleSet Copy()
+    {
+        var copy = new CssRuleSet(layers.Copy(out var copies));
+
+        foreach (var rule in Styles)
+        {
+            copy.Styles.Add(rule with { Layer = copies[rule.Layer] });
+        }
+
+        foreach (var rule in Descriptors)
+        {
+            copy.Descriptors.Add(rule with { Layer = copies[rule.Layer] });
+        }
+
+        return copy;
+    }
+
     /// <inheritdoc/>
     public void Dispose()
     {

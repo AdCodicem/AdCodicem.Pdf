@@ -58,6 +58,29 @@ internal ref struct CssComponentValues
         return _position > start;
     }
 
+    /// <summary>Reads an address or the name of a namespace, a text or <c>url()</c>, and passes over it.</summary>
+    /// <returns>What it is; null where the next value is none.</returns>
+    internal string? PassAddress()
+    {
+        var asked = this;
+
+        if (Kind == CssTokenKind.Function && Tokens.ValueIsKeyword(Current, "url"))
+        {
+            // Modifiers may follow the text (CSS Values 4, section 4.5): none is known.
+            asked = Inside;
+            asked.PassWhiteSpace();
+        }
+
+        if (asked.Kind != CssTokenKind.String && !(asked.Kind == CssTokenKind.Url && asked.Position == Position))
+        {
+            return null;
+        }
+
+        Pass();
+
+        return Tokens.ValueOf(asked.Current);
+    }
+
     /// <summary>
     /// Reads the values to the next comma that is in no block, and passes over that comma (section 5.4.10): while something remains, a
     /// list has one more group.

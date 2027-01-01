@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Html.Css;
 internal sealed record CssMedia(double Width, double Height, double Resolution)
 {
     /// <summary>The CSS pixels of a point: 96 to the inch against 72.</summary>
-    private const double PixelsPerPoint = 96.0 / 72;
+    internal const double PixelsPerPoint = 96.0 / 72;
 
     /// <summary>Gives the pages of a render.</summary>
     /// <param name="options">Its options.</param>

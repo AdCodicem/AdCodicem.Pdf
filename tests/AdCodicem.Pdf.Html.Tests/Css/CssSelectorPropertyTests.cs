@@ -26,7 +26,7 @@ public class CssSelectorPropertyTests
             var bed = new SelectorBed("<body>" + html);
             var list = bed.Parse(selector.ToString())!;
             var matcher = bed.Matcher();
-            var index = new CssRuleIndex(bed.Selectors, bed.Tree);
+            var index = new CssRuleIndex(bed.Selectors, bed.Tree.IsQuirky);
             index.Add(list[0], 7);
             var oracle = new Oracle(bed.Tree);
             var matches = new List<CssMatch>();

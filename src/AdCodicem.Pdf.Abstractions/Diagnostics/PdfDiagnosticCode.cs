@@ -1405,8 +1405,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode CssSyntaxError = Known(PdfDiagnosticCodes.CssSyntaxError);
 
     /// <summary>
-    /// A stylesheet has an at-rule this version does not apply, such as <c>@container</c> or <c>@scope</c>: it is left out, with the rules it has. Warning, at the
-    /// line and the column it starts at.
+    /// A stylesheet has an at-rule this version does not apply, such as <c>@container</c> or <c>@scope</c>, or an <c>@property</c> that lacks a descriptor or has one
+    /// that is not valid: it is left out, with the rules it has. Warning, at the line and the column it starts at.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode CssAtRuleUnsupported = Known(PdfDiagnosticCodes.CssAtRuleUnsupported);
@@ -1428,7 +1428,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// Matching the selectors of a document took more steps than the guard allows, <see cref="Html.PdfRenderLimits.MaxSelectorMatchingSteps"/>,
-    /// which the message names and which says what does not match from there on: some rules do not apply to the elements left. Warning, once.
+    /// which the message names and which says what does not match from there on: some rules do not apply to the elements left. Warning, once for a
+    /// document, or for each section of one.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitSelectorCost = Known(PdfDiagnosticCodes.LimitSelectorCost);

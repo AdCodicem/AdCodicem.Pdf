@@ -1,5 +1,7 @@
+using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Style;
 using AdCodicem.Pdf.Html.Tests.Style;
+using AngleSharp.Dom;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
@@ -37,6 +39,116 @@ public class ChromiumComputedStyleRefereeTests(ChromiumRefereeContainer referee,
         differences.Should().BeEmpty();
     }
 
+    /// <summary>The three sources of the corpus the milestone is accepted on have, on paper, the styles Chromium gives every element of them.</summary>
+    [Fact]
+    public Task Reference_sources_cascade_as_chromium_computes() => CompareAsync(
+        ["invoice-fr", "report-fr", "contract-fr"], name => File.ReadAllText(Path.Combine(Corpus.Root, "sources", $"{name}.html")));
+
+    /// <summary>Documents written for a framework have, with its stylesheet, the styles Chromium gives them.</summary>
+    [Fact]
+    public Task Framework_stylesheets_cascade_as_chromium_computes() => CompareAsync(
+        ["bootstrap", "normalize", "tailwind"],
+        name => name switch
+        {
+            "bootstrap" => Read(Path.Combine("cascade", "bootstrap.html")).Replace("/* the stylesheet */", Framework("bootstrap/bootstrap.css"), StringComparison.Ordinal),
+            "normalize" => $"<!doctype html><style>{Framework("normalize.css/normalize.css")}</style>{File.ReadAllText(Path.Combine(Corpus.Root, "sources", "report-fr.html"))}",
+            _ => $"<!doctype html><style>{Framework("tailwindcss/invoice.css")}</style>{Framework("tailwindcss/invoice.html")}",
+        });
+
+    /// <summary>
+    /// Pages that hold what the sources of the corpus do not: layers, whose order importance turns round, and keywords that go back to them; the attributes of
+    /// tables and fonts that mail has; a page in quirks mode; the size of code; <c>::before</c> and <c>::after</c>.
+    /// </summary>
+    [Fact]
+    public Task Pages_cascade_as_chromium_computes() => CompareAsync(
+        ["layers", "attributes", "quirks", "code", "parts"], name => Read(Path.Combine("cascade", $"{name}.html")));
+
+    private async Task CompareAsync(string[] names, Func<string, string> read)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var pages = Array.ConvertAll(names, name => new ChromiumPage(read(name), [.. Longhands.Select(property => property.Name)]));
+        var answers = await new ChromiumReferee(referee, output).CascadeAsync(pages);
+        var differences = names.Zip(pages, answers).SelectMany(one => Differences(one.First, one.Second.Html, one.Third)).ToList();
+
+        string.Join('\n', differences).Should().BeEmpty();
+    }
+
+    /// <summary>Gives, for each property of an element the engine and Chromium differ on, what each says, once for the elements both give the same styles.</summary>
+    private static IEnumerable<string> Differences(string name, string html, ChromiumCascade answer)
+    {
+        var document = new DocumentBench(html);
+        var bench = new StyleBench();
+        var seen = new HashSet<(ComputedStyle Ours, int Theirs)>();
+        answer.Elements.Should().HaveCount(document.Count);
+
+        for (var element = 0; element < document.Count; element++)
+        {
+            foreach (var (place, part) in new[] { (0, CssPseudoElement.None), (1, CssPseudoElement.Before), (2, CssPseudoElement.After) })
+            {
+                var (ours, theirs) = (document[element, part], answer.Elements[element][place]);
+                var what = $"{name}, {Describe(document.Tree[element].Source)}{(part == CssPseudoElement.None ? "" : $"::{part}")}";
+
+                if (ours is null || theirs is null)
+                {
+                    if (ours is not null || theirs is not null)
+                    {
+                        yield return $"{what}\t{(ours is null ? "not there here" : "not there in Chromium")}";
+                    }
+
+                    continue;
+                }
+
+                if (!seen.Add((ours, theirs.Value)))
+                {
+                    continue;
+                }
+
+                var parent = part != CssPseudoElement.None ? document[element]! : document.Tree[element].Parent is >= 0 and var above ? document[above]! : bench.Resolve("");
+
+                foreach (var property in Longhands)
+                {
+                    // Nothing of the page is displayed for Chromium to answer.
+                    if (!(element == 0 && property.Id == PropertyId.Display)
+                        && answer.Styles[theirs.Value].TryGetValue(property.Name, out var text)
+                        && !IsOfChromium(document.Tree[element].Source.LocalName, property.Id, $"{ours[property.Id]}", text)
+                        && !ComputedValues.AreSame(bench, property, ours, parent, text))
+                    {
+                        yield return $"{what}\t{property.Name}\t{ours[property.Id]} here, {text} in Chromium";
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Says whether a difference is one of Chromium with the standards, or of what it writes of a style rather than of the style.</summary>
+    private static bool IsOfChromium(string element, PropertyId property, string ours, string theirs) => property switch
+    {
+        // It gives the font it has for what is no family of its own, and the least size a box that is not displayed comes to.
+        PropertyId.FontFamily => ours == "serif" && theirs == "\"Times New Roman\"",
+        PropertyId.MinWidth or PropertyId.MinHeight => ours == "auto" && theirs == "0px",
+
+        // It does not say that a list counts its items, nor have match-parent, which an item has (HTML, section 15.3.7).
+        PropertyId.CounterReset or PropertyId.CounterSet or PropertyId.CounterIncrement => ours.StartsWith("list-item ", StringComparison.Ordinal) && theirs == "none",
+        PropertyId.TextAlign => ours is "left" or "right" && theirs == "start",
+
+        // It gives the text of an attribute, and cuts images to their box, as CSS Overflow 4 begins to say.
+        PropertyId.Content => ours.StartsWith("attr(", StringComparison.Ordinal),
+        PropertyId.OverflowX or PropertyId.OverflowY => element is "img" or "iframe" or "video" or "canvas" or "object" or "embed" && theirs == "clip",
+
+        // -webkit-box, which the declared level does not have: what it holds is laid out as in a block.
+        PropertyId.Display => ours == "block" && theirs == "flow-root",
+
+        // Its own stylesheet keeps the rows that are repeated in one piece.
+        PropertyId.BreakInside => element is "thead" or "tfoot" && theirs == "avoid",
+
+        // The functions of CSS Color 4 are not in the declared level yet: what an earlier declaration says stays.
+        _ => theirs.Contains("oklch(", StringComparison.Ordinal) || theirs.Contains("oklab(", StringComparison.Ordinal),
+    };
+
+    private static string Describe(IElement element) =>
+        $"{element.LocalName}{string.Concat(element.Attributes.Select(attribute => $"[{attribute.Name}={attribute.Value}]"))}";
+
     /// <summary>Gives, for each property the engine and Chromium differ on, what each says.</summary>
     private static IEnumerable<string> Differences(string registrations, string declarations, Dictionary<string, string>? answer)
     {
@@ -67,6 +179,8 @@ public class ChromiumComputedStyleRefereeTests(ChromiumRefereeContainer referee,
             }
         }
     }
+
+    private static string Framework(string name) => File.ReadAllText(Path.Combine(Corpus.Root, "sources", "third-party", name));
 
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Referees", "chromium", name));
 }

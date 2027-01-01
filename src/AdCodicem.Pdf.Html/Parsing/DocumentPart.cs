@@ -1,16 +1,23 @@
 using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
 
 namespace AdCodicem.Pdf.Html.Parsing;
 
 /// <summary>A document read, or one of the parts it is read in.</summary>
-/// <param name="Nodes">Its nodes: the <c>html</c> element of a document, or the nodes of a section.</param>
+/// <param name="Document">The document, which a section is in the body of.</param>
 /// <param name="Source">What its places are in (<see cref="HtmlLocation.Source"/>).</param>
 /// <param name="Lines">The lines of the text it was read from.</param>
-/// <param name="Depth">How deep its nodes are, the <c>html</c> element of a document being the first level, and a section in the body of one.</param>
-/// <param name="Lead">How many characters were put before its first, on its first line.</param>
 /// <param name="Encoding">The name of the encoding it was read in, which a stylesheet it names and that says none is read in too.</param>
-internal readonly record struct DocumentPart(INodeList Nodes, string Source, SourceLines Lines, string Encoding, int Depth = 1, int Lead = 0)
+/// <param name="Body">The body a section is in; null for a document.</param>
+/// <param name="Lead">How many characters were put before its first, on its first line.</param>
+internal readonly record struct DocumentPart(IHtmlDocument Document, string Source, SourceLines Lines, string Encoding, IElement? Body = null, int Lead = 0)
 {
+    /// <summary>Gets its nodes: those of a document, its <c>html</c> element among them, or those of a section.</summary>
+    public INodeList Nodes => (Body ?? (INode)Document).ChildNodes;
+
+    /// <summary>Gets how deep its nodes are, the <c>html</c> element of a document being the first level.</summary>
+    public int Depth => Body is null ? 1 : 3;
+
     /// <summary>
     /// Gives the place a node was read at: an element's own; for a text, or an element the parser added, such as the <c>tbody</c> of a table that has none, that of
     /// the element it is in; the start of the part where none was written.

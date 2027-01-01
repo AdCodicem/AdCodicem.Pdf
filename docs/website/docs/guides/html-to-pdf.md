@@ -7,9 +7,9 @@ description: Turn an HTML text, file or stream into a PDF, render a long documen
 
 :::warning In progress
 
-The engine is being built, and its previews follow it. Today it lays out the **text** of a document, in lines that fill its pages, with the fonts and the sizes HTML
-gives headings, emphasis and code. A word wider than the page, such as a long address, runs out of it. Styles, images, tables, lists and links are **not drawn yet**, and stylesheets are read
-for what they import and for what they have that does not read, without being applied yet. The [roadmap](/project/roadmap) says what comes when.
+The engine is being built, and its previews follow it. Today it lays out the **text** of a document, in lines that fill its pages, with the fonts and the sizes its
+stylesheets say, and without what they do not display. A word wider than the page, such as a long address, runs out of it. Margins, borders, backgrounds,
+images, tables, lists and links are **not drawn yet**, and the text is black until backgrounds are: white text on a dark one would not be seen. The [roadmap](/project/roadmap) says what comes when.
 
 :::
 
@@ -44,6 +44,10 @@ A document too long to hold in memory is given in sections, each made, laid out 
 ```csharp
 var source = HtmlSource.FromSections("<html lang=\"en\"><title>Ledger</title>", entries.Select(entry => $"<p>{WebUtility.HtmlEncode(entry.Label)}</p>"));
 ```
+
+The stylesheets of the head hold for every section, and are loaded once: put there what the sections share. Those a
+section has hold for it alone, and cost more than their own length, since the rules of the head are read again with them: give a section a
+stylesheet only where its elements cannot do with classes of the head's.
 
 Encode what you put in a template, as here: it is HTML like any other, and what a person typed can hold markup.
 

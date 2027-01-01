@@ -264,6 +264,37 @@ public class StylesheetReaderTests
         rules.Styles.Should().BeEmpty();
     }
 
+    /// <summary>The rules every section has were read from it: given back, its arrays would be another's while these are read again.</summary>
+    [Fact]
+    public async Task What_every_section_has_is_held_to_the_end_however_long_the_sections_own_are()
+    {
+        var options = PdfRenderOptions.CreateBuilder().Limit(limits => limits.CapTotalStylesheetLength(10)).Build();
+        var findings = new RenderFindings(options.FindingCapacity);
+        var guard = new LimitGuard(options, findings);
+        using var reader = new StylesheetReader(new ResourceLoader(options.Resources, guard, findings), guard, findings, CssRules.Conditions);
+        using var common = new CssRuleSet(new CssLayers());
+        await ReadFileAsync("a.css", common);
+        reader.KeepLoaded();
+
+        foreach (var path in new[] { "b.css", "c.css", "a.css" })
+        {
+            using var section = common.Copy();
+            await ReadFileAsync(path, section);
+            section.Styles.Should().HaveCount(2);
+            (section.Styles[0].Selectors.Tree == section.Styles[1].Selectors.Tree).Should().Be(path == "a.css");
+            reader.EndPart();
+        }
+
+        reader.Held.Should().Be(1);
+        common.Styles.Should().ContainSingle().Which.Selectors.Tree.Count.Should().BePositive();
+        var tree = common.Styles[0].Selectors.Tree;
+        reader.Dispose();
+        tree.Count.Should().Be(0);
+
+        async Task ReadFileAsync(string path, CssRuleSet rules) =>
+            await reader.ReadFileAsync("a{top:0}"u8.ToArray(), path, AddressResolver.Resolve(path, ResourceAddress.Root), rules, TestContext.Current.CancellationToken);
+    }
+
     [Fact]
     public async Task What_is_held_is_given_back_after_a_part_where_it_is_longer_than_allowed()
     {

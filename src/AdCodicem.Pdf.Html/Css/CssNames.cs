@@ -4,7 +4,7 @@ namespace AdCodicem.Pdf.Html.Css;
 /// Gives each name of a document and of its selectors a number, the same for the same characters, so that a selector is matched by
 /// comparing numbers. The numbers count up from <see cref="None"/>, and index arrays.
 /// </summary>
-/// <remarks>The table is one render's, and goes with it.</remarks>
+/// <remarks>The table is one render's, and goes with it. The names a section adds go with the section (<see cref="Forget"/>): a document has as many as it likes.</remarks>
 internal sealed class CssNames
 {
     /// <summary>The number of the empty name, which an element without an id or a namespace has.</summary>
@@ -41,6 +41,18 @@ internal sealed class CssNames
         _names.Add(text);
 
         return number;
+    }
+
+    /// <summary>Forgets the names that came last, whose numbers are given again.</summary>
+    /// <param name="count">How many names are kept, the first.</param>
+    internal void Forget(int count)
+    {
+        for (var number = count; number < _names.Count; number++)
+        {
+            _numbers.Remove(_names[number]);
+        }
+
+        _names.RemoveRange(count, _names.Count - count);
     }
 
     /// <summary>Gives the number of a name with its ASCII letters in lowercase.</summary>

@@ -5,8 +5,8 @@ namespace AdCodicem.Pdf.Html.Css;
 /// element is asked only of those it may match, and of those that ask for none of these.
 /// </summary>
 /// <param name="selectors">The selectors.</param>
-/// <param name="tree">The document.</param>
-internal sealed class CssRuleIndex(CssSelectors selectors, ElementTree tree)
+/// <param name="isQuirky">Whether the documents they are matched in are in quirks mode.</param>
+internal sealed class CssRuleIndex(CssSelectors selectors, bool isQuirky)
 {
     private const int None = -1;
 
@@ -45,7 +45,7 @@ internal sealed class CssRuleIndex(CssSelectors selectors, ElementTree tree)
     }
 
     /// <summary>Gives the rules that match an element or a part of it, once for each of their selectors that does, in no order that says anything.</summary>
-    /// <param name="matcher">The matcher of the document.</param>
+    /// <param name="matcher">The matcher of the document the element is in.</param>
     /// <param name="element">The index of the element.</param>
     /// <param name="matches">Receives the matches, after those it has.</param>
     internal void Match(CssSelectorMatcher matcher, int element, List<CssMatch> matches)
@@ -68,6 +68,7 @@ internal sealed class CssRuleIndex(CssSelectors selectors, ElementTree tree)
 
     private void MatchHere(CssSelectorMatcher matcher, int element, List<CssMatch> matches)
     {
+        var tree = matcher.Tree;
         ref readonly var asked = ref tree[element];
         Match(matcher, First(_ids, asked.Id), element, matches);
         var last = None;
@@ -114,7 +115,7 @@ internal sealed class CssRuleIndex(CssSelectors selectors, ElementTree tree)
     private void Add(ref int[] firsts, in CssSimpleSelector key, int selector, int rule)
     {
         // Ids and classes are in lowercase in quirks mode. A type is under both its names: an element has one of them.
-        var name = tree.IsQuirky ? key.LowercaseName : key.Name;
+        var name = isQuirky ? key.LowercaseName : key.Name;
 
         if (firsts.Length <= Math.Max(key.Name, key.LowercaseName))
         {
@@ -127,7 +128,7 @@ internal sealed class CssRuleIndex(CssSelectors selectors, ElementTree tree)
 
         if (key.Kind == CssSimpleKind.Type && key.LowercaseName != key.Name)
         {
-            Add(ref firsts[tree.IsQuirky ? key.Name : key.LowercaseName], selector, rule);
+            Add(ref firsts[isQuirky ? key.Name : key.LowercaseName], selector, rule);
         }
     }
 

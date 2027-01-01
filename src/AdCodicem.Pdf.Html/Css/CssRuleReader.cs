@@ -115,7 +115,7 @@ internal sealed class CssRuleReader
         var values = _tree.ValueOf(node);
         values.PassWhiteSpace();
 
-        if (node.HasBlock || AddressOf(ref values) is not { } address)
+        if (node.HasBlock || values.PassAddress() is not { } address)
         {
             return Drop(node, UnreadableImport);
         }
@@ -156,27 +156,6 @@ internal sealed class CssRuleReader
 
         var (line, column) = _tree.PositionOf(node);
         return new CssImport(address, layer is null ? _layer : LayerOf(_layer, layer), line, column);
-    }
-
-    /// <summary>Reads the address of a stylesheet or the name of a namespace, a text or <c>url()</c>, and passes over it; null where there is none.</summary>
-    private string? AddressOf(ref CssComponentValues values)
-    {
-        var asked = values;
-
-        if (values.Kind == CssTokenKind.Function && _tree.Tokens.ValueIsKeyword(values.Current, "url"))
-        {
-            // Modifiers may follow the text (CSS Values 4, section 4.5): none is known.
-            asked = values.Inside;
-            asked.PassWhiteSpace();
-        }
-
-        if (asked.Kind != CssTokenKind.String && !(asked.Kind == CssTokenKind.Url && asked.Position == values.Position))
-        {
-            return null;
-        }
-
-        values.Pass();
-        return _tree.Tokens.ValueOf(asked.Current);
     }
 
     /// <summary>Reads a rule that is in no other, and every rule within it.</summary>
@@ -277,7 +256,7 @@ internal sealed class CssRuleReader
                 return null;
 
             case AtRule.Namespace:
-                if (!TryDeclareNamespace(node))
+                if (!_namespaces.TryDeclare(_tree, node, _names))
                 {
                     Drop(node, UnreadableNamespace);
                     return null;
@@ -309,47 +288,6 @@ internal sealed class CssRuleReader
             default:
                 throw new InvalidOperationException($"The kind of at-rule {kind} is not read.");
         }
-    }
-
-    /// <summary>Declares what a <c>@namespace</c> does, over what declared the same prefix before it (CSS Namespaces 3, section 3).</summary>
-    /// <returns>Whether it reads as one.</returns>
-    private bool TryDeclareNamespace(in CssNode node)
-    {
-        var values = _tree.ValueOf(node);
-        values.PassWhiteSpace();
-        string? prefix = null;
-
-        if (values.Kind == CssTokenKind.Ident)
-        {
-            prefix = _tree.Tokens.ValueOf(values.Current);
-            values.Pass();
-            values.PassWhiteSpace();
-        }
-
-        if (node.HasBlock || AddressOf(ref values) is not { } name)
-        {
-            return false;
-        }
-
-        values.PassWhiteSpace();
-
-        if (!values.IsEmpty)
-        {
-            return false;
-        }
-
-        var number = _names.NumberOf(name);
-
-        if (prefix is null)
-        {
-            _namespaces.Default = number;
-        }
-        else
-        {
-            _namespaces.Declare(prefix, number);
-        }
-
-        return true;
     }
 
     /// <summary>Opens a <c>@layer</c>, or names the layers of one that has no block (Cascade 5, section 6.4.4).</summary>

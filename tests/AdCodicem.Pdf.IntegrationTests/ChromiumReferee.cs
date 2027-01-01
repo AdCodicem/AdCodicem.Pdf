@@ -19,6 +19,12 @@ public sealed class ChromiumReferee(ChromiumRefereeContainer container, RefereeO
     public async Task<IReadOnlyList<IReadOnlyList<Dictionary<string, string>?>>> ComputeAsync(IReadOnlyList<ChromiumComputation> questions) =>
         await AskAsync<IReadOnlyList<ChromiumComputation>, Dictionary<string, string>?[][]>("compute", questions).ConfigureAwait(false);
 
+    /// <summary>Has Chromium compute the style of every element of pages as they are printed, in one run.</summary>
+    /// <param name="questions">The pages.</param>
+    /// <returns>What each has.</returns>
+    public async Task<IReadOnlyList<ChromiumCascade>> CascadeAsync(IReadOnlyList<ChromiumPage> questions) =>
+        await AskAsync<IReadOnlyList<ChromiumPage>, ChromiumCascade[]>("cascade", questions).ConfigureAwait(false);
+
     private async Task<TAnswer> AskAsync<TQuestion, TAnswer>(string command, TQuestion questions)
     {
         var path = output.PathOf($"chromium-{Guid.NewGuid():N}.json");
