@@ -21,8 +21,8 @@ dotnet run --project tools/AdCodicem.Pdf.UnicodeTables -- verify
 ```
 
 `source/` holds the files as <https://www.unicode.org/Public/16.0.0/ucd/> gives them, those of its folders `auxiliary`, `emoji` and `extracted` put beside the others, and
-their license, which the root `NOTICE` carries. Those over 1 MB are compressed (`gzip -9n`). Two are read by no generator: `LineBreakTest.txt` and `GraphemeBreakTest.txt`
-are Unicode's own tests, which the tests of `AdCodicem.Pdf.Html` run whole.
+their license, which the root `NOTICE` carries. Those over 1 MB are compressed (`gzip -9n`). Four are read by no generator: `LineBreakTest.txt`, `GraphemeBreakTest.txt`,
+`BidiTest.txt` and `BidiCharacterTest.txt` are Unicode's own tests, which the tests of `AdCodicem.Pdf.Html` run whole.
 
 The files are of the version the runtime implements, **16.0.0** for .NET 11. The generator refuses files of two versions, but for `UnicodeData.txt`, which does not say its own, and `UnicodeScriptTests`
 and `LineBreakDataTests` fail when a runtime gives a character to a code point these files leave unassigned: take the files of its version, all of them, and generate the tables again.

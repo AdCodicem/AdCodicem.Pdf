@@ -1329,12 +1329,14 @@ A message about a stylesheet quotes nothing of it.
 
 ## The analysis of a text
 
-M12.2 opens it: where the lines of a text may end (UAX #14, UAX #29). The text is the document's; nothing draws with this analysis yet.
+M12.2 opens it: where the lines of a text may end (UAX #14, UAX #29), and the order its characters are drawn in (UAX #9). The text is the document's; nothing draws with this analysis yet.
 
 | Threat | Defense | Held by | Fuzzed |
 |---|---|---|---|
 | A text made for a rule to look back or ahead without end: marks, spaces, quotation marks or regional indicators in a row | The characters are read once, in a window of five that holds all a rule asks for, spaces and marks counted in with what they follow (`LineBreaks.Find`); nothing is allocated | `LineBreaksTests` | No |
-| A surrogate without its other half | Read as one character of the class Unicode gives it (`UnicodeText.CodePointAt`) | `LineBreaksTests` | No |
+| Brackets, embeddings or isolates opened without end, or runs of every level in one line | The stacks are those Unicode sets, on the stack of the thread: 125 levels (`BidiLevels.MaxDepth`) and 63 brackets (`BidiLevels.MaxOpenBrackets`), past which it says what is done; isolates are numbered in a buffer as long as the text. No rule reads again what it settled (`BidiLevels`), and the runs of a line are joined once each, not reversed level by level (`BidiLine.LinkRuns`) | `BidiLevelsTests`, `BidiLineTests` | No |
+| A paragraph of millions of characters | Six bytes for each UTF-16 unit, rented and given back (`BidiLevels.Resolve`); one where nothing reads from right to left, none where no character is past U+0590. Those of a line follow its runs, and are kept from one line to the next (`BidiLine`) | `BidiLevelsTests`, `BidiLineTests` | No |
+| A surrogate without its other half | Read as one character of the class Unicode gives it (`UnicodeText.CodePointAt`) | `LineBreaksTests`, `BidiLevelsTests` | No |
 
 ## The command line
 
