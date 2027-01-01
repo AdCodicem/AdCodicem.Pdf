@@ -18,7 +18,7 @@ public partial class PropertyTableTests
     {
         var files = Generator.Generate(Generator.FindRepository(AppContext.BaseDirectory));
 
-        files.Should().HaveCount(4);
+        files.Should().HaveCount(6);
 
         foreach (var (path, text) in files)
         {

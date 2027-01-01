@@ -62,12 +62,23 @@ internal sealed record StyleElements(ResourceAddress Base, IReadOnlyList<IElemen
     /// space before each and quotes around its value, and near it otherwise, on a line that is right where the tag is on one.
     /// </summary>
     /// <param name="element">The element.</param>
-    public static int LengthOfTag(IElement element)
+    public static int LengthOfTag(IElement element) => LengthBefore(element, string.Empty) + 1;
+
+    /// <summary>Gives how many characters the tag that opens an element has before the value of its <c>style</c> attribute, as right as <see cref="LengthOfTag"/> is.</summary>
+    /// <param name="element">The element, which has the attribute.</param>
+    public static int LengthBeforeStyle(IElement element) => LengthBefore(element, "style") + " style='".Length;
+
+    private static int LengthBefore(IElement element, string name)
     {
-        var length = element.LocalName.Length + 2;
+        var length = element.LocalName.Length + 1;
 
         foreach (var attribute in element.Attributes)
         {
+            if (attribute.Name == name)
+            {
+                break;
+            }
+
             length += attribute.Name.Length + (attribute.Value.Length == 0 ? 1 : attribute.Value.Length + 4);
         }
 

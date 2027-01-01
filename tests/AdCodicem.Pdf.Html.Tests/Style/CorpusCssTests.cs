@@ -66,6 +66,60 @@ public class CorpusCssTests
         string.Join(" | ", findings.All.Select(one => Describe(one.Code, lines[one.Line - 1][(one.Column - 1)..])).Distinct().Order(StringComparer.Ordinal)).Should().Be(string.Join(" | ", Expected[stylesheet]));
     }
 
+    [Fact]
+    public async Task Unsupported_css_degrades_and_says_so()
+    {
+        // Its one paragraph has a size of its own, which would hide what a rule gives it.
+        var html = (await File.ReadAllTextAsync(Path.Combine(Sources, "invoice-fr.html"), TestContext.Current.CancellationToken)).Replace("font-size:8.5pt;", string.Empty, StringComparison.Ordinal);
+        var stylesheet = Path.Combine(Sources, "unsupported.css");
+        var lines = await File.ReadAllLinesAsync(stylesheet, TestContext.Current.CancellationToken);
+
+        var plain = await Rendered.Of(HtmlSource.FromText(html), _ => { });
+        var degraded = await Rendered.Of(HtmlSource.FromText(html), options => options.AddStylesheetFile(stylesheet).KeepFindings(10_000));
+
+        var changed = await Rendered.Of(HtmlSource.FromText(html), options => options.AddStylesheet("p { font-size: 40px }"));
+
+        changed.Bytes.Should().NotEqual(plain.Bytes, "what the lines give a paragraph would be seen");
+        plain.Result.Report.IsEmpty.Should().BeTrue();
+        degraded.Bytes.Should().Equal(plain.Bytes, "nothing of it has an effect");
+        degraded.Result.Report.Findings.Should().OnlyContain(finding => finding.Count == 1 && finding.Severity == PdfDiagnosticSeverity.Warning && finding.Location!.Source.EndsWith("unsupported.css"));
+        degraded.Result.Report.Findings.Select(finding => (finding.Location!.Line, finding.Code)).Order().Should().Equal(
+            lines.Index().Skip(1).Select(line => (line.Index + 1, CodeOf(line.Item))), "each line has one thing that is not supported, in the order the table writes them");
+    }
+
+    [Fact]
+    public async Task Unsupported_css_in_the_document_says_where_it_is()
+    {
+        var rendered = await Rendered.Of("<!DOCTYPE html>\n<style>\np { color: red;\n  flow: a }\n</style>\n<p>Text\n<p class=\"a b\" nowrap style='flow: a; hyphens: none;\n float: left top' title=b>Text");
+
+        rendered.Result.Report.Findings.Select(finding => (finding.Code, finding.Location)).Should().Equal(
+            (PdfDiagnosticCode.CssPropertyUnsupported, new HtmlLocation("document", 4, 3)), (PdfDiagnosticCode.CssPropertyUnsupported, new HtmlLocation("document", 7, 30)),
+            (PdfDiagnosticCode.CssValueUnsupported, new HtmlLocation("document", 8, 2)));
+        rendered.Lines().Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Unsupported_css_at_the_start_of_a_section_says_where_it_is()
+    {
+        var rendered = await Rendered.Of(HtmlSource.FromSections("<!DOCTYPE html>", ["<p style='flow: a'>Text", "<p style='flow: b'>Text"]));
+
+        rendered.Result.Report.Findings.Select(finding => finding.Location).Should().Equal(new HtmlLocation("section 1", 1, 11), new HtmlLocation("section 2", 1, 11));
+    }
+
+    /// <summary>An <c>svg</c> has no place of its own, nor has an element the parser made again: what they have is told where they are.</summary>
+    [Theory]
+    [InlineData("<!DOCTYPE html>\n<div>\n<svg viewBox='0 0 10 10' style='flow: a'></svg></div>", 2, 1)]
+    [InlineData("<!DOCTYPE html>\n<p hidden><b style='flow: a'>x</p><p>y", 2, 35)]
+    public async Task Unsupported_css_of_an_element_without_a_place_is_told_where_it_is_in(string html, int line, int column) =>
+        (await Rendered.Of(html)).Result.Report.Findings.Should().ContainSingle().Which.Location.Should().Be(new HtmlLocation("document", line, column));
+
+    private static PdfDiagnosticCode CodeOf(string line) => line switch
+    {
+        ['@', ..] or "p { @apply --m; }" or "p { @contents; }" => PdfDiagnosticCode.CssAtRuleUnsupported,
+        _ when line.EndsWith("{ font-size: 40px }", StringComparison.Ordinal) => PdfDiagnosticCode.CssSelectorUnsupported,
+        _ => PropertyTable.Find(line.AsSpan(4, line.IndexOf(':') - 4)) is null ? PdfDiagnosticCode.CssPropertyUnsupported : PdfDiagnosticCode.CssValueUnsupported,
+    };
+
     private static string Describe(PdfDiagnosticCode code, string line) =>
         line[..line.IndexOfAny(code == PdfDiagnosticCode.CssPropertyUnsupported ? [':'] : [';', '!'])].Trim();
 

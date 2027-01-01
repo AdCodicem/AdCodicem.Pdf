@@ -85,6 +85,7 @@ public class CssRuleReaderTests
     [InlineData("@supports color: red {} @supports {}", "css.syntax-error 1:1", "css.syntax-error 1:25")]
     [InlineData("@layer a b {} @layer 1;", "css.syntax-error 1:1", "css.syntax-error 1:15")]
     [InlineData("@container (width > 1px) { a { top: 0 } } @scope (a) {} @nonsense {}", "css.at-rule-unsupported 1:1", "css.at-rule-unsupported 1:43", "css.at-rule-unsupported 1:57")]
+    [InlineData("@-adcp-a {} @-ADCP-a b; @-adcpa {}", "css.at-rule-unsupported 1:1", "css.at-rule-unsupported 1:13")]
     [InlineData("a {} @namespace url(b); @media print { @namespace url(b); }", "css.syntax-error 1:6", "css.syntax-error 1:40")]
     [InlineData("@font-face {} @keyframes a {} @-webkit-keyframes a {} @-moz-keyframes a {} @-o-keyframes a {} @-ms-viewport {} @-moz-document url() { a { top: 0 } } @media screen { @layer 1 {} }")]
     public void What_is_dropped_or_not_applied_is_reported_where_it_is(string css, params string[] expected)
