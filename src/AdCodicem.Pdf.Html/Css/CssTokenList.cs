@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Html.Css;
 /// The tokens of a text, in order, each that opens a block or a function with the index of what closes it, so that a component value is
 /// passed over in one step and no reader needs to recurse: nesting costs no stack, however deep (CSS Syntax 3, sections 5.5.8 to 5.5.10).
 /// </summary>
-/// <remarks>The array is rented: dispose the list once what it was read for is built.</remarks>
+/// <remarks>The array is rented, and the text let go of with it: dispose the list once what it was read for is built.</remarks>
 internal sealed class CssTokenList : IDisposable
 {
     /// <summary>The least the array has, where the text has as many characters; it doubles from there, and a token has a character or more.</summary>
@@ -15,7 +15,7 @@ internal sealed class CssTokenList : IDisposable
     /// <summary>The most characters a name that CSS itself has: none is as long.</summary>
     internal const int NameLength = 64;
 
-    private readonly string _text;
+    private string _text;
     private CssToken[] _tokens;
 
     private CssTokenList(string text)
@@ -172,6 +172,9 @@ internal sealed class CssTokenList : IDisposable
             ArrayPool<CssToken>.Shared.Return(_tokens);
             _tokens = [];
             Count = 0;
+
+            // The list may still be held, by the task that gave it for one, and the text be of millions of characters.
+            _text = string.Empty;
         }
     }
 
