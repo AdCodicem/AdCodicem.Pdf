@@ -17,10 +17,13 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     conditions answered for paper and their nested rules laid flat ([#1522]), and say what they have that is not supported.
     Beside it, and not applied by a render yet: CSS in tokens, rules and declarations ([#1518]), selectors matched as Chromium matches them, under a guard of their own ([#1519]), and the style of
     an element computed from its declarations, each property of the declared level described once in a data file, with `var()`, `calc()` and `@property` ([#1521]).
+    Of M12.2, what needs no CSS, and no page shows yet: where a line may end, by UAX #14 with what CSS changes of it, never inside a cluster (part of [#1537]); a text of two directions in the order it
+    is drawn in, by UAX #9 (part of [#1538]); and the package `AdCodicem.Pdf.Hyphenation`, which cuts the words of seven languages, and of any other whose patterns are given (part of [#1539]).
   - **The regression threshold** of the visual references (`tests/visual`): rendered at 150 dpi, a pixel differs when a channel is more than 2 of 255 away; at most 0.01 % of the
     pixels of a page may, and no region of them over 3 pixels. A removed word is a region of 136.
   - **Measured**, on the three French sources of the corpus: 20 to 35 ms a document once the code is warm. A hostile document of 32 M characters takes 1 GB and 4 s at the most by its tags, 2.2 GB and 7 s
     by its comments ([#1524]), and 5 GB and 18 s by one word as long, in the layout M12.2 replaces. The values of Bootstrap's stylesheet are read in 1.8 ms and 1.8 MB (`StyleBenchmarks`, a short job).
+    Short jobs too, and with no allocation: 11 to 21 ns a character to find where lines may end, 2 ns to find the direction of French and 16 to 20 ns of Hebrew or Arabic, about half a microsecond to cut a word.
 - **Last milestone closed**: **M11 — Annotations and optional content** (`docs/milestones/M11.md`), on 2027-01-01: its exit criteria ticked, the remote
   rows on `Remote corpus` run 298, green on the closing group's branch at `ba49869a`, before its last commits, with all 263 remote documents, and every issue filed under the
   [M11 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/12) closed. It opened on 2026-12-31. The maintainer settled its public API
@@ -3067,5 +3070,8 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
 [#1525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1525
 [#1535]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1535
+[#1537]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1537
+[#1538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1538
+[#1539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1539
 [#1546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1546
 [#1547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1547
