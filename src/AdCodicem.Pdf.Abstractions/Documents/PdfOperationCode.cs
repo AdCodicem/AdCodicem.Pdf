@@ -1074,7 +1074,7 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     /// <summary>
     /// A page, or a form XObject it draws, was left as it was, though it holds something of a layer removed or flattened: it has an image written in its content
     /// whose end had to be guessed, its data not saying it, and what the layer holds may start or end there. The layers it waits on stay in the document, hidden or shown as they
-    /// were to be for good; what they hold elsewhere is taken out all the same. One entry for each content, which names the first page that draws it.
+    /// were to be for good; what they hold elsewhere is taken out all the same. One entry for each page that is the first to draw one.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode LayerInlineImageGuessed = Known(PdfOperationCodes.LayerInlineImageGuessed);
@@ -1088,15 +1088,16 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
     public static readonly PdfOperationCode LayerContentUnreadable = Known(PdfOperationCodes.LayerContentUnreadable);
 
     /// <summary>
-    /// Text that stays, on the line of text a layer took out, may have moved along the line: the font of the text taken out does not say how wide it is. One entry for
-    /// each content, which names the first page that draws it: look at it.
+    /// Text that stays, on the line of text a layer took out, may have moved along the line: the font of the text taken out does not say how wide it is, or a form has it and takes
+    /// the spacing of its text from what draws it. One entry for
+    /// each page that is the first to draw one: look at it.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode LayerTextPlaceGuessed = Known(PdfOperationCodes.LayerTextPlaceGuessed);
 
     /// <summary>
-    /// Something that stays was clipped to the shape of text a layer took out, and is not any more: more of it shows. One entry for each content, which names the first page that
-    /// draws it: look at it.
+    /// Something that stays was clipped to the shape of text a layer took out, and is not any more: more of it shows. One entry for each page that is the first to
+    /// draw one: look at it.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode LayerClipWidened = Known(PdfOperationCodes.LayerClipWidened);
@@ -1110,10 +1111,18 @@ public readonly partial struct PdfOperationCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A layer taken out holds a part of the marks the library drew on a page: they became part of the page's content, and can no longer be removed or replaced by
-    /// what they are known by. One entry for each content, which names the first page that draws it.
+    /// what they are known by. One entry for each page that is the first to draw one.
     /// </summary>
     [KnownValue]
     public static readonly PdfOperationCode LayerMarksJoined = Known(PdfOperationCodes.LayerMarksJoined);
+
+    /// <summary>
+    /// A layer its own document shows is hidden by the document written, on the screen, on paper or on both: its document does not use its layers for
+    /// this one's intents (<c>/Intent</c>), and the one written does, for those of every document brought together, or for viewing where none says any. One entry for each layer, which names its object and
+    /// its document's part. What is written is not changed, nor what a condition on several layers comes to say compared: show the layer, or flatten the document's layers before it is brought.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfOperationCode LayerMergeConflict = Known(PdfOperationCodes.LayerMergeConflict);
 
     /// <summary>Accepts segments separated by periods, each lowercase letters and digits joined by single hyphens.</summary>
     /// <param name="value">The code as written.</param>

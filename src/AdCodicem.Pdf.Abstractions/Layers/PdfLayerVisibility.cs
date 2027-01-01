@@ -12,7 +12,10 @@ public sealed class PdfLayerVisibility
     private readonly object? _owner;
 
     /// <summary>Whether each node is true, by its table: one table in all, but where the document changed since a condition was read.</summary>
-    private readonly Dictionary<LayerExpressions, List<bool>> _values = [];
+    private readonly Dictionary<LayerExpressions, List<Truth>> _values = [];
+
+    /// <summary>The layers whose intents the configuration does not have: each is shown, and a condition is what it would be without it.</summary>
+    private readonly HashSet<PdfObjectId> _ignored;
 
     /// <summary>Initializes what is shown where some layers are hidden and every other is shown, for what stands in for <see cref="IPdfLayerCollection"/> in a test.</summary>
     /// <param name="hidden">The layers hidden.</param>
@@ -21,6 +24,7 @@ public sealed class PdfLayerVisibility
     {
         ArgumentNullException.ThrowIfNull(hidden);
         _hidden = [];
+        _ignored = [];
 
         foreach (var layer in hidden)
         {
@@ -30,7 +34,23 @@ public sealed class PdfLayerVisibility
     }
 
     /// <summary>Initializes what is shown of the document <paramref name="owner"/> stands for.</summary>
-    internal PdfLayerVisibility(HashSet<PdfObjectId> hidden, object owner) => (_hidden, _owner) = (hidden, owner);
+    internal PdfLayerVisibility(HashSet<PdfObjectId> hidden, HashSet<PdfObjectId> ignored, object owner) => (_hidden, _ignored, _owner) = (hidden, ignored, owner);
+
+    /// <summary>What a node says.</summary>
+    private enum Truth : byte
+    {
+        /// <summary>Nothing: it names only layers whose intents the configuration does not have.</summary>
+        Unsaid,
+
+        /// <summary>It is false.</summary>
+        False,
+
+        /// <summary>It is true.</summary>
+        True,
+    }
+
+    /// <summary>Gets the layers whose intents the configuration does not have, which are shown, and which no condition takes into account.</summary>
+    internal IReadOnlySet<PdfObjectId> Ignored => _ignored;
 
     /// <summary>Tells whether what is in <paramref name="layer"/> alone is shown.</summary>
     /// <param name="layer">A layer of the document.</param>
@@ -73,30 +93,41 @@ public sealed class PdfLayerVisibility
             values.Add(Evaluate(condition.Expressions, node, values));
         }
 
-        return values[condition.Root];
+        return values[condition.Root] != Truth.False;
     }
 
-    private bool Evaluate(LayerExpressions expressions, int node, List<bool> values)
+    private Truth Evaluate(LayerExpressions expressions, int node, List<Truth> values)
     {
         switch (expressions.OperatorOf(node))
         {
             case LayerOperator.Layer:
-                return Shows(expressions.LayerOf(node));
+                var layer = expressions.LayerOf(node);
+                return _ignored.Contains(layer.Id) ? Truth.Unsaid : Of(Shows(layer));
             case LayerOperator.Not:
-                return !values[expressions.OperandsOf(node)[0]];
+                return values[expressions.OperandsOf(node)[0]] is var negated and not Truth.Unsaid ? Of(negated == Truth.False) : Truth.Unsaid;
             case var @operator:
                 // The first operand that says otherwise decides.
-                var isAll = @operator == LayerOperator.All;
+                var usual = Of(@operator == LayerOperator.All);
+                var said = Truth.Unsaid;
 
                 foreach (var operand in expressions.OperandsOf(node))
                 {
-                    if (values[operand] != isAll)
+                    if (values[operand] == Truth.Unsaid)
                     {
-                        return !isAll;
+                        continue;
+                    }
+
+                    said = values[operand];
+
+                    if (said != usual)
+                    {
+                        break;
                     }
                 }
 
-                return isAll;
+                return said;
         }
+
+        static Truth Of(bool isTrue) => isTrue ? Truth.True : Truth.False;
     }
 }

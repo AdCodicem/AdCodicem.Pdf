@@ -1,3 +1,4 @@
+using System.Buffers;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.IO;
 using AdCodicem.Pdf.Objects;
@@ -27,6 +28,8 @@ namespace AdCodicem.Pdf.Content;
 /// </remarks>
 internal ref struct PdfContentEditor : IDisposable
 {
+    private static readonly SearchValues<byte> WhiteSpace = SearchValues.Create("\0\t\n\f\r "u8);
+
     private readonly ReadOnlyMemory<byte> _content;
     private readonly IPdfContentEdit _edit;
     private readonly PdfContentStates _states;
@@ -69,11 +72,11 @@ internal ref struct PdfContentEditor : IDisposable
     /// <summary>Whether what follows depends on what came before otherwise than through the graphics state.</summary>
     private readonly bool IsApart => _isInText || _isPathBegun || _isClip;
 
-    private PdfContentEditor(ReadOnlyMemory<byte> content, IPdfContentEdit edit, PdfDiagnostics diagnostics)
+    private PdfContentEditor(ReadOnlyMemory<byte> content, IPdfContentEdit edit, PdfContentTextState start, PdfDiagnostics diagnostics)
     {
         _content = content;
         _edit = edit;
-        _states = new PdfContentStates(edit);
+        _states = new PdfContentStates(edit, start);
         _segments = new PdfContentSegments(content.Length);
         _reader = new PdfContentReader(content, diagnostics);
     }
@@ -90,10 +93,11 @@ internal ref struct PdfContentEditor : IDisposable
     /// <summary>Edits <paramref name="content"/>, decoded and joined.</summary>
     /// <param name="content">The content: a page's streams as the one sequence they are, or a form's.</param>
     /// <param name="edit">What is to be taken out.</param>
+    /// <param name="start">The text state it starts with.</param>
     /// <param name="diagnostics">Receives what reading the content meets.</param>
-    public static PdfContentEdited Edit(ReadOnlyMemory<byte> content, IPdfContentEdit edit, PdfDiagnostics diagnostics)
+    public static PdfContentEdited Edit(ReadOnlyMemory<byte> content, IPdfContentEdit edit, PdfContentTextState start, PdfDiagnostics diagnostics)
     {
-        using var editor = new PdfContentEditor(content, edit, diagnostics);
+        using var editor = new PdfContentEditor(content, edit, start, diagnostics);
         return editor.Run();
     }
 
@@ -259,7 +263,64 @@ internal ref struct PdfContentEditor : IDisposable
             return;
         }
 
-        _segments.Keep(_reader.Operands.IsEmpty ? _reader.Position : _reader.Operands[0].Start, _reader.End);
+        // Alone: what is between its operands, and what it does not take, was in what is taken out.
+        var operands = _reader.Operands;
+        var name = _reader.Operator;
+        var taken = PdfContentOperators.OperandsOf(name);
+
+        if (operands.Length <= taken && IsPlain(operands))
+        {
+            _segments.Keep(operands.IsEmpty ? _reader.Position : operands[0].Start, _reader.End);
+            return;
+        }
+
+        foreach (var operand in operands.Length > taken ? operands[^taken..] : operands)
+        {
+            switch (operand.Kind)
+            {
+                case PdfContentOperandKind.Integer or PdfContentOperandKind.Real or PdfContentOperandKind.Name:
+                    _segments.Keep(operand.Start, operand.End);
+                    break;
+                case PdfContentOperandKind.Array when name is [(byte)'d']:
+                    WriteDashes((PdfArray)_reader.ToObject(operand));
+                    break;
+            }
+        }
+
+        _segments.Keep(_reader.Position, _reader.End);
+    }
+
+    /// <summary>Tells whether <paramref name="operands"/>, those of the operation read, are numbers and names with nothing but white space after each.</summary>
+    private readonly bool IsPlain(ReadOnlySpan<PdfContentOperand> operands)
+    {
+        for (var i = 0; i < operands.Length; i++)
+        {
+            if (operands[i].Kind is not (PdfContentOperandKind.Integer or PdfContentOperandKind.Real or PdfContentOperandKind.Name)
+                || _content.Span[operands[i].End..(i + 1 < operands.Length ? operands[i + 1].Start : _reader.Position)].ContainsAnyExcept(WhiteSpace))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Writes the lengths <paramref name="dashes"/> has, with nothing else it may hold.</summary>
+    private readonly void WriteDashes(PdfArray dashes)
+    {
+        Span<byte> number = stackalloc byte[PdfReal.MaxFormattedLength];
+        _segments.Write("["u8);
+
+        foreach (var dash in dashes)
+        {
+            if (dash.AsNumber() is { } length)
+            {
+                _segments.Write(number[..(dash is PdfInteger ? ContentNumber.Format(length, number) : PdfReal.Format(length, number))]);
+                _segments.Write(" "u8);
+            }
+        }
+
+        _segments.Write("]"u8);
     }
 
     private void Drop() => _hasChanged = true;
@@ -436,6 +497,9 @@ internal ref struct PdfContentEditor : IDisposable
             _pending = 0;
         }
 
+        // What was measured and what makes up for it are then not under the same scaling.
+        _isPendingGuessed |= _pending != 0 && after.IsScaleInherited != _states.Current.IsScaleInherited;
+
         if (kind is PdfContentOperatorKind.TextBegin or PdfContentOperatorKind.TextEnd || (kind == PdfContentOperatorKind.TextPosition && Places()))
         {
             (_pending, _isPendingGuessed) = (0, false);
@@ -505,7 +569,7 @@ internal ref struct PdfContentEditor : IDisposable
         Drop();
         _tookClip |= _states.Current.Clips;
 
-        if (kind == PdfContentOperatorKind.TextSpacedNextLineShow && _reader.Operands is [.., var word, var character, _])
+        if (kind == PdfContentOperatorKind.TextSpacedNextLineShow && _reader.Operands is [.., var word, var character, _] && PdfContentStates.IsNumber(word) && PdfContentStates.IsNumber(character))
         {
             var content = _content.Span;
             _segments.Write(content[word.Start..word.End]);
@@ -561,7 +625,7 @@ internal ref struct PdfContentEditor : IDisposable
         }
 
         var advance = font.Measure(text.Bytes.Span);
-        _isPendingGuessed |= !advance.IsKnown;
+        _isPendingGuessed |= !_states.Current.Knows(advance);
         _pending += _states.Current.Move(advance);
     }
 

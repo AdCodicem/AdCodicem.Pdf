@@ -75,7 +75,8 @@ internal sealed class SimpleShownFont : ShownFont
 
         for (var code = 0; code < _advances.Length; code++)
         {
-            _advances[code] = metrics.WidthOf((byte)code, codes) / 1000d;
+            // What no glyph is shown for, a viewer shows as its own font has it.
+            _advances[code] = codes.GlyphOf((byte)code) is >= 0 and var glyph ? metrics.WidthOf(glyph) / 1000d : double.NaN;
         }
 
         if (given.GetArray(Differences) is not { } differences)
@@ -95,7 +96,7 @@ internal sealed class SimpleShownFont : ShownFont
                 case PdfName glyph:
                     if (at is >= 0 and < 256)
                     {
-                        _advances[at] = metrics.Glyphs.Names.IndexOf(glyph.Value) is >= 0 and var index ? metrics.WidthOf(index) / 1000d : 0;
+                        _advances[at] = metrics.Glyphs.Names.IndexOf(glyph.Value) is >= 0 and var index ? metrics.WidthOf(index) / 1000d : double.NaN;
                     }
 
                     at++;

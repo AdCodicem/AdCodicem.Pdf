@@ -77,7 +77,7 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
             throw new ArgumentException("The configuration is another document's.", nameof(configuration));
         }
 
-        return new PdfLayerVisibility(source.HiddenFor(@event, context ?? PdfLayerContext.Default), reader.Owner);
+        return source.VisibilityFor(@event, context ?? PdfLayerContext.Default);
     }
 
     /// <inheritdoc/>
@@ -93,6 +93,7 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
         }
 
         _document.ThrowIfUnreadable();
+        ThrowIfEncrypted();
         _document.SettleIndex();
 
         if (Reader.Layers.Any(layer => string.Equals(layer.Name, name, StringComparison.Ordinal)))
@@ -124,7 +125,7 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
     public void Remove(PdfLayer layer)
     {
         var reader = Editable();
-        LayerEdits.Decide(_document, reader, new() { [Listed(reader, layer)] = false });
+        LayerEdits.Decide(_document, reader, new() { [Listed(reader, layer)] = false }, ignored: new HashSet<PdfObjectId>());
     }
 
     /// <summary>
@@ -147,7 +148,7 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
 
         if (named.Count > 0)
         {
-            LayerEdits.Decide(_document, reader, named);
+            LayerEdits.Decide(_document, reader, named, ignored: new HashSet<PdfObjectId>());
         }
 
         return named.Count;
@@ -161,7 +162,7 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
 
         if (reader.Layers.Count > 0)
         {
-            LayerEdits.Decide(_document, reader, new(reader.Layers.Select(layer => KeyValuePair.Create(layer.Id, shown.Shows(layer)))));
+            LayerEdits.Decide(_document, reader, new(reader.Layers.Select(layer => KeyValuePair.Create(layer.Id, shown.Shows(layer)))), shown.Ignored);
         }
     }
 
@@ -170,7 +171,8 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
     {
         var reader = Editable();
         var id = Listed(reader, layer);
-        LayerEdits.Decide(_document, reader, new() { [id] = VisibilityFor(@event).Shows(layer) });
+        var shown = VisibilityFor(@event);
+        LayerEdits.Decide(_document, reader, new() { [id] = shown.Shows(layer) }, shown.Ignored);
     }
 
     /// <inheritdoc/>
@@ -188,7 +190,16 @@ public sealed class PdfLayerCollection : IPdfLayerCollection
     {
         var reader = Reader;
         _document.ThrowIfReadOnly();
+        ThrowIfEncrypted();
         return reader;
+    }
+
+    private void ThrowIfEncrypted()
+    {
+        if (_document.IsEncrypted)
+        {
+            throw new PdfEncryptedException("The document is encrypted: its layers are not changed, since the library cannot save it yet.");
+        }
     }
 
     /// <summary>Gives the object of <paramref name="layer"/>, one of those the document has now.</summary>

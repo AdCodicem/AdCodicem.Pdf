@@ -351,6 +351,40 @@ public sealed class LayerEditTests
         }));
     }
 
+    /// <summary>What waits on layers the document considers, and on some it does not, is shown as it was once its layers are made part of the pages, one and then the others.</summary>
+    [Fact]
+    public void A_condition_on_layers_not_considered_shows_what_it_did() => Check.One(PropertyTests.Settings.WithMaxTest(PropertyTests.Settings.MaxTest * 10), Prop.ForAll<int>(static seed =>
+    {
+        var random = new Random(seed);
+        string[] policies = ["AllOn", "AnyOn", "AllOff", "AnyOff"];
+        var condition = random.Next(2) == 0
+            ? $"/VE [/And {Expression(random, 3)}]"
+            : $"/OCGs [{Some(random, static random => $"{10 + random.Next(4)} 0 R")}] /P /{policies[random.Next(4)]}";
+        var off = string.Concat(Enumerable.Range(10, 4).Where(_ => random.Next(2) == 0).Select(static number => $"{number} 0 R "));
+        var groups = Enumerable.Range(10, 4).Select(number => (number, $"<< /Type /OCG /Name ({(char)('A' + number - 10)}) /Intent /{(random.Next(2) == 0 ? "Design" : "View")} >>")).ToArray();
+        using var document = Page($"{Declared} /D << /OFF [{off}] >>", Named, "/OC /M BDC 0 0 9 9 re f EMC", [(20, $"<< /Type /OCMD {condition} >>"), .. groups]);
+        var before = document.Layers.VisibilityFor(PdfLayerEvent.View).Shows(document.Condition(20)!);
+
+        document.Layers.Flatten(document.Layers.ElementAt(random.Next(4)), PdfLayerEvent.View);
+
+        if (document.Layers.ConditionOf(document.Pages.First().Resources.GetDictionary(PdfName.Get("Properties")).GetRaw(PdfName.Get("M"))!) is { } left)
+        {
+            document.Layers.VisibilityFor(PdfLayerEvent.View).Shows(left).Should().Be(before, $"{condition}, off {off}, {string.Join(' ', groups)}");
+        }
+
+        document.Layers.Flatten(PdfLayerEvent.View);
+        (LayerPictures.Paint(document, 0).Count > 0).Should().Be(before, $"{condition}, off {off}, {string.Join(' ', groups)}");
+
+        static string Some(Random random, Func<Random, string> one) => string.Join(' ', Enumerable.Range(0, 1 + random.Next(3)).Select(_ => one(random)));
+
+        static string Expression(Random random, int depth) => (depth == 0 ? 0 : random.Next(4)) switch
+        {
+            0 => $"{10 + random.Next(4)} 0 R",
+            1 => $"[/Not {Expression(random, depth - 1)}]",
+            var kind => $"[/{(kind == 2 ? "And" : "Or")} {Some(random, random => Expression(random, depth - 1))}]",
+        };
+    }));
+
     // ---- Pages ----
 
     [Fact]
@@ -1974,6 +2008,132 @@ public sealed class LayerEditTests
         Written(document, document.GetObject(new PdfObjectId(70))).Should().Be("<Type NavNode PA <S SetOCGState State [OFF B]> Next 71 0 R>");
         Written(document, document.GetObject(new PdfObjectId(71))).Should().Be("<Type NavNode Prev 72 0 R>");
         Written(document, document.GetObject(new PdfObjectId(72))).Should().Be("<Type NavNode Next 71 0 R>");
+    }
+
+    /// <summary>A layer that stays, for what may wait on it, is hidden though the document considered no layer of its intents.</summary>
+    [Theory]
+    [InlineData("/Intent []", "/Intent /Design")]
+    [InlineData("/Intent []", "")]
+    [InlineData("/Intent /View", "/Intent /Design")]
+    [InlineData("/Intent /Design", "")]
+    [InlineData("", "/Intent []")]
+    [InlineData("/Intent /All", "/Intent /Design")]
+    public void A_layer_left_behind_is_hidden_whatever_its_intents(string configuration, string layer)
+    {
+        using var document = Page(
+            $"{Declared} /D << {configuration} /BaseState /OFF /ON [11 0 R 12 0 R 13 0 R] >>", Named, "/OC /A BDC BI /W 2 /H 2 ID abcdef EMC EI EMC", (10, $"<< /Type /OCG /Name (A) {layer} >>"));
+        var others = document.Shown().Replace("A", "", StringComparison.Ordinal);
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Layers.Names().Should().Be("ABCD");
+        document.Shown().Should().Be(others);
+        document.Shown(PdfLayerEvent.Print).Should().Be(others);
+    }
+
+    /// <summary>A layer left behind that the document considered keeps its intents.</summary>
+    [Theory]
+    [InlineData("/Intent /All", "Design")]
+    [InlineData("/Intent [/Design /Other]", "Other")]
+    public void A_layer_left_behind_keeps_intents_that_are_considered(string configuration, string intent)
+    {
+        using var document = Page(
+            $"{Declared} /D << {configuration} >>", Named, "/OC /A BDC BI /W 2 /H 2 ID abcdef EMC EI EMC", (10, $"<< /Type /OCG /Name (A) /Intent /{intent} >>"));
+
+        document.Layers.Remove(document.Layers.First());
+
+        document.Layers.First().Intents.Should().Equal(PdfLayerIntent.Create(intent));
+    }
+
+    /// <summary>One made part of the pages that the document did not consider is shown, as it was, and nothing is asked of its intents.</summary>
+    [Fact]
+    public void A_layer_left_behind_that_shows_keeps_its_intents()
+    {
+        using var document = Page(
+            Declared, "/Properties << /M << /Type /OCMD /OCGs 10 0 R >> >>", "/OC /M BDC BI /W 2 /H 2 ID abcdef EMC EI EMC", (10, "<< /Type /OCG /Name (A) /Intent /Design >>"));
+
+        document.Layers.Flatten(document.Layers.First(), PdfLayerEvent.View);
+
+        document.Layers.First().Intents.Should().Equal(PdfLayerIntent.Design);
+    }
+
+    /// <summary>What waits on a layer the document does not consider goes on waiting on it, when another is made part of the pages.</summary>
+    [Theory]
+    [InlineData("/OC /B BDC 0 0 9 9 re f EMC", "")]
+    [InlineData("/OC /M BDC 0 0 9 9 re f EMC", "/VE [/And 11 0 R [/Or 11 0 R]]")]
+    public void A_layer_not_considered_is_still_waited_on_when_another_goes(string content, string condition)
+    {
+        using var document = Page(Declared, Named, content, (11, "<< /Type /OCG /Name (B) /Intent /Design >>"), (20, $"<< /Type /OCMD {condition} >>"));
+
+        document.Layers.Flatten(document.Layers.First(), PdfLayerEvent.View);
+
+        Content(document).Should().Contain("BDC");
+    }
+
+    /// <summary>A condition left as an expression asks for the version that has them.</summary>
+    [Theory]
+    [InlineData("/VE [/And 10 0 R [/Or 11 0 R [/Not 12 0 R]]]", "1.6")]
+    [InlineData("/VE [/And 10 0 R [/Or 11 0 R 12 0 R]]", "1.5")]
+    public void An_expression_written_asks_for_the_version_that_has_them(string condition, string version)
+    {
+        var file = Bytes(
+            Declared,
+            [(3, $"<< /Type /Page /Parent 2 0 R /Contents 6 0 R /Resources << {Named} >> >>"), (6, Stream("/OC /M BDC 0 0 9 9 re f EMC")), (20, $"<< /Type /OCMD {condition} >>")]);
+        "%PDF-1.5"u8.CopyTo(file);
+        using var document = new PdfReader().Open(file);
+
+        document.Layers.Flatten(document.Layers.First(), PdfLayerEvent.View);
+
+        document.Save(new MemoryStream(), new PdfSaveOptions { Mode = PdfSaveMode.Incremental }).Version.ToString().Should().Be(version);
+    }
+
+    /// <summary>A form is drawn with the spacing of its text that was in force where it is: what moved is known only where the form sets it.</summary>
+    [Theory]
+    [InlineData("(a) Tj", true)]
+    [InlineData("1 Tc (a) Tj", false)]
+    [InlineData("1 Tc (a b) Tj", true, "a space takes the other spacing")]
+    [InlineData("1 Tc 1 Tw (a b) Tj", false)]
+    [InlineData("1 1 (a b) \"", false)]
+    [InlineData("1 Tc (a) Tj 50 Tz", true, "what makes up for it is under another scaling")]
+    [InlineData("1 1 (a) \" 50 Tz", true, "nor does this one set the scaling")]
+    [InlineData("[500 ()] TJ", false, "no glyph is spaced")]
+    [InlineData("50 Tz 1 Tc (a) Tj", false)]
+    public void The_spacing_of_the_text_of_a_form_is_that_of_what_draws_it(string hidden, bool isGuessed, string because = "")
+    {
+        const string Fonts = "/Font << /F << /Subtype /Type1 /BaseFont /Helvetica >> >>";
+        var content = $"BT /F 9 Tf /OC /A BDC {hidden} EMC (b) Tj ET";
+        using var drawn = Page(Declared, "/XObject << /X 30 0 R >>", "5 Tc /X Do", (30, Stream(content, $"/Subtype /Form /Resources << {Named} {Fonts} >>")));
+        using var page = Page(Declared, $"{Named} {Fonts}", content);
+        using var glyph = Page(Declared, "/Font << /T 31 0 R >>", "5 Tc", (30, Stream($"9 0 d0 {content}")), (31, $"<< /Type /Font /Subtype /Type3 /CharProcs << /a 30 0 R >> /Resources << {Named} {Fonts} >> >>"));
+        using var appearance = Annotated("/Annots [40 0 R]", (40, "<< /Subtype /Stamp /Rect [0 0 9 9] /AP << /N 30 0 R >> >>"), (30, Stream(content, $"/Subtype /Form /Resources << {Named} {Fonts} >>")));
+
+        foreach (var document in new[] { drawn, glyph, page, appearance })
+        {
+            document.Layers.Remove(document.Layers.First());
+        }
+
+        Codes(drawn).Contains(PdfOperationCode.LayerTextPlaceGuessed).Should().Be(isGuessed, because);
+        Codes(glyph).Contains(PdfOperationCode.LayerTextPlaceGuessed).Should().Be(isGuessed, because);
+        Codes(page).Should().NotContain(PdfOperationCode.LayerTextPlaceGuessed, "a page starts with none");
+        Codes(appearance).Should().NotContain(PdfOperationCode.LayerTextPlaceGuessed, "nor does an appearance take any");
+    }
+
+    /// <summary>The layers of an encrypted document are read, and no edit of them is taken that no save would write.</summary>
+    [Fact]
+    public void The_layers_of_an_encrypted_document_are_not_changed()
+    {
+        using var document = new PdfReader(new PdfReaderOptions { ThrowOnEncrypted = false }).Open(
+            System.Text.Encoding.Latin1.GetBytes(System.Text.Encoding.Latin1.GetString(Bytes(Declared)).Replace("trailer\n<<", "trailer\n<< /Encrypt << /Filter /Standard >>", StringComparison.Ordinal)));
+        document.IsEncrypted.Should().BeTrue();
+        document.Layers.Should().HaveCount(4);
+        Action[] edits =
+        [
+            () => document.Layers.Add("New"), () => document.Layers.Remove(document.Layers.First()), () => document.Layers.Flatten(PdfLayerEvent.View),
+            () => document.Layers.Flatten(document.Layers.First(), PdfLayerEvent.View), document.Layers.RemoveUnused,
+        ];
+
+        edits.Should().AllSatisfy(static edit => edit.Should().Throw<PdfEncryptedException>());
+        document.Changes.Should().BeNull();
     }
 
     /// <summary>A document whose actions set none of the layers has none of them written again.</summary>
