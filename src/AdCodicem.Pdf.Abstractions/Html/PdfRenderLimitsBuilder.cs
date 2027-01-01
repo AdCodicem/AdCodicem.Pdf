@@ -74,6 +74,36 @@ public sealed class PdfRenderLimitsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxResourceCount"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxResourceCount"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapResourceCount(int limit)
+    {
+        _options = _options with { MaxResourceCount = limit };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxResourceLength"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxResourceLength"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapResourceLength(int limit)
+    {
+        _options = _options with { MaxResourceLength = limit };
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxTotalResourceLength"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxTotalResourceLength"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapTotalResourceLength(int limit)
+    {
+        _options = _options with { MaxTotalResourceLength = limit };
+        return this;
+    }
+
     /// <summary>Gives the limits as this builder holds them; a later call on the builder changes nothing in them.</summary>
     /// <returns>The immutable record.</returns>
     public PdfRenderLimits Build() => _options;

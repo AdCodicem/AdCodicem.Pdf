@@ -8,7 +8,7 @@ description: Turn an HTML text, file or stream into a PDF, render a long documen
 :::warning In progress
 
 The engine is being built, and its previews follow it. Today it lays out the **text** of a document, in lines that fill its pages, with the fonts and the sizes HTML
-gives headings, emphasis and code. A word wider than the page, such as a long address, runs out of it. Styles, images, tables, lists and links are **not drawn yet**, and the stylesheets and the resources the options name are not
+gives headings, emphasis and code. A word wider than the page, such as a long address, runs out of it. Styles, images, tables, lists and links are **not drawn yet**, and the stylesheets the options name are not
 read yet. The [roadmap](/project/roadmap) says what comes when.
 
 :::
@@ -46,6 +46,14 @@ var source = HtmlSource.FromSections("<html lang=\"en\"><title>Ledger</title>", 
 ```
 
 Encode what you put in a template, as here: it is HTML like any other, and what a person typed can hold markup.
+
+## Let it load what the document names
+
+```csharp
+var renderer = new PdfRenderer(options => options.LoadResources(resources => resources.AllowFolder("templates")));
+```
+
+Without that line nothing is loaded, not even what is beside the document: see [Allow the resources of a template](allowing-resources.md).
 
 ## Choose the pages
 

@@ -16,6 +16,11 @@ and set where no ordinary document comes near.
 | `MaxPages` | 100,000 | The pages of a document | What comes after the last page is left out | `limit.pages` |
 | `MaxSelectorMatchingSteps` | 50,000,000 | [What matching the selectors takes](api/AdCodicem.Pdf.Html.PdfRenderLimits.md#AdCodicem_Pdf_Html_PdfRenderLimits_MaxSelectorMatchingSteps) of a document's stylesheets: `:has()` asks for the most | Selectors with a combinator or others in them match nothing from there on, and none does past twice as many steps | `limit.selector-cost` |
 | `MaxCustomPropertyExpansion` | 65,536 | The CSS of one value once its `var()` are replaced, in tokens, and [64 times that](api/AdCodicem.Pdf.Html.PdfRenderLimits.md#AdCodicem_Pdf_Html_PdfRenderLimits_MaxCustomPropertyExpansion) for all the elements of a document | The property has no value, as when it is not valid | `limit.custom-property-expansion` |
+| `MaxResourceCount` | 1,024 | The resources a document asks for, each once, those refused or not found counted | Those after are not asked for | `limit.resource-count` |
+| `MaxResourceLength` | 33,554,432 | The bytes of a resource | It is left out whole | `limit.resource-length` |
+| `MaxTotalResourceLength` | 536,870,912 | The bytes of the resources of a document together, which are held until the render ends | The one that goes past is left out whole; a shorter one after it may fit | `limit.resource-total-length` |
+
+What a `data:` address holds counts in none of the three on resources: it is part of the document, or of the resource, that names it.
 
 A limit reached is a warning of the report, whose message names the property that lifts it. With `PdfRenderOptions.ThrowOnLimit`, it is a
 [`PdfLimitExceededException`](api/AdCodicem.Pdf.Diagnostics.PdfLimitExceededException.md) instead, which ends the render.

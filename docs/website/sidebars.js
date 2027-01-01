@@ -54,6 +54,7 @@ const sidebars = {
         'guides/splitting',
         'guides/page-geometry',
         'guides/html-to-pdf',
+        'guides/allowing-resources',
         'guides/generating-a-document',
         'guides/barcodes',
         'guides/payment-codes',

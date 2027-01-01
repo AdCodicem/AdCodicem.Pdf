@@ -3,7 +3,10 @@ using AdCodicem.Pdf.Documents;
 namespace AdCodicem.Pdf.Html;
 
 /// <summary>A resource that is given: a case of <see cref="HtmlResourceAnswer"/>.</summary>
-/// <remarks>The engine reads the stream once, up to the limits in force, and disposes of it, whatever becomes of the render.</remarks>
+/// <remarks>
+/// The engine reads the stream once, up to the limits in force, and disposes of it, whatever becomes of the render. An <see cref="IOException"/> or an
+/// <see cref="InvalidDataException"/> it throws while it is read is a resource that failed; any other exception ends the render, as one of the resolver's does.
+/// </remarks>
 public sealed class HtmlResourceContent
 {
     /// <summary>Gives a resource.</summary>

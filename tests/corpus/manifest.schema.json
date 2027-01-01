@@ -791,6 +791,9 @@
               "limit.box-depth",
               "limit.pages",
               "limit.custom-property-expansion",
+              "limit.resource-count",
+              "limit.resource-length",
+              "limit.resource-total-length",
               "limit.content-check",
               "limit.signature-classification",
               "font-program.table-missing",
@@ -841,6 +844,9 @@
               "css.value-unsupported",
               "css.invalid-at-computed-value-time",
               "css.custom-property-cycle",
+              "resource.refused",
+              "resource.not-found",
+              "resource.failed",
               "text.style-synthesized"
             ]
           },
