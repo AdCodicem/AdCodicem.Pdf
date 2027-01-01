@@ -1311,7 +1311,7 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
 - **Pages are bounded** by `PdfRenderLimits.MaxPages`, checked before a page is added (`PageFlow`): what comes after is left out and reported. A document in sections stops being read there.
 - **The findings kept are bounded** by `PdfRenderOptions.FindingCapacity`; those past it are counted by code, so that a document cannot hide a limit it reached behind what it is full of (`RenderFindings`). None quotes the document, but for the address of a
   resource, in printable ASCII and cut at 127 characters (`AddressQuote`), and at most the code points its fonts lack (`ScriptFinder`). Why a file could not be opened is not said, since the system's message has the server's path.
-- **Cancellation is seen** once for each page and every 4,096 nodes (`RenderOperation`).
+- **Cancellation is seen** once for each page and each node (`RenderOperation`).
 
 The boxes a document is laid out in are written, and no render asks for them yet:
 

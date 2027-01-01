@@ -15,9 +15,6 @@ namespace AdCodicem.Pdf.Html.Rendering;
 /// <summary>One render: a document read, laid out and written, page by page.</summary>
 internal sealed class RenderOperation : IDisposable
 {
-    /// <summary>The nodes walked between two checks of the token: a page holds fewer, a document with nothing to draw has no page to check at.</summary>
-    private const int NodesPerCheck = 4096;
-
     private readonly PdfRenderOptions _options;
     private readonly PdfFontRegistry _fonts;
     private readonly IProgress<PdfProgress>? _progress;
@@ -206,14 +203,12 @@ internal sealed class RenderOperation : IDisposable
         // Its own, since it holds nodes.
         var lines = new LineFlow(pages, _fonts, _options);
         var walk = WalkThrough(part, rules);
-        var (walked, reported, isTooDeep) = (0, pages.Count, false);
+        var (reported, isTooDeep) = (pages.Count, false);
 
         while (walk.MoveNext())
         {
-            if (++walked % NodesPerCheck == 0)
-            {
-                _monitor.Check();
-            }
+            // At each, for a stylesheet can have the style of one take as long as a page.
+            _monitor.Check();
 
             if (walk is { Current: IElement element, IsEnd: false })
             {

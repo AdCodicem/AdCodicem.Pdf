@@ -352,7 +352,7 @@ public class PdfRendererTests
     }
 
     [Fact]
-    public async Task A_render_canceled_in_a_part_that_draws_nothing_more_does_not_read_the_next()
+    public async Task A_render_is_canceled_at_the_next_node()
     {
         // The pages are reported a thousand at a time, and each of these has one line.
         const int Pages = 1000;
@@ -362,7 +362,7 @@ public class PdfRendererTests
 
         IEnumerable<string> Sections()
         {
-            yield return string.Concat(Enumerable.Repeat("<p>a</p>", Pages)) + string.Concat(Enumerable.Repeat("<i></i>", 5000));
+            yield return string.Concat(Enumerable.Repeat("<p>a</p>", Pages)) + "<i></i>";
             isNextRead = true;
             yield return "<p>b";
         }
@@ -389,20 +389,6 @@ public class PdfRendererTests
 
         await rendering.Should().ThrowAsync<OperationCanceledException>();
         isOpened.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task A_render_looks_at_its_token_every_few_thousand_nodes_and_not_at_each()
-    {
-        // Canceled once the document is read, it finds what it refuses before it looks.
-        using var canceled = new CancellationTokenSource();
-        var source = HtmlSource.FromStream(() => new ClosingStream("<i><i><i><i><i>a"u8.ToArray(), canceled.Cancel));
-        var renderer = new PdfRenderer(options => options.Limit(limits => limits.CapBoxDepth(4)).ThrowOnLimit());
-
-        var rendering = async () => await renderer.RenderAsync(source, Stream.Null, cancellationToken: canceled.Token);
-
-        await rendering.Should().ThrowExactlyAsync<PdfLimitExceededException>();
-        canceled.IsCancellationRequested.Should().BeTrue();
     }
 
     [Fact]
