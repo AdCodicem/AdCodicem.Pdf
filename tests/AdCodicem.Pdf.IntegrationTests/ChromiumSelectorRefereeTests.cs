@@ -32,7 +32,7 @@ public class ChromiumSelectorRefereeTests(ChromiumRefereeContainer referee, Refe
 
     private static List<ChromiumSelection> Questions()
     {
-        string[] selectors = [.. Lines("selectors.txt"), .. Lines("invalid.txt")];
+        string[] selectors = [.. Lines("selectors.txt"), .. Lines("invalid.txt"), .. Lines("nested.txt")];
         var questions = new List<ChromiumSelection>
         {
             new("the page of the set", Read("selectors.html"), selectors),
@@ -60,19 +60,28 @@ public class ChromiumSelectorRefereeTests(ChromiumRefereeContainer referee, Refe
         var tree = ElementTree.Read(new HtmlParser().ParseDocument(question.Html), names);
         var selectors = new CssSelectors(names);
         var parser = new CssSelectorParser(selectors, new CssNamespaces(), SilentCssReport.Instance);
+        var nested = new CssNestedSelectors(parser);
         var differences = new List<string>();
 
         foreach (var (text, expected) in question.Selectors.Zip(answers))
         {
-            using var sheet = CssParser.ParseStylesheet(text + "{}", new CssSource(text), SilentCssReport.Instance);
-            var list = new List<int>();
+            CssRuleSelectors? rule = null;
+
+            // The last is nested in those before it.
+            foreach (var part in text.Split(" { "))
+            {
+                rule = new CssRuleSelectors(CssParser.ParseStylesheet(part + "{}", new CssSource(text), SilentCssReport.Instance), node: 0, rule);
+            }
+
             int[]? found = null;
 
-            if (parser.TryParse(sheet, sheet.ValueOf(sheet[0]), list))
+            if (nested.TryRead(rule!, out var read))
             {
+                int[] list = [.. selectors.ListAt(read.Selectors)];
+
                 // One of a part of an element matches no element.
                 var matcher = new CssSelectorMatcher(tree, selectors, int.MaxValue, SilentCssReport.Instance);
-                found = [.. Enumerable.Range(0, tree.Count).Where(element => list.Exists(index => selectors[index].PseudoElement == CssPseudoElement.None && matcher.Matches(index, element)))];
+                found = [.. Enumerable.Range(0, tree.Count).Where(element => Array.Exists(list, index => selectors[index].PseudoElement == CssPseudoElement.None && matcher.Matches(index, element)))];
             }
 
             if (Say(found) != Say(expected))

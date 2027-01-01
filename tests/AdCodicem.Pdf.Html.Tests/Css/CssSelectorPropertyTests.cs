@@ -47,6 +47,20 @@ public class CssSelectorPropertyTests
         }));
 
     [Fact]
+    public void A_nested_selector_matches_and_weighs_as_with_the_list_around_it_written_in_is() =>
+        Check.One(Campaign.Properties, Prop.ForAll(Documents.Zip(Selectors.ListOf(3)).Zip(Gen.Elements("&", "& ", "&>", "*:is(&)+", ":not(&) ", "&~")).ToArbitrary(), pair =>
+        {
+            var ((html, selectors), joint) = pair;
+            var bed = new SelectorBed("<body>" + html);
+            var around = $"{selectors[0]},{selectors[1]}";
+            var inner = joint == "&" ? "&" : joint + selectors[2];
+            var nested = bed.Nest(around, inner)!;
+            var written = bed.Parse(inner.Replace("&", $":is({around})", StringComparison.Ordinal))!;
+
+            return bed.Match(nested).SequenceEqual(bed.Match(written)) && bed.Selectors[nested[0]].Specificity == bed.Selectors[written[0]].Specificity;
+        }));
+
+    [Fact]
     public void Any_text_is_a_list_or_is_said_not_to_be() =>
         Check.One(Campaign.Properties, Prop.ForAll(Gen.Elements(Pieces).ListOf().Select(string.Concat).ToArbitrary(), text =>
         {

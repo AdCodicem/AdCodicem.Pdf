@@ -1,0 +1,43 @@
+.s { &
+.s { h2
+.s { & h2
+.s { > p
+.s { + .s
+.s { ~ .s p
+.s { &.last
+.s { .last&
+.s { section&
+.s { && li
+.s { :is(&, .x) > p
+.s { :not(&)
+.s { main &
+.s { & + &
+.s { > .x &
+.s { :has(> &)
+.s { *&
+.s { p, &.last, > ul > li
+.s { &::before
+.s { ::before
+.s, .s::before { & > p
+.s::before { &
+.s::before { & p
+li, .s, #main { &.x
+li, .s, #main { & > &
+.s { &:is(:unknown, &.last)
+.s { :is(&:unknown) p
+p:not(.note, :empty) { & + &
+.x:nth-child(2n+1 of .x) { & ~ li
+form { & > fieldset:has(&)
+form { &:has(> fieldset) input:checked
+LI.x { & ul
+.s { &p
+.s { &*
+.s { &|p
+.s { p >
+.s { > > p
+.s { > p, :unknown
+.s { & &p
+.s { + .s h2, + .s &
+li:has(a), section:has(strong, ul) { :has(> &)
+section:not(:has(ul)) { :has(&)
+section:has(ul) { li:nth-child(1 of & *) { :is(&, :has(&))

@@ -48,6 +48,19 @@ internal readonly struct CssSimpleSelector
     /// <summary>Gets whether matching it is matching other selectors, which costs more than reading the element.</summary>
     internal bool HasSelectors => Kind is CssSimpleKind.Is or CssSimpleKind.Not or CssSimpleKind.Has || (ListCount > 0 && Kind != CssSimpleKind.Language);
 
+    /// <summary>
+    /// Gets how few elements have the name it asks, from 4 for an id to 1 for an attribute, and 0 where it asks none that is the same on every element:
+    /// what <see cref="CssRuleIndex"/> finds its selector by.
+    /// </summary>
+    internal int Rarity => Kind switch
+    {
+        CssSimpleKind.Id => 4,
+        CssSimpleKind.Class => 3,
+        CssSimpleKind.Type => 2,
+        CssSimpleKind.Attribute when Namespace == CssNames.None && Name == LowercaseName => 1,
+        _ => 0,
+    };
+
     /// <summary>Makes one that matches nothing.</summary>
     internal static CssSimpleSelector Never => new(CssSimpleKind.Never);
 

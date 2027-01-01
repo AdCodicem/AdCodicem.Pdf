@@ -24,6 +24,15 @@ internal readonly struct CssSelector
     /// <summary>Gets the marks an element's ancestors have where it can match (<see cref="CssAncestors"/>).</summary>
     internal required CssAncestors Ancestors { get; init; }
 
+    /// <summary>Gets the marks an element's ancestors have where one of them is matched by it: those of <see cref="Ancestors"/>, and its own.</summary>
+    internal required CssAncestors Marks { get; init; }
+
+    /// <summary>
+    /// Gets the simple selector with a name that fewest elements have, of those an element must match: one of its last compound, or that of the only selector
+    /// of a list in it. It is one without a name where there is none.
+    /// </summary>
+    internal required CssSimpleSelector Key { get; init; }
+
     /// <summary>Gets where its text starts.</summary>
     internal required (CssSource Source, int Line, int Column) Position { get; init; }
 }
