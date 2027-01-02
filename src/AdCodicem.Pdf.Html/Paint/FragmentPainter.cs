@@ -10,9 +10,9 @@ namespace AdCodicem.Pdf.Html.Paint;
 
 /// <summary>Draws fragments: their backgrounds, their borders and their texts, and cuts what goes out of those that are clipped. It reads places and sizes, and computes none.</summary>
 /// <remarks>
-/// The order is that of CSS 2.2, appendix E, for what is in the flow: the backgrounds and the borders of the blocks, then what is in their lines, where a box is
-/// drawn whole as a letter is. So two blocks that overlap hide no text of each other. What floats and what is positioned has its turn once it is laid out. Its stack
-/// is its own, not the thread's.
+/// The order is that of CSS 2.2, appendix E: the backgrounds and the borders of the blocks, the floats, then what is in the lines, where a box is drawn whole as
+/// a letter is, and a float too. So two blocks that overlap hide no text of each other. What is positioned is drawn over all of these, by its <c>z-index</c> then in
+/// the order of the document, or under the blocks where that is less than 0. Its stack is its own, not the thread's.
 /// </remarks>
 /// <param name="canvas">What is drawn on.</param>
 /// <param name="left">Where the left of the fragments is, in points.</param>
@@ -42,8 +42,20 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
     /// <summary>What is drawn of a fragment.</summary>
     private enum Layer
     {
-        /// <summary>The backgrounds and the borders of blocks.</summary>
+        /// <summary>All of it, in the order of the layers.</summary>
+        Whole,
+
+        /// <summary>Its background and its border, and nothing in it.</summary>
+        Own,
+
+        /// <summary>The backgrounds and the borders of the blocks in it, and not its own.</summary>
+        Inside,
+
+        /// <summary>The backgrounds and the borders of blocks, its own first.</summary>
         Blocks,
+
+        /// <summary>The floats.</summary>
+        Floats,
 
         /// <summary>What is in lines.</summary>
         Lines,
@@ -113,12 +125,25 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
     /// <summary>Draws a fragment, and what is in it.</summary>
     /// <param name="root">The fragment.</param>
-    internal void Paint(in PlacedFragment root)
+    internal void Paint(in PlacedFragment root) => Paint(root, [], static _ => throw new InvalidOperationException("Nothing is fixed."));
+
+    /// <summary>Draws what a page has of a document.</summary>
+    /// <param name="root">What it has of the flow; null where it has nothing.</param>
+    /// <param name="parts">What is at the same place of each page.</param>
+    /// <param name="drawingOf">Gives the drawing of such a part, which the pages share.</param>
+    internal void Paint(in PlacedFragment? root, IReadOnlyList<FixedPart> parts, Func<FixedPart, PdfFormReference> drawingOf)
     {
-        PushWhole(root, LayoutUnit.Zero, LayoutUnit.Zero, (LayoutUnit.Zero - LayoutUnit.Max, LayoutUnit.Max));
+        PushContext(root, LayoutUnit.Zero, LayoutUnit.Zero, (LayoutUnit.Zero - LayoutUnit.Max, LayoutUnit.Max), parts);
 
         while (_steps.TryPop(out var step))
         {
+            if (step.Part is { } part)
+            {
+                StartDrawing();
+                _content.DrawForm(drawingOf(part));
+                continue;
+            }
+
             // The end of what is clipped.
             if (step.Placed is not { } placed)
             {
@@ -131,6 +156,41 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
             switch (placed.Fragment)
             {
+                case not (LineFragment or TextFragment) when step.Layer == Layer.Whole:
+                    if (step.Clip is { } cut)
+                    {
+                        Clip(cut);
+                    }
+
+                    if (placed.Fragment is { IsPositioned: true, BoxStyle: { } style } && StackingOrder.IsContext(style))
+                    {
+                        PushContext(placed, step.Left, step.Top, step.Shown, []);
+                    }
+                    else
+                    {
+                        PushWhole(placed, step.Left, step.Top, step.Shown);
+                    }
+
+                    break;
+
+                case BoxFragment box when step.Layer == Layer.Own:
+                    PaintBox(box.Box.Style, box, box.Border, box.Padding, x, y, hasBackground: box.Box != backdrop);
+                    break;
+
+                case BoxFragment box when step.Layer == Layer.Inside:
+                    Clip(box, x, y);
+                    PushChildren(step with { Layer = Layer.Blocks }, box, x, y);
+                    break;
+
+                case BoxFragment box when step.Layer == Layer.Floats:
+                    if ((box.Layers & FragmentLayers.Floats) != 0)
+                    {
+                        Clip(box, x, y);
+                        PushFloats(step, box, x, y);
+                    }
+
+                    break;
+
                 case BoxFragment box when step.Layer == Layer.Blocks:
                     PaintBox(box.Box.Style, box, box.Border, box.Padding, x, y, hasBackground: box.Box != backdrop);
 
@@ -148,12 +208,13 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
                     PushChildren(step, box, x, y);
                     break;
 
-                case CutFragment cut:
-                    Clip(new Area(x, y, x + cut.Width, y + cut.Height).Unbounded(across: true, down: false));
-                    PushChildren(step with { Shown = (y, y + cut.Height) }, cut, x, y);
+                case CutFragment area:
+                    // What is positioned is, as the whole of it.
+                    Clip(AreaOf(area, x, y));
+                    PushAlways(step with { Shown = (y, y + area.Height) }, area, x, y);
                     break;
 
-                case LineFragment when step.Layer == Layer.Blocks:
+                case LineFragment or InlineBoxFragment or TextFragment when step.Layer != Layer.Lines:
                     break;
 
                 case LineFragment line:
@@ -183,23 +244,145 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         }
     }
 
+    /// <summary>Has all of a fragment drawn, but what is positioned in it: what it is in has that.</summary>
     private void PushWhole(in PlacedFragment placed, LayoutUnit x, LayoutUnit y, (LayoutUnit Top, LayoutUnit Bottom) shown)
     {
         _steps.Push(new Step(placed, x, y, shown, Layer.Lines));
+
+        if ((placed.Fragment.Layers & FragmentLayers.Floats) != 0)
+        {
+            _steps.Push(new Step(placed, x, y, shown, Layer.Floats));
+        }
+
         _steps.Push(new Step(placed, x, y, shown, Layer.Blocks));
     }
+
+    /// <summary>Has all of a fragment drawn, and what is positioned in it with it (CSS 2.2, appendix E).</summary>
+    private void PushContext(in PlacedFragment? root, LayoutUnit x, LayoutUnit y, (LayoutUnit Top, LayoutUnit Bottom) shown, IReadOnlyList<FixedPart> parts)
+    {
+        var above = root is { } holder && (holder.Fragment.Layers & FragmentLayers.Positioned) != 0 ? PositionedIn(holder, x, y, shown) : [];
+
+        foreach (var part in parts)
+        {
+            above.Add(new Positioned(part.Level, part.Order, IsStandIn: false, above.Count, new Step(Placed: null, x, y, shown, Layer.Whole, Part: part)));
+        }
+
+        above.Sort(static (one, other) => (one.Level, one.Order, one.IsStandIn, one.Index).CompareTo((other.Level, other.Order, other.IsStandIn, other.Index)));
+        var index = above.Count - 1;
+
+        for (; index >= 0 && above[index].Level >= 0; index--)
+        {
+            _steps.Push(above[index].Step);
+        }
+
+        if (root is not { } placed)
+        {
+            PushUnder(above, index);
+            return;
+        }
+
+        if (index < 0)
+        {
+            PushWhole(placed, x, y, shown);
+            return;
+        }
+
+        _steps.Push(new Step(placed, x, y, shown, Layer.Lines));
+        _steps.Push(new Step(placed, x, y, shown, Layer.Floats));
+        _steps.Push(new Step(placed, x, y, shown, Layer.Inside));
+        PushUnder(above, index);
+        _steps.Push(new Step(placed, x, y, shown, Layer.Own));
+    }
+
+    private void PushUnder(List<Positioned> above, int index)
+    {
+        for (; index >= 0; index--)
+        {
+            _steps.Push(above[index].Step);
+        }
+    }
+
+    /// <summary>Gives what is positioned in a fragment, as deep as it is, but in what has the levels of its own to itself.</summary>
+    private List<Positioned> PositionedIn(in PlacedFragment root, LayoutUnit left, LayoutUnit top, (LayoutUnit Top, LayoutUnit Bottom) shown)
+    {
+        List<Positioned> found = [];
+        Stack<Step> within = new([new Step(root, left, top, shown, Layer.Whole)]);
+
+        while (within.TryPop(out var step))
+        {
+            Check();
+            var placed = step.Placed!.Value;
+            var fragment = placed.Fragment;
+            var (x, y) = (step.Left + placed.Left, step.Top + placed.Top);
+            var inside = step with { Left = x, Top = y };
+
+            if (fragment is BoxFragment { Box: BlockBox { IsClipped: true } } clipped)
+            {
+                inside = inside with { Clip = AreaOf(clipped, x, y).Within(step.Clip) };
+            }
+            else if (fragment is CutFragment cut)
+            {
+                inside = inside with { Clip = AreaOf(cut, x, y).Within(step.Clip), Shown = (y, y + cut.Height) };
+            }
+
+            for (var index = 0; index < fragment.Children.Count; index++)
+            {
+                // What is cut is positioned where the whole of it is, which was found.
+                Look(fragment.Children[index], inside, isFound: fragment is CutFragment && fragment.IsPositioned);
+            }
+
+            for (var index = 0; fragment is BoxFragment box && index < box.Asides.Count; index++)
+            {
+                if (box.Asides[index].Placed is { } aside)
+                {
+                    Look(aside, inside, isFound: false);
+                }
+            }
+        }
+
+        return found;
+
+        void Look(in PlacedFragment child, in Step inside, bool isFound)
+        {
+            if (!Shows(child, inside.Top, inside.Shown))
+            {
+                return;
+            }
+
+            var step = inside with { Placed = child };
+
+            if (child.Fragment is { IsPositioned: true, BoxStyle: { } style } && !isFound)
+            {
+                found.Add(new Positioned(StackingOrder.LevelOf(style), child.Fragment.Order, child.Fragment is BoxFragment { IsStandIn: true }, found.Count, step));
+
+                if (StackingOrder.IsContext(style))
+                {
+                    return;
+                }
+            }
+
+            if ((child.Fragment.Layers & FragmentLayers.Positioned) != 0)
+            {
+                within.Push(step);
+            }
+        }
+    }
+
+    /// <summary>Gives whether the page has something of a fragment. One may be on another of the pages that have a part of what it is in: a text drawn here too would be there to be read, if not to be seen.</summary>
+    private static bool Shows(in PlacedFragment child, LayoutUnit top, (LayoutUnit Top, LayoutUnit Bottom) shown) =>
+        top + child.Top + child.Fragment.Reach.Top < shown.Bottom && top + child.Top + child.Fragment.Reach.Bottom > shown.Top;
 
     private void PushChildren(in Step step, Fragment of, LayoutUnit x, LayoutUnit y)
     {
         var children = of.Children;
+        var hasPositioned = (of.Layers & FragmentLayers.Positioned) != 0;
 
         for (var index = children.Count - 1; index >= 0; index--)
         {
             var child = children[index];
-            var (first, last) = (y + child.Top + child.Fragment.Reach.Top, y + child.Top + child.Fragment.Reach.Bottom);
 
-            // It is on another of the pages that have a part of what it is in: a text drawn here too would be there to be read, if not to be seen.
-            if (first >= step.Shown.Bottom || last <= step.Shown.Top)
+            // What is positioned has its turn of its own.
+            if (!Shows(child, y, step.Shown) || (hasPositioned && child.Fragment.IsPositioned))
             {
                 continue;
             }
@@ -215,12 +398,57 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         }
     }
 
+    /// <summary>Has what a page shows of something drawn.</summary>
+    private void PushAlways(in Step step, CutFragment cut, LayoutUnit x, LayoutUnit y)
+    {
+        if (Shows(cut.Children[0], y, step.Shown))
+        {
+            _steps.Push(new Step(cut.Children[0], x, y, step.Shown, step.Layer));
+        }
+    }
+
+    /// <summary>Has the floats in a block drawn, each whole, in the order of the document: its own, and those of the blocks in it.</summary>
+    private void PushFloats(in Step step, BoxFragment box, LayoutUnit x, LayoutUnit y)
+    {
+        var (child, aside) = (box.Children.Count - 1, box.Asides.Count - 1);
+
+        while (child >= 0 || aside >= 0)
+        {
+            if (aside >= 0 && box.Asides[aside] is not { IsFloat: true, Placed.Fragment.IsPositioned: false })
+            {
+                aside--;
+            }
+            else if (child >= 0 && ((box.Children[child].Fragment.Layers & FragmentLayers.Floats) == 0 || box.Children[child].Fragment is LineFragment || box.Children[child].Fragment.IsPositioned))
+            {
+                child--;
+            }
+            else
+            {
+                var isAside = child < 0 || (aside >= 0 && box.Asides[aside].Placed!.Value.Fragment.Order > box.Children[child].Fragment.Order);
+                var next = isAside ? box.Asides[aside--].Placed!.Value : box.Children[child--];
+
+                if (Shows(next, y, step.Shown))
+                {
+                    _steps.Push(new Step(next, x, y, step.Shown, isAside ? Layer.Whole : Layer.Floats));
+                }
+            }
+        }
+    }
+
+    private static Area AreaOf(BoxFragment fragment, LayoutUnit x, LayoutUnit y)
+    {
+        var box = fragment.Box.Style.Box;
+
+        return new Area(x, y, x + fragment.Width, y + fragment.Height).Within(fragment.Border).Unbounded(box.OverflowX == Keyword.Visible, box.OverflowY == Keyword.Visible);
+    }
+
+    private static Area AreaOf(CutFragment cut, LayoutUnit x, LayoutUnit y) => new Area(x, y, x + cut.Width, y + cut.Height).Unbounded(across: true, down: false);
+
     private void Clip(BoxFragment fragment, LayoutUnit x, LayoutUnit y)
     {
-        if (fragment.Box is BlockBox { IsClipped: true, Style.Box: var box })
+        if (fragment.Box is BlockBox { IsClipped: true })
         {
-            var padding = new Area(x, y, x + fragment.Width, y + fragment.Height).Within(fragment.Border);
-            Clip(padding.Unbounded(box.OverflowX == Keyword.Visible, box.OverflowY == Keyword.Visible));
+            Clip(AreaOf(fragment, x, y));
         }
     }
 
@@ -495,8 +723,18 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
     private double YOf(LayoutUnit y) => top - (y.Pixels * PointsPerPixel);
 
-    /// <summary>What is left to draw: a fragment, where what it is in is, and from where to where the page has a part of that, and what of it; or the end of what is clipped.</summary>
-    private readonly record struct Step(PlacedFragment? Placed, LayoutUnit Left, LayoutUnit Top, (LayoutUnit Top, LayoutUnit Bottom) Shown, Layer Layer);
+    /// <summary>What is left to draw: a fragment, or the end of what is clipped.</summary>
+    /// <param name="Placed">The fragment; null where it is none.</param>
+    /// <param name="Left">Where the left of what it is in is.</param>
+    /// <param name="Top">Where the top of that is.</param>
+    /// <param name="Shown">From where to where the page has a part of that.</param>
+    /// <param name="Layer">What of the fragment is drawn.</param>
+    /// <param name="Clip">What the fragment is cut to, where it is drawn apart from what it is in; null where it is cut to nothing, or is not.</param>
+    /// <param name="Part">What the pages share, in place of a fragment.</param>
+    private readonly record struct Step(PlacedFragment? Placed, LayoutUnit Left, LayoutUnit Top, (LayoutUnit Top, LayoutUnit Bottom) Shown, Layer Layer, Area? Clip = null, FixedPart? Part = null);
+
+    /// <summary>What is positioned, with what its turn comes from. What stands in for a box is over what the page has of that one, whose background is under all that is in it.</summary>
+    private readonly record struct Positioned(double Level, int Order, bool IsStandIn, int Index, Step Step);
 
     /// <summary>A rectangle, its top the least.</summary>
     private readonly record struct Area(LayoutUnit Left, LayoutUnit Top, LayoutUnit Right, LayoutUnit Bottom)
@@ -504,6 +742,11 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         public bool IsEmpty => Right <= Left || Bottom <= Top;
 
         public Area Within(in BoxEdges edges) => new(Left + edges.Left, Top + edges.Top, Right - edges.Right, Bottom - edges.Bottom);
+
+        /// <summary>Gives what is in another too.</summary>
+        public Area Within(Area? other) => other is { } area
+            ? new(LayoutUnit.Longer(Left, area.Left), LayoutUnit.Longer(Top, area.Top), LayoutUnit.Shorter(Right, area.Right), LayoutUnit.Shorter(Bottom, area.Bottom))
+            : this;
 
         /// <summary>Gives the rectangle without an end on the sides that are not clipped.</summary>
         public Area Unbounded(bool across, bool down) =>

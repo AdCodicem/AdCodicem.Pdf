@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Style;
 
 namespace AdCodicem.Pdf.Html.Layout;
 
@@ -14,6 +15,12 @@ internal sealed class InlineBoxFragment(InlineBox box, LayoutUnit width, LayoutU
 {
     /// <summary>Gets the box.</summary>
     internal InlineBox Box { get; } = box;
+
+    /// <inheritdoc/>
+    internal override ComputedStyle BoxStyle => Box.Style;
+
+    /// <inheritdoc/>
+    internal override int Order => Box.Order;
 
     /// <summary>Gets its border.</summary>
     internal BoxEdges Border { get; } = border;

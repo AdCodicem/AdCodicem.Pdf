@@ -70,6 +70,9 @@ internal sealed class InlineBox(ComputedStyle style, BoxSource source)
 
     /// <summary>Gets what it is of.</summary>
     internal BoxSource Source { get; } = source;
+
+    /// <summary>Gets where it starts among the boxes of the document (<see cref="Box.Order"/>).</summary>
+    internal int Order { get; init; }
 }
 
 /// <summary>What the margins of the pages are given at a place of a text put in lines, which takes none there.</summary>
@@ -99,3 +102,13 @@ internal sealed record InlineText(int Start, int Length, ComputedStyle Style, Bo
 /// <param name="Start">Where it is in the text.</param>
 /// <param name="Box">The box.</param>
 internal sealed record InlineAtomic(int Start, Box Box) : InlineItem;
+
+/// <summary>A box that is out of the flow, and has no character in the text: a float, or one whose place, were it in the flow, is there.</summary>
+/// <param name="Start">Where it is in the text.</param>
+/// <param name="Box">The box.</param>
+internal sealed record InlineAside(int Start, Box Box) : InlineItem;
+
+/// <summary>The place, after the end of a line, from where the next is under floats: <c>clear</c> of a <c>br</c>.</summary>
+/// <param name="Start">Where it is in the text.</param>
+/// <param name="Sides">What its style says.</param>
+internal sealed record InlineClear(int Start, Keyword Sides) : InlineItem;

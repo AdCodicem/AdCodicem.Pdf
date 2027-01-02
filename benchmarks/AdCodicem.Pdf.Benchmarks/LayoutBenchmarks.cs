@@ -24,6 +24,7 @@ public class LayoutBenchmarks
     private BlockLayout _boxes = null!;
     private InlineContent _paragraph = null!;
     private LineFinder _finder = null!;
+    private NoFloats _room = null!;
 
     /// <summary>Gets or sets how wide the lines are, in pixels: as those of a page, and as those of a narrow column, which are ten times as many.</summary>
     [Params(680, 68)]
@@ -40,6 +41,7 @@ public class LayoutBenchmarks
         var style = new StyleResolver(new StyleEnvironment(guard, SilentCssReport.Instance), new RegisteredFontMeasures(fonts), 800, 1000).Resolve([], parent: null);
         var source = new BoxSource(new HtmlParser().ParseDocument(string.Empty).DocumentElement, "fr");
         _paragraph = new InlineContent(style, SampleTexts.Repeat("French", Length), [new InlineText(0, Length, style, source)], around: null);
+        _room = new NoFloats(Width);
         _finder = _lines.FinderOf(_paragraph, new ContainingBlock(LayoutUnit.Of(Width), null), _boxes);
 
         Console.WriteLine($"// {Find()} lines");
@@ -66,5 +68,5 @@ public class LayoutBenchmarks
     /// <summary>Makes each line, let go once it is made.</summary>
     /// <returns>How many there are.</returns>
     [Benchmark]
-    public int LayOut() => _lines.LayOut(_paragraph, default, new ContainingBlock(LayoutUnit.Of(Width), null), _boxes).Count();
+    public int LayOut() => _lines.LayOut(_paragraph, default, new ContainingBlock(LayoutUnit.Of(Width), null), _room, _boxes).Count();
 }

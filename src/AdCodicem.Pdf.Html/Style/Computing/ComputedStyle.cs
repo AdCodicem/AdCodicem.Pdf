@@ -35,6 +35,9 @@ internal sealed partial class ComputedStyle
     /// <summary>Gets whether the text goes from right to left.</summary>
     internal bool IsRightToLeft => Text.Direction == Keyword.Rtl;
 
+    /// <summary>Gets whether its box would be in a line, were it not out of the flow, which makes a block of it (CSS Display 3, section 2.7).</summary>
+    internal bool WouldBeInLine { get; init; }
+
     /// <summary>
     /// Gets whether its children are the items of a flexible box or of a grid, which are blocks whatever they ask for: those of an element without a box
     /// are in the box its parent's are in (CSS Flexible Box Layout 1, section 4).

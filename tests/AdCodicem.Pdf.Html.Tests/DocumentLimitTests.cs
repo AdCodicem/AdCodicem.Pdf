@@ -256,6 +256,16 @@ public class DocumentLimitTests
         Reported(rendered, PdfDiagnosticCode.LimitNodes, "*PdfRenderLimits.MaxNodes *");
     }
 
+    /// <summary>It has five nodes, and is on a thousand pages.</summary>
+    [Fact]
+    public async Task What_goes_on_from_page_to_page_is_counted_again_on_each()
+    {
+        var rendered = await Rendered.Of("<div style='float: left; width: 9px'><p style='height: 9in'></p><p style='height: 9000in'></p></div>", options => options.Limit(static limits => limits.CapNodes(100)));
+
+        rendered.Result.PageCount.Should().BeLessThan(200);
+        Reported(rendered, PdfDiagnosticCode.LimitNodes, "*floats*PdfRenderLimits.MaxNodes *");
+    }
+
     [Fact]
     public async Task Sections_with_no_room_for_their_body_show_nothing()
     {

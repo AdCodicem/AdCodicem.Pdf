@@ -156,7 +156,7 @@ internal sealed class LineText
     {
         InlineText => (item + 1 < Starts.Length ? Starts[item + 1] : Text.Length) - Starts[item],
         InlineAtomic => 1,
-        InlineStart or InlineEnd => 0,
+        InlineStart or InlineEnd or InlineAside or InlineClear => 0,
     };
 
     /// <summary>Gives the first item of a line: what ends where the line before does is of that one.</summary>
@@ -415,7 +415,7 @@ internal sealed class LineText
                     runs.Add(new LineBreakRun(EndOf(index), default));
                     break;
 
-                case InlineStart or InlineEnd:
+                case InlineStart or InlineEnd or InlineAside or InlineClear:
                     break;
             }
         }
