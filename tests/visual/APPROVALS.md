@@ -24,13 +24,12 @@ it. The two signatures are in a flexible box, which is laid out as blocks until 
 
 ## invoice-fr
 
-Two pages where Chromium makes one. Its colors, its frames, its margins and its sizes are those of the stylesheet, and the texts that no table nor flexible box holds are where Chromium has them. What differs
-is what is laid out as blocks until the engine has it, each reported once: the head and the two parties, in flexible boxes, are one under the other; each cell of the two tables is a block as wide
-as its table, aligned as the stylesheet says, with its line under it, which is why there is a second page. The footer, whose position is fixed, is at the foot of both pages, 8 CSS pixels to the left of
-where Chromium has it: its style does not say how far from the left it is, which [#1573](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1573) is for.
+One page, as Chromium makes. Its colors, its frames, its margins and its sizes are those of the stylesheet, and its two tables are Chromium's, each text, line and background within a point, but that they are lower on
+the page. What differs is what is laid out as blocks until the engine has it, and is reported: the head and the two parties, in flexible boxes, are one under the other, which is what puts the rest lower. The
+footer, whose position is fixed, is 8 CSS pixels to the left of where Chromium has it: its style does not say how far from the left it is, which
+[#1573](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1573) is for.
 
 ## report-fr
 
-Six pages where Chromium makes four. The first two are Chromium's, line for line, with the same frame, colors and page end, and the third starts with the same heading and paragraph. Its table is then laid out as blocks, a cell
-under the other, over the rest of that page and two more. The annex starts a page, as the style asks; its two columns are one, in which its text is justified. The table and the columns are
-reported. The links of the summary are in their color, and lead nowhere yet.
+Four pages, as Chromium makes. The first three are Chromium's, line for line, with the same frame, colors and page ends, the table of the third within a point. The annex starts a page, as the style asks; its two
+columns are one, in which its text is justified, and are reported. The links of the summary are in their color, and lead nowhere yet.

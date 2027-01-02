@@ -27,6 +27,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     private readonly ConditionalWeakTable<PageTraits, DocumentPages> _pages = [];
 
     private readonly CounterScopes _counters = new();
+    private readonly ReadElements _written = new();
     private PlainBlocks? _plain;
 
     /// <summary>The document the sections are in, which is held as long as they come; null before it is read.</summary>
@@ -34,6 +35,12 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
 
     /// <summary>How many boxes were made.</summary>
     private int _order;
+
+    /// <summary>Whether a table with more columns than there may be was told of.</summary>
+    private bool _hasToldTooWide;
+
+    /// <summary>Whether a table whose rows are left out was told of.</summary>
+    private bool _hasToldTooLong;
 
     /// <summary>Whether a part read has children of the body.</summary>
     private bool _hasBodyChildren;
@@ -170,7 +177,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     }
 
     /// <inheritdoc/>
-    public void LetGoBefore(IElement first) => ReadElements.LetGoBefore(first);
+    public void LetGoBefore(IElement first) => _written.LetGoBefore(first);
 
     private Place PlaceOf(IElement element) =>
         element.Owner is { } document && _places.TryGetValue(document, out var place) ? place : throw new InvalidOperationException("An element is of a part that was read.");
@@ -180,7 +187,12 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var styles = new DocumentBoxStyles(tree, StylesFor(part, tree, rules, attributes, area, environment));
         var generated = new GeneratedContent(styles, new CounterStyles(rules.CounterStyles), guard, Locate, _counters) { Total = total, Findings = findings };
 
-        return new BoxBuilder(styles, generated, cancellationToken) { Order = _order, PlainBlocks = _plain ??= new PlainBlocks(findings, Locate) };
+        return new BoxBuilder(styles, generated, cancellationToken)
+        {
+            Order = _order,
+            PlainBlocks = _plain ??= new PlainBlocks(findings, Locate),
+            Tables = new TableBuilder(styles, new TableLimits(guard.Limits.MaxTableColumns, guard.Limits.MaxNodes, TellTooWide, TellTooLong), cancellationToken),
+        };
     }
 
     /// <summary>Gives the styles of what has no element, in the margins of the pages: those of the document know all its elements, and are let go before its pages are written.</summary>
@@ -190,6 +202,34 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var environment = new StyleEnvironment(new LimitGuard(options, new RenderFindings(0)), SilentCssReport.Instance);
 
         return new DocumentBoxStyles(none, StylesFor(part, none, rules, attributes, area, environment));
+    }
+
+    private void TellTooWide(IElement table)
+    {
+        if (!_hasToldTooWide)
+        {
+            _hasToldTooWide = true;
+            guard.Report(
+                PdfDiagnosticCode.LimitTableColumns,
+                nameof(PdfRenderLimits.MaxTableColumns),
+                guard.Limits.MaxTableColumns,
+                string.Create(CultureInfo.InvariantCulture, $"A table has more than {guard.Limits.MaxTableColumns} columns: those past it are not shown."),
+                Locate(table));
+        }
+    }
+
+    private void TellTooLong(IElement table)
+    {
+        if (!_hasToldTooLong)
+        {
+            _hasToldTooLong = true;
+            guard.Report(
+                PdfDiagnosticCode.LimitNodes,
+                nameof(PdfRenderLimits.MaxNodes),
+                guard.Limits.MaxNodes,
+                string.Create(CultureInfo.InvariantCulture, $"The cells of tables go through more than {guard.Limits.MaxNodes} places of the rows under theirs: the rows that come after are not shown."),
+                Locate(table));
+        }
     }
 
     private static DocumentStyles StylesFor(DocumentPart part, ElementTree tree, DocumentRules rules, StyleAttributes attributes, StylePage area, StyleEnvironment environment)

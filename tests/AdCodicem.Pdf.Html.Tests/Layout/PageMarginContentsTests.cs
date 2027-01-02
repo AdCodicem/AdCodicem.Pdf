@@ -55,6 +55,9 @@ public sealed class PageMarginContentsTests
     [InlineData("<div>x</div><div style='float: left; string-set: s \"A\"'>x</div><div style='break-before: page'>x</div>", ",,, | A,A,A,")]
     [InlineData("<div style='white-space: pre'>1\n2\n3\n4\n5\n<i style='float: left; string-set: s \"A\"'>x</i>6</div>", ",,, | A,A,A,")]
     [InlineData("<div><i style='float: left; string-set: s \"A\"'>x</i></div><div style='break-before: page'>x</div>", "A,A,A, | A,A,A,A")]
+    [InlineData("<table style='border-spacing: 0'><tr><td style='padding: 0'><div style='height: 150px'></div><div style='string-set: s \"A\"'>x</div><td style='padding: 0'><div style='string-set: s \"B\"'>x</div></table>", ",B,B, | B,A,A,")]
+    [InlineData("<table style='border-spacing: 0'><tr><td rowspan=2 style='vertical-align: bottom; padding: 0'><div style='string-set: s \"A\"'>x</div><td style='padding: 0'><div style='height: 70px; string-set: s \"B\"'>x</div><tr><td style='padding: 0'><div style='height: 70px; string-set: s \"C\"'>x</div></table>", ",B,C, | A,A,A,")]
+    [InlineData("<table style='border-spacing: 0'><tr><td style='padding: 0'><div style='height: 50px'></div><div style='height: 90px; string-set: s \"A\"'>x</div><td style='padding: 0'><div style='string-set: s \"B\"'>x</div></table>", ",A,B, | B,B,B,B")]
     public void An_element_gives_its_string_on_the_page_it_is_on(string body, string pages) => MarginBench.Say(body, Four).Should().Be(pages);
 
     /// <summary>The text, the parts beside it, attributes, counters and strings (section 1.1.1).</summary>
@@ -103,6 +106,9 @@ public sealed class PageMarginContentsTests
     [Theory]
     [InlineData("<div style='position: running(h)'>A</div><div>x</div>", "<A>; <A>")]
     [InlineData("<div style='position: running(h)'><p>A</p><p>b</p></div><div>x</div>", "<A/b>; <A/b>")]
+    [InlineData("<table><tr><td>x<tr><td>y<td><p style='position: running(h)'>A</p></table>", "<A>; <A>")]
+    [InlineData("<table><tr><td>x<td>y<span style='position: running(h)'>A</span><tr style='break-before: page'><td rowspan=2>z<td>t<tr><td><b style='position: running(h)'>B</b>", "<A>; <A> | <B>; <B>")]
+    [InlineData("<section style='display: table'><div style='display: table-row'><b style='display: table-cell'>x</b><p style='position: running(h)'>A</p></div></section>", "<A>; <A>")]
     [InlineData("<div>x</div>", "; ")]
     [InlineData("<div style='position: running(h)'>A</div><div style='position: running(h)'>B</div><div>x</div><div style='break-before: page'>x</div>", "<A>; <B> | <B>; <B>")]
     [InlineData("<div style='height: 90px'></div><div><div style='position: running(h)'>A</div>x</div>", ";  | <A>; <A>")]

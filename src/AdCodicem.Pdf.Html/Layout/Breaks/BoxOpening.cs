@@ -43,7 +43,7 @@ internal readonly record struct BoxOpening(BreakValue Break, string? Page)
     /// <summary>Gives the first block in the flow of a block, where pages can end around it.</summary>
     /// <param name="box">The block.</param>
     /// <returns>The first; null where there is none.</returns>
-    internal static Box? FirstIn(Box box) => !IsWhole(box) && box is BlockBox { Content: BlockChildren children } ? children.FirstInFlow : null;
+    internal static Box? FirstIn(Box box) => !IsWhole(box) && box is BlockBox { Blocks: { } children } ? children.FirstInFlow : null;
 
     /// <summary>Gives whether a box starts a group of pages: it asks for a page by its name, and for a break (CSS GCPM 3, section 3.2).</summary>
     /// <param name="box">The box.</param>
@@ -59,11 +59,13 @@ internal readonly record struct BoxOpening(BreakValue Break, string? Page)
 
     /// <summary>
     /// Gives whether a box is never cut between two pages where it fits in one (CSS Fragmentation 3, section 4.1): an image, and a block of some height whose
-    /// content is cut to it. One that is as high as what it holds is no such block, or a listing of many pages would be cut through its lines.
+    /// content is cut to it, or rows of a table. One that is as high as what it holds is no such block, or a listing of many pages would be cut through its lines.
     /// </summary>
     /// <param name="box">The box.</param>
     /// <returns>Whether it is.</returns>
-    internal static bool IsWhole(Box box) => box is not BlockBox { IsHeightGiven: false } and not BlockBox { IsClipped: false } && (box is not BlockBox || box.Style.Box.OverflowY != Keyword.Visible);
+    internal static bool IsWhole(Box box) => box is BlockBox { Content: TableBand } || HasHeight(box);
+
+    private static bool HasHeight(Box box) => box is not BlockBox { IsHeightGiven: false } and not BlockBox { IsClipped: false } && (box is not BlockBox || box.Style.Box.OverflowY != Keyword.Visible);
 
     /// <summary>Gives whether what is said of breaks and of pages is said of a box: it is not of one that is out of the flow, a float as in browsers.</summary>
     /// <param name="box">The box.</param>

@@ -3,8 +3,8 @@ using AdCodicem.Pdf.Html.Layout;
 
 namespace AdCodicem.Pdf.Html.Boxes;
 
-/// <summary>What a block holds: blocks or lines, never both (CSS 2.2, section 9.2.1).</summary>
-internal union BlockContent(BlockChildren, InlineContent);
+/// <summary>What a block holds: blocks or lines, never both (CSS 2.2, section 9.2.1); the rows of a table; or what is in some of them.</summary>
+internal union BlockContent(BlockChildren, InlineContent, TableGrid, TableBand);
 
 /// <summary>The blocks in a block.</summary>
 /// <remarks>
@@ -60,11 +60,21 @@ internal sealed class BlockChildren(IEnumerable<Box> boxes) : IEnumerable<Box>
             case Box?[] made when !isMeasured:
                 // It may be asked for only once the block goes on.
                 _ = FirstInFlow;
+
+                // The rows just before are still asked for: for the borders they share with those that come.
+                if (index > _gone && made[index - 1] is BlockBox { Content: TableBand last })
+                {
+                    last.Grid.LetGoBefore(last.Start);
+                }
+
                 made.AsSpan(_gone..index).Clear();
                 _gone = index;
                 break;
         }
     }
+
+    /// <summary>Gets whether there is none.</summary>
+    internal bool IsEmpty => !boxes.Any();
 
     /// <inheritdoc/>
     public IEnumerator<Box> GetEnumerator() => boxes.GetEnumerator();

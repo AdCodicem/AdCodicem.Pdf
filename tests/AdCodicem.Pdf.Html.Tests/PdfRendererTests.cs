@@ -202,6 +202,7 @@ public class PdfRendererTests
     [InlineData("<p>a</p>\nb", 1, 1)]
     [InlineData("a<br>b", 1, 1)]
     [InlineData("<p>a</p>\n<table><tr>\n<td>b", 3, 1)]
+    [InlineData("<p>a</p>\n<table><tr style='height: 20px'>\n</table>", 2, 8)]
     public async Task The_first_page_left_out_is_placed_at_what_it_would_have_started_in(string html, int line, int column)
     {
         foreach (var (part, source) in new (string, HtmlSource)[] { ("document", HtmlSource.FromText(html)), ("section 1", HtmlSource.FromSections(string.Empty, [html])) })

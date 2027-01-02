@@ -13,9 +13,6 @@ public class CorpusPagedMediaTests(PythonRefereeContainer referee, RefereeOutput
 {
     private const string Report = "documents/report/weasyprint-paged-report-fr.pdf";
 
-    /// <summary>How many pages come before those a table is on: the two tables are laid out as blocks until there is a layout of tables, over more pages than they need.</summary>
-    private const int BeforeTables = 13;
-
     /// <summary>The margins at the top and at the foot of the sheets hold no text of the document within these, in points.</summary>
     private const double Top = 60, Foot = 50;
 
@@ -29,11 +26,7 @@ public class CorpusPagedMediaTests(PythonRefereeContainer referee, RefereeOutput
         var documents = JsonSerializer.Deserialize<Layout[][]>(stdout, JsonSerializerOptions.Web)!;
         var (ours, expected) = (documents[0], documents[1]);
 
-        ours[..BeforeTables].Select((page, index) => MarginsOf(page, index, ours.Length)).Should().Equal(
-            expected[..BeforeTables].Select((page, index) => MarginsOf(page, index, expected.Length).Replace($" sur {expected.Length}", $" sur {ours.Length}", StringComparison.Ordinal)));
-        MarginsOf(ours[^1], ours.Length - 1, ours.Length).Should().Be(MarginsOf(expected[^1], expected.Length - 1, expected.Length).Replace($"page {expected.Length} sur {expected.Length}", $"page {ours.Length} sur {ours.Length}", StringComparison.Ordinal));
-        ours[BeforeTables..^1].Select((page, index) => MarginsOf(page, index + BeforeTables, ours.Length)).Should().AllSatisfy(
-            margins => margins.Should().StartWith("Annexe A – Tableau des mesures Établissement public Codicem — annexes | page "));
+        ours.Select((page, index) => MarginsOf(page, index, ours.Length)).Should().Equal(expected.Select((page, index) => MarginsOf(page, index, expected.Length)));
     }
 
     /// <summary>The header is an artifact of pagination on each page, as is the foot, and what runs is one form for all the pages it is alike on.</summary>

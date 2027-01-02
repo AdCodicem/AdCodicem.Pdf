@@ -7,9 +7,9 @@ namespace AdCodicem.Pdf.Html.Tests;
 public class CorpusHtmlTests(ITestOutputHelper output)
 {
     /// <summary>The pages each part of the report takes.</summary>
-    private const int PagesEach = 6;
+    private const int PagesEach = 4;
 
-    private const int Parts = 167;
+    private const int Parts = 250;
 
     /// <summary>A header that takes the title of each part, which runs, and the number of each page.</summary>
     private const string Margins = "<style>@page { @top-left { content: element(title) } @top-right { content: string(title) } @bottom-right { content: counter(page) } } h2 { string-set: title content() } h2::before { content: 'H'; position: running(title) }</style>";

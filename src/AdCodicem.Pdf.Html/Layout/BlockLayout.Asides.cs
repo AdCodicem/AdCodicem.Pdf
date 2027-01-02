@@ -526,7 +526,7 @@ internal sealed partial class BlockLayout
 
         // A width of its own goes over its margin on the side where lines end, as it does where no float is (section 10.3.3), and not over a float.
         var kept = around.IsRightToLeft ? margins.Left - (room.Left - left) : margins.Right - (left + around.Width - room.Left - room.Width);
-        var width = sizing.WidthIn(LayoutUnit.Longer(available, sizing.Edges.Across), next.Box is ReplacedBox, this);
+        var width = WidthOf(next.Box, sizing, LayoutUnit.Longer(available, sizing.Edges.Across), around.Width, fits: false);
 
         return width <= available || width <= around.Width - margins.Across + kept;
     }

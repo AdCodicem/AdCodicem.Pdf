@@ -232,15 +232,18 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
         return box.Source.Element;
     }
 
+    /// <summary>Gives what comes first in a box, as deep as it goes: in some rows, what does in their first cell.</summary>
     private static Box DeepestIn(Box box)
     {
-        while (BoxOpening.FirstIn(box) is { } inside)
+        while ((BoxOpening.FirstIn(box) ?? FirstCellIn(box)) is { } inside)
         {
             box = inside;
         }
 
         return box;
     }
+
+    private static BlockBox? FirstCellIn(Box box) => box is BlockBox { Content: TableBand { Grid: var grid, Start: var start } } && grid.Rows[start].Cells is [var cell, ..] ? cell.Box : null;
 
     /// <summary>Gives the box that a page starts with, or goes on with.</summary>
     private static Box BoxAt(Box root, BreakToken? from)

@@ -909,7 +909,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// <summary>
     /// An HTML document, or one of its sections, has more elements and attributes than <see cref="Html.PdfRenderLimits.MaxNodes"/>, those HTML adds to what was
     /// written counted, or more comments: what comes after is not read. Warning, once for each part that has, at its start. Or its floats and its positioned elements
-    /// that go on from page to page have more to lay out again there, counted apart: what is left of them is left out. Warning, once.
+    /// that go on from page to page have more to lay out again there, counted apart: what is left of them is left out. Warning, once. Or its tables have
+    /// more places with no cell of their own: the rows that come after are not shown. Warning, once for a document, at the first of these tables.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitNodes = Known(PdfDiagnosticCodes.LimitNodes);
@@ -927,6 +928,12 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitPages = Known(PdfDiagnosticCodes.LimitPages);
+
+    /// <summary>
+    /// A table of an HTML document has more columns than <see cref="Html.PdfRenderLimits.MaxTableColumns"/>: those past it are not shown. Warning, once, at the first such table.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LimitTableColumns = Known(PdfDiagnosticCodes.LimitTableColumns);
 
     /// <summary>
     /// A value has more CSS than <see cref="Html.PdfRenderLimits.MaxCustomPropertyExpansion"/> once its <c>var()</c> are replaced, or the
@@ -1546,7 +1553,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LayoutFixedElementLate = Known(PdfDiagnosticCodes.LayoutFixedElementLate);
 
     /// <summary>
-    /// An element asks for a layout this version does not have: a table, a flexible box, a grid or columns. What it
+    /// An element asks for a layout this version does not have: a flexible box, a grid or columns. What it
     /// has is laid out as blocks, one under the other. Warning, once for each of these, at the first element that asks for it.
     /// </summary>
     [KnownValue]

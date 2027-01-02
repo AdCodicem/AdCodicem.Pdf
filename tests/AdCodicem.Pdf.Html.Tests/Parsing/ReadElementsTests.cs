@@ -11,7 +11,7 @@ public sealed class ReadElementsTests
     {
         var document = Parse("<p>a</p><div><p>b</p>c<p id=x><i>d</i></p><p>e</p></div><p>f</p>");
 
-        ReadElements.LetGoBefore(document.GetElementById("x")!);
+        new ReadElements().LetGoBefore(document.GetElementById("x")!);
 
         document.DocumentElement.OuterHtml.Should().Be("<html><body><div><p id=\"x\"><i>d</i></p><p>e</p></div><p>f</p></body></html>");
     }
@@ -22,7 +22,7 @@ public sealed class ReadElementsTests
         var document = Parse("<p class=a>a</p><p id=x>b</p>");
         var gone = document.QuerySelector("p")!;
 
-        ReadElements.LetGoBefore(document.GetElementById("x")!);
+        new ReadElements().LetGoBefore(document.GetElementById("x")!);
 
         gone.Parent.Should().BeNull();
         (gone.Owner, gone.ClassName, gone.TextContent).Should().Be((document, "a", "a"));
@@ -35,9 +35,39 @@ public sealed class ReadElementsTests
     {
         var document = Parse(string.Concat(Enumerable.Repeat("<i></i>", before)) + "<b></b>");
 
-        ReadElements.LetGoBefore(document.QuerySelector("b")!);
+        new ReadElements().LetGoBefore(document.QuerySelector("b")!);
 
         document.Body!.ChildNodes.Length.Should().Be(left);
+    }
+
+    /// <summary>Each time, from where it was left: one that holds nothing is not where it stops.</summary>
+    [Fact]
+    public void What_is_in_those_beside_too_many_others_goes()
+    {
+        var document = Parse(string.Concat(Enumerable.Repeat("<i>a</i><br>", ReadElements.MostBeside)));
+        var (body, elements) = (document.Body!, new ReadElements());
+
+        foreach (var place in (int[])[7, 100, 101, 3])
+        {
+            elements.LetGoBefore(body.Children[place]);
+        }
+
+        body.ChildNodes.Length.Should().Be(2 * ReadElements.MostBeside);
+        body.QuerySelectorAll("i").Index().Where(static one => one.Item.HasChildNodes).Select(static one => one.Index).First().Should().Be(51);
+    }
+
+    /// <summary>The footer of a table, which may be written before rows laid out first.</summary>
+    [Fact]
+    public void One_that_is_before_those_gone_through_takes_nothing_out()
+    {
+        var document = Parse($"<b></b>{string.Concat(Enumerable.Repeat("<i>a</i>", ReadElements.MostBeside))}<u></u><s>a</s>");
+        var elements = new ReadElements();
+
+        elements.LetGoBefore(document.QuerySelector("u")!);
+        elements.LetGoBefore(document.QuerySelector("b")!);
+
+        document.Body!.TextContent.Should().Be("a");
+        document.QuerySelector("s")!.HasChildNodes.Should().BeTrue();
     }
 
     [Theory]
@@ -47,7 +77,7 @@ public sealed class ReadElementsTests
     {
         var document = Parse("<i></i>" + string.Concat(Enumerable.Repeat("<div>", depth)) + "<b></b>");
 
-        ReadElements.LetGoBefore(document.QuerySelector("b")!);
+        new ReadElements().LetGoBefore(document.QuerySelector("b")!);
 
         (document.QuerySelector("i") is not null).Should().Be(isLeft);
     }

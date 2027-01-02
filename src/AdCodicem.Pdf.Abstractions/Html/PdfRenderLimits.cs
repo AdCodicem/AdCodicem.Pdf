@@ -22,6 +22,7 @@ public sealed record PdfRenderLimits
         MaxBoxDepth = int.MaxValue,
         MaxPages = int.MaxValue,
         MaxLayoutPasses = int.MaxValue,
+        MaxTableColumns = int.MaxValue,
         MaxSelectorMatchingSteps = int.MaxValue,
         MaxSelectorDepth = int.MaxValue,
         MaxShapingStepsPerCharacter = int.MaxValue,
@@ -60,6 +61,9 @@ public sealed record PdfRenderLimits
     /// Those HTML adds count too: where <c>&lt;b&gt;</c> is not closed, each paragraph after it has one of its own. So a short document can ask for millions.
     /// Comments are counted apart: a document may have as many of them as of the others. So are, each time they are laid out again, the floats and the positioned elements
     /// that go on from a page to the next, and what is cut in them: past as many, what is left of them is left out.
+    /// So are, in tables, the places that have no cell of their own: those a
+    /// <c>rowspan</c> takes in the rows under its own, and, where borders are collapsed, those that only a <c>col</c> is in. A few bytes for a cell and a few for a row can ask for
+    /// millions of them. The rows that come after are not shown.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxNodes
@@ -117,6 +121,21 @@ public sealed record PdfRenderLimits
             field = value;
         }
     } = 4;
+
+    /// <summary>
+    /// Gets how many columns a table may have, each that a <c>colspan</c> takes counted; 10,000 by default. Those past it are not shown, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitTableColumns"/> reported.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxTableColumns
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxTableColumns));
+            field = value;
+        }
+    } = 10_000;
 
     /// <summary>
     /// Gets how many steps matching the selectors of the stylesheets with the elements of a document, or of each section of one, and making the styles of these, may take; 50,000,000 by default. Past it, a selector

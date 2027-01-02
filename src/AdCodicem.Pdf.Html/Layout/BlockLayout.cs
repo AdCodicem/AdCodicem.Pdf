@@ -134,7 +134,19 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
     /// <param name="box">The box.</param>
     /// <param name="height">The height of the block it is in, which shares of a height are of; null where it is not known.</param>
     /// <returns>The widths.</returns>
-    internal IntrinsicSizes ContributionOf(Box box, LayoutUnit? height) => new BoxSizing(box, width: null, height).ContributionOf(this);
+    internal IntrinsicSizes ContributionOf(Box box, LayoutUnit? height)
+    {
+        var sizing = new BoxSizing(box, width: null, height);
+
+        if (box is not BlockBox { Kind: BlockKind.Table } table)
+        {
+            return sizing.ContributionOf(this);
+        }
+
+        var margins = sizing.Margins.Across;
+
+        return new IntrinsicSizes(WidthOfTable(table, LayoutUnit.Zero, around: null) + margins, WidthOfTable(table, LayoutUnit.Max, around: null) + margins);
+    }
 
     /// <summary>Gives the widths of what a box holds.</summary>
     /// <param name="box">The box.</param>
@@ -177,7 +189,8 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
 
         switch (block.Content)
         {
-            case null:
+            // What a table holds is measured by it.
+            case null or TableGrid or TableBand:
                 return default;
 
             case InlineContent content:
@@ -216,7 +229,7 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
             }
             else
             {
-                most = LayoutUnit.Longer(most, child is BlockBox { Kind: not BlockKind.Root } ? own.Most : own.Most + left + right);
+                most = LayoutUnit.Longer(most, child is BlockBox { Kind: not (BlockKind.Root or BlockKind.Table) } ? own.Most : own.Most + left + right);
                 (left, right) = (LayoutUnit.Zero, LayoutUnit.Zero);
             }
         }
@@ -242,7 +255,7 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
         Check();
         var box = frame.Box;
 
-        var sizing = new BoxSizing(box, around.Width, around.Height) { IsAroundRightToLeft = around.IsRightToLeft };
+        var sizing = new BoxSizing(box, around) { IsAroundRightToLeft = around.IsRightToLeft };
         frame.Around = around;
 
         if (frame.IsWhole(sizing))
@@ -251,9 +264,12 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
         }
 
         var (edges, margins) = (sizing.Edges, frame.Margins ?? sizing.Margins);
-        var available = frame.Given?.Width ?? around.Width - margins.Across;
-        var width = sizing.WidthIn(LayoutUnit.Longer(available, edges.Across), fits || box is ReplacedBox || box.Placing == BoxPlacing.Float, this);
-        var given = sizing.HeightFor(width) ?? sizing.Stretched(frame.Given?.Height);
+        var available = LayoutUnit.Longer(frame.Given?.Width ?? around.Width - margins.Across, edges.Across);
+        var width = WidthOf(box, sizing, available, around.Width, fits || box.Placing == BoxPlacing.Float);
+        var asked = box is BlockBox { Content: TableGrid { Style: var style } } ? sizing.HeightAsked(style) : null;
+        var given = box is BlockBox { Content: TableGrid { Rows.Count: 0 } } ? (asked ?? LayoutUnit.Zero) + edges.Down
+            : box is BlockBox { Kind: BlockKind.Table } ? null
+            : sizing.HeightFor(width) ?? sizing.Stretched(frame.Given?.Height);
 
         if (edges.Top > LayoutUnit.Zero && frame.Floats is { Waiting.Count: > 0 })
         {
@@ -270,8 +286,8 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
             return default;
         }
 
-        // What an anonymous block holds is as if the block were not there (CSS 2.2, section 9.2.1.1).
-        var inside = new ContainingBlock(width - edges.Across, box is BlockBox { Kind: BlockKind.Anonymous } ? around.Height : given - edges.Down, box.Style.IsRightToLeft);
+        // What an anonymous block holds is as if the block were not there (CSS 2.2, section 9.2.1.1), and a table as if its captions were not.
+        var inside = new ContainingBlock(width - edges.Across, box is BlockBox { Kind: BlockKind.Anonymous or BlockKind.Table } ? around.Height : given - edges.Down, box.Style.IsRightToLeft, box is BlockBox { Kind: BlockKind.Table } ? around.Width : null);
 
         frame.Inside = inside;
 
@@ -284,6 +300,11 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
         PlaceRests(frame);
         frame.TakeHanded(ref flow, isOver: false);
 
+        if (asked is { } height && box is BlockBox { Content: TableGrid { Rows.Count: > 0 } grid })
+        {
+            Stretch(grid, inside.Width, height, isKept: frame.Page is null);
+        }
+
         switch ((box as BlockBox)?.Content)
         {
             case null:
@@ -293,9 +314,13 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
                 AddLines(frame, content, inside, ref flow);
                 break;
 
-            case BlockChildren children when frame.Page is null:
+            case TableBand band:
+                flow.Add(new BlockResult(LayOutBand(frame, band, inside.Width), LayoutUnit.Zero, default, default, IsPassedThrough: false, default), clearedTop: null);
+                break;
+
+            case BlockChildren or TableGrid when frame.Page is null:
                 // One at a time, each let go by this loop once it is laid out: what is kept of them is what the flow has come to (BlockChildren).
-                foreach (var child in children)
+                foreach (var child in ((BlockBox)box).Blocks!)
                 {
                     if (!TryAdd(frame, child, index: 0, ref flow))
                     {
@@ -305,7 +330,7 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
 
                 break;
 
-            case BlockChildren:
+            case BlockChildren or TableGrid:
                 AddBlocks(frame, inside, ref flow);
                 break;
         }
@@ -621,8 +646,9 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
         {
             return (isLeftAuto, isRightAuto) switch
             {
-                (true, true) => new LayoutUnit(left.Count / 2),
-                (true, false) => left,
+                // What is there already is the room that floats beside it take.
+                (true, true) => margins.Left + new LayoutUnit(left.Count / 2),
+                (true, false) => margins.Left + left,
                 _ => margins.Left,
             };
         }

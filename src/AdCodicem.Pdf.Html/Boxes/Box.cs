@@ -86,6 +86,15 @@ internal sealed class BlockBox(ComputedStyle style, BoxSource source, BlockKind 
     /// <summary>Gets what it holds.</summary>
     internal BlockContent Content { get; } = content;
 
+    /// <summary>Gets the blocks it holds, or that the rows of the table it holds are; null where it holds something else.</summary>
+    internal BlockChildren? Blocks => Content switch
+    {
+        BlockChildren children => children,
+        TableGrid grid => grid.Blocks,
+        InlineContent or TableBand => null,
+        null => null,
+    };
+
     /// <summary>Gets the marker of a list item that is beside it, and no part of what it holds; null where it has none, or has it in its lines.</summary>
     internal BlockBox? Marker { get; } = marker;
 }

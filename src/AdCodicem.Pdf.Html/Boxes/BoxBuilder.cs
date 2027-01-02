@@ -19,6 +19,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     /// <summary>For how many names of a section the element that runs is taken out of it: each is looked for among those beside it.</summary>
     private const int MostRunning = 1_024;
 
+    /// <summary>What is no letter in HTML.</summary>
+    private const string Spaces = " \t\r\n\f";
+
     private readonly Stack<Level> _levels = [];
 
     /// <summary>What gathers lines, used again once the block it was for has ended.</summary>
@@ -65,6 +68,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
     /// <summary>Gets what is told of what is laid out as a block and asks for something else; null where nobody is.</summary>
     internal PlainBlocks? PlainBlocks { get; init; }
+
+    /// <summary>Gets what makes the tables.</summary>
+    internal TableBuilder Tables { get; init; } = new(styles, TableLimits.None, cancellationToken);
 
     /// <summary>Gets the style of the root of what was built last; null before that.</summary>
     internal ComputedStyle? RootStyle { get; private set; }
@@ -123,6 +129,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         // What of the block is under way comes after the sections, where there were any.
         block.HasFlow |= !blocks.IsEmpty;
         EndLines(block);
+        EndParts(block);
 
         // The body, or the lines it is in.
         if (blocks == _around && LastInFlow(block) is BlockBox last)
@@ -161,6 +168,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
 
         EndLines(level);
+        EndParts(level);
         sections.Add(level.Boxes, level.Starts, level.Waiting);
 
         // An element knows what it is in, and so all there is there. Nothing looks for it by that any more.
@@ -194,6 +202,19 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             case IText text:
                 _read += text.Data.Length;
                 _text.Add(text.Data);
+
+                if (level.Block.Lines.IsEmpty && level.Block.IsStructure && text.Data.AsSpan().IndexOfAnyExcept(Spaces) < 0)
+                {
+                    // What is between two cells is none, whatever becomes of spaces (CSS 2.2, section 17.2.1).
+                    break;
+                }
+
+                if (level.Block.InlineParts is not null && text.Data.AsSpan().IndexOfAnyExcept(Spaces) < 0)
+                {
+                    break;
+                }
+
+                EndInlineParts(level.Block);
                 level.Block.Lines.Add(text.Data, level.Style, level.Source);
                 break;
             case IElement element:
@@ -253,6 +274,11 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             PlainBlocks?.Tell(style, element);
         }
 
+        if (around is not null && !TableRoles.IsPart(TableRoles.Of(style.Box.Display)) && style.Box.Display != Keyword.Contents)
+        {
+            EndInlineParts(around.Block);
+        }
+
         if (around is not null && element.NamespaceUri == NamespaceNames.HtmlUri && element.LocalName is "br" or "wbr")
         {
             Assign(around, StringsOfEmpty(source, style, around));
@@ -277,7 +303,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 }
                 else
                 {
-                    Place(box, around, IsInLine(style.Box.Display), _fixed.Count, strings);
+                    Place(box, around, IsInLine(style.Box.Display) || TableRoles.IsPart(TableRoles.Of(style.Box.Display)), _fixed.Count, strings);
                 }
             }
 
@@ -353,6 +379,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             case ContentsLevel:
                 break;
             case InlineBoxLevel:
+                EndInlineParts(level.Block);
                 level.Block.Lines.End();
                 break;
             case BlockLevel block:
@@ -363,12 +390,15 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                     _spare.Push(block.Lines);
                 }
 
-                var box = new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker)
-                {
-                    IsHeightGiven = BoxSizing.GivesHeight(block.Style, block.Outer?.Block.IsHeightKnown ?? true),
-                    Placing = PlacingOf(block.Style, block.Outer?.Block),
-                    Order = block.Order,
-                };
+                var placing = PlacingOf(block.Style, block.Outer?.Block);
+                var box = TableRoles.Of(block.Style.Box.Display) == TableRole.Table && content is BlockChildren parts && !IsHolder(block)
+                    ? Tables.Build(block.Style, block.Source, [.. parts], placing, block.Order)
+                    : new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker)
+                    {
+                        IsHeightGiven = BoxSizing.GivesHeight(block.Style, block.Outer?.Block.IsHeightKnown ?? true),
+                        Placing = placing,
+                        Order = block.Order,
+                    };
 
                 // What is set in a box that is in no flow, or in a line, is set where the box is, or would be.
                 IReadOnlyList<PageAssignment> given = block.Outside is { } outside && outside != block.Outer?.Outside ? outside : block.Starts;
@@ -397,7 +427,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     {
         if (around is not null && (around.Outside is not null || box.Placing != BoxPlacing.InFlow))
         {
-            Place(box, box.Source.Element, around.Block, isInLine, fixedBefore, around.StackingLevel);
+            Place(box, box.Source.Element, around.Block, isInLine, fixedBefore, around.StackingLevel, around.IsInInline);
 
             if (around.Outside is null && box.Placing == BoxPlacing.Float && !around.Block.Lines.IsInFlow)
             {
@@ -411,7 +441,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
         else if (around is not null && isInLine)
         {
-            Place(box, box.Source.Element, around.Block, isInLine, fixedBefore, around.StackingLevel);
+            Place(box, box.Source.Element, around.Block, isInLine, fixedBefore, around.StackingLevel, around.IsInInline);
 
             foreach (var assignment in given)
             {
@@ -421,9 +451,10 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         else
         {
             box.AssignBefore(given);
-            Place(box, box.Source.Element, around?.Block, isInLine, fixedBefore, around?.StackingLevel);
+            Place(box, box.Source.Element, around?.Block, isInLine, fixedBefore, around?.StackingLevel, around?.IsInInline == true);
         }
     }
+
     /// <summary>Gives how a box is placed: the root is in the flow of the page, and nothing floats in what has no flow (CSS Flexible Box Layout, section 3).</summary>
     private static BoxPlacing PlacingOf(ComputedStyle style, BlockLevel? around) =>
         around is null ? BoxPlacing.InFlow
@@ -432,7 +463,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         : BoxPlacing.InFlow;
 
     /// <summary>Puts a box in the block it is in, in its lines or after what comes before. One that is fixed goes in none, and before those within it.</summary>
-    private void Place(Box box, IElement element, BlockLevel? around, bool isInLine, int fixedBefore, double? stacking)
+    private void Place(Box box, IElement element, BlockLevel? around, bool isInLine, int fixedBefore, double? stacking, bool isInInline)
     {
         if (around is null)
         {
@@ -446,6 +477,10 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             around.Lines.AddAside(box);
         }
+        else if (TableRoles.IsPart(TableBuilder.RoleOf(box)) && !around.IsStructure && isInInline)
+        {
+            (around.InlineParts ??= []).Add(box);
+        }
         else if (isInLine)
         {
             around.Lines.Add(box);
@@ -457,6 +492,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             around.Waiting.Clear();
             around.Boxes.Add(box);
             around.HasFlow = true;
+            around.HasLooseParts |= !around.IsStructure && TableRoles.IsPart(TableBuilder.RoleOf(box));
         }
     }
 
@@ -476,9 +512,35 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
     }
 
+    /// <summary>Puts the parts of a table that are in lines, with no table around, in one that is in these lines (CSS 2.2, section 17.2.1).</summary>
+    private void EndInlineParts(BlockLevel block)
+    {
+        if (block.InlineParts is { } parts)
+        {
+            block.InlineParts = null;
+            block.Lines.Add(Tables.Build(styles.AnonymousIn(block.Style), block.Source, parts, BoxPlacing.InFlow, parts[0].Order));
+        }
+    }
+
+    /// <summary>Puts the parts of a table that are among the blocks of one that is no part of any in tables of no element.</summary>
+    private void EndParts(BlockLevel block)
+    {
+        if (!block.HasLooseParts)
+        {
+            return;
+        }
+
+        var all = Tables.Enclose(block.Boxes, block.Style, block.Source);
+        block.Boxes.Clear();
+        block.Boxes.AddRange(all);
+        block.HasLooseParts = false;
+    }
+
+    private bool IsHolder(BlockLevel block) => _head is not null && (block == _holder || block == _head);
+
     private BlockContent Finish(BlockLevel block)
     {
-        if (_head is not null && (block == _holder || block == _head))
+        if (IsHolder(block))
         {
             var blocks = block == _holder ? _sections! : _around = new SectionBlocks(_sections);
             GiveTo(blocks, block);
@@ -486,7 +548,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             return new BlockChildren(blocks);
         }
 
-        if (block.Boxes.Count == 0 && !block.Lines.IsAside)
+        if (block.Boxes.Count == 0 && !block.Lines.IsAside && !block.IsStructure)
         {
             if (!block.Lines.IsInFlow)
             {
@@ -501,6 +563,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
 
         EndLines(block);
+        EndParts(block);
         GiveWaiting(block);
 
         return new BlockChildren(block.Boxes.ToArray());
@@ -706,7 +769,17 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 var content = ContentOf(own, style, DecoratedStyle.In(style, level.Decorated));
                 _spare.Push(own);
                 var isClipped = Overflows(style);
-                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown), Placing = PlacingOf(style, level.Block), Order = ++Order }, element, level.Block, IsInLine(style.Box.Display), _fixed.Count, level.StackingLevel);
+
+                if (TableRoles.IsStructure(TableRoles.Of(style.Box.Display)))
+                {
+                    content = new BlockChildren(content is InlineContent said ? [new BlockBox(styles.AnonymousIn(style), source, BlockKind.Anonymous, said)] : []);
+                }
+
+                var (placing, order) = (PlacingOf(style, level.Block), ++Order);
+                var box = TableRoles.Of(style.Box.Display) == TableRole.Table && content is BlockChildren parts
+                    ? Tables.Build(style, source, [.. parts], placing, order)
+                    : new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown), Placing = placing, Order = order };
+                Place(box, element, level.Block, IsInLine(style.Box.Display), _fixed.Count, level.StackingLevel, isInInline: false);
                 break;
         }
     }
@@ -856,6 +929,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         /// <summary>Gets what the margins of the pages are given in the outermost box around that is in no flow, or in a line, or in the element where it is that box; null where there is none.</summary>
         public List<PageAssignment>? Outside { get; init; } = outer?.Outside;
 
+        /// <summary>Gets whether what is in it is in an element that is in lines.</summary>
+        public virtual bool IsInInline => false;
+
         /// <summary>Gets or sets the strings it sets; null where it sets none.</summary>
         public StringsUnderWay? Strings { get; set; }
 
@@ -873,11 +949,15 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     private sealed class ContentsLevel(BoxSource source, ComputedStyle style, Level outer) : Level(source, style, outer)
     {
         public override BlockLevel Block { get; } = outer.Block;
+
+        public override bool IsInInline { get; } = outer.IsInInline;
     }
 
     private sealed class InlineBoxLevel(BoxSource source, ComputedStyle style, Level outer) : Level(source, style, outer)
     {
         public override BlockLevel Block { get; } = outer.Block;
+
+        public override bool IsInInline => true;
     }
 
     private sealed class BlockLevel(BoxSource source, ComputedStyle style, BlockKind kind, bool isClipped, bool isInLine, Level? outer, InlineContentBuilder lines) : Level(source, style, outer)
@@ -904,6 +984,15 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         public InlineContentBuilder Lines { get; } = lines;
 
         public List<Box> Boxes { get; } = [];
+
+        /// <summary>Gets whether it is a part of a table that holds others, and no flow.</summary>
+        public bool IsStructure { get; } = TableRoles.IsStructure(TableRoles.Of(style.Box.Display));
+
+        /// <summary>Gets or sets whether parts of a table that no table is around are among its blocks.</summary>
+        public bool HasLooseParts { get; set; }
+
+        /// <summary>Gets or sets those that are in its lines, one after the other; null where there is none.</summary>
+        public List<Box>? InlineParts { get; set; }
 
         /// <summary>Gets what the margins of the pages are given where it starts.</summary>
         public List<PageAssignment> Starts { get; } = [];
