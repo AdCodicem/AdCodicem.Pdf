@@ -36,6 +36,16 @@ public class PaintOrderTests
     [InlineData($"<div id=a style='position: sticky'><p id=b style='{Over}; z-index: 9'></p></div><div id=c style='{Over}; z-index: 1'></div>", "a b c")]
     public void A_box_with_a_level_keeps_those_of_what_is_in_it_to_itself(string body, string expected) => PaintOrder.Of(body, Large).Should().Be(expected);
 
+    /// <summary>An item is drawn whole, as a box in a line is, in the order of the items; and has a level of its own with no need to be positioned (CSS Flexible Box Layout 1, sections 4.3 and 5.4).</summary>
+    [Theory]
+    [InlineData("<div style='display: flex'><div id=a>a<p id=b></p></div><div id=c></div></div>", "a b c")]
+    [InlineData("<div style='display: flex'><div id=a style='order: 1'></div><div id=b></div></div>", "b a")]
+    [InlineData("<div style='display: flex'><div id=a><div id=b style='float: left'>b</div><p id=c></p></div><div id=d></div></div>", "a c b d")]
+    [InlineData("<div style='display: flex'><div id=a style='z-index: 1'></div><div id=b></div><div id=c style='z-index: -1'></div></div><div id=d></div>", "c d b a")]
+    [InlineData($"<div style='display: flex'><div id=a style='z-index: 0'><p id=b style='{Over}; z-index: 9'></p></div><div id=c style='z-index: 1'></div></div>", "a b c")]
+    [InlineData($"<div style='display: flex'><div id=a><p id=b style='{Over}; z-index: 9'></p></div><div id=c style='z-index: 1'></div></div>", "a c b")]
+    public void An_item_is_drawn_whole_at_its_level(string body, string expected) => PaintOrder.Of(body, Large).Should().Be(expected);
+
     [Theory]
     [InlineData("<div style='overflow: hidden; height: 10px'><p id=a style='position: relative'></p></div>", "0 742.5 600 7.5 re W n")]
     [InlineData("<div style='overflow: hidden; height: 10px'><div style='overflow: hidden; height: 30px; width: 20px'><p id=a style='position: relative'></p></div></div>", "0 742.5 15 7.5 re W n")]

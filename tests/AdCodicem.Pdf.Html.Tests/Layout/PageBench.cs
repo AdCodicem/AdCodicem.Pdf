@@ -82,7 +82,7 @@ internal sealed class PageBench(PlainLines? lines = null, PdfRenderOptions? opti
         (left, top) = (left + placed.Left.Pixels, top + placed.Top.Pixels);
 
         // One that is there for what is left of a box in it shows nothing of its own.
-        if (placed.Fragment is not BoxFragment { HasStart: false, HasEnd: false, Height.Count: 0, Children.Count: 0, Asides.Count: > 0 } and BoxFragment { Box: not BlockBox { Kind: BlockKind.Anonymous } and { Source: { Part: CssPseudoElement.None, Element.Id: { Length: > 0 } id } } } box)
+        if (placed.Fragment is not BoxFragment { HasStart: false, HasEnd: false, Height.Count: 0, Children.Count: 0, Asides.Count: > 0 } and BoxFragment { Box: not BlockBox { IsAnonymous: true } and { Source: { Part: CssPseudoElement.None, Element.Id: { Length: > 0 } id } } } box)
         {
             places.Add(new PartPlace(id, left, top, box));
         }

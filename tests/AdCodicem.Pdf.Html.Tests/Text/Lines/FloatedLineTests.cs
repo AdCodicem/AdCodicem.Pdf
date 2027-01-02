@@ -378,7 +378,7 @@ public sealed class FloatedLineTests
                 said.Add((page, "'" + text.Run.Shaped.Run.Text.TrimEnd(' '), left, top + 2, width, height - 4));
             }
         }
-        else if (placed.Fragment is BoxFragment { Box: not BlockBox { Kind: BlockKind.Anonymous } and { Source.Element.Id: { Length: > 0 } id } })
+        else if (placed.Fragment is BoxFragment { Box: not BlockBox { IsAnonymous: true } and { Source.Element.Id: { Length: > 0 } id } })
         {
             said.Add((page, id, left, top, width, height));
         }

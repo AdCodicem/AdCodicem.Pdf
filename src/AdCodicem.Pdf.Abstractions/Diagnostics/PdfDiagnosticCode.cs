@@ -1546,7 +1546,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LayoutFixedElementLate = Known(PdfDiagnosticCodes.LayoutFixedElementLate);
 
     /// <summary>
-    /// An element asks for a layout this version does not have: a table, a flexible box, a grid or columns. What it
+    /// An element asks for a layout this version does not have: a table, a grid or columns. What it
     /// has is laid out as blocks, one under the other. Warning, once for each of these, at the first element that asks for it.
     /// </summary>
     [KnownValue]

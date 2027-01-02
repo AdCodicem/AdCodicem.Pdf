@@ -1,3 +1,4 @@
+using AdCodicem.Pdf.Html.Boxes;
 using AdCodicem.Pdf.Html.Style;
 
 namespace AdCodicem.Pdf.Html.Layout;
@@ -9,6 +10,11 @@ internal static class StackingOrder
     /// <param name="style">Its style.</param>
     /// <returns>Whether it is.</returns>
     internal static bool IsPositioned(ComputedStyle style) => style.Box.Position is KeywordValue { Keyword: Keyword.Relative or Keyword.Absolute or Keyword.Fixed or Keyword.Sticky };
+
+    /// <summary>Gives whether a box is drawn as one that is positioned: it is, or it is an item with a level of its own (CSS Flexible Box Layout 1, section 4.3).</summary>
+    /// <param name="box">The box.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool IsPositioned(Box box) => IsPositioned(box.Style) || (box.IsItem && box.Style.Box.ZIndex is NumberValue);
 
     /// <summary>Gives the <c>z-index</c> of a positioned box: 0 where it is <c>auto</c>.</summary>
     /// <param name="style">Its style.</param>

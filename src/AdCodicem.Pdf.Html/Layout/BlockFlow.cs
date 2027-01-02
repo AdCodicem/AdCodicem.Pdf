@@ -41,6 +41,9 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
     /// <summary>Gets where the first line is, from the top of the block; null where there is none.</summary>
     internal FirstLine? FirstLine { get; private set; }
 
+    /// <summary>Gets where the block stands by its last line, from its top, where its items say it; null elsewhere.</summary>
+    internal LayoutUnit? LastBaseline { get; private set; }
+
     /// <summary>Gets whether nothing is in the way of margins yet, from the top of the block.</summary>
     internal bool IsOpen { get; private set; } = isOpen;
 
@@ -133,6 +136,16 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
         FirstLine ??= line.Line.FirstLine?.Down(edges.Top + line.Top);
         (_end, IsOpen) = (LayoutUnit.Longer(_end, line.Top + line.Line.Height), false);
     }
+
+    /// <summary>Puts an item of a flexible box in the block, at the place that one gives it.</summary>
+    /// <param name="item">The item, from the border of the block.</param>
+    internal void AddItem(in PlacedFragment item) => Put(item);
+
+    /// <summary>Ends the items.</summary>
+    /// <param name="height">The height they take.</param>
+    /// <param name="first">The line the block stands on, from its top; null where it has none.</param>
+    /// <param name="last">Where it stands by its last line; null where it has none.</param>
+    internal void EndItems(LayoutUnit height, FirstLine? first, LayoutUnit? last) => (_end, FirstLine, LastBaseline, IsOpen) = (height, first, last, false);
 
     /// <summary>Gives the block as it was after some of its lines, those on this page, of which it has more.</summary>
     /// <param name="count">How many, one at least.</param>

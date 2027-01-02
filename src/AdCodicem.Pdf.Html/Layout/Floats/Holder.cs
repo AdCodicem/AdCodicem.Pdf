@@ -30,7 +30,7 @@ internal sealed class Holder(Holder? around, Box box, LayoutUnit left, LayoutUni
     internal bool IsCutting => CutsDown(Box);
 
     /// <summary>Gets whether what is in it is drawn in another way than what is around it.</summary>
-    internal bool IsSeen => StackingOrder.IsPositioned(Box.Style) || Box is BlockBox { IsClipped: true };
+    internal bool IsSeen => StackingOrder.IsPositioned(Box) || Box is BlockBox { IsClipped: true };
 
     /// <summary>Gives whether a box cuts what is above and under it.</summary>
     /// <param name="box">The box.</param>

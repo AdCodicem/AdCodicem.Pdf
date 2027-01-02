@@ -178,13 +178,17 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
                     PaintBox(box.Box.Style, box, box.Border, box.Padding, x, y, hasBackground: box.Box != backdrop);
                     break;
 
+                case BoxFragment { Box: BlockBox { IsFlexible: true } } when step.Layer == Layer.Inside:
+                    break;
+
                 case BoxFragment box when step.Layer == Layer.Inside:
                     Clip(box, x, y);
                     PushChildren(step with { Layer = Layer.Blocks }, box, x, y);
                     break;
 
                 case BoxFragment box when step.Layer == Layer.Floats:
-                    if ((box.Layers & FragmentLayers.Floats) != 0)
+                    // Those in the items of a flexible box are drawn with them.
+                    if ((box.Layers & FragmentLayers.Floats) != 0 && box.Box is not BlockBox { IsFlexible: true })
                     {
                         Clip(box, x, y);
                         PushFloats(step, box, x, y);
@@ -196,7 +200,7 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
                     PaintBox(box.Box.Style, box, box.Border, box.Padding, x, y, hasBackground: box.Box != backdrop);
 
                     // A block whose lines are all it holds has nothing more in this layer.
-                    if (box.Children is [.., { Fragment: not LineFragment }])
+                    if (box is { Box: not BlockBox { IsFlexible: true }, Children: [.., { Fragment: not LineFragment }] })
                     {
                         Clip(box, x, y);
                         PushChildren(step, box, x, y);
@@ -388,6 +392,9 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         var children = of.Children;
         var hasPositioned = (of.Layers & FragmentLayers.Positioned) != 0;
 
+        // What is in a line is drawn whole, and an item of a flexible box is as if it were (CSS Flexible Box Layout 1, section 4.3).
+        var isWhole = of is LineFragment or InlineBoxFragment or BoxFragment { Box: BlockBox { IsFlexible: true } };
+
         for (var index = children.Count - 1; index >= 0; index--)
         {
             var child = children[index];
@@ -398,7 +405,7 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
                 continue;
             }
 
-            if (of is LineFragment or InlineBoxFragment && child.Fragment is BoxFragment)
+            if (isWhole && child.Fragment is not (TextFragment or InlineBoxFragment or PageTotalFragment))
             {
                 PushWhole(child, x, y, step.Shown);
             }

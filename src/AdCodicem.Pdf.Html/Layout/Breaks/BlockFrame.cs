@@ -146,6 +146,30 @@ internal sealed class BlockFrame
     /// <summary>Gets the size that what contains it gives it, where it is absolutely positioned; null where it is not, or takes that of its own.</summary>
     internal AbsoluteSize? Given { get; init; }
 
+    /// <summary>Gets the size that a flexible box gives it, where it is an item of one; null where it is not.</summary>
+    internal ItemSize? Item { get; private init; }
+
+    /// <summary>Gets the height that a flexible box gives it and that shares, in it, are of; null where there is none.</summary>
+    internal LayoutUnit? DefiniteHeight => Item is { Height: GivenHeight { IsDefinite: true, Height: var height } } ? height : null;
+
+    /// <summary>Gets the most height of what it holds; null where its style says none.</summary>
+    internal LayoutUnit? MostInnerHeight => _sizing.MostInnerHeight;
+
+    /// <summary>Gives the height of what it holds.</summary>
+    /// <param name="content">What that takes.</param>
+    /// <returns>The height, which its style or what it is in may say.</returns>
+    internal LayoutUnit InnerHeightWith(LayoutUnit content) => LayoutUnit.Longer(HeightWith(content + _sizing.Edges.Down, LayoutUnit.Zero) - _sizing.Edges.Down, LayoutUnit.Zero);
+
+    /// <summary>Gives the height of the block, once it is known what is in it takes.</summary>
+    /// <param name="content">What that takes, the border and the padding in.</param>
+    /// <param name="done">How much of the height the pages before have, which is not in <paramref name="content"/>.</param>
+    private LayoutUnit HeightWith(LayoutUnit content, LayoutUnit done) => Item?.Height switch
+    {
+        GivenHeight { Height: var height } => LayoutUnit.Longer(height - done, LayoutUnit.Zero),
+        ContentHeight => content,
+        StyledHeight or null => _sizing.HeightWith(_given, content, done),
+    };
+
     /// <summary>Gets whether it is the root of the document.</summary>
     internal bool IsDocument { get; init; }
 
@@ -216,6 +240,12 @@ internal sealed class BlockFrame
     /// <param name="isDocument">Whether it is the root of the document.</param>
     internal static BlockFrame Alone(Box box, BoxEdges? margins = null, AbsoluteSize? given = null, bool isDocument = false) =>
         new(box, page: null, parent: null, default, index: 0, from: null, default, default, isCut: false, LayoutUnit.Max) { Margins = margins, Given = given, IsDocument = isDocument };
+
+    /// <summary>Starts an item of a flexible box, on no page.</summary>
+    /// <param name="box">The item.</param>
+    /// <param name="size">The size it is given.</param>
+    /// <returns>The item under way.</returns>
+    internal static BlockFrame OfItem(Box box, ItemSize size) => new(box, page: null, parent: null, default, index: 0, from: null, default, default, isCut: false, LayoutUnit.Max) { Item = size };
 
     /// <summary>Starts the root of a document on a page, or goes on with it.</summary>
     /// <param name="box">The root.</param>
@@ -617,7 +647,7 @@ internal sealed class BlockFrame
         var edge = left is { } rest ? LayoutUnit.Shorter(_sizing.Edges.Bottom, rest) : _sizing.Edges.Bottom;
         var isOpenBelow = left is null && IsInFlow && edge == LayoutUnit.Zero;
         var taken = Edges.Top - _clonedTop + flow.HeightWith(isOpenBelow) + edge;
-        var height = left ?? _sizing.HeightWith(_given, taken, _from?.Done ?? LayoutUnit.Zero);
+        var height = left ?? HeightWith(taken, _from?.Done ?? LayoutUnit.Zero);
 
         if (Page is { } page)
         {
@@ -628,7 +658,7 @@ internal sealed class BlockFrame
             {
                 // The margin of the last block comes to an end where the page does (section 5.2): the next has what is after it.
                 var end = Edges.Top - _clonedTop + flow.End;
-                var least = _sizing.HeightWith(_given, end + edge, _from?.Done ?? LayoutUnit.Zero);
+                var least = HeightWith(end + edge, _from?.Done ?? LayoutUnit.Zero);
                 height = LayoutUnit.Shorter(height, LayoutUnit.Longer(least, room - _clonedTop + (least - end)));
             }
 
@@ -930,7 +960,7 @@ internal sealed class BlockFrame
     /// <summary>Gives whether nothing would be between what is above the block and what is under it, were it to end here.</summary>
     /// <param name="flow">What it has.</param>
     internal bool IsPassedThrough(in BlockFlow flow) =>
-        flow.IsOpen && IsInFlow && !IsWaitedFor && Marker is null && _from is null && _sizing.Edges.Bottom == LayoutUnit.Zero && _sizing.HeightWith(_given, flow.HeightWith(isOpenBelow: true), LayoutUnit.Zero) == LayoutUnit.Zero;
+        flow.IsOpen && IsInFlow && !IsWaitedFor && Marker is null && _from is null && _sizing.Edges.Bottom == LayoutUnit.Zero && HeightWith(flow.HeightWith(isOpenBelow: true), LayoutUnit.Zero) == LayoutUnit.Zero;
 
     /// <summary>Gives whether a page is to end before a block.</summary>
     /// <param name="next">The block.</param>
@@ -982,7 +1012,7 @@ internal sealed class BlockFrame
             }
         }
 
-        return new BoxFragment(Box, _width, height, border, padding, flow.Children, line, flow.Asides, hasStart: _from is null, hasEnd: isOver) { Unplaced = unplaced };
+        return new BoxFragment(Box, _width, height, border, padding, flow.Children, line, flow.Asides, hasStart: _from is null, hasEnd: isOver) { Unplaced = unplaced, LastBaseline = flow.LastBaseline };
     }
 
     /// <summary>Gives whether a box is placed from the end of the block, and that one is not known: it is on a page to come.</summary>
@@ -994,7 +1024,7 @@ internal sealed class BlockFrame
 
     private bool IsPositioned => Box.Style.Box.Position is not KeywordValue { Keyword: Keyword.Static };
 
-    private bool IsInFlow => Box is BlockBox { Kind: not BlockKind.Root };
+    private bool IsInFlow => Box is BlockBox { HasOwnFlow: false };
 
     private BoxEnding Ending =>
         new(
@@ -1024,7 +1054,7 @@ internal sealed class BlockFrame
         var done = _from?.Done ?? LayoutUnit.Zero;
         var room = LayoutUnit.Longer(_end - shift - top - _clonedTop - _clonedBottom, LayoutUnit.Zero);
         var height = (place as NoMore)?.Height;
-        var shown = LayoutUnit.Shorter(height ?? _sizing.HeightWith(_given, room, done), room);
+        var shown = LayoutUnit.Shorter(height ?? HeightWith(room, done), room);
         var (border, padding) = EdgesOf(shown, height);
 
         if (_clonedBottom > LayoutUnit.Zero)

@@ -139,7 +139,7 @@ internal sealed class LineSpace : ILineSpace
         }
 
         var (start, width, isRightToLeft) = (_frame.ContentLeft, _frame.Inside.Width, _frame.Inside.IsRightToLeft);
-        var absolute = new AbsoluteBox(aside.Box, start + (isRightToLeft ? LayoutUnit.Zero : left), start + width - (isRightToLeft ? left : LayoutUnit.Zero), isRightToLeft) { Top = _top + top };
+        var absolute = new AbsoluteBox(aside.Box, start + (isRightToLeft ? LayoutUnit.Zero : left), start + width - (isRightToLeft ? left : LayoutUnit.Zero), StaticSides.Of(isRightToLeft)) { Top = _top + top };
 
         if (_isSettled)
         {

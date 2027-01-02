@@ -23,9 +23,6 @@ internal sealed class PlainBlocks(RenderFindings findings, Func<IElement, HtmlLo
                 or Keyword.TableHeaderGroup or Keyword.TableRow or Keyword.TableRowGroup:
                 Tell("table", "The rows and the cells of a table are", element);
                 break;
-            case Keyword.Flex or Keyword.InlineFlex:
-                Tell("flex", "What is in a flexible box is", element);
-                break;
             case Keyword.Grid or Keyword.InlineGrid:
                 Tell("grid", "What is in a grid is", element);
                 break;

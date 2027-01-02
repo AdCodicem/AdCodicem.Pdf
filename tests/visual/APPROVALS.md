@@ -20,13 +20,12 @@ A reference is written on request only, and reviewed as code is:
 ## contract-fr
 
 Two pages, as Chromium makes, which end at the same place, and every line of the text, which is justified, has the words Chromium's has, each within a point of where Chromium puts
-it. The two signatures are in a flexible box, which is laid out as blocks until the engine has them, and is reported: one is under the other instead of beside it.
+it. So are the two signatures, which are beside each other in a flexible box.
 
 ## invoice-fr
 
-Two pages where Chromium makes one. Its colors, its frames, its margins and its sizes are those of the stylesheet, and the texts that no table nor flexible box holds are where Chromium has them. What differs
-is what is laid out as blocks until the engine has it, each reported once: the head and the two parties, in flexible boxes, are one under the other; each cell of the two tables is a block as wide
-as its table, aligned as the stylesheet says, with its line under it, which is why there is a second page. The footer, whose position is fixed, is at the foot of both pages, 8 CSS pixels to the left of
+Two pages where Chromium makes one. Its colors, its frames, its margins and its sizes are those of the stylesheet, and the texts that no table holds are where Chromium has them: the head and
+the two parties, in flexible boxes, among them. What differs is what is laid out as blocks until the engine has it, and is reported: each cell of the two tables is a block as wide as its table, aligned as the stylesheet says, with its line under it, which is why there is a second page. The footer, whose position is fixed, is at the foot of both pages, 8 CSS pixels to the left of
 where Chromium has it: its style does not say how far from the left it is, which [#1573](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1573) is for.
 
 ## report-fr

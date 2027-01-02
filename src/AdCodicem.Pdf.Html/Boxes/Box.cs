@@ -20,6 +20,9 @@ internal closed class Box(ComputedStyle style, BoxSource source)
     /// <summary>Gets how it is placed in what is around it: one in a flex container is no float, whatever its style says.</summary>
     internal BoxPlacing Placing { get; init; }
 
+    /// <summary>Gets whether it is an item of a flexible box or of a grid: it is then drawn whole, and its <c>z-index</c> holds though it is not positioned (CSS Flexible Box Layout 1, section 4.3).</summary>
+    internal bool IsItem { get; init; }
+
     /// <summary>Gets where it starts among the boxes of the document: of two that overlap, the one that comes after is drawn over the other. One of no element has that of what it holds.</summary>
     internal int Order { get; init; }
 
@@ -76,6 +79,15 @@ internal sealed class BlockBox(ComputedStyle style, BoxSource source, BlockKind 
 {
     /// <summary>Gets what it is to what is around it.</summary>
     internal BlockKind Kind { get; } = kind;
+
+    /// <summary>Gets whether it is of no element: what it holds is in a block that other blocks are in.</summary>
+    internal bool IsAnonymous => Kind is BlockKind.Anonymous or BlockKind.AnonymousItem;
+
+    /// <summary>Gets whether it has a flow of its own.</summary>
+    internal bool HasOwnFlow => Kind is BlockKind.Root or BlockKind.AnonymousItem;
+
+    /// <summary>Gets whether what it holds is the items of a flexible box (CSS Flexible Box Layout 1, section 3).</summary>
+    internal bool IsFlexible => Style.Box.Display is Keyword.Flex or Keyword.InlineFlex;
 
     /// <summary>Gets whether what goes out of it is cut, on the sides its style says.</summary>
     internal bool IsClipped { get; } = isClipped;

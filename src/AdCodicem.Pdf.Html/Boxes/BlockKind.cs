@@ -11,4 +11,7 @@ internal enum BlockKind
 
     /// <summary>One with a flow of its own, which no margin goes through: a block formatting context (CSS 2.2, section 9.4.1).</summary>
     Root,
+
+    /// <summary>One of no element with a flow of its own: a text that is an item of a flexible box or of a grid (CSS Flexible Box Layout 1, section 4).</summary>
+    AnonymousItem,
 }

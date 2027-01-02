@@ -64,7 +64,7 @@ public sealed class BidiPlaceTests
         BoxSource? source = placed.Fragment switch
         {
             InlineBoxFragment { Box.Source: var of } => of,
-            BoxFragment { Box: not BlockBox { Kind: BlockKind.Anonymous } and { Source: var of } } => of,
+            BoxFragment { Box: not BlockBox { IsAnonymous: true } and { Source: var of } } => of,
             _ => null,
         };
 

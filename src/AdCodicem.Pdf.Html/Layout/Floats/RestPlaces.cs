@@ -85,7 +85,7 @@ internal sealed class RestPlaces(Func<Box, RestPlaces.Extent> on)
         List<Aside> asides = [];
         var part = new BoxFragment(holder.Box, holder.Width, LayoutUnit.Zero, border, default, [], firstLine: null, asides, hasStart: false, hasEnd: false);
         _made.Add(part);
-        around.Add(new PlacedFragment(holder.Left + holder.Shift.Left, holder.Shift.Top, part), rest: null, isFloat: !StackingOrder.IsPositioned(holder.Box.Style));
+        around.Add(new PlacedFragment(holder.Left + holder.Shift.Left, holder.Shift.Top, part), rest: null, isFloat: !StackingOrder.IsPositioned(holder.Box));
 
         return new PlaceInMade(around.Box, asides, holder.Left, around.IsLast);
     }

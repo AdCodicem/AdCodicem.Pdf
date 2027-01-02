@@ -183,6 +183,9 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
             case InlineContent content:
                 return lines.Measure(content, height, this);
 
+            case BlockChildren children when block.IsFlexible:
+                return FlexLayout.Measure(this, block, children, height);
+
             case BlockChildren children:
                 return Measure(children, block.Style.IsRightToLeft, height);
         }
@@ -216,7 +219,7 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
             }
             else
             {
-                most = LayoutUnit.Longer(most, child is BlockBox { Kind: not BlockKind.Root } ? own.Most : own.Most + left + right);
+                most = LayoutUnit.Longer(most, child is BlockBox { HasOwnFlow: false } ? own.Most : own.Most + left + right);
                 (left, right) = (LayoutUnit.Zero, LayoutUnit.Zero);
             }
         }
@@ -252,8 +255,8 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
 
         var (edges, margins) = (sizing.Edges, frame.Margins ?? sizing.Margins);
         var available = frame.Given?.Width ?? around.Width - margins.Across;
-        var width = sizing.WidthIn(LayoutUnit.Longer(available, edges.Across), fits || box is ReplacedBox || box.Placing == BoxPlacing.Float, this);
-        var given = sizing.HeightFor(width) ?? sizing.Stretched(frame.Given?.Height);
+        var width = frame.Item?.Width ?? sizing.WidthIn(LayoutUnit.Longer(available, edges.Across), fits || box is ReplacedBox || box.Placing == BoxPlacing.Float, this);
+        var given = frame.Item is null or { Height: StyledHeight } ? sizing.HeightFor(width) ?? sizing.Stretched(frame.Given?.Height) : null;
 
         if (edges.Top > LayoutUnit.Zero && frame.Floats is { Waiting.Count: > 0 })
         {
@@ -271,7 +274,7 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
         }
 
         // What an anonymous block holds is as if the block were not there (CSS 2.2, section 9.2.1.1).
-        var inside = new ContainingBlock(width - edges.Across, box is BlockBox { Kind: BlockKind.Anonymous } ? around.Height : given - edges.Down, box.Style.IsRightToLeft);
+        var inside = new ContainingBlock(width - edges.Across, box is BlockBox { Kind: BlockKind.Anonymous } ? around.Height : (given ?? frame.DefiniteHeight) - edges.Down, box.Style.IsRightToLeft);
 
         frame.Inside = inside;
 
@@ -291,6 +294,10 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
 
             case InlineContent content:
                 AddLines(frame, content, inside, ref flow);
+                break;
+
+            case BlockChildren children when box is BlockBox { IsFlexible: true } flexible:
+                AddItems(frame, flexible, children, inside, ref flow);
                 break;
 
             case BlockChildren children when frame.Page is null:
@@ -633,7 +640,8 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
         static bool IsAuto(StyleValue margin) => margin is KeywordValue;
     }
 
-    private void Check()
+    /// <summary>Counts what is laid out, and looks at the token from time to time.</summary>
+    internal void Check()
     {
         if (++_laidOut % BoxesPerCheck == 0)
         {

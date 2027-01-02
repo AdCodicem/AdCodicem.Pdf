@@ -30,7 +30,7 @@ public class DeclaredLevelTests
         <details open><summary>More</summary>Text</details>
         <form><input type=checkbox checked><input disabled><input required placeholder=x><input type=radio name=r><b>After</b></form>
         <pre>a&#9;b</pre><div class=narrow>represen&shy;tation</div><div class="narrow cut">{{Words(6)}}</div><p><q>Said</q> <span class=turned>ab!</span></p><p class=even>{{Words(40)}}</p>
-        <p class=solo>office 1/2 1,234 <b>Bold</b> <i>Slant</i></p><p><span class=small>Small</span> <span class=above>2</span></p><div class=line>Line</div><div class=box>{{Words(5)}}</div><div class=flex><span>One</span><span>Two</span></div><div class=flex><span>One</span><span>{{Words(12)}}</span></div><div class=grid><span>One</span><span>Two</span><span>Three</span></div>
+        <p class=solo>office 1/2 1,234 <b>Bold</b> <i>Slant</i></p><p><span class=small>Small</span> <span class=above>2</span></p><div class=line>Line</div><div class=box>{{Words(5)}}</div><div class=flex><span style="order: 1">One</span><span>Two</span></div><div class=flex><span>One</span><span>{{Words(12)}}</span></div><div class=grid><span>One</span><span>Two</span><span>Three</span></div>
         <div class=float>Aside</div><div class=near>Near<span class=far>Far</span><span class=far>Over</span></div><div class=aside>Note</div><div class=columns>{{Words(60)}}<h2>Across</h2>{{Words(20)}}</div>
         <table><caption>Caption</caption><tr><td>A</td><td></td></tr><tr><td>{{Words(5)}}</td><td>B</td></tr></table>
         <img width=20 height=10 src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4'/%3E%3C/svg%3E">

@@ -48,7 +48,7 @@ internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyLis
     internal virtual int Order => 0;
 
     /// <summary>Gets whether it is drawn over what is in the flow around it, or under (CSS 2.2, appendix E).</summary>
-    internal bool IsPositioned => BoxStyle is { } style && StackingOrder.IsPositioned(style);
+    internal virtual bool IsPositioned => BoxStyle is { } style && StackingOrder.IsPositioned(style);
 
     /// <summary>Finds again how far up and down it goes, and what is in it, once what is out of the flow in it is at its place.</summary>
     internal virtual void Settle() => Layers = LayersOf(Children);
@@ -151,8 +151,14 @@ internal sealed class BoxFragment(
     /// <summary>Gets the absolutely positioned boxes in it that what contains it is to place, from the left and the top of its border.</summary>
     internal IReadOnlyList<AbsoluteBox> Unplaced { get; init; } = [];
 
+    /// <summary>Gets where the letters of its last line stand, from its top, where that is not for what is in it to say: a flexible box stands on one of its items, whether that has a line or not. Null elsewhere.</summary>
+    internal LayoutUnit? LastBaseline { get; init; }
+
     /// <inheritdoc/>
     internal override ComputedStyle BoxStyle => Box.Style;
+
+    /// <inheritdoc/>
+    internal override bool IsPositioned => StackingOrder.IsPositioned(Box);
 
     /// <inheritdoc/>
     internal override int Order => Box.Order;
@@ -252,6 +258,9 @@ internal sealed class CutFragment(Fragment whole, LayoutUnit from, LayoutUnit he
 
     /// <inheritdoc/>
     internal override ComputedStyle? BoxStyle => Children[0].Fragment.BoxStyle;
+
+    /// <inheritdoc/>
+    internal override bool IsPositioned => Children[0].Fragment.IsPositioned;
 
     /// <inheritdoc/>
     internal override int Order => Children[0].Fragment.Order;

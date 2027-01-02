@@ -5,7 +5,7 @@ using AdCodicem.Pdf.Html.Style;
 namespace AdCodicem.Pdf.Html.Layout;
 
 /// <summary>Reads the sizes a style asks for, all of them given with the border and the padding in (CSS 2.2, sections 8 and 10; CSS Sizing 3 and 4).</summary>
-internal readonly struct BoxSizing
+internal readonly partial struct BoxSizing
 {
     private readonly Box _box;
 
@@ -176,7 +176,10 @@ internal readonly struct BoxSizing
 
     /// <summary>Gives a height held between the least and the most, without what of it is done.</summary>
     /// <remarks>What is done is taken from the two, and never added to the height: the pages of a document come to more than a length can be.</remarks>
-    private LayoutUnit Held(LayoutUnit height, LayoutUnit done = default)
+    /// <param name="height">The height.</param>
+    /// <param name="done">How much of it is done.</param>
+    /// <returns>The height, no less than the border and the padding take.</returns>
+    internal LayoutUnit Held(LayoutUnit height, LayoutUnit done = default)
     {
         height = MostHeight is { } most ? LayoutUnit.Shorter(height, most - done) : height;
         height = HeightOf(_box.Style.Box.MinHeight) is { } least ? LayoutUnit.Longer(height, least - done) : height;

@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Html.Boxes;
 /// <remarks>
 /// Its stack is its own, not the thread's. A node makes a few boxes at most: its own, those before and after what it holds, and a block of no element
 /// around what is in lines beside each. That block is a level more, so boxes are at most twice as deep as elements, and one more. <see cref="PdfRenderLimits.MaxBoxDepth"/> is held where these are
-/// read, and those too deep are side by side when they come here. What floats, what is positioned, tables, flexible boxes and grids are blocks for now.
+/// read, and those too deep are side by side when they come here. What floats, what is positioned and the items of a flexible box are blocks too; tables and grids are for now.
 /// </remarks>
 /// <param name="styles">The styles.</param>
 /// <param name="generated">The text of what no element holds.</param>
@@ -268,7 +268,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             // One that is asked to have no box of its own has nothing else to show (CSS Display 3, section 2.5).
             if (style.Box.Display != Keyword.Contents)
             {
-                var box = new ReplacedBox(style, source) { Placing = PlacingOf(style, around?.Block), Order = ++Order };
+                var box = new ReplacedBox(style, source) { Placing = PlacingOf(style, around?.Block), IsItem = IsItemOf(around?.Block), Order = ++Order };
                 var strings = around is null ? [] : StringsOfEmpty(source, style, around);
 
                 if (running is not null)
@@ -367,6 +367,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 {
                     IsHeightGiven = BoxSizing.GivesHeight(block.Style, block.Outer?.Block.IsHeightKnown ?? true),
                     Placing = PlacingOf(block.Style, block.Outer?.Block),
+                    IsItem = IsItemOf(block.Outer?.Block),
                     Order = block.Order,
                 };
 
@@ -431,6 +432,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         : style.Box.Float is Keyword.Left or Keyword.Right or Keyword.InlineStart or Keyword.InlineEnd && !around.Style.HasBlockChildren ? BoxPlacing.Float
         : BoxPlacing.InFlow;
 
+    /// <summary>Gives whether what is in a block is the items of it.</summary>
+    private static bool IsItemOf(BlockLevel? around) => around is { Style.HasBlockChildren: true };
+
     /// <summary>Puts a box in the block it is in, in its lines or after what comes before. One that is fixed goes in none, and before those within it.</summary>
     private void Place(Box box, IElement element, BlockLevel? around, bool isInLine, int fixedBefore, double? stacking)
     {
@@ -441,6 +445,12 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         else if (box.Style.Box.Position is KeywordValue { Keyword: Keyword.Fixed })
         {
             _fixed.Insert(fixedBefore, new FixedBox(box, stacking ?? StackingOrder.LevelOf(box.Style), generated.Locate(element)));
+        }
+        else if (box.Placing != BoxPlacing.InFlow && IsItemOf(around))
+        {
+            // The texts on each side of it are an item each.
+            EndLines(around);
+            around.Boxes.Add(box);
         }
         else if (box.Placing != BoxPlacing.InFlow)
         {
@@ -467,11 +477,16 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             block.Boxes.AddRange(block.Lines.TakeAsides());
         }
+        else if (block.Style.HasBlockChildren && block.Lines.IsBlank)
+        {
+            block.Waiting.AddRange(block.Lines.Drop());
+        }
         else if (!block.Lines.IsEmpty)
         {
             AssignToLines(block);
             block.AnonymousStyle ??= styles.AnonymousIn(block.Style);
-            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, block.Style.Box.UnicodeBidi, isFirst: !block.HasFlow)) { Order = Order });
+            var (kind, isItem) = IsItemOf(block) ? (BlockKind.AnonymousItem, true) : (BlockKind.Anonymous, false);
+            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, kind, block.Lines.Finish(block.AnonymousStyle, block.Decorated, block.Style.Box.UnicodeBidi, isFirst: !block.HasFlow || isItem)) { IsItem = isItem, Order = Order });
             block.HasFlow = true;
         }
     }
@@ -486,7 +501,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             return new BlockChildren(blocks);
         }
 
-        if (block.Boxes.Count == 0 && !block.Lines.IsAside)
+        if (block.Boxes.Count == 0 && !block.Lines.IsAside && !IsItemOf(block))
         {
             if (!block.Lines.IsInFlow)
             {
@@ -558,6 +573,21 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     }
 
     private static BlockContent ContentOf(InlineContentBuilder lines, ComputedStyle style, DecoratedStyle? decorated) => lines.IsEmpty ? new BlockChildren([]) : lines.Finish(style, decorated, style.Box.UnicodeBidi, isFirst: true);
+
+    /// <summary>Gives what a flexible box or a grid of no element holds: its text, which is an item, where it has one.</summary>
+    private BlockChildren ItemsOf(InlineContentBuilder lines, ComputedStyle style, BoxSource source, DecoratedStyle? decorated)
+    {
+        if (lines.IsBlank)
+        {
+            lines.Drop();
+
+            return new BlockChildren([]);
+        }
+
+        var own = styles.AnonymousIn(style);
+
+        return new BlockChildren([new BlockBox(own, source, BlockKind.AnonymousItem, lines.Finish(own, decorated, style.Box.UnicodeBidi, isFirst: true)) { IsItem = true, Order = Order }]);
+    }
 
     /// <summary>
     /// Gives something to the margins of the pages where the document has come to: along the lines of a block, where it starts, or with the
@@ -703,10 +733,11 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 // What the part says is said before what is in it, where the marker is.
                 generated.Leave(depth);
                 generated.Write(style, source, language, depth, own);
-                var content = ContentOf(own, style, DecoratedStyle.In(style, level.Decorated));
+                var decorated = DecoratedStyle.In(style, level.Decorated);
+                BlockContent content = style.HasBlockChildren ? ItemsOf(own, style, source, decorated) : ContentOf(own, style, decorated);
                 _spare.Push(own);
                 var isClipped = Overflows(style);
-                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown), Placing = PlacingOf(style, level.Block), Order = ++Order }, element, level.Block, IsInLine(style.Box.Display), _fixed.Count, level.StackingLevel);
+                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown), Placing = PlacingOf(style, level.Block), IsItem = IsItemOf(level.Block), Order = ++Order }, element, level.Block, IsInLine(style.Box.Display), _fixed.Count, level.StackingLevel);
                 break;
         }
     }
@@ -860,7 +891,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         public StringsUnderWay? Strings { get; set; }
 
         /// <summary>Gets the <c>z-index</c> of the outermost box, from it, that has the levels of what is in it to itself; null where there is none.</summary>
-        public double? StackingLevel { get; } = outer?.StackingLevel ?? (StackingOrder.IsPositioned(style) && StackingOrder.IsContext(style) ? StackingOrder.LevelOf(style) : null);
+        public double? StackingLevel { get; } = outer?.StackingLevel ?? ((StackingOrder.IsPositioned(style) || (IsItemOf(outer?.Block) && style.Box.ZIndex is NumberValue)) && StackingOrder.IsContext(style) ? StackingOrder.LevelOf(style) : null);
 
         /// <summary>Gets or sets the place of the node that comes next.</summary>
         public int Next { get; set; }

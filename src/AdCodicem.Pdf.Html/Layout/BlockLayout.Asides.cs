@@ -389,7 +389,7 @@ internal sealed partial class BlockLayout
         if (child.Placing == BoxPlacing.Absolute)
         {
             var (left, isRightToLeft) = (frame.ContentLeft, frame.Inside.IsRightToLeft);
-            var box = new AbsoluteBox(child, left, left + frame.Inside.Width, isRightToLeft) { Top = top };
+            var box = new AbsoluteBox(child, left, left + frame.Inside.Width, StaticSides.Of(isRightToLeft)) { Top = top };
 
             if (flow.IsOpen)
             {
@@ -617,17 +617,34 @@ internal sealed partial class BlockLayout
             width - (start ?? LayoutUnit.Zero) - (end ?? LayoutUnit.Zero) - margins.Across,
             above is { } one && under is { } other ? LayoutUnit.Longer(height - one - other, LayoutUnit.Zero) - margins.Down : null);
 
+        var isInMiddle = false;
+
         if (start is null && end is null)
         {
-            start = absolute.IsRightToLeft ? null : absolute.Left - left;
-            end = absolute.IsRightToLeft ? left + width - absolute.Right : null;
+            switch (absolute.Across)
+            {
+                case StaticSide.Before:
+                    start = absolute.Left - left;
+                    break;
+                case StaticSide.After:
+                    end = left + width - absolute.Right;
+                    break;
+                case StaticSide.Middle:
+                    // What there is for it goes as far on each side, to the first that what contains it ends at (CSS Positioned Layout 3, section 4.2).
+                    var middle = new LayoutUnit((absolute.Left.Count + absolute.Right.Count) / 2) - left;
+                    var half = LayoutUnit.Shorter(middle, width - middle);
+                    (start, end, isInMiddle) = (middle - half, width - middle - half, true);
+                    break;
+            }
+
             size = size with { Width = size.Width - (start ?? LayoutUnit.Zero) - (end ?? LayoutUnit.Zero) };
         }
 
         var fragment = LayOut(BlockFrame.Alone(box, given: size), within, fits: !isStretched).Fragment;
-        var across = PlaceOf(start, end, width, fragment.Width, (margins.Left, IsAuto(sides.MarginLeft)), (margins.Right, IsAuto(sides.MarginRight)), within.IsRightToLeft, isNeverNegative: true);
+        var across = isInMiddle ? start!.Value + margins.Left + new LayoutUnit((size.Width - fragment.Width).Count / 2)
+            : PlaceOf(start, end, width, fragment.Width, (margins.Left, IsAuto(sides.MarginLeft)), (margins.Right, IsAuto(sides.MarginRight)), within.IsRightToLeft, isNeverNegative: true);
         var down = above is null && under is null
-            ? (absolute.Top is { } place ? place - top : LayoutUnit.Zero) + margins.Top
+            ? (absolute.Top is { } place ? place - top : LayoutUnit.Zero) + margins.Top + StaticSides.Shift(absolute.Down, absolute.Height - fragment.Height - margins.Down)
             : PlaceOf(above, under, height, fragment.Height, (margins.Top, IsAuto(sides.MarginTop)), (margins.Bottom, IsAuto(sides.MarginBottom)), isFromEnd: false, isNeverNegative: false);
 
         if (above is null && under is not null && done > LayoutUnit.Zero)
@@ -660,7 +677,7 @@ internal sealed partial class BlockLayout
     /// <param name="area">The area of the page.</param>
     /// <returns>The box, from the left and the top of that area; what goes out of the page shows on none.</returns>
     internal PlacedFragment LayOutFixed(Box box, in ContainingBlock area) =>
-        LayOutAbsolute(new AbsoluteBox(box, LayoutUnit.Zero, area.Width, area.IsRightToLeft) { Top = LayoutUnit.Zero }, LayoutUnit.Zero, LayoutUnit.Zero, area, done: default, page: null, LayoutUnit.Max).Placed!.Value;
+        LayOutAbsolute(new AbsoluteBox(box, LayoutUnit.Zero, area.Width, StaticSides.Of(area.IsRightToLeft)) { Top = LayoutUnit.Zero }, LayoutUnit.Zero, LayoutUnit.Zero, area, done: default, page: null, LayoutUnit.Max).Placed!.Value;
 
     /// <summary>Puts on a page what those before have left of their absolutely positioned boxes.</summary>
     /// <param name="rests">What is left, from the left and the top of the page.</param>

@@ -44,40 +44,12 @@ internal sealed class LaidOutLines(LineText text, ContainingBlock around, BlockL
         var moved = ShiftOf(box.Style).Top;
 
         // It stands on its last line; on the bottom of its margins where it has none, or what goes out of it is hidden (CSS 2.2, section 10.8.1).
-        var ascent = box.Style.Box.OverflowY == Keyword.Visible && LastBaselineOf(fragment.Fragment) is { } baseline ? fragment.Top - moved + baseline : height;
+        // A flexible box stands on its first line, whatever it hides (CSS Flexible Box Layout 1, section 8.5).
+        var stand = box is BlockBox { IsFlexible: true } ? fragment.Fragment.FirstLine?.Baseline : box.Style.Box.OverflowY == Keyword.Visible ? Baselines.LastOf(fragment.Fragment) : null;
+        var ascent = stand is { } baseline ? fragment.Top - moved + baseline : height;
         var atomic = new LineAtomic(fragment, width.Pixels, ascent.Pixels, (height - ascent).Pixels);
         _atomics.Add(item, atomic);
 
         return atomic;
-    }
-
-    /// <summary>Gives where the letters of the last line of a box stand, from its top; null where it has no line.</summary>
-    private static LayoutUnit? LastBaselineOf(Fragment fragment)
-    {
-        var top = LayoutUnit.Zero;
-
-        while (fragment.FirstLine is not null)
-        {
-            if (fragment is LineFragment { FirstLine: { } line })
-            {
-                return top + line.Baseline;
-            }
-
-            var index = fragment.Children.Count - 1;
-
-            while (index >= 0 && fragment.Children[index].Fragment.FirstLine is null)
-            {
-                index--;
-            }
-
-            if (index < 0)
-            {
-                break;
-            }
-
-            (top, fragment) = (top + fragment.Children[index].Top, fragment.Children[index].Fragment);
-        }
-
-        return null;
     }
 }

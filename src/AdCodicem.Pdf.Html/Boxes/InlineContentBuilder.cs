@@ -40,6 +40,9 @@ internal sealed class InlineContentBuilder
 
     private readonly List<int> _wraps = [];
 
+    /// <summary>Whether a line was ended by something that is no text.</summary>
+    private bool _hasBreak;
+
     /// <summary>Gets whether something was gathered that is in the flow.</summary>
     internal bool IsInFlow { get; private set; }
 
@@ -48,6 +51,28 @@ internal sealed class InlineContentBuilder
 
     /// <summary>Gets whether all that was gathered is out of the flow: it makes no line.</summary>
     internal bool IsAside => _items.Count > 0 && !IsInFlow;
+
+    /// <summary>Gets whether all that was gathered is white space, kept or not: a flexible box and a grid make no item of it (CSS Flexible Box Layout 1, section 4).</summary>
+    internal bool IsBlank
+    {
+        get
+        {
+            if (_hasBreak || _items.Exists(static item => item is not InlineText))
+            {
+                return false;
+            }
+
+            foreach (var chunk in _text.GetChunks())
+            {
+                if (chunk.Span.ContainsAnyExcept(Spaces))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
 
     /// <summary>Starts an inline box.</summary>
     /// <param name="box">The box.</param>
@@ -125,7 +150,7 @@ internal sealed class InlineContentBuilder
     {
         var start = _text.Length;
         _text.Append(LineFeed);
-        (_isSpaced, _isFeed) = (true, false);
+        (_isSpaced, _isFeed, _hasBreak) = (true, false, true);
         AddText(start, style, source);
 
         if (style.Box.Clear != Keyword.None)
@@ -177,13 +202,28 @@ internal sealed class InlineContentBuilder
     {
         // As long as they are, and no longer: a document has as many contents as it has blocks with a text.
         var content = new InlineContent(style, _text.ToString(), [.. _items], _around) { Wraps = _wraps.Count == 0 ? [] : [.. _wraps], Decorated = decorated, Bidi = bidi, IsFirst = isFirst, Marks = _marks.Count == 0 ? [] : _marks };
+        Clear();
+
+        return content;
+    }
+
+    /// <summary>Lets go of what was gathered, and starts again with what comes after it.</summary>
+    /// <returns>What of it the margins of the pages are given.</returns>
+    internal IEnumerable<PageAssignment> Drop()
+    {
+        var marks = _marks;
+        Clear();
+
+        return marks.Select(static mark => mark.Assignment);
+    }
+
+    private void Clear()
+    {
         _text.Clear();
         _items.Clear();
         _wraps.Clear();
         _marks = _marks.Count == 0 ? _marks : [];
-        (_isSpaced, _isFeed, _kept, IsInFlow) = (true, false, 0, false);
-
-        return content;
+        (_isSpaced, _isFeed, _kept, IsInFlow, _hasBreak) = (true, false, 0, false, false);
     }
 
     /// <summary>Adds a text whose white space collapses.</summary>

@@ -358,6 +358,18 @@ public partial class RenderedPageTests
         Enumerable.Range(0, 3).Select(page => rendered.Lines(page)).Should().AllSatisfy(static lines => lines.Should().ContainSingle(static line => line.StartsWith("AdCodicem SAS au capital de 50 000 €", StringComparison.Ordinal)));
     }
 
+    /// <summary>Its head and its two parties are flexible boxes, whose items are beside each other; the name is in letters apart from each other, which no ligature joins.</summary>
+    [Fact]
+    public async Task The_head_and_the_parties_of_an_invoice_are_beside_each_other()
+    {
+        var rendered = await Rendered.Of(HtmlSource.FromFile(Path.Combine(Corpus.Root, "sources", "invoice-fr.html")));
+        var texts = rendered.Shown();
+
+        texts.Should().ContainSingle(static text => text.Text == "AD CODICEM");
+        rendered.Lines().Should().Contain("ÉMETTEURCLIENT").And.Contain("AdCodicem SASÉtude Noailles & Associés");
+        rendered.Result.Report.Findings.Should().OnlyContain(static finding => finding.Message.Contains("table", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Lengths_of_the_view_are_shares_of_what_the_first_page_has_room_for()
     {
@@ -412,7 +424,6 @@ public partial class RenderedPageTests
     [Theory]
     [InlineData("<table><tr><td>a</table>", "table")]
     [InlineData("<div style='display: table-cell'>a</div>", "table")]
-    [InlineData("<div style='display: flex'>a</div>", "flexible")]
     [InlineData("<div style='display: inline-grid'>a</div>", "grid")]
     [InlineData("<div style='columns: 2'>a</div>", "columns")]
     [InlineData("<div style='column-width: 90px'>a</div>", "columns")]

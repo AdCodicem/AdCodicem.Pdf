@@ -106,18 +106,20 @@ internal sealed class LayoutBench : IBoxStyles
         _languages[element] = element.GetAttribute("lang") ?? (element.ParentElement is { } parent ? _languages.GetValueOrDefault(parent, string.Empty) : string.Empty);
 
     /// <summary>Gives the border of each box of an element in the body, in the order of the document.</summary>
-    internal List<BoxPlace> PlacesIn(string html)
+    /// <param name="html">The document.</param>
+    /// <param name="lines">What makes its lines; null where how wide a letter is does not matter.</param>
+    internal List<BoxPlace> PlacesIn(string html, IInlineLayout? lines = null)
     {
         var root = Parse(html);
         var places = new List<BoxPlace>();
 
         if (Build(root) is { } box)
         {
-            Gather(LayOut(box), 0, 0, places);
+            Gather(LayOut(box, lines), 0, 0, places);
 
             foreach (var one in Fixed)
             {
-                Gather(new BlockLayout(new PlainLines(), CancellationToken.None).LayOutFixed(one.Box, Page), 0, 0, places);
+                Gather(new BlockLayout(lines ?? new PlainLines(), CancellationToken.None).LayOutFixed(one.Box, Page), 0, 0, places);
             }
         }
 
@@ -218,7 +220,9 @@ internal sealed class LayoutBench : IBoxStyles
         "table" => "display: table",
         "img" => "display: inline-block",
         "title" or "meta" or "link" => "display: none",
-        "div" or "section" => "display: block",
+        "div" or "section" or "header" => "display: block",
+        "h1" or "h2" => "display: block; font-weight: bold",
+        "strong" => "font-weight: bold",
         "p" => "display: block; margin: 1em 0",
         "li" => "display: list-item" + (element.HasAttribute("value") ? $"; counter-set: list-item {NumberIn(element, "value", 0)}" : ""),
         "pre" => "display: block; white-space: pre; margin: 1em 0",
@@ -258,7 +262,7 @@ internal sealed class LayoutBench : IBoxStyles
     {
         (left, top) = (left + placed.Left.Pixels, top + placed.Top.Pixels);
 
-        if (placed.Fragment is BoxFragment { Box: not BlockBox { Kind: BlockKind.Anonymous } and { Source: { Part: CssPseudoElement.None, Element: { } element } } } box)
+        if (placed.Fragment is BoxFragment { Box: not BlockBox { IsAnonymous: true } and { Source: { Part: CssPseudoElement.None, Element: { } element } } } box)
         {
             places.Add(new BoxPlace(element, left, top, box.Width.Pixels, box.Height.Pixels));
         }

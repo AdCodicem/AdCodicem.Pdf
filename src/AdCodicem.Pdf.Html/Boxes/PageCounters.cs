@@ -22,7 +22,7 @@ internal sealed class PageCounters(Func<FunctionValue, string> textOf, Func<Page
     };
 
     private BlockBox In(BlockBox block) =>
-        new(block.Style, block.Source, block.Kind, In(block.Content), block.IsClipped, block.Marker is { } marker ? In(marker) : null) { IsHeightGiven = block.IsHeightGiven, Placing = block.Placing, Order = block.Order };
+        new(block.Style, block.Source, block.Kind, In(block.Content), block.IsClipped, block.Marker is { } marker ? In(marker) : null) { IsHeightGiven = block.IsHeightGiven, IsItem = block.IsItem, Placing = block.Placing, Order = block.Order };
 
     private BlockContent In(BlockContent content) => content switch
     {

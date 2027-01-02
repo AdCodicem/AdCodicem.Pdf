@@ -35,7 +35,7 @@ public sealed class LineBoxTests
         var element = placed.Fragment switch
         {
             InlineBoxFragment { Box.Source.Element: var of } => of,
-            BoxFragment { Box: not BlockBox { Kind: BlockKind.Anonymous } and { Source.Element: var of } } => of,
+            BoxFragment { Box: not BlockBox { IsAnonymous: true } and { Source.Element: var of } } => of,
             _ => null,
         };
 
