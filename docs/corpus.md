@@ -424,6 +424,12 @@ source `typography-fr.html`. `CorpusTextTests` holds what is extracted from each
 two fonts with CFF outlines, Chromium makes Type 3, LibreOffice Type 1, and WeasyPrint alone keeps their outlines, in subsets embedded as `/OpenType`.
 WeasyPrint's packages are pinned in `build/requirements-weasyprint.txt`, apart from what the referees need.
 
+**The paged report of M12**, which `build_corpus.py --paged-media` rebuilds alone: `weasyprint-` and `chromium-paged-report-fr.pdf`, under `documents/report/`, from
+`paged-report-fr.html`, in Noto Sans alone. It is the report with what no browser does of paged media: running headers with the title of the chapter and the
+sections a page goes from and to, a table of contents with the numbers of pages after dots, chapters that start on the right with a blank page before them, and
+landscape annexes whose first page is styled as such. WeasyPrint has all of it, and is what the engine is held to; Chromium has the named pages, the margin boxes
+and the counters of pages alone.
+
 **The letterhead of M09**, which `build_corpus.py --letterhead` rebuilds alone: `documents/report/chromium-letterhead-fr.pdf`, a colored band to the
 paper's edges, a vector logo, an address block and a footer, with nothing between them, for other pages to be laid over. Chromium paints no
 background under it, and embeds a subset of Noto Sans alone.
@@ -507,6 +513,7 @@ set, as in CI, a referee that cannot start fails it.
 | `SwissQrBillRefereeContainer` | SwissQRBill, which reads and checks the text of a Swiss QR code | A JDK's image, `eclipse-temurin`, by tag and digest; the library at an exact version from Maven Central | `SwissQrBillReferee` |
 | `ChromiumRefereeContainer` | Chromium through Playwright, which says what the elements of a page are to a selector | Playwright's own `playwright/python` image, by tag and digest, which brings the browser; `Referees/chromium/requirements.txt` at exact versions, built wheels only | `ChromiumReferee` |
 | `VeraPdfContainer` | veraPDF | The consortium's `verapdf/cli` image, by tag and digest | `VeraPdfReferee` |
+| `WeasyPrintRefereeContainer` | WeasyPrint, which says what the margins of each page show; poppler's `pdftotext` | `Referees/weasyprint/requirements.txt` at exact versions, those of `build/requirements-weasyprint.txt`, built wheels only, over Alpine 3.21's Python and Pango, with the fonts of `tests/fonts` alone | `WeasyPrintReferee` |
 | `PdfJsRefereeContainer` | pdf.js (`pdfjs-dist` under Node) | `Referees/pdfjs/package.json` at an exact version and its lock, `npm ci` without scripts, the canvas binding pages are drawn with included, over Alpine 3.21's Node | `PdfJsReferee`, and `AnnotationRendering`, which compares its drawing of annotations with MuPDF's |
 | `Gs1RefereeContainer` | GS1's Barcode Syntax Engine (`gs1encoder` under Node), which reads what a scanner sends | `Referees/gs1/package.json` at an exact version and its lock, `npm ci` without scripts, over Alpine 3.21's Node | `Gs1Referee` |
 

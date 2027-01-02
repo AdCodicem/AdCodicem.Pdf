@@ -49,6 +49,9 @@ by git - and which the tests use when they are present.
     python3 build_corpus.py --typography       rebuild only the acceptance text of M08 through three producers, with the
                                                test fonts and no other: needs Chromium, LibreOffice, qpdf,
                                                requirements.txt and requirements-weasyprint.txt
+    python3 build_corpus.py --paged-media      rebuild only the paged edition of the report through two producers (M12), with
+                                               one test font and no other: needs Chromium, qpdf, requirements.txt and
+                                               requirements-weasyprint.txt
     python3 build_corpus.py --letterhead       rebuild only the letterhead a page is laid over (M09), with one test font and
                                                no other: needs Chromium, qpdf and requirements.txt
     python3 build_corpus.py --geometry         rebuild only the cover with gradients and the turned pages with links,
@@ -2671,6 +2674,47 @@ def refresh_typography() -> int:
     return 0
 
 
+# The paged edition of the report (M12), which needs running elements, named strings, page groups and references to pages.
+PAGED_FILES = tuple(f"documents/report/{producer}-paged-report-fr.pdf" for producer in ("weasyprint", "chromium"))
+
+
+def build_paged_documents(versions: dict[str, str]) -> list[dict]:
+    """Writes the paged edition of the report through an engine of paged media and through a browser, and returns their manifest entries."""
+    versions["weasyprint"] = weasyprint_version()
+    source = SOURCES / "paged-report-fr.html"
+    weasyprint, chromium = (ROOT / file for file in PAGED_FILES)
+    with only_test_fonts(("NotoSans-Regular.ttf",)):
+        run([sys.executable, "-m", "weasyprint", str(source), str(weasyprint)])
+        build_with_chromium(source, chromium)
+
+    def entry(path: Path, title: str, producer: str, features: list[str], *texts: str) -> dict:
+        return make_entry(path, title=title, useCase="report", producer=producer, origin="generated", license="MIT (our own source)",
+                          table=True, features=["internal-links", "mixed-orientation", "repeated-table-headers", "type0-subset", *features],
+                          expect={"pages": page_count(path), "clean": True, "indexRebuilt": False, "requiredDiagnostics": [],
+                                  "textContains": ["Audit de la chaîne documentaire", "Trajectoire proposée", "Redémarrages", *texts]})
+
+    return [
+        entry(weasyprint, "The report with running headers, a table of contents with page numbers, blank pages and landscape annexes",
+              versions["weasyprint"], ["running-headers", "page-groups", "blank-pages", "leaders"],
+              "page laissée blanche", "début d’annexe", "Établissement public Codicem — annexes", "2.3 Limites – 3.3 Archivage"),
+        entry(chromium, "The same source through a browser, which has the named pages and the margin boxes alone",
+              # The version that wrote this file: a partial rebuild leaves the other documents to the one in `producers`.
+              run([chromium_path(), "--version"]).stdout.strip(), []),
+    ]
+
+
+def refresh_paged() -> int:
+    """
+    Rebuilds the paged edition of the report through its two producers alone (`--paged-media`), and replaces their entries where
+    the manifest holds them: nothing else is rebuilt.
+    """
+    manifest = read_manifest()
+    versions = dict(manifest.get("producers", {}))
+    write_manifest(versions, replace_entries(
+        manifest["documents"], build_paged_documents(versions), lambda entry: is_ours(entry) and entry["file"] in PAGED_FILES))
+    return 0
+
+
 def build_letterhead_document() -> dict:
     """Prints the letterhead that goes under other pages (M09), and returns its manifest entry."""
     target = ROOT / LETTERHEAD
@@ -3181,6 +3225,8 @@ def main() -> int:
         return refresh_pieces()
     if "--typography" in sys.argv[1:]:
         return refresh_typography()
+    if "--paged-media" in sys.argv[1:]:
+        return refresh_paged()
     if "--letterhead" in sys.argv[1:]:
         return refresh_letterhead()
     if "--geometry" in sys.argv[1:]:
@@ -3356,6 +3402,7 @@ def main() -> int:
     entries.extend(build_image_files(versions))
     entries.extend(build_piece_documents(versions))
     entries.extend(build_typography_documents(versions))
+    entries.extend(build_paged_documents(versions))
     entries.append(build_letterhead_document())
     entries.extend(build_geometry_documents(versions))
     entries.append(build_qr_bill_document())
