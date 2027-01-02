@@ -32,11 +32,11 @@ public class ChromiumComputedStyleRefereeTests(ChromiumRefereeContainer referee,
 
         var registrations = Read("values.css");
         var html = $"<!doctype html><style>{registrations}</style><div style=\"{Parent}\"><span id=\"subject\"></span></div>";
-        var question = new ChromiumComputation(html, Read("values.txt").TrimEnd('\n').Split('\n'), [.. Longhands.Select(property => property.Name)]);
+        var question = new ChromiumComputation(html, Read("values.txt").TrimEnd('\n').Split('\n'), [.. Longhands.Select(NameOf)]);
         var answers = (await new ChromiumReferee(referee, output).ComputeAsync([question]))[0];
         var differences = question.Declarations.Zip(answers).SelectMany(pair => Differences(registrations, pair.First, pair.Second)).ToList();
 
-        differences.Should().BeEmpty();
+        string.Join('\n', differences).Should().BeEmpty();
     }
 
     /// <summary>The three sources of the corpus the milestone is accepted on have, on paper, the styles Chromium gives every element of them.</summary>
@@ -66,12 +66,29 @@ public class ChromiumComputedStyleRefereeTests(ChromiumRefereeContainer referee,
     public Task Pages_cascade_as_chromium_computes() => CompareAsync(
         ["layers", "attributes", "quirks", "code", "parts"], name => Read(Path.Combine("cascade", $"{name}.html")));
 
+    /// <summary>The properties Chromium does not have: nothing holds what the engine computes of them but its own tests.</summary>
+    private static readonly string[] NotOfChromium =
+    [
+        "font-synthesis-position", "hyphenate-limit-lines", "footnote-display", "footnote-policy", "size", "page-orientation", "marks", "bleed", "string-set",
+        "bookmark-level", "bookmark-label", "bookmark-state",
+    ];
+
+    /// <summary>Gives the name Chromium has for a property: two are under an older one.</summary>
+    private static string NameOf(LonghandProperty property) => property.Name switch
+    {
+        "font-width" => "font-stretch",
+        "line-clamp" => "-webkit-line-clamp",
+        var name => name,
+    };
+
     private async Task CompareAsync(string[] names, Func<string, string> read)
     {
         Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
 
-        var pages = Array.ConvertAll(names, name => new ChromiumPage(read(name), [.. Longhands.Select(property => property.Name)]));
+        var pages = Array.ConvertAll(names, name => new ChromiumPage(read(name), [.. Longhands.Select(NameOf)]));
         var answers = await new ChromiumReferee(referee, output).CascadeAsync(pages);
+        Longhands.Select(NameOf).Except(answers.SelectMany(static answer => answer.Styles).SelectMany(static style => style.Keys))
+            .Should().BeEquivalentTo(NotOfChromium);
         var differences = names.Zip(pages, answers).SelectMany(one => Differences(one.First, one.Second.Html, one.Third)).ToList();
 
         string.Join('\n', differences).Should().BeEmpty();
@@ -82,6 +99,7 @@ public class ChromiumComputedStyleRefereeTests(ChromiumRefereeContainer referee,
     {
         var document = new DocumentBench(html);
         var bench = new StyleBench();
+        var initial = bench.Resolve("");
         var seen = new HashSet<(ComputedStyle Ours, int Theirs)>();
         answer.Elements.Should().HaveCount(document.Count);
 
@@ -111,11 +129,13 @@ public class ChromiumComputedStyleRefereeTests(ChromiumRefereeContainer referee,
 
                 foreach (var property in Longhands)
                 {
-                    // Nothing of the page is displayed for Chromium to answer.
+                    // Nothing of the page is displayed for Chromium to answer. A declaration whose variable holds a color the engine does not read yet is as
+                    // unset, whatever an earlier one says.
                     if (!(element == 0 && property.Id == PropertyId.Display)
-                        && answer.Styles[theirs.Value].TryGetValue(property.Name, out var text)
+                        && answer.Styles[theirs.Value].TryGetValue(NameOf(property), out var text)
                         && !IsOfChromium(document.Tree[element].Source.LocalName, property.Id, $"{ours[property.Id]}", text)
-                        && !ComputedValues.AreSame(bench, property, ours, parent, text))
+                        && !(ComputedValues.IsOfLevel4(text) && $"{ours[property.Id]}" == $"{(property.IsInherited ? parent : initial)[property.Id]}")
+                        && !ComputedValues.AreSame(bench, property, ours, parent, ComputedValues.WithColorsOf($"{ours[property.Id]}", text)))
                     {
                         yield return $"{what}\t{property.Name}\t{ours[property.Id]} here, {text} in Chromium";
                     }
@@ -145,8 +165,7 @@ public class ChromiumComputedStyleRefereeTests(ChromiumRefereeContainer referee,
         // Its own stylesheet keeps the rows that are repeated in one piece.
         PropertyId.BreakInside => element is "thead" or "tfoot" && theirs == "avoid",
 
-        // The functions of CSS Color 4 are not in the declared level yet: what an earlier declaration says stays.
-        _ => theirs.Contains("oklch(", StringComparison.Ordinal) || theirs.Contains("oklab(", StringComparison.Ordinal),
+        _ => false,
     };
 
     private static string Describe(IElement element) =>
@@ -174,7 +193,7 @@ public class ChromiumComputedStyleRefereeTests(ChromiumRefereeContainer referee,
 
         foreach (var property in Longhands)
         {
-            if (answer.TryGetValue(property.Name, out var text)
+            if (answer.TryGetValue(NameOf(property), out var text)
                 ? !ComputedValues.AreSame(bench, property, ours, parent, text)
                 : !ComputedValues.AreSame(property, ours, initial))
             {
