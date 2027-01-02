@@ -44,6 +44,15 @@ internal sealed class LineBench : IDisposable
     /// <summary>Gives the text of each line of a body.</summary>
     public IReadOnlyList<string> TextsIn(string body) => [.. LinesIn(body).Select(line => TextOf(line.Fragment))];
 
+    /// <summary>Gives the text of each line in something laid out.</summary>
+    public static IReadOnlyList<string> TextsOf(PlacedFragment placed)
+    {
+        var lines = new List<PlacedFragment>();
+        Gather(placed, default, default, lines);
+
+        return [.. lines.Select(line => TextOf(line.Fragment))];
+    }
+
     /// <summary>Gives the text of each line of a body, the lines parted by a bar.</summary>
     public static string Break(string body)
     {
