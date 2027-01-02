@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Html.Boxes;
 using AdCodicem.Pdf.Html.Layout;
+using AdCodicem.Pdf.Html.Style;
 
 namespace AdCodicem.Pdf.Html.Text.Lines;
 
@@ -22,4 +23,7 @@ internal sealed class MeasuredLines(LineText text, LayoutUnit? height, bool isLe
 
         return (isLeast ? sizes.Least : sizes.Most).Pixels;
     }
+
+    /// <inheritdoc/>
+    public override (LayoutUnit Left, LayoutUnit Top) ShiftOf(ComputedStyle style) => default;
 }

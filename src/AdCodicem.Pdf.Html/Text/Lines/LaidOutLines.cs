@@ -18,6 +18,12 @@ internal sealed class LaidOutLines(LineText text, ContainingBlock around, BlockL
 {
     private readonly Dictionary<int, LineAtomic> _atomics = new(SeededComparer.Instance);
 
+    /// <summary>Gets the last item that has a line be there: a text, a box, or what is around one; -1 for none.</summary>
+    public int LastShown { get; } = text.LastShownIn(around.Width);
+
+    /// <inheritdoc/>
+    public override (LayoutUnit Left, LayoutUnit Top) ShiftOf(ComputedStyle style) => BoxSizing.ShiftOf(style, around);
+
     /// <inheritdoc/>
     public override double WidthOf(int item) => AtomicAt(item).Width;
 
@@ -34,8 +40,11 @@ internal sealed class LaidOutLines(LineText text, ContainingBlock around, BlockL
         var box = ((InlineAtomic)Text.Content.Items[item]).Box;
         var (fragment, width, height) = boxes.LayOutInLine(box, around);
 
+        // Where it is moved from its place, the line is as if it were not.
+        var moved = ShiftOf(box.Style).Top;
+
         // It stands on its last line; on the bottom of its margins where it has none, or what goes out of it is hidden (CSS 2.2, section 10.8.1).
-        var ascent = box.Style.Box.OverflowY == Keyword.Visible && LastBaselineOf(fragment.Fragment) is { } baseline ? fragment.Top + baseline : height;
+        var ascent = box.Style.Box.OverflowY == Keyword.Visible && LastBaselineOf(fragment.Fragment) is { } baseline ? fragment.Top - moved + baseline : height;
         var atomic = new LineAtomic(fragment, width.Pixels, ascent.Pixels, (height - ascent).Pixels);
         _atomics.Add(item, atomic);
 
