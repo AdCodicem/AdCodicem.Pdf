@@ -7,6 +7,16 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — M12.2: floats and positions ([#1535], [#1540], [#1542])
+
+- **Floats go to their side, with the text and the blocks beside them**, and what has no room at the end of a page goes to the next. Boxes are positioned in the block that contains them, over pages too, and drawn in the order
+  of CSS 2.2, appendix E. A fixed element is on every page and written once: it is found before the first page is laid out, since the footer of the invoice is the last child of its `body`.
+- **Held to Chromium** over 316 documents of the W3C's tests, 70 pages of one behavior each and 142 texts beside floats. Random documents found four crashes and overflows that neither these nor the reviews had.
+- **The last of eight rounds of review still found a major**: a page break asked for by a title was lost where a float came before it in its block. Only what is in the flow asks for a break, as in Chromium.
+- **Pages without end, found the day it was to land, were the test's own**: a stand-in for lines left at its default what the code had just begun to rely on. That value has to be given now, in the tests as in the code.
+- **A hundred thousand floats take a time in proportion to how many they are**, side by side or one in the other. The tests count what is looked at, not the seconds: a count is the same on any machine.
+- **Left**: the review of M12.2 ([#1547]); [#1572] to [#1575]; and, for later, [#1609].
+
 ## 2027-01-02 — M12.2: how many pages there are ([#1545])
 
 - **A number known only at the end is a form reserved on each page and drawn at the end**: the margins take no second layout, and a run of a thousand invoices holds nothing of those that ended. Room is kept for four digits.
@@ -7902,12 +7912,16 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1559
 [#1576]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1576
 [#1579]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1579
+[#1572]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1572
+[#1575]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1575
 [#1581]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1581
 [#1584]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1584
 [#1595]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1595
 [#1605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1605
 [#1606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1606
+[#1609]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1609
 [#1545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1545
+[#1547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1547
 [#1562]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1562
 [#1563]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1563
 [#1570]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1570
