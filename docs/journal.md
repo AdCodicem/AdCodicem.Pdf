@@ -7,6 +7,16 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — M12.2: headers and footers drawn ([#1543], [#1544])
+
+- **A page draws its background, its borders and the boxes of its margins**: its number, the title it has come to, texts, and the elements that run, with those under the document where a `z-index` asks. They are marked as
+  headers, footers and artifacts of pagination, so no reader takes them for the text of the document.
+- **An element that runs is written once for all the pages it looks alike on**, found by a digest of what is drawn.
+- **What runs between two blocks is of the page of the second**: the header put before an invoice was on the last page of the invoice before.
+- **The margins held every element of a document given whole**, through its styles, which [#1546] had let go of: found in putting the two together. They have styles of their own now, and a thousand pages with headers hold 1.25 MB.
+- **Two mutants said to change nothing did**, by a `body` that runs itself, and a second agent found both: the third time in three pull requests.
+- **Left**: `counter(pages)` ([#1545]), [#1562], [#1563], [#1571] and, for later, [#1570] and [#1577].
+
 ## 2027-01-02 — M12.2: a long document held a page at a time ([#1546])
 
 - **A report of 1,000 pages given in sections holds under 1 MB from its first page to its last.** Given whole, its elements are all read first, and let go with their boxes as the pages with them are written: 25 MB at
@@ -7870,6 +7880,12 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1576]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1576
 [#1579]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1579
 [#1584]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1584
+[#1545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1545
+[#1562]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1562
+[#1563]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1563
+[#1570]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1570
+[#1571]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1571
+[#1577]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1577
 [#1546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1546
 [#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
 [#1502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1502

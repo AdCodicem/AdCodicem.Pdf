@@ -19,13 +19,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     stylesheet, HTML's presentational attributes and the `style` of each element ([#1520]), and the style of each element computed, each property of the declared level described once in a data
     file, with `var()`, `calc()` and `@property` ([#1521]), which the site's page *CSS support* is written from, with what a render applies of it ([#1523]).
     **A document is laid out** in boxes and lines, page after page, and drawn: blocks, with their margins, borders and background colors, and lists ([#1535]); texts in the fonts they ask for,
-    shaped by HarfBuzz under a guard ([#1536]), in lines ([#1537]) that are read both ways by UAX #9 and drawn in order ([#1538]); counters, the styles of `@counter-style`, markers and quotes, but
-    for the numbers of pages (part of [#1543]); justified lines, and words cut at their end by the hyphenator of the options ([#1539]); each page as `@page` asks for it, and ended where CSS asks
+    shaped by HarfBuzz under a guard ([#1536]), in lines ([#1537]) that are read both ways by UAX #9 and drawn in order ([#1538]); counters, the styles of `@counter-style`, markers and quotes, the
+    number of a page among them ([#1543]); justified lines, and words cut at their end by the hyphenator of the options ([#1539]); each page as `@page` asks for it, and ended where CSS asks
     (part of [#1540] and [#1541]). Its boxes are held to Chromium over 74 fixtures and 211 documents of the W3C's tests, its lines over 55 bodies and 50 fixtures of two directions. The text of the
     contract comes out as Chromium's, each word within a point of its place, and the first two pages of the report line for line.
     **What is laid out as blocks until its slice lands**, and reported by `layout.mode-unsupported`: floats, positioned boxes, tables, flexible boxes, grids and columns.
-    **What no page shows yet**: what is in the margins of pages, found and laid out as WeasyPrint has it (part of [#1540] and [#1544]).
-    **What comes next**: the margins drawn, floats and positions ([#1542]), and references forward ([#1545]).
+    **What is in the margins of pages is drawn** ([#1544]): numbers, strings and elements that run, each of them as WeasyPrint has it, marked as artifacts of pagination; an element that runs is written once for the pages it is
+    alike on. How many pages there are, `counter(pages)`, is left blank until [#1545].
+    **What comes next**: floats and positions ([#1542]), fixed elements among them, which [#1540] waits for; and references forward ([#1545]).
   - **The regression threshold** of the visual references (`tests/visual`): rendered at 150 dpi, a pixel differs when a channel is more than 2 of 255 away; at most 0.01 % of the
     pixels of a page may, and no region of them over 3 pixels. A removed word is a region of 136.
   - **Measured**, on the three French sources of the corpus: 13 to 25 ms a document once the code is warm, and 2 to 3 MB. 32 M characters of ordinary text are 6,595 pages, in 11 s and 0.8 GB. A hostile document
