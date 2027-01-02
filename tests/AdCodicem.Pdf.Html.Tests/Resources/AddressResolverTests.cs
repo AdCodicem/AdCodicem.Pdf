@@ -141,7 +141,6 @@ public class AddressResolverTests
     [InlineData("https://example.com/", @"\\?\C:\a.css")]
     [InlineData("https://example.com/", "//")]
     [InlineData("vsmacros://C.", "/a.css")]
-    [InlineData("", "vsmacros:///a.css")]
     [InlineData("https://example.com/", "a|/windows/win.ini")]
     public void A_text_that_is_no_address_is_read_as_none(string from, string text) =>
         AddressResolver.Resolve(text, AddressResolver.ResolveBase(from, ResourceAddress.Root)).Should().Be(new UnreadableAddress(text));

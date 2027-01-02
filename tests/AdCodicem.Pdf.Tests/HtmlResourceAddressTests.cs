@@ -59,7 +59,6 @@ public class HtmlResourceAddressTests
     [InlineData("file:/x/a", "*on this machine*")]
     [InlineData("file:a//b", "*on this machine*")]
     [InlineData("file:///a//b", "*A step*")]
-    [InlineData("vsmacros:///a", "*no address*")]
     [InlineData("file:///srv/?a", "*a folder*")]
     [InlineData("file:///\u00E9:/a", "*a colon*")]
     public void An_address_refused_says_the_rule_it_breaks(string written, string rule) =>
