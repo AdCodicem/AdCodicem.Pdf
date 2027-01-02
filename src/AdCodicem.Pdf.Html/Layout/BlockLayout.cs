@@ -435,6 +435,11 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
             Avoid(next, frame);
         }
 
+        if (frame.Floats is not null && frame.EndsAboveFloated(next, flow, index))
+        {
+            return false;
+        }
+
         var block = LayOut(next, frame.Inside, fits: false);
 
         if (frame.Page is { IsOver: true })

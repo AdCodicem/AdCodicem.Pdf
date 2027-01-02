@@ -1,3 +1,6 @@
+using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Layout;
+
 namespace AdCodicem.Pdf.Html.Tests.Layout.Floats;
 
 /// <summary>Where positioned boxes go. Each place is where Chromium has it, which <c>ChromiumLayoutRefereeTests</c> holds with more.</summary>
@@ -73,4 +76,13 @@ public class PositionedLayoutTests
     public void A_sticky_box_is_at_its_place_in_the_flow_and_contains_what_is_absolute(string side) =>
         LayoutBench.Say($"<div id=h style='position: sticky; {side}; height: 20px'><div id=a style='position: absolute; bottom: 0; right: 0; width: 9px; height: 5px'></div></div><div id=b style='height: 10px'></div>")
             .Should().Be("h 0 0 800 20, a 791 15 9 5, b 0 20 800 10");
+
+    /// <summary>A box in a line, which no block has the place of, asks for it by its style alone.</summary>
+    [Fact]
+    public void A_relative_box_is_moved_by_shares_of_what_it_is_in()
+    {
+        var box = new LayoutBench().BodyOf("<div style='position: relative; left: 10%; bottom: 25%'>x</div>").Content.Value.Should().BeOfType<BlockChildren>().Subject.First();
+
+        BoxSizing.ShiftOf(box.Style, new ContainingBlock(LayoutUnit.Of(200), LayoutUnit.Of(40))).Should().Be((LayoutUnit.Of(20), LayoutUnit.Of(-10)));
+    }
 }

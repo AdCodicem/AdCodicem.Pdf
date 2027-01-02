@@ -54,7 +54,7 @@ public class HostileFloatTests
     [InlineData("-20001px")]
     public void A_stair_of_floats_is_not_gone_through_for_each_block(string margin)
     {
-        var stair = string.Concat(Enumerable.Range(0, 20_000).Select(static index => $"<div style='float: left; width: .01px; height: {20_000 - index}px'></div>"));
+        var stair = string.Concat(Enumerable.Range(0, 20_000).Select(static index => $"<div style='float: left; width: .02px; height: {20_000 - index}px'></div>"));
         var roots = string.Concat(Enumerable.Repeat($"<div style='display: flow-root; height: 1px; margin-bottom: {margin}; width: 100%'></div>", 20_000));
         var blocks = new BlockLayout(new PlainLines(), TestContext.Current.CancellationToken);
 
