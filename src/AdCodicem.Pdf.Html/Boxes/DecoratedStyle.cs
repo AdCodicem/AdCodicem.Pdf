@@ -19,8 +19,8 @@ internal sealed record DecoratedStyle(ComputedStyle Style, DecoratedStyle? Outer
             return outer;
         }
 
-        // What is out of the flow, or in a line as a character is, has a look of its own.
-        if (style.Box.Float != Keyword.None || style.Box.Position is KeywordValue { Keyword: Keyword.Absolute or Keyword.Fixed }
+        // What is out of the flow, a running element too, or in a line as a character is, has a look of its own.
+        if (style.Box.Float != Keyword.None || style.Box.Position is FunctionValue or KeywordValue { Keyword: Keyword.Absolute or Keyword.Fixed }
             || style.Box.Display is Keyword.InlineBlock or Keyword.InlineFlex or Keyword.InlineGrid or Keyword.InlineTable)
         {
             outer = null;

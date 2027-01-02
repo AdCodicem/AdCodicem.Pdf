@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Html.Css;
+using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Rendering;
 using AdCodicem.Pdf.Html.Style;
 using AngleSharp.Dom;
@@ -24,12 +26,46 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     /// <summary>The counter list items are numbered by (CSS Lists 3, section 4.6).</summary>
     private const string ListItem = "list-item";
 
+    /// <summary>The counter of the pages.</summary>
+    private const string Page = "page";
+
+    /// <summary>What each page may have in its margins, beside what the document may: a document of any length has its headers, and no text is set again on each page for nothing.</summary>
+    private const int PageAllowance = 16_384;
+
     private readonly CounterScopes _scopes = new();
     private readonly StringBuilder _text = new();
     private long _left = guard.Limits.MaxDocumentLength;
 
     /// <summary>How many quotes are open.</summary>
     private int _quotes;
+
+    /// <summary>Gets what gives the strings of the page whose margins are written (CSS GCPM 3, section 1.1.2); null where it is the document that is.</summary>
+    internal RunningContent? Running { get; init; }
+
+    /// <summary>Gets or sets what receives the parts of the text written, beside the lines they go in; null where nothing asks for them.</summary>
+    internal List<StringPart>? Copy { get; set; }
+
+    /// <summary>Gets how much was added to the document so far.</summary>
+    internal long Added => guard.Limits.MaxDocumentLength - _left;
+
+    /// <summary>Gives whether a counter is that of all the pages, whose value is known once the last is laid out.</summary>
+    /// <param name="counter">A counter of the pages.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool IsOfAllPages(FunctionValue counter) => NameIn(counter.Arguments) != Page;
+
+    /// <summary>Counts what a page has again of the document.</summary>
+    /// <param name="length">How long it is.</param>
+    /// <param name="element">What it is.</param>
+    /// <returns>Whether there is room for it.</returns>
+    /// <exception cref="PdfLimitExceededException">The limit is reached, and the options ask for an exception.</exception>
+    internal bool TakeAgain(long length, IElement element) => Take(length, element);
+
+    /// <summary>Counts a name that is looked for.</summary>
+    /// <param name="name">The name.</param>
+    /// <param name="element">What looks for it.</param>
+    /// <returns>Whether there is room for it.</returns>
+    /// <exception cref="PdfLimitExceededException">The limit is reached, and the options ask for an exception.</exception>
+    internal bool TakeName(string name, IElement element) => Take(CostOf(name), element);
 
     /// <summary>Gives whether a part of an element is there: it has some <c>content</c>, if only an empty one.</summary>
     /// <param name="style">The style of the part.</param>
@@ -41,7 +77,10 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     /// <param name="element">The element.</param>
     /// <param name="depth">How many elements are around it, or around the part.</param>
     /// <exception cref="PdfLimitExceededException">The limit is reached, and the options ask for an exception.</exception>
-    internal void Count(ComputedStyle style, IElement element, int depth)
+    internal void Count(ComputedStyle style, IElement element, int depth) => Count(style, element, depth, style.Box.Display == Keyword.ListItem ? ListItem : null);
+
+    // The implied counter goes up by one where the style says nothing of it; null where there is none.
+    private void Count(ComputedStyle style, IElement element, int depth, string? implied)
     {
         foreach (var (name, value) in new CounterChanges(style.Content.CounterReset))
         {
@@ -53,8 +92,6 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
             _scopes.Make(name, depth).Value = value;
         }
 
-        var isItem = style.Box.Display == Keyword.ListItem;
-
         foreach (var (name, value) in new CounterChanges(style.Content.CounterIncrement))
         {
             if (CounterOf(name, element, depth) is not { } counter)
@@ -63,12 +100,12 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
             }
 
             counter.Add(value);
-            isItem &= name != ListItem;
+            implied = name == implied ? null : implied;
         }
 
-        if (isItem)
+        if (implied is not null)
         {
-            CounterOf(ListItem, element, depth)?.Add(1);
+            CounterOf(implied, element, depth)?.Add(1);
         }
 
         foreach (var (name, value) in new CounterChanges(style.Content.CounterSet))
@@ -85,6 +122,171 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     /// <summary>Ends the counters made in an element.</summary>
     /// <param name="depth">How many elements are around it.</param>
     internal void Leave(int depth) => _scopes.Leave(depth);
+
+    /// <summary>Starts the margins of a page: its counters change as it says, and the one of the pages by one where it says nothing of it (CSS Paged Media 3, section 6.1).</summary>
+    /// <param name="page">The style of the page.</param>
+    /// <param name="element">The root of the document.</param>
+    /// <exception cref="PdfLimitExceededException">The limit is reached, and the options ask for an exception.</exception>
+    internal void StartPage(ComputedStyle page, IElement element)
+    {
+        if (_left > 0)
+        {
+            _left += PageAllowance;
+        }
+
+        _quotes = 0;
+        Leave(0);
+        Count(page, element, 0, Page);
+    }
+
+    /// <summary>Gives the text of a counter of the page, for what is not in its margins.</summary>
+    /// <param name="counter">What is asked for: <c>counter()</c> or <c>counters()</c>.</param>
+    /// <param name="element">The root of the document.</param>
+    /// <returns>The text.</returns>
+    internal string TextOfPage(FunctionValue counter, IElement element)
+    {
+        WriteCounter(counter.Arguments, element, 0);
+
+        return TakeText();
+    }
+
+    /// <summary>Gives the strings that an element sets, as far as they are known before what is in it is read (CSS GCPM 3, section 1.1.1).</summary>
+    /// <param name="style">Its style.</param>
+    /// <param name="source">The element.</param>
+    /// <param name="depth">How many elements are around what is in it.</param>
+    /// <returns>The strings, where a <c>content()</c> is left for <see cref="Complete"/>.</returns>
+    /// <exception cref="PdfLimitExceededException">The limit is reached, and the options ask for an exception.</exception>
+    internal List<NamedString> StringsOf(ComputedStyle style, BoxSource source, int depth)
+    {
+        List<NamedString> strings = [];
+        ReadOnlySpan<StyleValue> sets = style.Content.StringSet switch
+        {
+            KeywordValue => [],
+            ListValue { Separator: ListSeparator.Comma } all => all.Items,
+            var one => new[] { one },
+        };
+
+        foreach (var set in sets)
+        {
+            var items = ((ListValue)set).Items;
+            var name = ((IdentValue)items[0]).Name;
+
+            if (!Take(CounterLength + CostOf(name), source.Element))
+            {
+                break;
+            }
+
+            List<StringPart> parts = [];
+
+            foreach (var item in items[1..])
+            {
+                if (item is FunctionValue { Name: Keyword.Content } content)
+                {
+                    AddText(parts);
+
+                    // Counted here: a part that is not there has no text to count, however often it is asked for.
+                    if (Take(1, source.Element))
+                    {
+                        parts.Add(content);
+                    }
+                }
+                else if (PageCounterIn(item) is { } counter)
+                {
+                    AddText(parts);
+
+                    if (Take(1, source.Element))
+                    {
+                        parts.Add(counter);
+                    }
+                }
+                else
+                {
+                    Say(item, style, source, source.Language, depth);
+                }
+            }
+
+            AddText(parts);
+            strings.Add(new NamedString(name) { Parts = parts });
+        }
+
+        return strings;
+    }
+
+    /// <summary>Puts what an element holds in the strings it sets.</summary>
+    /// <param name="strings">The strings.</param>
+    /// <param name="text">The text of the element, asked for where a string has it, with its length.</param>
+    /// <param name="parts">The text of its parts.</param>
+    /// <param name="element">The element.</param>
+    /// <exception cref="PdfLimitExceededException">The limit is reached, and the options ask for an exception.</exception>
+    internal void Complete(List<NamedString> strings, (int Length, Func<string> Read) text, Dictionary<CssPseudoElement, List<StringPart>> parts, IElement element)
+    {
+        string? read = null;
+
+        foreach (var named in strings)
+        {
+            if (!named.Parts.Any(static part => part is FunctionValue { Name: Keyword.Content }))
+            {
+                continue;
+            }
+
+            List<StringPart> all = [];
+
+            foreach (var part in named.Parts)
+            {
+                if (part is not FunctionValue { Name: Keyword.Content, Arguments: var asked })
+                {
+                    all.Add(part);
+                    continue;
+                }
+
+                var which = (asked as KeywordValue)?.Keyword ?? Keyword.Text;
+
+                if (which is Keyword.Text or Keyword.FirstLetter)
+                {
+                    // Its white space is read whatever it comes to.
+                    if (!Take(text.Length + 1L, element))
+                    {
+                        break;
+                    }
+
+                    read ??= ElementText.Collapse(text.Read()).Trim(' ');
+                }
+
+                switch (which)
+                {
+                    case Keyword.Text:
+                        all.Add(read!);
+                        break;
+
+                    case Keyword.FirstLetter:
+                        // What comes before the element is a part of its first line.
+                        if (!Take(Of(CssPseudoElement.Before).Sum(static one => LettersOf(one).Length + 1L), element))
+                        {
+                            break;
+                        }
+
+                        var before = string.Concat(Of(CssPseudoElement.Before).Select(LettersOf)).TrimStart(' ');
+                        all.Add(ElementText.FirstLetterOf(before.Length > 0 ? before : read).ToString());
+                        break;
+
+                    default:
+                        foreach (var one in Of(which switch { Keyword.Before => CssPseudoElement.Before, Keyword.After => CssPseudoElement.After, _ => CssPseudoElement.Marker }))
+                        {
+                            if (Take(LettersOf(one).Length + 1L, element))
+                            {
+                                all.Add(one);
+                            }
+                        }
+
+                        break;
+                }
+            }
+
+            named.Parts = all;
+        }
+
+        List<StringPart> Of(CssPseudoElement part) => parts.GetValueOrDefault(part, []);
+    }
 
     /// <summary>Writes what <c>content</c> asks for.</summary>
     /// <param name="style">The style of the part of an element that asks.</param>
@@ -108,25 +310,48 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
 
             if (PageCounterIn(item) is { } counter)
             {
-                if (!Take(1, source.Element))
+                AddPageCounter(counter);
+            }
+            else if (item is FunctionValue { Name: Keyword.String, Arguments: var asked } && Running is not null)
+            {
+                // One with no value is counted too.
+                if (!TakeName(NameIn(asked), source.Element))
                 {
                     break;
                 }
 
-                Flush(style, source, lines);
-                lines.Add(new PageCounterBox(styles.AnonymousIn(style), source, counter));
-            }
-            else if (item is FunctionValue { Name: Keyword.Counter or Keyword.Counters, Arguments: var arguments })
-            {
-                WriteCounter(arguments, source.Element, depth);
+                foreach (var part in Running.StringOf(asked))
+                {
+                    switch (part)
+                    {
+                        case FunctionValue total:
+                            AddPageCounter(total);
+                            break;
+                        case string text:
+                            Append(text, source.Element);
+                            break;
+                        case null:
+                            break;
+                    }
+                }
             }
             else
             {
-                Append(TextOf(item, style, source.Element, language), source.Element);
+                Say(item, style, source, language, depth);
             }
         }
 
         Flush(style, source, lines);
+
+        void AddPageCounter(FunctionValue counter)
+        {
+            if (Take(1, source.Element))
+            {
+                Flush(style, source, lines);
+                lines.Add(new PageCounterBox(styles.AnonymousIn(style), source, counter));
+                Copy?.Add(counter);
+            }
+        }
     }
 
     /// <summary>Writes the marker of a list item, unless its own <c>content</c> is what it shows (CSS Lists 3, section 3).</summary>
@@ -163,10 +388,34 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
         Flush(style, source, lines);
     }
 
-    private static FunctionValue? PageCounterIn(StyleValue item) =>
-        item is FunctionValue { Name: Keyword.Counter or Keyword.Counters } counter && NameIn(counter.Arguments) is "page" or "pages" ? counter : null;
+    /// <summary>Gives the counter of the pages that is asked for, where its value is not known yet: in the margins of a page, that of the page is.</summary>
+    private FunctionValue? PageCounterIn(StyleValue item) =>
+        item is FunctionValue { Name: Keyword.Counter or Keyword.Counters } counter && (NameIn(counter.Arguments) is "pages" || (Running is null && NameIn(counter.Arguments) is Page)) ? counter : null;
 
-    private static string NameIn(StyleValue arguments) => ((IdentValue)(arguments is ListValue list ? list.Items[0] : arguments)).Name;
+    /// <summary>Gives the letters of a part of a text that are known.</summary>
+    private static string LettersOf(StringPart part) => part switch
+    {
+        string letters => letters,
+        FunctionValue => string.Empty,
+        null => string.Empty,
+    };
+
+    /// <summary>Gives the name a function is given first.</summary>
+    /// <param name="arguments">What it is given.</param>
+    /// <returns>The name.</returns>
+    internal static string NameIn(StyleValue arguments) => ((IdentValue)(arguments is ListValue list ? list.Items[0] : arguments)).Name;
+
+    private void Say(StyleValue item, ComputedStyle style, BoxSource source, string language, int depth)
+    {
+        if (item is FunctionValue { Name: Keyword.Counter or Keyword.Counters, Arguments: var arguments })
+        {
+            WriteCounter(arguments, source.Element, depth);
+        }
+        else
+        {
+            Append(TextOf(item, style, source.Element, language), source.Element);
+        }
+    }
 
     private void WriteCounter(StyleValue arguments, IElement element, int depth)
     {
@@ -274,8 +523,29 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
 
     private void Flush(ComputedStyle style, BoxSource source, InlineContentBuilder lines)
     {
-        lines.Add(_text.ToString(), style, source);
+        var text = TakeText();
+        lines.Add(text, style, source);
+
+        if (text.Length > 0)
+        {
+            Copy?.Add(text);
+        }
+    }
+
+    private void AddText(List<StringPart> parts)
+    {
+        if (_text.Length > 0)
+        {
+            parts.Add(TakeText());
+        }
+    }
+
+    private string TakeText()
+    {
+        var text = _text.ToString();
         _text.Clear();
+
+        return text;
     }
 
     /// <summary>Counts what is added to the document.</summary>

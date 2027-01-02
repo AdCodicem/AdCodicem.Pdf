@@ -46,6 +46,9 @@ internal sealed class InlineContent(ComputedStyle style, string text, IReadOnlyL
 
     /// <summary>Gets or sets what its lines are made from, which those of the next page go on with; null before the first line, and after the last.</summary>
     internal LineText? Lines { get; set; }
+
+    /// <summary>Gets what the margins of the pages are given along the text, in its order.</summary>
+    internal IReadOnlyList<InlineMark> Marks { get; init; } = [];
 }
 
 /// <summary>An inline box that is open, and the one it is in.</summary>
@@ -65,6 +68,11 @@ internal sealed class InlineBox(ComputedStyle style, BoxSource source)
     /// <summary>Gets what it is of.</summary>
     internal BoxSource Source { get; } = source;
 }
+
+/// <summary>What the margins of the pages are given at a place of a text put in lines, which takes none there.</summary>
+/// <param name="Start">Where in the text.</param>
+/// <param name="Assignment">What is given.</param>
+internal readonly record struct InlineMark(int Start, PageAssignment Assignment);
 
 /// <summary>What is at a place of a text put in lines.</summary>
 internal closed record InlineItem;

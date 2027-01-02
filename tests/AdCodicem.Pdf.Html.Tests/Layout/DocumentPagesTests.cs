@@ -28,6 +28,17 @@ public sealed class DocumentPagesTests
         pages.MarginBoxesOf(PageStyleBench.First, new NoText()).Should().ContainSingle();
     }
 
+    [Fact]
+    public void Each_page_has_its_style_and_those_of_its_margins()
+    {
+        var pages = new PageStyleBench("@page { margin: 50px; counter-increment: c 2; @top-left { content: 'a' } }").Pages;
+
+        var (context, boxes) = pages.StylesOf(PageStyleBench.First);
+
+        context.ValueOf("counter-increment").Should().Be("c 2");
+        boxes.Select(box => box.Box).Should().Equal(PageMarginBox.TopLeft);
+    }
+
     /// <summary>What a page has is not what the one before it had.</summary>
     [Fact]
     public void The_margins_of_a_page_are_its_own()

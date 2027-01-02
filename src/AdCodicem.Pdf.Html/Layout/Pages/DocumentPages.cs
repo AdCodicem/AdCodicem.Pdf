@@ -59,6 +59,18 @@ internal sealed class DocumentPages
         return sheet;
     }
 
+    /// <summary>Gives the style of a page, and those of the boxes of its margins.</summary>
+    /// <param name="page">The page.</param>
+    /// <returns>The styles, those of the boxes clockwise from the top left.</returns>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">A limit is reached, and the options ask for an exception.</exception>
+    internal (ComputedStyle Context, List<PageMarginStyle> Boxes) StylesOf(PageTraits page)
+    {
+        Of(page);
+        var style = StyleOf(page);
+
+        return (style.Context, _margins!.Of(style));
+    }
+
     /// <summary>Gives the boxes of the margins of a page, where they are on its sheet.</summary>
     /// <param name="page">The page.</param>
     /// <param name="contents">Measures what they hold.</param>
