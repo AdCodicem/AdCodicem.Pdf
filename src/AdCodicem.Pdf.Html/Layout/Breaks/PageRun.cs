@@ -34,6 +34,9 @@ internal sealed class PageRun(int number, bool isForced, bool isRightToLeft, Lay
     /// <summary>Gets or sets whether something absolutely positioned may go on under its end.</summary>
     internal bool HasAbsoluteRests { get; set; }
 
+    /// <summary>Gets or sets whether something out of the flow is cut by its end where it may not be, for want of room.</summary>
+    internal bool HasCut { get; set; }
+
     /// <summary>Gets where the first float starts that would not be on it, were it to end at the best place there is (<see cref="End"/>); null where there is none.</summary>
     internal LayoutUnit? FloatUnderEnd { get; private set; }
 

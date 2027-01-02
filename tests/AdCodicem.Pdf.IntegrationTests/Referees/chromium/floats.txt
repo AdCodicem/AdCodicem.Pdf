@@ -54,3 +54,10 @@
 <div style="height: 10px"></div><div id=f style="float: left; width: 30px; height: 20px"></div><div id=w style="margin-top: 3px"><div id=g style="float: right; width: 30px; height: 20px"></div><div id=c style="clear: left; margin-top: 5px; height: 5px"></div></div>
 <div style="height: 10px"></div><div id=f style="float: left; width: 30px; height: 20px"></div><p id=p style="margin: 9px 0 0">a <span><div id=a style="position: absolute; width: 4px; height: 4px"></div></span>b</p>
 <div id=g style="float: left; width: 9px; height: 9px"></div><p id=p style="margin: 9px 0 0"><span><div id=a style="position: absolute; width: 4px; height: 4px"></div></span>b</p>
+<div id=f style="float: left; width: 400px; height: 20px"></div><div id=g style="float: right; width: 400px; height: 20px"></div><div id=c style="overflow: hidden">a</div>
+<div id=f style="float: left; width: 400px; height: 20px"></div><div id=g style="float: right; width: 400px; height: 20px"></div><div id=c style="display: flow-root"></div>
+<div id=f style="float: left; width: 400px; height: 20px"></div><div id=g style="float: right; width: 400px; height: 20px"></div><div id=c style="display: flow-root; width: 0; height: 5px"></div>
+<div id=f style="float: left; width: 400px; height: 20px"></div><div id=g style="float: right; width: 400px; height: 20px"></div><div id=c style="display: flow-root; margin-left: 9px; height: 5px"></div>
+<div style="width: 0"><div id=f style="float: left; width: 40px; height: 20px"></div><div id=c style="display: flow-root; height: 5px"></div></div>
+<div style="width: 100px"><div id=f style="float: left; width: 140px; height: 20px"></div><div id=c style="display: flow-root; height: 5px"></div></div>
+<div style="width: 100px"><div id=f style="float: left; width: 140px; height: 20px"></div><div id=c style="display: flow-root; width: 0; height: 5px"></div></div>
