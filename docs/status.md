@@ -28,9 +28,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     **What comes next**: the margins drawn, floats and positions ([#1542]), and references forward ([#1545]).
   - **The regression threshold** of the visual references (`tests/visual`): rendered at 150 dpi, a pixel differs when a channel is more than 2 of 255 away; at most 0.01 % of the
     pixels of a page may, and no region of them over 3 pixels. A removed word is a region of 136.
-  - **Measured**, on the three French sources of the corpus: 13 to 25 ms a document once the code is warm, and 2 to 3 MB. 32 M characters of ordinary text are 6,595 pages, in 14 s and 0.8 GB. A hostile document
-    as long takes 3 GB and 12 s at the most by boxes within each other, 2.3 GB and 17 s by tables, 1.9 GB and 8 s by one word, 1.6 GB and 5 s by its comments, and, measured before this layout, 1.9 GB and 24 s by its
-    stylesheet, whose guards end it. The values of Bootstrap's stylesheet are read in 1.8 ms and 1.8 MB (`StyleBenchmarks`, a short job). Styling the report a hundred times over with Bootstrap, 13,806 elements,
+  - **Measured**, on the three French sources of the corpus: 13 to 25 ms a document once the code is warm, and 2 to 3 MB. 32 M characters of ordinary text are 6,595 pages, in 11 s and 0.8 GB. A hostile document
+    as long takes 27 s and 2.2 GB at the most by its lists, 12 s and 3.2 GB by its inline boxes, 20 s and 1.1 GB by lines of Arabic, 15 s and 1.1 GB by lines kept as they are (`pre`), 11 s and 1.8 GB by tables, 8 s and 1.8 GB
+    by one word, and, measured before this layout, 24 s and 1.9 GB by its stylesheet, whose guards end it.
+    **Memory** ([#1546]): a report given in sections holds 0.9 MB at its 10th page and at its 500th; given whole, 25 MB at the start, about 25 KB a page, let go as the pages are written. To find where a line ends allocates
+    nothing once the faces are warm; to make the line takes about 0.9 KB. The values of Bootstrap's stylesheet are read in 1.8 ms and 1.8 MB (`StyleBenchmarks`, a short job). Styling the report a hundred times over with Bootstrap, 13,806 elements,
     takes 65 ms and 6 MB from the text of the stylesheets to the styles (`CascadeBenchmarks`), and putting 1,000 characters in lines 112 µs and 65 KB, short jobs too.
     With no allocation: 11 to 21 ns a character to find where lines may end, 2 ns to find the direction of French and 16 to 20 ns of Hebrew or Arabic, about half a microsecond to cut a word.
 - **Last milestone closed**: **M11 — Annotations and optional content** (`docs/milestones/M11.md`), on 2027-01-01: its exit criteria ticked, the remote
