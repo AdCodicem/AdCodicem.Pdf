@@ -138,9 +138,11 @@ public sealed class PagePropertyTests
                     break;
                 default:
                     var (group, second) = (styles[step / 8 % styles.Length], styles[step % styles.Length]);
-                    var tag = (step % 8, step / 8 % 3) switch
+                    var tag = (step % 8, step / 8 % 5) switch
                     {
                         (2, 0) when styles.Contains(Pulls) => "<div data-marker='line-height: 80px' style='display: list-item; list-style-type: decimal; line-height: 3px; ",
+                        (2, 1) when styles.Contains(Pulls) => "<div data-marker='line-height: 260px' style='display: list-item; list-style-type: decimal; ",
+                        (2, 2) when styles.Contains(Pulls) => "<div data-marker='line-height: 600px' style='display: list-item; list-style-type: decimal; line-height: 80px; ",
                         (2, _) => "<div data-marker='line-height: 30px' style='display: list-item; list-style-type: decimal; ",
                         _ => "<div style='",
                     };
