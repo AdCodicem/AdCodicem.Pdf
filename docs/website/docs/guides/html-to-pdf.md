@@ -35,9 +35,12 @@ what was written so far, which is no PDF: discard it.
 
 ```csharp
 HtmlSource.FromFile("invoice.html");
-HtmlSource.FromStream(() => blob.OpenRead());
-HtmlSource.FromStream(() => blob.OpenRead(), Encoding.Latin1);
+HtmlSource.FromStream(() => File.OpenRead("invoice.html"), Encoding.Latin1);
+HtmlSource.FromStream(cancellation => http.GetStreamAsync("https://example.com/invoice.html", cancellation));
 ```
+
+What is opened far away is given by a function that takes a token, as the last one: the render holds no thread while it opens, and gives up with it when canceled. It is called again each time the
+document is laid out.
 
 A file or a stream is read in the encoding it says, in a byte order mark or a `<meta charset>`; name one where you know better, which a byte order mark alone wins over. One that says none is read as UTF-8.
 

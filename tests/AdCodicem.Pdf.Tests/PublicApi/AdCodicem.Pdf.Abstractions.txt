@@ -7053,12 +7053,13 @@ namespace AdCodicem.Pdf.Html
         public static AdCodicem.Pdf.Html.HtmlSections FromSections(string head, System.Collections.Generic.IAsyncEnumerable<string> sections) { }
         public static AdCodicem.Pdf.Html.HtmlSections FromSections(string head, System.Collections.Generic.IEnumerable<string> sections) { }
         public static AdCodicem.Pdf.Html.HtmlStream FromStream(System.Func<System.IO.Stream> openStream, System.Text.Encoding? encoding = null) { }
+        public static AdCodicem.Pdf.Html.HtmlStream FromStream(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.IO.Stream>> openStream, System.Text.Encoding? encoding = null) { }
         public static AdCodicem.Pdf.Html.HtmlText FromText(string html) { }
     }
     public sealed record HtmlStream : AdCodicem.Pdf.Html.HtmlSource, System.IEquatable<AdCodicem.Pdf.Html.HtmlStream>
     {
         public System.Text.Encoding? Encoding { get; }
-        public System.Func<System.IO.Stream> Open { get; }
+        public System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.IO.Stream>> Open { get; }
     }
     [System.Runtime.CompilerServices.IsClosedType(DerivedTypes=new System.Type[] {
             typeof(AdCodicem.Pdf.Html.HtmlStylesheetFile),

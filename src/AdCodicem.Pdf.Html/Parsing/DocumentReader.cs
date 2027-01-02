@@ -167,7 +167,7 @@ internal sealed class DocumentReader
 
     private async Task<DocumentPart> ReadStreamAsync(HtmlStream source, CancellationToken cancellationToken)
     {
-        var stream = source.Open() ?? throw new InvalidOperationException("The function that opens the document gave no stream.");
+        var stream = (source.Open(cancellationToken) is { } opening ? await opening.ConfigureAwait(false) : null) ?? throw new InvalidOperationException("The function that opens the document gave no stream.");
 
         await using (stream.ConfigureAwait(false))
         {

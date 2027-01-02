@@ -34,7 +34,22 @@ public closed record HtmlSource
     /// <param name="encoding">The encoding of the document, whatever it says of itself but in a byte order mark; when null, the one it says, found as browsers do, and UTF-8 where it says none.</param>
     /// <returns>The source.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="openStream"/> is null.</exception>
-    public static HtmlStream FromStream(Func<Stream> openStream, Encoding? encoding = null) => new(openStream, encoding);
+    /// <remarks>What is opened far away is opened by the overload that is awaited: this one holds the thread of the render until it is.</remarks>
+    public static HtmlStream FromStream(Func<Stream> openStream, Encoding? encoding = null)
+    {
+        ArgumentNullException.ThrowIfNull(openStream);
+        return new HtmlStream(openStream.OpenAsync, encoding);
+    }
+
+    /// <summary>Gives the source <see cref="FromStream(Func{Stream}, Encoding?)"/> gives, of a stream whose opening is awaited.</summary>
+    /// <param name="openStream">
+    /// Opens the document, given the token that cancels the render. It is called once for each time the document is laid out
+    /// (<see cref="PdfRenderResult.LayoutPasses"/>), and gives the same bytes each time; each stream is disposed once read.
+    /// </param>
+    /// <param name="encoding">The encoding of the document, whatever it says of itself but in a byte order mark; when null, the one it says, found as browsers do, and UTF-8 where it says none.</param>
+    /// <returns>The source.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="openStream"/> is null.</exception>
+    public static HtmlStream FromStream(Func<CancellationToken, Task<Stream>> openStream, Encoding? encoding = null) => new(openStream, encoding);
 
     /// <summary>
     /// Gives a source that is a head and the sections of a body, each read, laid out and let go of before the next: the one whose memory does not grow
