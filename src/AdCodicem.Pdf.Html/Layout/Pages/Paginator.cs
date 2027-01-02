@@ -35,6 +35,8 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
         var turn = BreakValue.Auto;
         var isForced = true;
         BreakToken? from = null;
+        var rests = new AbsoluteRests();
+        PageTraits? last = null;
 
         for (var number = 1; ; number++)
         {
@@ -45,13 +47,14 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
                     nameof(PdfRenderLimits.MaxPages),
                     guard.Limits.MaxPages,
                     "The document has more pages than it may: what comes after is left out.",
-                    locate(ElementAt(root, from)));
+                    locate(last is null ? ElementAt(root, from) : root.Source.Element));
 
                 yield break;
             }
 
             var isBlank = (turn, side) is (BreakValue.Left, PageSide.Right) or (BreakValue.Right, PageSide.Left);
-            var traits = TraitsOf(root, from, number, side, isBlank);
+            // Past the end of the document, pages only have what its last ones leave of what is out of the flow.
+            var traits = last is null ? TraitsOf(root, from, number, side, isBlank) : After(last, side);
             var sheet = sheets.Of(traits);
             turn = BreakValue.Auto;
             side = side == PageSide.Left ? PageSide.Right : PageSide.Left;
@@ -63,12 +66,15 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
                 continue;
             }
 
-            (var content, from, turn, var isLast) = LayOut(root, sheet.Content, new PageRun(number, isForced, isRightToLeft), from);
+            var page = new PageRun(number, isForced, isRightToLeft, LayoutUnit.Longer(LayoutUnit.Of(sheet.Content.Height), LayoutUnit.Pixel));
+            (var content, from) = LayOut(root, LayoutUnit.Of(sheet.Content.Width), page, from, rests, isOver: last is not null);
+            turn = page.Turn;
             isForced = turn >= BreakValue.Page;
+            last = page.IsOver ? null : traits;
 
             yield return new LaidOutPage(traits, sheet, content);
 
-            if (isLast)
+            if (last is not null && rests.Count == 0)
             {
                 yield break;
             }
@@ -76,16 +82,18 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
     }
 
     // Apart, so that nothing of the page is kept by the iterator.
-    private (PlacedFragment? Root, BreakToken? Next, BreakValue Turn, bool IsLast) LayOut(Box root, PageArea area, PageRun page, BreakToken? from)
+    private (PlacedFragment? Root, BreakToken? Next) LayOut(Box root, LayoutUnit width, PageRun page, BreakToken? from, AbsoluteRests rests, bool isOver)
     {
-        var (content, next) = blocks.LayOutPage(root, LayoutUnit.Of(area.Width), LayoutUnit.Longer(LayoutUnit.Of(area.Height), LayoutUnit.Pixel), page, from);
+        var (content, next) = isOver ? default : blocks.LayOutPage(root, width, page, from);
+        content = blocks.AddRests(rests.TakeOf(page.Height), root, content, page);
+        rests.EndPage(content, page);
 
         if (page is { IsOver: true, End: { } end })
         {
             report.Tell(end, page.Number);
         }
 
-        return (content, next, page.Turn, !page.IsOver);
+        return (content, next);
     }
 
     /// <summary>Gives whether the document is read from right to left: what <c>body</c> says goes before what the root does (CSS Writing Modes 3, section 8).</summary>
@@ -106,6 +114,10 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
             _ => from.Box.Source.Element,
         };
     }
+
+    /// <summary>Gives what the page after another is, where nothing starts on it.</summary>
+    private static PageTraits After(PageTraits page, PageSide side) =>
+        page with { Number = page.Number + 1, Side = side, Groups = [.. page.Groups.Select(static group => group with { Place = group.Place + 1 })] };
 
     /// <summary>Gives what a page is, from what comes first on it (CSS Paged Media 3, section 8.1; CSS GCPM 3, section 3.2).</summary>
     private static PageTraits TraitsOf(Box root, BreakToken? from, int number, PageSide side, bool isBlank)

@@ -38,7 +38,7 @@ public sealed class PaginatorTests
     [InlineData("<div id=a>x</div><div id=b><div id=c><div id=d style='break-before: page'>x</div></div></div>", "a 0 20 | b 0 20, c 0 20, d 0 20")]
     [InlineData("<div id=a><div id=b style='break-after: page'>x</div></div><div id=c>x</div>", "a 0 20, b 0 20 | c 0 20")]
     [InlineData("<div id=a style='break-after: page'>x</div>", "a 0 20")]
-    [InlineData("<div id=a>x</div><div id=b style='position: absolute; break-before: page'>x</div><div id=c>x</div>", "a 0 20, b 20 20, c 40 20")]
+    [InlineData("<div id=a>x</div><div id=b style='position: absolute; break-before: page'>x</div><div id=c>x</div>", "a 0 20, c 20 20, b 20 20")]
     [InlineData("<div id=a style='break-after: page'>x</div><div id=b style='position: absolute'>x</div><div id=c>x</div>", "a 0 20, b 20 20 | c 0 20")]
     public void A_page_ends_where_it_is_asked_to(string body, string pages) => PageBench.Say(body).Should().Be(pages);
 
@@ -351,7 +351,7 @@ public sealed class PaginatorTests
         var bench = new PageBench();
 
         var around = new BlockBox(new LayoutBench().Build(LayoutBench.Parse(string.Empty))!.Style, root.Source, BlockKind.Flow, new BlockChildren(Blocks()));
-        bench.Paginate(new BlockBox(root.Style, root.Source, root.Kind, new BlockChildren([around])), TestContext.Current.CancellationToken).Should().HaveCountGreaterThan(50);
+        bench.Paginate(new BlockBox(root.Style, root.Source, root.Kind, new BlockChildren([around])), TestContext.Current.CancellationToken).Should().HaveCount(50);
 
         read.Should().BeLessThanOrEqualTo(300);
 

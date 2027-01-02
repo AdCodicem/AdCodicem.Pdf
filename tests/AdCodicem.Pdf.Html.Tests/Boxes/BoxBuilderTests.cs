@@ -187,6 +187,12 @@ public class BoxBuilderTests
                 case InlineAtomic atomic:
                     atomic.Start.Should().Be(place++);
                     break;
+                case InlineAside aside:
+                    aside.Start.Should().Be(place);
+                    break;
+                case InlineClear clear:
+                    clear.Start.Should().Be(place);
+                    break;
             }
         }
 

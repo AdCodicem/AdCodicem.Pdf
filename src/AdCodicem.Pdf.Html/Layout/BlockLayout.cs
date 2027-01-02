@@ -18,12 +18,12 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// </remarks>
 /// <param name="lines">What makes lines.</param>
 /// <param name="cancellationToken">Checked as boxes are laid out.</param>
-internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancellationToken)
+internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken cancellationToken)
 {
     /// <summary>The boxes laid out between two checks of the token.</summary>
     private const int BoxesPerCheck = 4096;
 
-    private int _laidOut;
+    private long _laidOut;
 
     /// <summary>Lays out the root of a document.</summary>
     /// <param name="root">The box.</param>
@@ -31,48 +31,54 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
     /// <returns>The root, from the left and the top of that area.</returns>
     internal PlacedFragment LayOut(Box root, in ContainingBlock page)
     {
-        var result = LayOutOnOwnStack(BlockFrame.Alone(root), page, fits: false);
+        var result = LayOutOnOwnStack(BlockFrame.Alone(root, isDocument: true), page, fits: false);
 
-        return new PlacedFragment(result.Left, result.Before.Sum, result.Fragment);
+        return new PlacedFragment(result.Left + result.Shift.Left, result.Before.Sum + result.Shift.Top, result.Fragment);
     }
 
     /// <summary>Lays out what of the root of a document goes on one page.</summary>
     /// <param name="root">The box.</param>
     /// <param name="width">The width of the area of the page.</param>
-    /// <param name="height">Its height, one pixel at least: each page then has something more of the document, or a margin less than the one before.</param>
     /// <param name="page">The page, which has where it ends once this returns.</param>
     /// <param name="from">Where the page before stopped; null for the first.</param>
     /// <returns>
     /// What is on the page, from the left and the top of that area; null where the margin above the document takes it all. And where the next goes on from; null where
     /// the document starts on it, or, if the page is not over, where this is the last.
     /// </returns>
-    internal (PlacedFragment? Root, BreakToken? Next) LayOutPage(Box root, LayoutUnit width, LayoutUnit height, PageRun page, BreakToken? from)
+    internal (PlacedFragment? Root, BreakToken? Next) LayOutPage(Box root, LayoutUnit width, PageRun page, BreakToken? from) =>
+        LayOutPart(root, new ContainingBlock(width, page.Height), page, from, given: null, isDocument: true);
+
+    /// <summary>Lays out what goes on one page of a box that is laid out with nothing around it: the root, or what is out of the flow and has no room there.</summary>
+    private (PlacedFragment? Root, BreakToken? Next) LayOutPart(Box root, in ContainingBlock around, PageRun page, BreakToken? from, AbsoluteSize? given, bool isDocument)
     {
-        if (from is null && page.IsForced && new BoxSizing(root, width, height).Margins.Top >= height)
+        if (from is null && page.IsForced && new BoxSizing(root, around.Width, around.Height).Margins.Top >= page.Height)
         {
             page.Stop();
 
             return (null, null);
         }
 
-        var frame = BlockFrame.OfRoot(root, page, height, from);
-        var result = LayOutOnOwnStack(frame, new ContainingBlock(width, height, IsRightToLeft: false), fits: false);
+        var frame = BlockFrame.OfRoot(root, page, page.Height, from, given, isDocument);
+        // What is out of the flow is laid out where the root is, on the same thread: a page has as much of it as a document likes.
+        var result = isDocument ? LayOutOnOwnStack(frame, around, fits: false) : LayOut(frame, around, fits: false);
 
         return page.IsOver
-            ? BlockFrame.Break(page.End ?? throw new InvalidOperationException("A page that is over ends somewhere."))
-            : (new PlacedFragment(result.Left, frame.TopOf(result.Before), result.Fragment), null);
+            ? BlockFrame.Break(page.End ?? throw new InvalidOperationException("A page that is over ends somewhere."), this)
+            : (new PlacedFragment(result.Left + result.Shift.Left, frame.TopOf(result.Before) + result.Shift.Top, result.Fragment), null);
     }
 
     /// <summary>Lays out a box that is in a line: as wide as what it holds, unless it asks for a width.</summary>
     /// <param name="box">The box.</param>
     /// <param name="around">The block whose lines it is in.</param>
     /// <returns>The box, from the left and the top of its margins, which touch no other; and the size these take with it.</returns>
-    internal (PlacedFragment Fragment, LayoutUnit Width, LayoutUnit Height) LayOutInLine(Box box, in ContainingBlock around)
+    internal OuterBox LayOutInLine(Box box, in ContainingBlock around)
     {
         var margins = new BoxSizing(box, around.Width, around.Height).Margins;
-        var fragment = LayOut(BlockFrame.Alone(box), around, fits: true).Fragment;
+        var result = LayOut(BlockFrame.Alone(box), around, fits: true);
+        var fragment = result.Fragment;
+        HasUnplaced |= ((BoxFragment)fragment).Unplaced.Count > 0;
 
-        return (new PlacedFragment(margins.Left, margins.Top, fragment), fragment.Width + margins.Across, fragment.Height + margins.Down);
+        return new OuterBox(new PlacedFragment(margins.Left + result.Shift.Left, margins.Top + result.Shift.Top, fragment), fragment.Width + margins.Across, fragment.Height + margins.Down);
     }
 
     /// <summary>Gives the widths a box takes in what is around it, its margins in, that depend on no width there (CSS Sizing 3, section 5).</summary>
@@ -124,17 +130,52 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
                 return lines.Measure(content, height, this);
 
             case BlockChildren children:
-                var sizes = default(IntrinsicSizes);
-
-                foreach (var child in children)
-                {
-                    Check();
-                    var (least, most) = ContributionOf(child, height);
-                    sizes = new IntrinsicSizes(LayoutUnit.Longer(sizes.Least, least), LayoutUnit.Longer(sizes.Most, most));
-                }
-
-                return sizes;
+                return Measure(children, block.Style.IsRightToLeft, height);
         }
+    }
+
+    /// <summary>Measures blocks one under the other. Floats go side by side, and what starts a formatting context beside them.</summary>
+    private IntrinsicSizes Measure(BlockChildren children, bool isRightToLeft, LayoutUnit? height)
+    {
+        var (least, most) = (LayoutUnit.Zero, LayoutUnit.Zero);
+        var (left, right) = (LayoutUnit.Zero, LayoutUnit.Zero);
+
+        foreach (var child in children)
+        {
+            Check();
+
+            if (child.Placing == BoxPlacing.Absolute)
+            {
+                continue;
+            }
+
+            var own = ContributionOf(child, height);
+            var clear = FloatSides.ClearOf(child.Style.Box.Clear, isRightToLeft);
+            left = clear is Keyword.Left or Keyword.Both ? LayoutUnit.Zero : left;
+            right = clear is Keyword.Right or Keyword.Both ? LayoutUnit.Zero : right;
+            least = LayoutUnit.Longer(least, own.Least);
+
+            if (child.Placing == BoxPlacing.Float)
+            {
+                (left, right) = FloatSides.IsRight(child, isRightToLeft) ? (left, right + own.Most) : (left + own.Most, right);
+                most = LayoutUnit.Longer(most, left + right);
+            }
+            else
+            {
+                most = LayoutUnit.Longer(most, child is BlockBox { Kind: not BlockKind.Root } ? own.Most : own.Most + left + right);
+                (left, right) = (LayoutUnit.Zero, LayoutUnit.Zero);
+            }
+        }
+
+        return new IntrinsicSizes(least, most);
+    }
+
+    private BlockResult PlaceWhole(BlockFrame frame, in ContainingBlock around, bool fits)
+    {
+        var whole = LayOut(frame.Whole(), around, fits);
+
+        // Floats that were waiting above it may have had no room.
+        return frame.Page is { IsOver: true } ? default : frame.PlaceWhole(whole);
     }
 
     private BlockResult LayOut(BlockFrame frame, in ContainingBlock around, bool fits) => OwnStack.IsNeeded ? LayOutOnOwnStack(frame, around, fits) : LayOutHere(frame, around, fits);
@@ -148,18 +189,30 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
         Check();
         var box = frame.Box;
 
-        var sizing = new BoxSizing(box, around.Width, around.Height);
+        var sizing = new BoxSizing(box, around.Width, around.Height) { IsAroundRightToLeft = around.IsRightToLeft };
+        frame.Around = around;
 
         if (frame.IsWhole(sizing))
         {
-            return frame.PlaceWhole(LayOut(BlockFrame.Alone(box), around, fits));
+            return PlaceWhole(frame, around, fits);
         }
 
-        var (edges, margins) = (sizing.Edges, sizing.Margins);
-        var width = sizing.WidthIn(LayoutUnit.Longer(around.Width - margins.Across, edges.Across), fits || box is ReplacedBox, this);
-        var given = sizing.HeightFor(width);
+        var (edges, margins) = (sizing.Edges, frame.Margins ?? sizing.Margins);
+        var available = frame.Given?.Width ?? around.Width - margins.Across;
+        var width = sizing.WidthIn(LayoutUnit.Longer(available, edges.Across), fits || box is ReplacedBox || box.Placing == BoxPlacing.Float, this);
+        var given = sizing.HeightFor(width) ?? sizing.Stretched(frame.Given?.Height);
 
-        if (!frame.TryStart(sizing, width, LeftOf(box.Style, margins, width, around), given))
+        if (edges.Top > LayoutUnit.Zero && frame.Floats is { Waiting.Count: > 0 })
+        {
+            frame.Size(sizing);
+
+            if (!Settle(frame, frame.TopOf(default)))
+            {
+                return default;
+            }
+        }
+
+        if (!frame.TryStart(sizing, width, box.Placing == BoxPlacing.InFlow ? LeftOf(box.Style, margins, width, around) : margins.Left, given))
         {
             return default;
         }
@@ -167,12 +220,15 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
         // What an anonymous block holds is as if the block were not there (CSS 2.2, section 9.2.1.1).
         var inside = new ContainingBlock(width - edges.Across, box is BlockBox { Kind: BlockKind.Anonymous } ? around.Height : given - edges.Down, box.Style.IsRightToLeft);
 
+        frame.Inside = inside;
+
         if (frame.HasMarkerLeft && box is BlockBox { Marker: { } marker })
         {
             frame.Marker ??= LayOut(BlockFrame.Alone(marker), inside, fits: true).Fragment;
         }
 
         var flow = new BlockFlow(frame.Edges, frame.IsOpen);
+        PlaceRests(frame, ref flow);
 
         switch ((box as BlockBox)?.Content)
         {
@@ -187,7 +243,7 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
                 // One at a time, each let go by this loop once it is laid out: what is kept of them is what the flow has come to (BlockChildren).
                 foreach (var child in children)
                 {
-                    flow.Add(LayOut(BlockFrame.Alone(child), inside, fits: false));
+                    TryAdd(frame, child, index: 0, ref flow);
                 }
 
                 break;
@@ -197,7 +253,19 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
                 break;
         }
 
-        return frame.Page is { IsOver: true } ? default : frame.Finish(flow);
+        if (frame.Page is { IsOver: true } || (frame.Floats is { Waiting.Count: > 0 } && !frame.IsPassedThrough(flow) && !Settle(frame, frame.TopOf(flow.Before))))
+        {
+            return default;
+        }
+
+        if (frame.HasFloatsLeft)
+        {
+            frame.StopForFloats(flow);
+
+            return default;
+        }
+
+        return frame.Finish(flow, this);
     }
 
     /// <summary>Puts blocks in a block, from where the page before stopped to where this one does.</summary>
@@ -213,14 +281,16 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
                 break;
 
             case InChild under:
-                var rest = LayOut(frame.In(under.Child.Box, flow, under.Next - 1, under.Child), inside, fits: false);
+                var start = frame.In(under.Child.Box, flow, under.Next - 1, under.Child);
+                AvoidRests(frame, start);
+                var rest = LayOut(start, inside, fits: false);
 
                 if (page.IsOver)
                 {
                     return;
                 }
 
-                flow.Add(rest);
+                frame.AddTo(ref flow, rest);
                 frame.EndsWith(under.Child.Box, rest.Ending);
                 index = under.Next;
                 break;
@@ -240,32 +310,132 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
 
         for (; children.TryRead(index, out var child); index++)
         {
-            if (flow.Count > 0 && frame.EndsBefore(child, flow, index))
+            if (flow.Count + flow.Asides.Count > 0)
+            {
+                // What waits is above the page's end.
+                if (frame.Floats is { Waiting.Count: > 0 } && frame.IsAskedBefore(child, index) && !Settle(frame, frame.TopOf(flow.Before)))
+                {
+                    return;
+                }
+
+                if (frame.EndsBefore(child, flow, index))
+                {
+                    return;
+                }
+            }
+
+            if (!TryAdd(frame, child, index, ref flow))
             {
                 return;
             }
-
-            var block = LayOut(frame.In(child, flow, index, from: null), inside, fits: false);
-
-            if (page.IsOver)
-            {
-                return;
-            }
-
-            flow.Add(block);
-            frame.EndsWith(child, block.Ending);
         }
+
+        frame.EndOfContent = new NextChild(index);
+    }
+
+    /// <summary>Puts a block in a block, under the last or beside it where it is out of the flow.</summary>
+    /// <returns>Whether the page, if there is one, goes on.</returns>
+    private bool TryAdd(BlockFrame frame, Box child, int index, ref BlockFlow flow)
+    {
+        if (child.Placing != BoxPlacing.InFlow)
+        {
+            return TryAddAside(frame, child, ref flow);
+        }
+
+        var isApart = false;
+        LayoutUnit? cleared = null;
+
+        if (frame.Floats is { } floats && FloatSides.ClearOf(child.Style.Box.Clear, frame.Inside.IsRightToLeft) is var sides and not Keyword.None)
+        {
+            if (floats.HasWaitingOn(sides))
+            {
+                // What is to be under floats that are where the block around starts is under the top of that one: no margin goes across.
+                isApart = true;
+
+                if (!Settle(frame, frame.TopOf(flow.Before)))
+                {
+                    return false;
+                }
+
+                frame.OfferUnderFloats(flow, index);
+            }
+
+            cleared = floats.Space.BottomOf(sides);
+        }
+
+        var next = StartIn(frame, child, index, flow, cleared, isApart);
+
+        if (cleared is { } under && flow.IsOpen && frame.Floats is { Waiting.Count: > 0 })
+        {
+            next.Size(new BoxSizing(child, frame.Inside.Width, frame.Inside.Height));
+
+            if (next.IsPutUnderFloats)
+            {
+                // Its margins are not those of the block around any more, and what waits is where that one starts.
+                if (!Settle(frame, frame.TopOf(flow.Before)))
+                {
+                    return false;
+                }
+
+                frame.OfferUnderFloats(flow, index);
+                next.Clear(under, isApart: true);
+            }
+        }
+
+        if (frame.Floats is not null && next.Context == next)
+        {
+            next.Size(new BoxSizing(child, frame.Inside.Width, frame.Inside.Height));
+
+            if (flow.IsOpen && !FitsWithItsMargins(next, frame))
+            {
+                // It is to go down: the floats are where the block around starts, and no margin of its own is between that and where they have it.
+                next.Clear(LayoutUnit.Longer(frame.TopOf(flow.Before), cleared ?? LayoutUnit.Min), isApart: true);
+            }
+
+            if (!Settle(frame, next.TopOf(default)))
+            {
+                return false;
+            }
+
+            frame.OfferUnderFloats(flow, index);
+            Avoid(next, frame);
+        }
+
+        var block = LayOut(next, frame.Inside, fits: false);
+
+        if (frame.Page is { IsOver: true })
+        {
+            return false;
+        }
+
+        var top = frame.AddTo(ref flow, block);
+        frame.EndsWith(child, block.Ending);
+
+        return flow.IsOpen || Settle(frame, top);
+    }
+
+    private static BlockFrame StartIn(BlockFrame frame, Box child, int index, in BlockFlow flow, LayoutUnit? cleared, bool isApart)
+    {
+        var next = frame.In(child, flow, index, from: null);
+
+        if (cleared is { } bottom)
+        {
+            next.Clear(bottom, isApart);
+        }
+
+        return next;
     }
 
     /// <summary>Puts lines in a block: all of them, or from where the page before stopped to where this one does.</summary>
     private void AddLines(BlockFrame frame, InlineContent content, in ContainingBlock inside, ref BlockFlow flow)
     {
         InlinePlace start;
+        var placed = 0;
 
         switch (frame.Place)
         {
             case NextLine next:
-                start = next.Place;
+                (start, placed) = next;
                 break;
 
             case RestOf { Then: NextLine next } cut:
@@ -282,33 +452,76 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
         }
 
         var under = flow.End;
-        using var made = lines.LayOut(content, start, inside, this).GetEnumerator();
+        var space = new LineSpace(this, frame, content, flow, start, placed);
+        using var made = lines.LayOut(content, start, inside, space, this).GetEnumerator();
 
         while (made.MoveNext())
         {
             Check();
             var line = made.Current with { Top = made.Current.Top + under };
+            space.Keep(line);
 
             if (frame.Page is null)
             {
                 flow.Add(line);
             }
+            else if (space.IsFull)
+            {
+                // It goes where its float does.
+                space.Close();
+                frame.OfferLines(flow, CountFrom(line, made, frame, under));
+                frame.Page.Stop();
+
+                return;
+            }
             else if (frame.TryAdd(line, start, ref flow))
             {
                 start = line.Line.Next;
             }
-            else
+            else if (frame.CanPutOff(flow) || line.Top <= flow.End)
             {
-                frame.StopBefore(line, flow, CountFrom(line, made, frame, under));
+                var (beside, place) = (flow, new NextLine(start, space.Placed));
+                space.AddTo(ref beside);
+                space.Close();
+                frame.StopBefore(line, flow, beside, place, CountFrom(line, made, frame, under));
 
                 return;
             }
+            else
+            {
+                // Floats have put it down: the next page has more room for it, and they are there no more.
+                var asides = space.Placed;
+                space.AddTo(ref flow);
+                frame.StopAmongFloats(flow, start, asides, isLast: false);
+
+                return;
+            }
+
+            space.AddTo(ref flow);
+        }
+
+        var count = space.Placed;
+        space.AddTo(ref flow);
+
+        if (space.IsFull)
+        {
+            if (frame.Page is null)
+            {
+                // A float above the block had no room: the page is over, which the blocks around have.
+                return;
+            }
+
+            frame.StopAmongFloats(flow, start, count, isLast: true);
+
+            return;
         }
 
         if (frame.Page is not null)
         {
             frame.OfferLines(flow, more: 0);
         }
+
+        frame.EndOfContent = new NextLine(start, count);
     }
 
     /// <summary>Counts the lines from one on, as far as <c>widows</c> asks. Where they fill a page they are enough, however many it asks for: no page has more.</summary>

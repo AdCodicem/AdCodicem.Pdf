@@ -95,7 +95,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             // One that is asked to have no box of its own has nothing else to show (CSS Display 3, section 2.5).
             if (style.Box.Display != Keyword.Contents)
             {
-                Place(new ReplacedBox(style, source), around?.Block, isInLine: IsInLine(style.Box.Display), _fixed.Count);
+                Place(new ReplacedBox(style, source) { Placing = PlacingOf(style, around?.Block) }, around?.Block, isInLine: IsInLine(style.Box.Display), _fixed.Count);
             }
 
             return;
@@ -140,10 +140,17 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             case BlockLevel block:
                 var content = Finish(block);
                 _spare.Push(block.Lines);
-                Place(new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker) { IsHeightGiven = BoxSizing.GivesHeight(block.Style, block.Outer?.Block.IsHeightKnown ?? true) }, block.Outer?.Block, block.IsInLine, block.FixedBefore);
+                Place(new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker) { IsHeightGiven = BoxSizing.GivesHeight(block.Style, block.Outer?.Block.IsHeightKnown ?? true), Placing = PlacingOf(block.Style, block.Outer?.Block) }, block.Outer?.Block, block.IsInLine, block.FixedBefore);
                 break;
         }
     }
+
+    /// <summary>Gives how a box is placed: the root is in the flow of the page, and nothing floats in what has no flow (CSS Flexible Box Layout, section 3).</summary>
+    private static BoxPlacing PlacingOf(ComputedStyle style, BlockLevel? around) =>
+        around is null ? BoxPlacing.InFlow
+        : style.Box.Position is KeywordValue { Keyword: Keyword.Absolute or Keyword.Fixed } ? BoxPlacing.Absolute
+        : style.Box.Float is Keyword.Left or Keyword.Right or Keyword.InlineStart or Keyword.InlineEnd && !around.Style.HasBlockChildren ? BoxPlacing.Float
+        : BoxPlacing.InFlow;
 
     /// <summary>Puts a box in the block it is in, in its lines or after what comes before. One that is fixed goes in none, and before those within it.</summary>
     private void Place(Box box, BlockLevel? around, bool isInLine, int fixedBefore)
@@ -156,6 +163,10 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             _fixed.Insert(fixedBefore, box);
         }
+        else if (box.Placing != BoxPlacing.InFlow)
+        {
+            around.Lines.AddAside(box);
+        }
         else if (isInLine)
         {
             around.Lines.Add(box);
@@ -164,22 +175,28 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             EndLines(around);
             around.Boxes.Add(box);
+            around.HasFlow = true;
         }
     }
 
-    /// <summary>Puts the lines before a block, or after the last, in a block of their own.</summary>
+    /// <summary>Puts the lines before a block, or after the last, in a block of their own. Boxes out of the flow that no line is with are among the blocks.</summary>
     private void EndLines(BlockLevel block)
     {
-        if (!block.Lines.IsEmpty)
+        if (block.Lines.IsAside)
+        {
+            block.Boxes.AddRange(block.Lines.TakeAsides());
+        }
+        else if (!block.Lines.IsEmpty)
         {
             block.AnonymousStyle ??= styles.AnonymousIn(block.Style);
-            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, isFirst: block.Boxes.Count == 0)));
+            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, isFirst: !block.HasFlow)));
+            block.HasFlow = true;
         }
     }
 
     private BlockContent Finish(BlockLevel block)
     {
-        if (block.Boxes.Count == 0)
+        if (block.Boxes.Count == 0 && !block.Lines.IsAside)
         {
             return ContentOf(block.Lines, block.Style, block.Decorated);
         }
@@ -232,7 +249,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 var content = ContentOf(own, style, DecoratedStyle.In(style, level.Decorated));
                 _spare.Push(own);
                 var isClipped = Overflows(style);
-                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown) }, level.Block, IsInLine(style.Box.Display), _fixed.Count);
+                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown), Placing = PlacingOf(style, level.Block) }, level.Block, IsInLine(style.Box.Display), _fixed.Count);
                 break;
         }
     }
@@ -399,6 +416,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         public InlineContentBuilder Lines { get; } = lines;
 
         public List<Box> Boxes { get; } = [];
+
+        /// <summary>Gets or sets whether one of them is in the flow.</summary>
+        public bool HasFlow { get; set; }
 
         /// <summary>Gets or sets the marker beside it, where it is a list item that has one there.</summary>
         public BlockBox? Marker { get; set; }

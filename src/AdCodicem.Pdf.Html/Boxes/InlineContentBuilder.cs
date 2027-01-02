@@ -39,8 +39,14 @@ internal sealed class InlineContentBuilder
 
     private List<int> _wraps = [];
 
+    /// <summary>Whether something was gathered that is in the flow.</summary>
+    private bool _isInFlow;
+
     /// <summary>Gets whether nothing was gathered: what there was is white space that is lost.</summary>
     internal bool IsEmpty => _items.Count == 0;
+
+    /// <summary>Gets whether all that was gathered is out of the flow: it makes no line.</summary>
+    internal bool IsAside => _items.Count > 0 && !_isInFlow;
 
     /// <summary>Starts an inline box.</summary>
     /// <param name="box">The box.</param>
@@ -75,6 +81,25 @@ internal sealed class InlineContentBuilder
         (_isSpaced, _isFeed) = (false, false);
     }
 
+    /// <summary>Adds a box that is out of the flow: the text is as if it were not there.</summary>
+    /// <param name="box">The box.</param>
+    internal void AddAside(Box box)
+    {
+        var isInFlow = _isInFlow;
+        Add(new InlineAside(_text.Length, box));
+        _isInFlow = isInFlow;
+    }
+
+    /// <summary>Takes back the boxes out of the flow, where nothing else was gathered.</summary>
+    /// <returns>The boxes.</returns>
+    internal IReadOnlyList<Box> TakeAsides()
+    {
+        Box[] boxes = [.. _items.Select(item => ((InlineAside)item).Box)];
+        _items.Clear();
+
+        return boxes;
+    }
+
     /// <summary>Ends the line.</summary>
     /// <param name="style">The style of what ends it.</param>
     /// <param name="source">What ends it.</param>
@@ -84,6 +109,11 @@ internal sealed class InlineContentBuilder
         _text.Append(LineFeed);
         (_isSpaced, _isFeed) = (true, false);
         AddText(start, style, source);
+
+        if (style.Box.Clear != Keyword.None)
+        {
+            Add(new InlineClear(_text.Length, style.Box.Clear));
+        }
     }
 
     /// <summary>Adds a text.</summary>
@@ -128,7 +158,7 @@ internal sealed class InlineContentBuilder
     {
         var content = new InlineContent(style, _text.ToString(), _items, _around) { Wraps = _wraps, Decorated = decorated, IsFirst = isFirst };
         _text.Clear();
-        (_items, _wraps, _isSpaced, _isFeed, _kept) = ([], [], true, false, 0);
+        (_items, _wraps, _isSpaced, _isFeed, _kept, _isInFlow) = ([], [], true, false, 0, false);
 
         return content;
     }
@@ -208,6 +238,12 @@ internal sealed class InlineContentBuilder
             _wraps.RemoveAt(_wraps.Count - 1);
         }
 
+        // What is out of the flow and came after it is where it was.
+        for (var index = _items.Count - 1; index >= 0 && _items[index] is InlineAside { Start: var at } aside && at > length; index--)
+        {
+            _items[index] = aside with { Start = length };
+        }
+
         if (_items.Count > _lastText && _items[_lastText] is InlineText last && last.Start + last.Length > length)
         {
             if (last.Length == 1)
@@ -240,5 +276,6 @@ internal sealed class InlineContentBuilder
         }
 
         _items.Add(item);
+        _isInFlow = true;
     }
 }

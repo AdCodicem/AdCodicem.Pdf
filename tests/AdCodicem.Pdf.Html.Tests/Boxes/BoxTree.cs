@@ -51,6 +51,12 @@ internal static class BoxTree
                     content.Text[atomic.Start].Should().Be(InlineContent.Object);
                     text += Write(atomic.Box);
                     break;
+                case InlineAside aside:
+                    text += $"<{Write(aside.Box)}>";
+                    break;
+                case InlineClear clear:
+                    text += $"<clear {clear.Sides}>";
+                    break;
             }
         }
 

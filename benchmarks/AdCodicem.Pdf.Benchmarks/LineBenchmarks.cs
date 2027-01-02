@@ -48,7 +48,7 @@ public class LineBenchmarks
     {
         var count = 0;
 
-        foreach (var _ in _lines.LayOut(_paragraph, default, new ContainingBlock(LayoutUnit.Of(680), null), _boxes))
+        foreach (var _ in _lines.LayOut(_paragraph, default, new ContainingBlock(LayoutUnit.Of(680), null), NoFloats.Instance, _boxes))
         {
             count++;
         }
@@ -60,4 +60,20 @@ public class LineBenchmarks
     /// <returns>Both.</returns>
     [Benchmark]
     public object Measure() => _lines.Measure(_paragraph, null, _boxes);
+
+    /// <summary>The room of lines that no float is beside.</summary>
+    private sealed class NoFloats : ILineSpace
+    {
+        internal static readonly NoFloats Instance = new();
+
+        public FloatRoom Find(LayoutUnit top, LayoutUnit height) => new(LayoutUnit.Zero, LayoutUnit.Of(680), Until: null, IsNarrowed: false);
+
+        public LayoutUnit WidthOf(InlineAside aside) => LayoutUnit.Zero;
+
+        public void Place(InlineAside aside, LayoutUnit top, LayoutUnit left)
+        {
+        }
+
+        public LayoutUnit Clear(Keyword sides, LayoutUnit top) => top;
+    }
 }
