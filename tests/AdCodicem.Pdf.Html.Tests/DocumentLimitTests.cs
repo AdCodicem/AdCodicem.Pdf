@@ -243,6 +243,32 @@ public class DocumentLimitTests
         }
     }
 
+    /// <summary>The first tag is counted with its attribute: the document is known, and has no root.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("<!DOCTYPE html>")]
+    public async Task A_document_with_no_room_for_its_root_is_an_empty_page(string doctype)
+    {
+        var rendered = await Rendered.Of($"{doctype}<html a><p>a", options => options.Limit(limits => limits.CapNodes(1)));
+
+        rendered.Result.PageCount.Should().Be(1);
+        rendered.Lines().Should().BeEmpty();
+        Reported(rendered, PdfDiagnosticCode.LimitNodes, "*PdfRenderLimits.MaxNodes *");
+    }
+
+    [Fact]
+    public async Task Sections_with_no_room_for_their_body_show_nothing()
+    {
+        var rendered = await Rendered.Of(HtmlSource.FromSections(string.Empty, ["<p>a", "<p>b"]), options => options.Limit(limits => limits.CapNodes(2)));
+
+        rendered.Result.PageCount.Should().Be(1);
+        rendered.Lines().Should().BeEmpty();
+        rendered.Result.Report.Findings.Select(static finding => (finding.Code, finding.Location!.Source)).Should().Equal(
+            (PdfDiagnosticCode.LimitNodes, "head"),
+            (PdfDiagnosticCode.LimitNodes, "section 1"),
+            (PdfDiagnosticCode.LimitNodes, "section 2"));
+    }
+
     [Fact]
     public async Task A_section_is_read_by_the_rules_of_the_doctype_of_its_head()
     {
