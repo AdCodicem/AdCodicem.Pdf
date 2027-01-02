@@ -140,7 +140,9 @@ public sealed class PaginatorTests
         var pages = new PageBench { HeightOf = page => page.Number % 2 == 1 ? 50 : 10 }.PagesOf(Item("a", marker, style) + body + "</div>");
 
         pages.Count.Should().BeLessThan(200);
-        CutsOf(pages.Select(page => page.Root!.Value.Fragment)).Sum(cut => cut.Height.Pixels).Should().Be(80);
+        var cuts = CutsOf(pages.Select(page => page.Root!.Value.Fragment)).Select(cut => cut.Height.Pixels).ToList();
+        cuts.Should().AllSatisfy(height => height.Should().BeGreaterThanOrEqualTo(0));
+        cuts.Sum().Should().Be(80);
 
         static IEnumerable<CutFragment> CutsOf(IEnumerable<Fragment> fragments) =>
             fragments.SelectMany(fragment => fragment is CutFragment cut ? [cut] : CutsOf(fragment.Children.Select(child => child.Fragment)));
