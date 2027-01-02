@@ -44,8 +44,8 @@ internal sealed class OpenFragments(OpenHeights heights, double origin, double l
             var (start, end) = (left + outer.Left + box.Edges.MarginLeft.Pixels, right - outer.Right - box.Edges.MarginRight.Pixels);
             var around = outer.Outer is null ? LayoutUnit.Of(origin) : LayoutUnit.Of(left + outer.Outer.Left + outer.Edges.MarginLeft.Pixels);
             var placed = new PlacedFragment(
-                LayoutUnit.Of(start) - around,
-                level.Top - levels[depth - 1].Top,
+                LayoutUnit.Of(start) - around + box.Moved.Left,
+                level.Top - levels[depth - 1].Top + box.Moved.Top,
                 new InlineBoxFragment(
                     box.Box!,
                     LayoutUnit.Of(end) - LayoutUnit.Of(start),

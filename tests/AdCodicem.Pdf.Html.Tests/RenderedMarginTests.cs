@@ -158,10 +158,12 @@ public partial class RenderedMarginTests
         document.Pages.SelectMany(FormsOf).Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task A_float_of_an_element_that_runs_has_the_number_of_the_page()
+    [Theory]
+    [InlineData("<div style='float: right'>Page <i></i></div><div>Head</div>")]
+    [InlineData("Head<div style='float: right'>Page <i></i></div>")]
+    public async Task A_float_of_an_element_that_runs_has_the_number_of_the_page(string header)
     {
-        var rendered = await Rendered.Of($"{Start}<style>@page {{ @top-center {{ content: element(h); width: 100% }} }} header {{ position: running(h) }} i::after {{ content: counter(page) }}</style><header><div style='float: right'>Page <i></i></div><div>Head</div></header>{TwoPages}");
+        var rendered = await Rendered.Of($"{Start}<style>@page {{ @top-center {{ content: element(h); width: 100% }} }} header {{ position: running(h) }} i::after {{ content: counter(page) }}</style><header>{header}</header>{TwoPages}");
 
         rendered.Lines(0).Should().Contain(static line => line.Contains("Page 1", StringComparison.Ordinal));
         rendered.Lines(1).Should().Contain(static line => line.Contains("Page 2", StringComparison.Ordinal));

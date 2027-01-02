@@ -130,7 +130,7 @@ public sealed class InlineLayoutTests
         content = ContentOf($"<div>{string.Concat(Enumerable.Repeat("some words of a long text ", 20_000))}</div>");
         bench.Lines.LayOut(content, default, around, bench.Boxes).First().Line.Height.Should().BeGreaterThan(LayoutUnit.Zero);
         var before = GC.GetAllocatedBytesForCurrentThread();
-        bench.Lines.LayOut(content, new InlinePlace(400_000, 9_000, 0), around, bench.Boxes).First().Line.Height.Should().BeGreaterThan(LayoutUnit.Zero);
+        bench.Lines.LayOut(content, new InlinePlace(400_000, 9_000, 0, 0), around, bench.Boxes).First().Line.Height.Should().BeGreaterThan(LayoutUnit.Zero);
         (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(4_000_000);
 
         content = ContentOf($"<div>{string.Concat(Enumerable.Repeat("some words of a long text ", 2 * TextShaper.MostShaped / 30))}</div>");
@@ -178,7 +178,7 @@ public sealed class InlineLayoutTests
     {
         using var bench = new LineBench();
 
-        bench.Lines.LayOut(ContentOf("<div style=\"line-clamp: 2\">a b c</div>"), new InlinePlace(2, 2, 0), new ContainingBlock(LayoutUnit.Of(1), null), bench.Boxes).Should().BeEmpty();
+        bench.Lines.LayOut(ContentOf("<div style=\"line-clamp: 2\">a b c</div>"), new InlinePlace(2, 2, 0, 0), new ContainingBlock(LayoutUnit.Of(1), null), bench.Boxes).Should().BeEmpty();
     }
 
     /// <summary>A page that takes the last line and asks for no other leaves nothing behind.</summary>
@@ -502,7 +502,7 @@ public sealed class InlineLayoutTests
     {
         using var bench = new LineBench();
 
-        bench.Lines.LayOut(ContentOf("<div>a<br></div>"), new InlinePlace(2, 1, 0), new ContainingBlock(LayoutUnit.Of(10), null), bench.Boxes).Should().BeEmpty();
+        bench.Lines.LayOut(ContentOf("<div>a<br></div>"), new InlinePlace(2, 1, 0, 0), new ContainingBlock(LayoutUnit.Of(10), null), bench.Boxes).Should().BeEmpty();
     }
 
     /// <summary>A hyphen is a plain one where no font has the other, and a font that says little has what most have.</summary>

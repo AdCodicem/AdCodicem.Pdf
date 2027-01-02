@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Style;
 
 namespace AdCodicem.Pdf.Html.Text.Lines;
@@ -42,6 +43,7 @@ internal sealed class LineText
 
     /// <summary>Of each character that has its glyphs, how far its start is from that of the text, in CSS pixels; and that of the end.</summary>
     private double[] _across = [0];
+    private (LayoutUnit Width, int Item)? _lastShown;
 
     /// <summary>Where what has its glyphs starts and ends, and the part of <see cref="_parts"/> at the end, with how much of it is before.</summary>
     private int _from;
@@ -185,6 +187,102 @@ internal sealed class LineText
 
         return low;
     }
+
+    /// <summary>Gives the first item of the line after another: what is out of the flow where that one ends is with it, unless a character ends it, which that comes after. So are the inline
+    /// boxes that start there and have nothing to show, as browsers have it: a float in a link is beside the word before.</summary>
+    /// <param name="end">Where the other ends.</param>
+    /// <returns>The item, by its place among the others, which is the last of the line that ends where its text goes on; how many there are where there is none.</returns>
+    public int ItemAfter(in LineEnd end)
+    {
+        if (end.IsLast)
+        {
+            return Starts.Length;
+        }
+
+        var item = ItemAt(end.Place);
+
+        if (end.Kind == LineBreakKind.Forced)
+        {
+            return item;
+        }
+
+        while (item < Starts.Length && (Content.Items[item] is InlineAside or InlineEnd ? item + 1 : EmptyEnd(item)) is var next && next > item)
+        {
+            item = next;
+        }
+
+        return item;
+    }
+
+    /// <summary>Gives the last item that has a line be there: a text, a box, or what is around one. It is looked for once, however many pages the lines are on.</summary>
+    /// <param name="width">How wide the block is.</param>
+    /// <returns>The item, by its place among the others; -1 for none.</returns>
+    public int LastShownIn(LayoutUnit width)
+    {
+        if (_lastShown is not { } known || known.Width != width)
+        {
+            _lastShown = known = (width, FindLastShown(width));
+        }
+
+        return known.Item;
+    }
+
+    private int FindLastShown(LayoutUnit width)
+    {
+        var items = Content.Items;
+
+        for (var index = items.Count - 1; index >= 0; index--)
+        {
+            var isShown = items[index] switch
+            {
+                InlineText or InlineAtomic => true,
+                InlineStart { Box: var box } => InlineEdges.Of(box.Style, width) != default,
+                InlineEnd { Box: var box } => InlineEdges.Of(box.Style, width) != default,
+                InlineAside or InlineClear => false,
+            };
+
+            if (isShown)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Gives the item after an inline box that has nothing but floats in it.</summary>
+    /// <returns>The item, by its place among the others; the one given where that starts no such box.</returns>
+    private int EmptyEnd(int item)
+    {
+        var depth = 0;
+
+        for (var index = item; index < Starts.Length; index++)
+        {
+            switch (Content.Items[index])
+            {
+                case InlineStart { Box.Style: var style } when InlineEdges.Of(style, null) == default:
+                    depth++;
+                    break;
+
+                case InlineEnd when --depth == 0:
+                    return index + 1;
+
+                case InlineEnd or InlineAside { Box.Placing: BoxPlacing.Float } when depth > 0:
+                    break;
+
+                default:
+                    return item;
+            }
+        }
+
+        return item;
+    }
+
+    /// <summary>Gives the first item that is not on a line.</summary>
+    /// <param name="end">Where the line ends.</param>
+    /// <param name="next">The first item of the line after it.</param>
+    /// <returns>The item, by its place among the others: a text that goes on is on both.</returns>
+    public int PastOf(in LineEnd end, int next) => next < Starts.Length && Starts[next] < end.Place ? next + 1 : next;
 
     /// <summary>Gives the end of what a reader sees as one character.</summary>
     /// <param name="place">Its start.</param>

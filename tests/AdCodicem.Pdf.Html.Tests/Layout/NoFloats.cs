@@ -11,11 +11,17 @@ internal sealed class NoFloats(LayoutUnit width) : ILineSpace
 
     public LayoutUnit WidthOf(InlineAside aside) => LayoutUnit.Zero;
 
+    public bool HasFloatsFrom(LayoutUnit top) => true;
+
     public void Place(InlineAside aside, LayoutUnit top, LayoutUnit left)
     {
     }
 
     public LayoutUnit Clear(Keyword sides, LayoutUnit top) => top;
+
+    public void End(LayoutUnit top)
+    {
+    }
 }
 
 /// <summary>Asks for lines that no float is beside.</summary>
