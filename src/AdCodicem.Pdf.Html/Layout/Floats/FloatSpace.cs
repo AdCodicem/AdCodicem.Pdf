@@ -84,7 +84,7 @@ internal sealed class FloatSpace
     /// <param name="top">Where they do above, which <see cref="PlaceOf"/> gave.</param>
     /// <param name="isRight">Whether it is on the right.</param>
     /// <param name="width">How wide it is, its margins in.</param>
-    /// <param name="height">How high.</param>
+    /// <param name="height">How high. One that its margins make less than nothing ends where it starts.</param>
     internal void Add(LayoutUnit left, LayoutUnit top, bool isRight, LayoutUnit width, LayoutUnit height)
     {
         _top = LayoutUnit.Longer(_top, top);
@@ -93,7 +93,7 @@ internal sealed class FloatSpace
 
         // One that takes no room across leaves it all to what is beside, as browsers have it: it is only there for what is to be under it.
         var edge = width <= LayoutUnit.Zero ? LayoutUnit.Min : isRight ? LayoutUnit.Zero - left : left + width;
-        (isRight ? _right : _left).Add(top + height, edge);
+        (isRight ? _right : _left).Add(top + LayoutUnit.Longer(height, LayoutUnit.Zero), edge);
     }
 
     /// <summary>Gives where the floats that something is to be under end.</summary>

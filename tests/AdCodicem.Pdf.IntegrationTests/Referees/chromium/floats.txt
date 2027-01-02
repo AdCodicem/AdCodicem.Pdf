@@ -61,3 +61,6 @@
 <div style="width: 0"><div id=f style="float: left; width: 40px; height: 20px"></div><div id=c style="display: flow-root; height: 5px"></div></div>
 <div style="width: 100px"><div id=f style="float: left; width: 140px; height: 20px"></div><div id=c style="display: flow-root; height: 5px"></div></div>
 <div style="width: 100px"><div id=f style="float: left; width: 140px; height: 20px"></div><div id=c style="display: flow-root; width: 0; height: 5px"></div></div>
+<div id=f style="float: left; margin: -7px 0"></div><div id=c style="width: 60px; aspect-ratio: 1; overflow: hidden; clear: left"></div>
+<div id=f style="float: left; margin: -7px 0"></div><div id=c style="width: 60px; height: 60px; overflow: hidden; clear: left"></div>
+<div style="height:20px"></div><div id=f style="float: left; margin: -7px 0"></div><div id=c style="height: 60px; margin-top:-30px; clear: left"></div>
