@@ -5,6 +5,7 @@ using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Style;
+using AdCodicem.Pdf.Html.Tests.Layout;
 using AdCodicem.Pdf.Html.Tests.Css;
 
 namespace AdCodicem.Pdf.Html.Tests.Style;

@@ -48,6 +48,9 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     /// <summary>Gets how much was added to the document so far.</summary>
     internal long Added => guard.Limits.MaxDocumentLength - _left;
 
+    /// <summary>Gets how many counters of the pages were written so far.</summary>
+    internal int PageCounters { get; private set; }
+
     /// <summary>Gives whether a counter is that of all the pages, whose value is known once the last is laid out.</summary>
     /// <param name="counter">A counter of the pages.</param>
     /// <returns>Whether it is.</returns>
@@ -348,6 +351,7 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
             if (Take(1, source.Element))
             {
                 Flush(style, source, lines);
+                PageCounters++;
                 lines.Add(new PageCounterBox(styles.AnonymousIn(style), source, counter));
                 Copy?.Add(counter);
             }

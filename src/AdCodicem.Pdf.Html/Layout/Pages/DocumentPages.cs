@@ -71,18 +71,6 @@ internal sealed class DocumentPages
         return (style.Context, _margins!.Of(style));
     }
 
-    /// <summary>Gives the boxes of the margins of a page, where they are on its sheet.</summary>
-    /// <param name="page">The page.</param>
-    /// <param name="contents">Measures what they hold.</param>
-    /// <returns>The boxes, clockwise from the top left.</returns>
-    /// <exception cref="Diagnostics.PdfLimitExceededException">A limit is reached, and the options ask for an exception.</exception>
-    internal List<PlacedMarginBox> MarginBoxesOf(PageTraits page, IPageMarginContents contents)
-    {
-        var sheet = Of(page);
-
-        return PageMarginLayout.Place(sheet, _margins!.Of(StyleOf(page)), contents);
-    }
-
     private PageStyle StyleOf(PageTraits page)
     {
         if (!_pages.TryGetValue(page, out var style))
