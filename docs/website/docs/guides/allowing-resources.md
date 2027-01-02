@@ -26,7 +26,7 @@ where it is: in `css/invoice.css`, `../img/logo.svg` is `templates/img/logo.svg`
 Where your documents are written for another folder, say so in them with `<base href="invoices/">`.
 
 Nothing outside the folder is ever read, whether the address climbs out of it, is a full `file:` address, or goes through a link. Allow a folder that holds nothing but what documents may show:
-a settings file in it can be named as well as a logo.
+a settings file in it can be named as well as a logo. A named pipe in it holds the render until something writes to it, canceled or not.
 
 ## Allow what is embedded in an assembly
 

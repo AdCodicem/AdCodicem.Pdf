@@ -22,7 +22,8 @@ public sealed record HtmlLocation
 
     /// <summary>
     /// Gets what the place is in: the path of an <see cref="HtmlFile"/>, as it was given; <c>document</c> for an <see cref="HtmlText"/> or an
-    /// <see cref="HtmlStream"/>; <c>head</c> or <c>section 3</c>, counted from 1, for <see cref="HtmlSections"/>; or the address of a stylesheet.
+    /// <see cref="HtmlStream"/>; <c>head</c> or <c>section 3</c>, counted from 1, for <see cref="HtmlSections"/>; the address of a stylesheet, with what is
+    /// not printable in it as <c>%xx</c>, and cut after 127 characters; or <c>stylesheet 1</c>, counted from 1, for an <see cref="HtmlStylesheetText"/> of the options.
     /// </summary>
     public string Source { get; }
 

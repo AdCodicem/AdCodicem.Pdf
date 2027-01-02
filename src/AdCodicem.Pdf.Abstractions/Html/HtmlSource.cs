@@ -31,7 +31,7 @@ public closed record HtmlSource
     /// Opens the document. It is called once for each time the document is laid out (<see cref="PdfRenderResult.LayoutPasses"/>), and gives the same bytes
     /// each time; each stream is disposed once read.
     /// </param>
-    /// <param name="encoding">The encoding of the document, whatever it says of itself but in a byte order mark; when null, the one it says, found as browsers do.</param>
+    /// <param name="encoding">The encoding of the document, whatever it says of itself but in a byte order mark; when null, the one it says, found as browsers do, and UTF-8 where it says none.</param>
     /// <returns>The source.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="openStream"/> is null.</exception>
     public static HtmlStream FromStream(Func<Stream> openStream, Encoding? encoding = null) => new(openStream, encoding);

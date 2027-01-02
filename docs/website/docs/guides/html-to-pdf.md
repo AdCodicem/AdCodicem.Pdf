@@ -38,12 +38,15 @@ HtmlSource.FromStream(() => blob.OpenRead());
 HtmlSource.FromStream(() => blob.OpenRead(), Encoding.Latin1);
 ```
 
-A file or a stream is read in the encoding it says, in a byte order mark or a `<meta charset>`; name one where you know better, which a byte order mark alone wins over.
+A file or a stream is read in the encoding it says, in a byte order mark or a `<meta charset>`; name one where you know better, which a byte order mark alone wins over. One that says none is read as UTF-8.
+
+Start a document, or the head of one in sections, with `<!doctype html>`. Without it the document is in quirks mode, as in a browser: the text of its tables, for one, does not take the
+size you gave the body.
 
 A document too long to hold in memory is given in sections, each made, laid out and let go before the next:
 
 ```csharp
-var source = HtmlSource.FromSections("<html lang=\"en\"><title>Ledger</title>", entries.Select(entry => $"<p>{WebUtility.HtmlEncode(entry.Label)}</p>"));
+var source = HtmlSource.FromSections("<!doctype html><html lang=\"en\"><title>Ledger</title>", entries.Select(entry => $"<p>{WebUtility.HtmlEncode(entry.Label)}</p>"));
 ```
 
 The stylesheets of the head hold for every section, and are loaded once: put there what the sections share. Those a
@@ -70,6 +73,18 @@ var renderer = new PdfRenderer(options => options.LoadResources(resources => res
 
 Without that line nothing is loaded, not even what is beside the document: see [Allow the resources of a template](allowing-resources.md).
 
+## Add your own stylesheets
+
+```csharp
+var renderer = new PdfRenderer(options => options
+    .AddStylesheetFile("styles/house.css")
+    .AddStylesheet("h1 { color: #1f4e79 }"));
+```
+
+They apply to every document, before its own, which win where both have as much weight. Naming the file allows it; what it imports is to be [allowed](allowing-resources.md) like any other resource.
+
+Media queries are answered for a printer of 300 dots per inch; say otherwise with `AssumeResolution((PdfResolution)600)`.
+
 ## Choose the pages
 
 ```csharp
@@ -94,6 +109,14 @@ Given none, it draws with the Liberation fonts.
 
 Thai, Lao, Khmer and Burmese write no space between words, and finding where one ends takes a dictionary, which the engine has not: a line of them may end between any two clusters, in the middle of a word.
 Give a word that must stay whole an element of its own with `white-space: nowrap`.
+
+## Choose how the PDF is written
+
+```csharp
+var renderer = new PdfRenderer(options => options.GenerateWith(pdf => pdf.WritePdf20()));
+```
+
+`GenerateWith` takes the options of any [generated document](generating-a-document.md): its version, its properties, its language and its identifier.
 
 ## Read what was found
 

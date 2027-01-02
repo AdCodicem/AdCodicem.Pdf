@@ -500,7 +500,9 @@ What the engine adds to CSS starts with `-adcp-`. There is none yet. Another eng
 
 **Not supported**: `::attr()`, `::clear-icon`, `::color-swatch`, `::column`, `::cue-region`, `::cue-region()`, `::details-content`, `::field-component`, `::field-content`, `::field-separator`, `::field-text`, `::file-selector-button`, `::fill`, `::interest-button`, `::nth-fragment()`, `::part()`, `::prefix`, `::reveal-icon`, `::slider-fill`, `::slider-thumb`, `::slider-track`, `::slotted()`, `::step-control`, `::step-down`, `::step-up`, `::suffix`, `::thumb`, `::track`, `:active-view-transition-type()`, `:animated-image`, `:blank`, `:buffering`, `:current`, `:current()`, `:first-of-page`, `:future`, `:has-slotted`, `:heading`, `:heading()`, `:high-value`, `:host`, `:host()`, `:host-context()`, `:in-range`, `:interest-source`, `:interest-target`, `:invalid`, `:last-of-page`, `:link-to()`, `:local-link`, `:low-value`, `:matches()`, `:muted`, `:navigation-source`, `:nth-col()`, `:nth-last-col()`, `:nth-of-page()`, `:optimal-value`, `:out-of-range`, `:overscroll-closed`, `:overscroll-open`, `:past`, `:paused`, `:playing`, `:seeking`, `:snapped`, `:snapped-block`, `:snapped-inline`, `:snapped-x`, `:snapped-y`, `:stalled`, `:start-of-page`, `:state()`, `:target-after`, `:target-before`, `:target-current`, `:unchecked`, `:valid`, `:volume-locked`, `:xr-overlay`, `\|\|`
 
-A list with a selector that is not supported is dropped with its rule, as a browser drops it, but for a few that browsers read, such as `:valid`, `:host` and `::part()`: these match nothing, and the rest of the list applies. In `:not()`, they drop the rule as well. In `:is()` and `:where()`, only the selector that is not supported is lost.
+A list with a selector that is not supported is dropped with its rule, as a browser drops it, but for a few that browsers read, such as `:valid`, `:host` and `::part()`: these match nothing, and the rest of the list applies. In `:not()`, those that say what a control holds, such as `:valid`, drop the rule as well. In `:is()` and `:where()`, only the selector that is not supported is lost.
+
+A name has the characters CSS gives names, letters among them and symbols not: write a class such as `★` with an escape, `.\2605`. Browsers read it without.
 
 ## Selectors of pages
 
@@ -542,8 +544,8 @@ A function or a unit has the effect of the property it is in, where that is appl
 | [`fit-content()`](https://drafts.csswg.org/css-grid-2/#funcdef-grid-template-columns-fit-content) | Supported |
 | [`font-format()`](https://drafts.csswg.org/css-conditional-5/#funcdef-supports-font-format) | Supported: A condition of `@supports` |
 | [`font-tech()`](https://drafts.csswg.org/css-conditional-5/#funcdef-supports-font-tech) | Supported: A condition of `@supports` |
-| [`hsl()`](https://drafts.csswg.org/css-color-4/#funcdef-hsl) | Supported |
-| [`hsla()`](https://drafts.csswg.org/css-color-4/#funcdef-hsla) | Supported |
+| [`hsl()`](https://drafts.csswg.org/css-color-4/#funcdef-hsl) | Partial: Without a calculation that has a unit relative to a font or to the page |
+| [`hsla()`](https://drafts.csswg.org/css-color-4/#funcdef-hsla) | Partial: Without a calculation that has a unit relative to a font or to the page |
 | [`hypot()`](https://drafts.csswg.org/css-values-4/#funcdef-hypot) | Supported |
 | [`inset()`](https://drafts.csswg.org/css-shapes-1/#funcdef-basic-shape-inset) | Supported |
 | [`leader()`](https://drafts.csswg.org/css-content-3/#funcdef-leader) | Supported |
@@ -564,8 +566,8 @@ A function or a unit has the effect of the property it is in, where that is appl
 | [`repeating-conic-gradient()`](https://drafts.csswg.org/css-images-4/#funcdef-repeating-conic-gradient) | Partial: Without a color space to blend in |
 | [`repeating-linear-gradient()`](https://drafts.csswg.org/css-images-4/#funcdef-repeating-linear-gradient) | Partial: Without a color space to blend in |
 | [`repeating-radial-gradient()`](https://drafts.csswg.org/css-images-4/#funcdef-repeating-radial-gradient) | Partial: Without a color space to blend in, nor two keywords of size |
-| [`rgb()`](https://drafts.csswg.org/css-color-4/#funcdef-rgb) | Supported |
-| [`rgba()`](https://drafts.csswg.org/css-color-4/#funcdef-rgba) | Supported |
+| [`rgb()`](https://drafts.csswg.org/css-color-4/#funcdef-rgb) | Partial: Without a calculation that has a unit relative to a font or to the page |
+| [`rgba()`](https://drafts.csswg.org/css-color-4/#funcdef-rgba) | Partial: Without a calculation that has a unit relative to a font or to the page |
 | [`rotate()`](https://drafts.csswg.org/css-transforms-1/#funcdef-transform-rotate) | Supported |
 | [`round()`](https://drafts.csswg.org/css-values-4/#funcdef-round) | Partial: Not the strategy `line-width` |
 | [`running()`](https://drafts.csswg.org/css-gcpm-3/#funcdef-running) | Supported |

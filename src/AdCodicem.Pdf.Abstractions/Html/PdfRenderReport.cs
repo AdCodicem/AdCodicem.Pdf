@@ -56,7 +56,7 @@ public sealed class PdfRenderReport
 
     /// <summary>
     /// Counts how many times what <paramref name="code"/> names was found, whether or not the findings were kept: a document full of what is found first hides
-    /// nothing of what comes after.
+    /// nothing of what comes after. What the writer of the PDF found past the thousand diagnostics it keeps is in <see cref="SuppressedCount"/> alone.
     /// </summary>
     /// <param name="code">A code of <see cref="PdfDiagnosticCode"/>.</param>
     /// <returns>The sum of the counts of the findings that carry it, and of those not kept.</returns>

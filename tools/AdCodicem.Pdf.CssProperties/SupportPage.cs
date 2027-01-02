@@ -114,7 +114,7 @@ internal static class SupportPage
 
         text.Append('\n');
         AddFeatures(text, "Selectors", "Selector", file.Selectors, hasApplied: true);
-        text.Append("A list with a selector that is not supported is dropped with its rule, as a browser drops it, but for a few that browsers read, such as `:valid`, `:host` and `::part()`: these match nothing, and the rest of the list applies. In `:not()`, they drop the rule as well. In `:is()` and `:where()`, only the selector that is not supported is lost.\n\n");
+        text.Append("A list with a selector that is not supported is dropped with its rule, as a browser drops it, but for a few that browsers read, such as `:valid`, `:host` and `::part()`: these match nothing, and the rest of the list applies. In `:not()`, those that say what a control holds, such as `:valid`, drop the rule as well. In `:is()` and `:where()`, only the selector that is not supported is lost.\n\nA name has the characters CSS gives names, letters among them and symbols not: write a class such as `★` with an escape, `.\\2605`. Browsers read it without.\n\n");
         AddFeatures(text, "Selectors of pages", "Selector", file.PageSelectors, hasApplied: true);
         text.Append("## Functions and units\n\nA function or a unit has the effect of the property it is in, where that is applied.\n\n");
         AddFeatures(text, "Functions", "Function", file.Functions, hasApplied: false);

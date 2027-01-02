@@ -12,8 +12,8 @@ namespace AdCodicem.Pdf.Html;
 /// singleton.
 /// </para>
 /// <para>
-/// In progress: it lays out the text of a document, in lines that fill its pages, with the fonts and the sizes HTML gives headings, emphasis and code. Styles,
-/// images, tables and links are not drawn yet.
+/// In progress: it lays out the blocks and the text of a document on its pages, as its stylesheets say. Images and links are not drawn yet, and tables are laid
+/// out as blocks.
 /// </para>
 /// </remarks>
 public sealed class PdfRenderer : IPdfRenderer

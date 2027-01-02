@@ -42,7 +42,7 @@ public sealed class PdfRenderOptionsBuilder
     /// <exception cref="ArgumentNullException"><paramref name="css"/> is null.</exception>
     public PdfRenderOptionsBuilder AddStylesheet(string css) => Add(HtmlStylesheet.FromText(css));
 
-    /// <summary>Adds a stylesheet that is a file to <see cref="PdfRenderOptions.Stylesheets"/>.</summary>
+    /// <summary>Adds a stylesheet that is a file to <see cref="PdfRenderOptions.Stylesheets"/>. What it imports is to be allowed (<see cref="LoadResources"/>).</summary>
     /// <param name="path">The file, read at each render, which fails where it cannot be.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
