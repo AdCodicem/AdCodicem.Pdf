@@ -17,8 +17,6 @@ internal sealed class PlainBlocks(RenderFindings findings, Func<IElement, HtmlLo
     /// <param name="element">The element.</param>
     internal void Tell(ComputedStyle style, IElement element)
     {
-        TellPart(style, element);
-
         switch (style.Box.Display)
         {
             case Keyword.Table or Keyword.InlineTable or Keyword.TableCaption or Keyword.TableCell or Keyword.TableColumn or Keyword.TableColumnGroup or Keyword.TableFooterGroup
@@ -38,35 +36,6 @@ internal sealed class PlainBlocks(RenderFindings findings, Func<IElement, HtmlLo
             Tell("columns", "What is to be in columns is", element);
         }
     }
-
-    /// <summary>Looks at what the style of a text that is generated asks for. It is one text, which any layout of what is in a box has as a block has it.</summary>
-    /// <param name="style">The style.</param>
-    /// <param name="element">The element it is before or after.</param>
-    internal void TellPart(ComputedStyle style, IElement element)
-    {
-        var box = style.Box;
-
-        if (box.Float != Keyword.None)
-        {
-            Tell("float", "An element that floats is", element);
-        }
-
-        if (IsPlaced(box))
-        {
-            Tell("position", "An element with a place of its own (position) is", element);
-        }
-    }
-
-    /// <summary>Gives whether an element is anywhere but where the flow has it. One that is relative to its place, and is moved by nothing, is there.</summary>
-    private static bool IsPlaced(BoxGroup box) => box.Position switch
-    {
-        KeywordValue { Keyword: Keyword.Static or Keyword.Sticky } => false,
-        KeywordValue { Keyword: Keyword.Relative } => Moves(box.Top) || Moves(box.Right) || Moves(box.Bottom) || Moves(box.Left),
-        FunctionValue => false,
-        _ => true,
-    };
-
-    private static bool Moves(StyleValue offset) => offset is not KeywordValue and not LengthValue { Pixels: 0 } and not PercentageValue { Percent: 0 };
 
     private void Tell(string kind, string what, IElement element)
     {

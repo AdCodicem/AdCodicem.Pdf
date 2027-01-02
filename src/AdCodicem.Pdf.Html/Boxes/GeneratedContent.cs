@@ -21,6 +21,11 @@ namespace AdCodicem.Pdf.Html.Boxes;
 /// <param name="scopes">The counters and the quotes there are, which one section of a document leaves to the next.</param>
 internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters, LimitGuard guard, Func<IElement, HtmlLocation> locate, CounterScopes scopes)
 {
+    /// <summary>Gives the place of an element.</summary>
+    /// <param name="element">The element.</param>
+    /// <returns>Its place.</returns>
+    internal HtmlLocation Locate(IElement element) => locate(element);
+
     /// <summary>What a counter that is made counts for, which it weighs for as long as what it is in.</summary>
     private const int CounterLength = 64;
 

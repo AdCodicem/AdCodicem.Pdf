@@ -33,22 +33,37 @@ internal sealed class PageBench(PlainLines? lines = null, PdfRenderOptions? opti
     {
     }
 
-    internal IEnumerable<LaidOutPage> Paginate(Box root, CancellationToken cancellationToken = default)
+    internal IEnumerable<LaidOutPage> Paginate(Box root, IReadOnlyList<FixedBox>? boxes = null, CancellationToken cancellationToken = default)
     {
+        var onEach = new FixedBoxes();
+        onEach.Add(boxes ?? [], after: 0);
+
         static HtmlLocation Locate(IElement element) => new(element.Id is { Length: > 0 } id ? id : element.LocalName, 1, 1);
 
-        return new Paginator(new BlockLayout(Lines, cancellationToken), this, new BreakReport(_findings, Locate), new LimitGuard(options ?? PdfRenderOptions.Default, _findings), Locate).Paginate(root);
+        return new Paginator(new BlockLayout(Lines, cancellationToken) { MostAgain = (options ?? PdfRenderOptions.Default).Limits.MaxNodes }, this, new BreakReport(_findings, Locate), new LimitGuard(options ?? PdfRenderOptions.Default, _findings), Locate, onEach).Paginate(root);
     }
 
     internal List<LaidOutPage> PagesOf(string body, string html = "") =>
-        [.. Paginate(new LayoutBench().Build(LayoutBench.Parse($"<!doctype html><html {html}><body style=\"margin: 0; line-height: 20px; font-size: 10px; orphans: 1; widows: 1\">{body}"))!)];
+        PagesOf(LayoutBench.Parse($"<!doctype html><html {html}><body style=\"margin: 0; line-height: 20px; font-size: 10px; orphans: 1; widows: 1\">{body}"));
 
-    /// <summary>Writes pages as a test reads them: <c>a 0 20, b 20 80 | b 0 10</c>, what has an <c>id</c>, its top and its height, page after page. A blank page is <c>-</c>.</summary>
+    internal List<LaidOutPage> PagesOf(IElement root)
+    {
+        var bench = new LayoutBench();
+
+        return [.. Paginate(bench.Build(root)!, boxes: bench.Fixed)];
+    }
+
+    /// <summary>Writes pages as a test reads them: <c>a 0 20, b 20 80 | b 0 10</c>, what has an <c>id</c>, its top and its height, page after page. What is fixed comes last. A page with nothing is <c>-</c>.</summary>
     internal static string Say(string body, string html = "") => new PageBench().SayAll(body, html);
 
     internal string SayAll(string body, string html = "") => string.Join(" | ", PagesOf(body, html).Select(Say));
 
-    internal static string Say(LaidOutPage page) => page.Root is { } root ? string.Join(", ", PlacesIn(root).Select(static place => place.ToString())) : "-";
+    internal static string Say(LaidOutPage page)
+    {
+        var places = (page.Root is { } root ? PlacesIn(root) : []).Concat(page.Fixed.SelectMany(static part => part.Boxes).SelectMany(static box => PlacesIn(box))).ToList();
+
+        return page.Root is null && page.Fixed.Count == 0 ? "-" : string.Join(", ", places);
+    }
 
     /// <summary>Gives what each page has of the boxes with an <c>id</c>.</summary>
     internal static List<PartPlace> PlacesIn(PlacedFragment root)
@@ -63,7 +78,8 @@ internal sealed class PageBench(PlainLines? lines = null, PdfRenderOptions? opti
     {
         (left, top) = (left + placed.Left.Pixels, top + placed.Top.Pixels);
 
-        if (placed.Fragment is BoxFragment { Box: not BlockBox { Kind: BlockKind.Anonymous } and { Source: { Part: CssPseudoElement.None, Element.Id: { Length: > 0 } id } } } box)
+        // One that is there for what is left of a box in it shows nothing of its own.
+        if (placed.Fragment is not BoxFragment { HasStart: false, HasEnd: false, Height.Count: 0, Children.Count: 0, Asides.Count: > 0 } and BoxFragment { Box: not BlockBox { Kind: BlockKind.Anonymous } and { Source: { Part: CssPseudoElement.None, Element.Id: { Length: > 0 } id } } } box)
         {
             places.Add(new PartPlace(id, left, top, box));
         }
@@ -71,6 +87,14 @@ internal sealed class PageBench(PlainLines? lines = null, PdfRenderOptions? opti
         foreach (var child in placed.Fragment.Children)
         {
             Gather(child, left, top, places);
+        }
+
+        foreach (var aside in (placed.Fragment as BoxFragment)?.Asides ?? [])
+        {
+            if (aside.Placed is { } there)
+            {
+                Gather(there, left, top, places);
+            }
         }
     }
 }
