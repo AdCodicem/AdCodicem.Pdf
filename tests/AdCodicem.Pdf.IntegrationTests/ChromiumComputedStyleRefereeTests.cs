@@ -47,11 +47,14 @@ public class ChromiumComputedStyleRefereeTests(ChromiumRefereeContainer referee,
     /// <summary>Documents written for a framework have, with its stylesheet, the styles Chromium gives them.</summary>
     [Fact]
     public Task Framework_stylesheets_cascade_as_chromium_computes() => CompareAsync(
-        ["bootstrap", "normalize", "tailwind"],
+        ["bootstrap", "normalize", "tailwind", "tailwind in tailwind"],
         name => name switch
         {
             "bootstrap" => Read(Path.Combine("cascade", "bootstrap.html")).Replace("/* the stylesheet */", Framework("bootstrap/bootstrap.css"), StringComparison.Ordinal),
             "normalize" => $"<!doctype html><style>{Framework("normalize.css/normalize.css")}</style>{File.ReadAllText(Path.Combine(Corpus.Root, "sources", "report-fr.html"))}",
+
+            // The space a gradient goes through is not in the declared level: its colors are, and what they are is what is asked.
+            "tailwind in tailwind" => $"<!doctype html><style>{Framework("tailwindcss/nested.css").Replace(" in oklab", string.Empty, StringComparison.Ordinal)}</style>{Framework("tailwindcss/nested.html")}",
             _ => $"<!doctype html><style>{Framework("tailwindcss/invoice.css")}</style>{Framework("tailwindcss/invoice.html")}",
         });
 

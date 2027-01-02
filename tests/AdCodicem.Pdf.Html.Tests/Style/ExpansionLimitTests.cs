@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Style;
 
@@ -171,22 +172,27 @@ public class ExpansionLimitTests
         static CascadedDeclaration Cascaded(StyleDeclaration declaration) => new(declaration, new CascadeLevel(CascadeOrigin.Author, 1));
     }
 
-    [Fact]
-    public void Properties_registered_by_the_thousand_are_counted_where_they_are_looked_for()
+    /// <summary>What is registered by the thousand costs nothing to an element that declares none of it, and what each declares of it is counted.</summary>
+    [Theory]
+    [InlineData("--i: {0}", 1_000)]
+    [InlineData("--p0: {0}", 1_000)]
+    [InlineData("{1}", 32)]
+    public void Properties_that_are_not_inherited_are_counted_where_they_are_declared(string declarations, int expected)
     {
         var registrations = string.Concat(Enumerable.Range(0, 20_000).Select(index => $"@property --p{index} {{ syntax: '*'; inherits: false }}"));
         var bench = new StyleBench(registrations, PdfRenderOptions.Default with { Limits = new PdfRenderLimits { MaxCustomPropertyExpansion = 1_000 } });
         var parent = bench.Resolve("");
+        var many = string.Concat(Enumerable.Range(0, 2_000).Select(index => $"--p{index}: 1;"));
         var count = 0;
 
         while (bench.Limits.Count == 0 && count < 1_000)
         {
             count++;
-            bench.Resolve($"--i: {count}", parent);
+            bench.Resolve(string.Format(CultureInfo.InvariantCulture, declarations, count, $"{many}--i: {count}"), parent);
         }
 
-        count.Should().BeInRange(40, 60);
-        bench.Limits.Should().ContainSingle().Which.Location.Should().NotBeNull();
+        count.Should().Be(expected);
+        bench.Limits.Should().HaveCount(expected < 1_000 ? 1 : 0);
     }
 
     private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));

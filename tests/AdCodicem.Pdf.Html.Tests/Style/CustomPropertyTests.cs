@@ -298,6 +298,45 @@ public class CustomPropertyTests
         bench.Resolve("color: red", bench.Resolve("--l: 1px")).CustomProperties.Find("--l")!.Text.Should().Be("1px");
     }
 
+    /// <summary>What an element declares in one that has <c>--n: 32px</c>, and <c>--m</c> then: <c>--n</c> is registered, is not inherited and is 4px at first.</summary>
+    [Theory]
+    [InlineData("--m: var(--n)", "4px")]
+    [InlineData("--m: var(--o); --o: var(--n)", "4px")]
+    [InlineData("--m: var(--n, 8px)", "4px")]
+    [InlineData("--m: var(--n); --n: 5px", "5px")]
+    [InlineData("--m: var(--n); --n: inherit", "32px")]
+    [InlineData("--m: var(--n); --n: unset", "4px")]
+    [InlineData("--m: var(--n); --n: initial", "4px")]
+    [InlineData("--l: var(--n); --m: var(--l)", "4px")]
+    public void A_custom_property_made_of_one_that_is_not_inherited_has_what_the_element_has_of_it(string declarations, string expected)
+    {
+        var bench = new StyleBench("@property --n { syntax: '<length>'; inherits: false; initial-value: 4px } @property --l { syntax: '<length>'; inherits: true; initial-value: 1px }");
+        var parent = bench.Resolve("--n: 32px");
+
+        foreach (var around in new[] { parent, bench.Resolve("color: red", parent), bench.Resolve("--other: 1", parent) })
+        {
+            bench.Resolve(declarations.Replace("inherit", around == parent ? "inherit" : "32px", StringComparison.Ordinal), around).CustomProperties.Find("--m")!.Text.Should().Be(expected);
+        }
+    }
+
+    [Fact]
+    public void A_property_that_is_not_inherited_is_the_element_s_alone()
+    {
+        var bench = new StyleBench("@property --n { syntax: '*'; inherits: false }");
+        var parent = bench.Resolve("--n: 1; --m: 2");
+
+        parent.CustomProperties.Find("--n")!.Text.Should().Be("1");
+
+        foreach (var child in new[] { bench.Resolve("color: red", parent), bench.Resolve("--o: 3", parent), bench.Resolve("--n: var(--none)", parent) })
+        {
+            child.CustomProperties.Find("--n").Should().BeNull();
+            child.CustomProperties.Find("--m")!.Text.Should().Be("2");
+        }
+
+        bench.Resolve("--n: 4", parent).CustomProperties.Find("--n")!.Text.Should().Be("4");
+        bench.Resolve("color: red", parent).CustomProperties.Should().BeSameAs(bench.Resolve("color: blue", parent).CustomProperties, "nothing is made for what declares none");
+    }
+
     [Fact]
     public void What_depends_on_the_root_is_not_shared_with_the_elements_of_another()
     {

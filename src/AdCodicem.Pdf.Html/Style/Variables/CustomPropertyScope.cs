@@ -16,9 +16,6 @@ internal sealed class CustomPropertyScope : ICustomProperties
     private const string Cycle = "A custom property has no value, or its initial or inherited one where it is registered: it depends on itself.";
     private const string TooLong = "A custom property has no value: its variables make it longer than the limit.";
 
-    /// <summary>How many properties looked for count as one that is kept.</summary>
-    private const int LookupsForToken = 16;
-
     /// <summary>What a map may hold, at the most, to be made before what it holds is known to be had: a name that several levels have is counted for each.</summary>
     private const int ShortMap = 8 * StyleEnvironment.ShortWeight;
 
@@ -50,7 +47,7 @@ internal sealed class CustomPropertyScope : ICustomProperties
     internal bool DependsOnElement { get; private set; }
 
     /// <inheritdoc/>
-    public CustomPropertyValue? Find(CustomPropertyName name) => _nodes.TryGetValue(name, out var node) ? node.Value : _parent.Find(name);
+    public CustomPropertyValue? Find(CustomPropertyName name) => _nodes.TryGetValue(name, out var node) ? node.Value : _parent.Inherited.Find(name);
 
     /// <summary>Gives whether the value of a property is known, or known to be none.</summary>
     /// <param name="name">Its name.</param>
@@ -151,56 +148,36 @@ internal sealed class CustomPropertyScope : ICustomProperties
     internal CustomPropertyMap ToMap()
     {
         Dictionary<CustomPropertyName, CustomPropertyValue?> own = [];
+        Dictionary<CustomPropertyName, CustomPropertyValue?> notInherited = [];
+        var inherited = _parent.Inherited;
 
         foreach (var node in _order)
         {
             // A rule for every element says the same to all those within each other: each keeps what it changes alone.
-            if (node.Value != _parent.Find(node.Declaration.Name))
+            if (node.Value != inherited.Find(node.Declaration.Name))
             {
-                own.Add(node.Declaration.Name, node.Value);
+                (node.Registration is { IsInherited: false } ? notInherited : own).Add(node.Declaration.Name, node.Value);
             }
         }
 
-        var notInherited = _environment.NotInherited;
         var place = _order is [.., var last] ? last.Declaration.Place : (CssPlace?)null;
 
         // Each is looked for in the maps one after the other.
-        _environment.Steps.TrySpendOwn(((long)_order.Count + notInherited.Length) * (1 + _parent.Levels) * LookedFor);
+        _environment.Steps.TrySpendOwn((long)_order.Count * (1 + _parent.Levels) * LookedFor);
 
-        // To look for one that is registered is less than to keep a token.
-        var lookups = notInherited.Length / LookupsForToken;
+        var most = notInherited.Count + inherited.CountWith(own.Count);
 
-        if (!_environment.CanSpend(lookups))
-        {
-            return Refuse(lookups, place);
-        }
-
-        foreach (var registration in notInherited)
-        {
-            if (!_nodes.ContainsKey(registration.Name) && _parent.Find(registration.Name) != registration.Initial)
-            {
-                own.Add(registration.Name, registration.Initial);
-            }
-        }
-
-        var most = lookups + _parent.CountWith(own.Count);
-
+        // What the document has no more to spend on is left out: the element has what its parent hands down.
         if (most > ShortMap && !_environment.CanSpend(most))
         {
-            return Refuse(most, place);
+            _environment.TrySpend(most, TooMany, place);
+
+            return inherited;
         }
 
-        var map = _parent.With(own);
+        var map = inherited.With(own);
 
-        return _environment.TrySpend(lookups + (own.Count == 0 ? 0 : map.Count), TooMany, place) ? map : _parent;
-    }
-
-    /// <summary>Says that the document has no more to spend on the properties of the element, which then has its parent's.</summary>
-    private CustomPropertyMap Refuse(int weight, CssPlace? place)
-    {
-        _environment.TrySpend(weight, TooMany, place);
-
-        return _parent;
+        return _environment.TrySpend(notInherited.Count + (own.Count == 0 ? 0 : map.Count), TooMany, place) ? map.WithNotInherited(notInherited) : inherited;
     }
 
     /// <summary>

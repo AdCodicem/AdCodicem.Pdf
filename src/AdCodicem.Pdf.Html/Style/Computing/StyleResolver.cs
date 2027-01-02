@@ -138,9 +138,9 @@ internal sealed class StyleResolver
         FindCustom(declarations);
         _scope.Start(from.CustomProperties);
 
-        if (_customs.Count == 0 && _environment.NotInherited.IsEmpty)
+        if (_customs.Count == 0)
         {
-            return from.CustomProperties;
+            return from.CustomProperties.Inherited;
         }
 
         _environment.Steps.TrySpendOwn((long)_customs.Count * Custom);

@@ -115,8 +115,6 @@ public class HostileCssTests
         // The head stays hidden: with its display, its stylesheet would be five million characters of text to lay out, which is not what is measured.
         { "rules that set every property", Repeat($"*{{{All("inherit")}}}", 1_000) + "head{display:none!important}", Own(5_000) },
         { "custom properties of every element", $"*{{{string.Concat(Enumerable.Range(0, 300).Select(index => $"--v{index}:1;"))}}}", Own(40_000, ";--w:1") },
-        { "properties registered that no element inherits", string.Concat(Enumerable.Range(0, 500).Select(index => $"@property --v{index}{{syntax:'*';inherits:false;initial-value:1}}")), string.Concat(Enumerable.Range(0, 40_000).Select(index => $"<p style=--w:{index}>")) },
-        { "properties registered and looked for through many levels", string.Concat(Enumerable.Range(0, 510).Select(index => $"@property --r{index}{{syntax:'*';inherits:false;initial-value:1}}")) + "@property --w{syntax:'<length>';inherits:true;initial-value:1px}", string.Concat(Enumerable.Range(0, 12).Select(level => $"<div style='{string.Concat(Enumerable.Range(0, (int)(60_000 * Math.Pow(0.44, level))).Select(index => $"--l{level}n{index}:1;"))}'>")) + string.Concat(Enumerable.Range(0, 20_000).Select(index => $"<p style=--z:{index};--w:1lh>")) },
         { "a value that every element reads again", $"*{{{string.Concat(Enumerable.Range(0, 100).Select(index => $"--v{index}:var(--w);"))}}}", string.Concat(Enumerable.Range(0, 20_000).Select(index => $"<p style=--w:{index}>")) },
         { "a registered syntax that every element reads again", $"{string.Concat(Enumerable.Range(0, 100).Select(index => $"@property --v{index}{{syntax:'<length>';inherits:true;initial-value:1px}}"))}*{{{string.Concat(Enumerable.Range(0, 100).Select(index => $"--v{index}:calc(1em + 2px);"))}}}", Own(20_000, ";--w:1") },
         { "a variable in a circle with many more", $":root{{--b:x}}p{{--a:var(--a) {Repeat("var(--b)", Many)}}}", string.Concat(Enumerable.Range(0, 3_000).Select(index => $"<p style=--z:{index}>")) },
@@ -146,6 +144,8 @@ public class HostileCssTests
         { "an address", $"*{{background-image:url({Repeat("a", 4_000_000)})}}", string.Empty },
         { "a family the units are of", $"*{{font-family:{Repeat("a", 4_000_000)};width:1ch}}", string.Empty },
         { "a family in quotes", $"*{{font-family:'{Repeat("a", 4_000_000)}'}}", string.Empty },
+        { "names registered that no element inherits", Registered(40_000), string.Concat(Enumerable.Range(0, 20_000).Select(index => $"<p style=--z:{index}>")) },
+        { "names registered that no element inherits, through many levels", Registered(40_000), string.Concat(Enumerable.Range(0, 12).Select(level => $"<div style='{string.Concat(Enumerable.Range(0, (int)(30_000 * Math.Pow(0.44, level))).Select(index => $"--l{level}n{index}:1;"))}'>")) + string.Concat(Enumerable.Range(0, 20_000).Select(index => $"<p style=--z:{index}>")) },
         { "a registered name", $"@property --{Repeat("a", 4_000_000)}{{syntax:'*';inherits:false;initial-value:1}}", string.Concat(Enumerable.Range(0, 20_000).Select(index => $"<p style=--z:{index}>")) },
         { "an inherited name", $":root{{--{Repeat("a", 4_000_000)}:1}}", string.Concat(Enumerable.Range(0, 20_000).Select(index => $"<p style=--z:{index}>")) },
         { "a name that two rules give", $":root{{--{Repeat("a", 3_500_000)}:1}}p{{--{Repeat("a", 3_500_000)}:2}}", string.Concat(Enumerable.Range(0, 20_000).Select(index => $"<p style=--z:{index}>")) },
@@ -239,6 +239,9 @@ public class HostileCssTests
     /// <summary>A declaration of each property an element has, with one value.</summary>
     private static string All(string value) => string.Concat(
         Enumerable.Range(0, PropertyTable.LonghandCount).Select(index => PropertyTable.GetLonghand((PropertyId)index)).Where(property => property.Group != StyleGroupId.Sheet).Select(property => $"{property.Name}:{value};"));
+
+    /// <summary>As many custom properties that are registered and that no element inherits.</summary>
+    private static string Registered(int count) => string.Concat(Enumerable.Range(0, count).Select(index => $"@property --r{index}{{syntax:'*';inherits:false;initial-value:1}}"));
 
     private static string Repeat(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
 
