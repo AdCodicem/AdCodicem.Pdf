@@ -136,6 +136,7 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
   `marks` and `bleed` are `css.value-unsupported`, with no option for a printer's sheet.
 - `layout.page-adjusted`, a warning, for a page whose rules cannot be followed, which is then another; `layout.break-rule-relaxed`, information, and `layout.monolithic-overflow`, a warning, for
   a page that ends where a rule did not want it, and for what no page is high enough to hold.
+- The order of a line is UAX #9's over a copy of each paragraph, with the control characters that `direction`, `unicode-bidi`, `<bdi>`, `<bdo>` and `dir` stand for; none of them is drawn or extracted.
 
 ## Added here
 
