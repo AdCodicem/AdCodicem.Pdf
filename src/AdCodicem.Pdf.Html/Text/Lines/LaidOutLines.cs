@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Html.Boxes;
 using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Style;
+using AdCodicem.Pdf.IO;
 
 namespace AdCodicem.Pdf.Html.Text.Lines;
 
@@ -14,7 +15,7 @@ namespace AdCodicem.Pdf.Html.Text.Lines;
 internal sealed class LaidOutLines(LineText text, ContainingBlock around, BlockLayout boxes, LineFonts fonts, TextShaper shaper, CancellationToken cancellationToken)
     : LineContext(text, around.Width, fonts, shaper, cancellationToken)
 {
-    private readonly Dictionary<int, LineAtomic> _atomics = [];
+    private readonly Dictionary<int, LineAtomic> _atomics = new(SeededComparer.Instance);
 
     /// <inheritdoc/>
     public override double WidthOf(int item) => AtomicAt(item).Width;
