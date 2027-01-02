@@ -25,6 +25,9 @@ internal sealed class PageBench(PlainLines? lines = null, PdfRenderOptions? opti
 
     internal PlainLines Lines { get; } = lines ?? new();
 
+    /// <summary>Gets what puts text in lines, where that is not to be what the tests have for it.</summary>
+    internal IInlineLayout? Inline { get; init; }
+
     internal IReadOnlyList<PdfRenderFinding> Findings => _findings.ToReport().Findings;
 
     public PageSheet Of(PageTraits page, IElement first) => new(WidthOf(page) + (2 * MarginOf(page)), HeightOf(page) + (2 * MarginOf(page)), new EdgeLengths(MarginOf(page), MarginOf(page), MarginOf(page), MarginOf(page)), default, default, PdfPageRotation.None);
@@ -40,7 +43,7 @@ internal sealed class PageBench(PlainLines? lines = null, PdfRenderOptions? opti
 
         static HtmlLocation Locate(IElement element) => new(element.Id is { Length: > 0 } id ? id : element.LocalName, 1, 1);
 
-        return new Paginator(new BlockLayout(Lines, cancellationToken) { MostAgain = (options ?? PdfRenderOptions.Default).Limits.MaxNodes }, this, new BreakReport(_findings, Locate), new LimitGuard(options ?? PdfRenderOptions.Default, _findings), Locate, onEach).Paginate(root);
+        return new Paginator(new BlockLayout(Inline ?? Lines, cancellationToken) { MostAgain = (options ?? PdfRenderOptions.Default).Limits.MaxNodes }, this, new BreakReport(_findings, Locate), new LimitGuard(options ?? PdfRenderOptions.Default, _findings), Locate, onEach).Paginate(root);
     }
 
     internal List<LaidOutPage> PagesOf(string body, string html = "") =>

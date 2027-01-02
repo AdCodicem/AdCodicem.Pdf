@@ -2,6 +2,8 @@
 //
 //   node tests/corpus/build/chromium_line_boxes.mjs tests/AdCodicem.Pdf.Html.Tests/Fixtures/chromium-line-boxes.txt
 //
+// and the same with chromium-line-floats.txt, of lines beside floats and of boxes that move.
+//
 // Needs Playwright with its Chromium, and the Liberation fonts. The file is read and written again: each `-- ` is the body of a document, kept as it is, and after
 // it come the boxes of its elements that have an id, one for each line they are on: the id, then the left, the top, the width and the height, in CSS pixels.
 

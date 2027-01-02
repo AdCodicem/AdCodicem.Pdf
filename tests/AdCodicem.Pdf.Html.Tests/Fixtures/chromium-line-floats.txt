@@ -1,0 +1,677 @@
+# Chromium 159.0.8154.112
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bb</a><i id="f1" style="float: left; width: 30px; height: 30px"></i><a id="w3">bb</a> <a id="w4">ccc</a></div>
+all 0 0 100 40
+w1 0 -2 36.016 23
+w2 48.031 -2 24.016 23
+f1 0 20 30 30
+w3 72.047 -2 24.016 23
+w4 30 18 36.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bb</a><i id="f1" style="float: left; width: 20px; height: 30px"></i><a id="w3">b</a> <a id="w4">ccc</a></div>
+all 0 0 100 60
+w1 0 -2 36.016 23
+w2 20 18 24.016 23
+f1 0 20 20 30
+w3 44.016 18 12.016 23
+w4 20 38 36.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bbb</a><i id="f1" style="float: left; width: 60px; height: 30px"></i><a id="w3">bb</a> <a id="w4">ccc</a></div>
+all 0 0 100 60
+w1 0 -2 36.016 23
+w2 60 18 36.016 23
+f1 0 20 60 30
+w3 96.016 18 24.016 23
+w4 60 38 36.016 23
+-- <div id="all" style="width: 80px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bbb</a> <i id="f1" style="float: left; width: 20px; height: 30px"></i><a id="w3">ccc</a> <a id="w4">ddd</a></div>
+all 0 0 80 80
+w1 0 -2 36.016 23
+w2 20 18 36.016 23
+f1 0 20 20 30
+w3 20 38 36.016 23
+w4 0 58 36.016 23
+-- <div id="all" style="width: 80px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> bbb <i id="f1" style="float: left; width: 20px; height: 30px"></i>ccc <a id="w2">ddd</a></div>
+all 0 0 80 80
+w1 0 -2 36.016 23
+f1 0 20 20 30
+w2 0 58 36.016 23
+-- <div id="all" style="width: 80px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bbb</a> <i id="f1" style="float: left; width: 60px; height: 30px"></i><a id="w3">ccc</a> <a id="w4">ddd</a></div>
+all 0 0 80 110
+w1 0 -2 36.016 23
+w2 0 18 36.016 23
+f1 0 40 60 30
+w3 0 68 36.016 23
+w4 0 88 36.016 23
+-- <div id="all" style="width: 90px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bbb</a> <i id="f1" style="float: left; width: 20px; height: 30px"></i><a id="w3">ccc</a></div>
+all 0 0 90 40
+w1 0 -2 36.016 23
+w2 48.031 -2 36.016 23
+f1 0 20 20 30
+w3 20 18 36.016 23
+-- <div id="all" style="width: 60px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aa</a><i id="f1" style="float: left; width: 40px; height: 30px"></i><a id="w2">aa</a> <a id="w3">bb</a></div>
+all 0 0 60 70
+w1 0 -2 24.016 23
+f1 0 20 40 30
+w2 24.016 -2 24.016 23
+w3 0 48 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 70px; height: 30px"></i><i id="f2" style="float: left; width: 60px; height: 20px"></i><a id="w1">aaa</a> <a id="w2">bbb</a> <a id="w3">ccc</a> <a id="w4">ddd</a></div>
+all 0 0 100 90
+f1 0 0 70 30
+f2 0 30 60 20
+w1 60 28 36.016 23
+w2 0 48 36.016 23
+w3 48.031 48 36.016 23
+w4 0 68 36.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 80px; height: 50px"></i><a id="w1">aaaa</a> <a id="w2">bb</a></div>
+all 0 0 100 70
+f1 0 0 80 50
+w1 0 48 48.016 23
+w2 60.031 48 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaaa</a> <i id="f1" style="float: left; width: 70px; height: 30px"></i><a id="w2">bb</a> <i id="f2" style="float: left; width: 10px; height: 30px"></i><a id="w3">cc</a> <a id="w4">dd</a></div>
+all 0 0 100 70
+w1 0 -2 48.016 23
+f1 0 20 70 30
+w2 60.031 -2 24.016 23
+f2 70 20 10 30
+w3 0 48 24.016 23
+w4 36.031 48 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">x</a><br><i id="f1" style="float: left; width: 1px; height: 0px"></i><i id="f2" style="float: right; width: 50px; height: 40px; margin-top: 15px"></i><a id="w2">aaa</a> <b id="b1" style="display: inline-block; width: 10px; height: 30px"></b> <a id="w3">bbb</a> <a id="w4">bb</a></div>
+all 0 0 100 95
+w1 0 -2 12.016 23
+f1 0 20 1 0
+f2 50 35 50 40
+w2 0 18 36.016 23
+b1 0 40 10 30
+w3 0 73 36.016 23
+w4 48.031 73 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 20px; height: 10px"></i><a id="w1">a</a> <b id="b1" style="display: inline-block; width: 10px; height: 30px"></b> <a id="w2">bb</a> <a id="w3">bb</a></div>
+all 0 0 100 55
+f1 0 0 20 10
+w1 20 13 12.016 23
+b1 44.031 0 10 30
+w2 66.047 13 24.016 23
+w3 0 33 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 20px; height: 10px"></i><i id="f2" style="float: left; width: 60px; height: 30px"></i><a id="w1">a</a> <b id="b1" style="display: inline-block; width: 10px; height: 30px"></b> <a id="w2">bb</a></div>
+all 0 0 100 75
+f1 0 0 20 10
+f2 20 0 60 30
+w1 80 -2 12.016 23
+b1 80 20 10 30
+w2 0 53 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">x</a> <i id="f1" style="float: left; width: 40px; height: 5px"></i><i id="f2" style="float: left; width: 70px; height: 50px"></i><b id="b1" style="display: inline-block; width: 20px; height: 30px"></b> <a id="w2">bb</a> <a id="w3">cc</a></div>
+all 0 0 100 75
+w1 40 13 12.016 23
+f1 0 0 40 5
+f2 0 35 70 50
+b1 64.031 0 20 30
+w2 70 33 24.016 23
+w3 70 53 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 20px; height: 70px"></i><a id="w1">aa</a><br style="clear: both"></div>
+all 0 0 100 70
+f1 0 0 20 70
+w1 20 -2 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 20px; height: 70px"></i><a id="w1">aa</a><br style="clear: both"><a id="w2">bb</a></div>
+all 0 0 100 90
+f1 0 0 20 70
+w1 20 -2 24.016 23
+w2 0 68 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 20px; height: 70px"></i><br style="clear: both"></div>
+all 0 0 100 70
+f1 0 0 20 70
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 20px; height: 70px"></i><a id="w1">aa</a><br style="clear: both"><br><a id="w2">bb</a></div>
+all 0 0 100 110
+f1 0 0 20 70
+w1 20 -2 24.016 23
+w2 0 88 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 20px; height: 40px"></i><a id="w1">aa</a> <i id="f2" style="float: left; width: 20px; height: 10px; clear: left"></i><a id="w2">bb</a></div>
+all 0 0 100 20
+f1 0 0 20 40
+w1 20 -2 24.016 23
+f2 0 40 20 10
+w2 56.031 -2 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 20px; height: 40px"></i><a id="w1">aa</a><i id="f2" style="float: right; width: 20px; height: 10px; clear: left"></i> <a id="w2">bbb</a></div>
+all 0 0 100 20
+f1 0 0 20 40
+w1 20 -2 24.016 23
+f2 80 40 20 10
+w2 56.031 -2 36.016 23
+-- <div id="all" style="width: 104px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 20px; height: 30px"></i><a id="w1">aa</a> <i id="f2" style="float: right; width: 20px; height: 30px"></i><a id="w2">bb</a> <a id="w3">cc</a> <a id="w4">dd</a></div>
+all 0 0 104 40
+f1 0 0 20 30
+w1 20 -2 24.016 23
+f2 84 0 20 30
+w2 56.031 -2 24.016 23
+w3 20 18 24.016 23
+w4 56.031 18 24.016 23
+-- <div id="all" style="width: 60px; position: relative; font: 20px/20px 'Liberation Mono'"><span style="white-space: nowrap"><a id="w1">aa</a> <i id="f1" style="float: left; width: 20px; height: 30px"></i><a id="w2">bb</a> <a id="w3">cc</a></span> <a id="w4">dd</a></div>
+all 0 0 60 40
+w1 20 -2 24.016 23
+f1 0 0 20 30
+w2 56.031 -2 24.016 23
+w3 92.063 -2 24.016 23
+w4 20 18 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 40px; height: 30px"></i><span style="white-space: nowrap"><a id="w1">aaa</a> <i id="f2" style="float: left; width: 20px; height: 30px"></i><a id="w2">b</a></span> <a id="w3">dd</a></div>
+all 0 0 100 70
+f1 0 0 40 30
+w1 20 28 36.016 23
+f2 0 30 20 30
+w2 68.031 28 12.016 23
+w3 20 48 24.016 23
+-- <div id="all" style="width: 60px; position: relative; font: 20px/20px 'Liberation Mono'; white-space: nowrap"><i id="f1" style="float: left; width: 20px; height: 30px"></i><a id="w1">aaa</a> <a id="w2">bbb</a></div>
+all 0 0 60 20
+f1 0 0 20 30
+w1 20 -2 36.016 23
+w2 68.031 -2 36.016 23
+-- <div id="all" style="width: 60px; position: relative; font: 20px/20px 'Liberation Mono'; overflow: hidden; white-space: nowrap"><i id="f1" style="float: left; width: 20px; height: 30px"></i><a id="w1">aaaaaaaaa</a></div>
+all 0 0 60 30
+f1 0 0 20 30
+w1 20 -2 108.031 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaaaaaaa</a> <i id="f1" style="float: left; width: 30px; height: 30px; margin-left: -30px"></i><a id="w2">bb</a> <a id="w3">cc</a></div>
+all 0 0 100 40
+w1 0 -2 96.016 23
+f1 -30 0 30 30
+w2 0 18 24.016 23
+w3 36.031 18 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bb</a> <b><i id="f1" style="float: left; width: 10px; height: 30px"></i><a id="w3">cccc</a> <a id="w4">dd</a></b></div>
+all 0 0 100 40
+w1 0 -2 36.016 23
+w2 48.031 -2 24.016 23
+f1 0 20 10 30
+w3 10 18 48.016 23
+w4 70.031 18 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bb</a> <b style="padding-left: 5px"><i id="f1" style="float: left; width: 10px; height: 30px"></i><a id="w3">cccc</a> <a id="w4">dd</a></b></div>
+all 0 0 100 40
+w1 0 -2 36.016 23
+w2 48.031 -2 24.016 23
+f1 0 20 10 30
+w3 15 18 48.016 23
+w4 75.031 18 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; text-align: center"><i id="f1" style="float: left; width: 40px; height: 30px"></i><a id="w1">aa</a></div>
+all 0 0 100 20
+f1 0 0 40 30
+w1 57.984 -2 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; text-align: right"><a id="w1">aa</a><i id="f1" style="float: left; width: 40px; height: 30px"></i> <a id="w2">b</a></div>
+all 0 0 100 20
+w1 51.953 -2 24.016 23
+f1 0 0 40 30
+w2 87.984 -2 12.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; text-align: justify"><i id="f1" style="float: left; width: 20px; height: 30px"></i><a id="w1">aa</a> <a id="w2">bb</a> <a id="w3">cc</a> <a id="w4">dd</a> <a id="w5">ee</a> <a id="w6">ff</a></div>
+all 0 0 100 60
+f1 0 0 20 30
+w1 20 -2 24.016 23
+w2 75.984 -2 24.016 23
+w3 20 18 24.016 23
+w4 75.984 18 24.016 23
+w5 0 38 24.016 23
+w6 36.031 38 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; text-indent: 20px"><i id="f1" style="float: left; width: 30px; height: 30px"></i><a id="w1">aaa</a> <a id="w2">bb</a></div>
+all 0 0 100 40
+f1 0 0 30 30
+w1 50 -2 36.016 23
+w2 30 18 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; direction: rtl"><i id="f1" style="float: left; width: 30px; height: 30px"></i><a id="w1">אב</a> <a id="w2">גד</a> <a id="w3">אב</a></div>
+all 0 0 100 40
+f1 0 0 30 30
+w1 75.984 -2 24.016 23
+w2 39.953 -2 24.016 23
+w3 75.984 18 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; direction: rtl"><i id="f1" style="float: right; width: 30px; height: 30px"></i><a id="w1">אב</a> <a id="w2">גד</a> <a id="w3">אב</a></div>
+all 0 0 100 40
+f1 70 0 30 30
+w1 45.984 -2 24.016 23
+w2 9.953 -2 24.016 23
+w3 45.984 18 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: right; width: 40px; height: 10px"></i><a id="w1">aa</a> <a id="w2">bb</a> <a id="w3">cc</a></div>
+all 0 0 100 40
+f1 0 0 30 30
+f2 60 0 40 10
+w1 30 -2 24.016 23
+w2 30 18 24.016 23
+w3 66.031 18 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: left; width: 40px; height: 30px"></i></div>
+all 0 0 100 0
+f1 0 0 30 30
+f2 30 0 40 30
+-- <div id="all" style="width: 160px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aa</a> <i id="f1" style="float: left; width: 20px; height: 40px"></i><i id="f2" style="float: right; width: 20px; height: 10px; clear: left"></i> <a id="w2">bbb</a></div>
+all 0 0 160 20
+w1 20 -2 24.016 23
+f1 0 0 20 40
+f2 140 40 20 10
+w2 56.031 -2 36.016 23
+-- <div id="all" style="width: 160px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aa</a> <i id="f1" style="float: left; width: 20px; height: 40px"></i><i id="f2" style="float: right; width: 20px; height: 10px; clear: right"></i> <a id="w2">bbb</a></div>
+all 0 0 160 20
+w1 20 -2 24.016 23
+f1 0 0 20 40
+f2 140 0 20 10
+w2 56.031 -2 36.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><b><i id="f1" style="float: left; width: 80px; height: 50px"></i><a id="w1">aaaa</a></b> <a id="w2">bb</a></div>
+all 0 0 100 70
+f1 0 0 80 50
+w1 0 48 48.016 23
+w2 60.031 48 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; text-align: center"><a id="w1">aa</a><i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w2">bb</a></div>
+all 0 0 100 20
+w1 25.984 -2 24.016 23
+a1 50 0 5 5
+w2 50 -2 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; text-align: right"><a id="w1">aa</a> <i id="a1" style="position: absolute; width: 5px; height: 5px"></i></div>
+all 0 0 100 20
+w1 75.984 -2 24.016 23
+a1 100 0 5 5
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; text-align: justify"><a id="w1">aa</a> <a id="w2">bb</a> <i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w3">cc</a> <a id="w4">dddddd</a> <a id="w5">ee</a></div>
+all 0 0 100 60
+w1 0 -2 24.016 23
+w2 37.984 -2 24.016 23
+a1 75.969 0 5 5
+w3 75.969 -2 24.016 23
+w4 0 18 72.016 23
+w5 0 38 24.016 23
+-- <div id="all" style="width: 60px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bbb</a> <i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w3">ccc</a></div>
+all 0 0 60 60
+w1 0 -2 36.016 23
+w2 0 18 36.016 23
+a1 36.016 20 5 5
+w3 0 38 36.016 23
+-- <div id="all" style="width: 60px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bb</a><i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w3">bb</a></div>
+all 0 0 60 40
+w1 0 -2 36.016 23
+w2 0 18 24.016 23
+a1 24.016 20 5 5
+w3 24.016 18 24.016 23
+-- <div id="all" style="width: 60px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w1">aaa</a></div>
+all 0 0 60 20
+a1 0 0 5 5
+w1 0 -2 36.016 23
+-- <div id="all" style="width: 60px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="a1" style="position: absolute; width: 5px; height: 5px"></i></div>
+all 0 0 60 0
+a1 0 0 5 5
+-- <div id="all" style="width: 60px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aa</a><br><i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w2">bb</a></div>
+all 0 0 60 40
+w1 0 -2 24.016 23
+a1 0 20 5 5
+w2 0 18 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; direction: rtl"><a id="w1">אב</a> <i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w2">גד</a></div>
+all 0 0 100 20
+w1 75.984 -2 24.016 23
+a1 58.969 0 5 5
+w2 39.953 -2 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; direction: rtl"><i id="f1" style="float: right; width: 30px; height: 30px"></i><a id="w1">אב</a> <i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w2">גד</a></div>
+all 0 0 100 20
+f1 70 0 30 30
+w1 45.984 -2 24.016 23
+a1 28.969 0 5 5
+w2 9.953 -2 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 20px; height: 30px"></i><a id="w1">aa</a><i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w2">bb</a></div>
+all 0 0 100 20
+f1 0 0 20 30
+w1 20 -2 24.016 23
+a1 44.016 0 5 5
+w2 44.016 -2 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">a</a><i id="a1" style="position: absolute; width: 5px; height: 5px"></i><i id="f1" style="float: left; width: 10px; height: 30px"></i><a id="w2">b</a><i id="a2" style="position: absolute; width: 5px; height: 5px"></i><a id="w3">c</a></div>
+all 0 0 100 20
+w1 10 -2 12.016 23
+a1 22.016 0 5 5
+f1 0 0 10 30
+w2 22.016 -2 12.016 23
+a2 34.031 0 5 5
+w3 34.031 -2 12.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <a id="w2">bb</a> <b><i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w3">cccc</a> <a id="w4">dd</a></b></div>
+all 0 0 100 40
+w1 0 -2 36.016 23
+w2 48.031 -2 24.016 23
+a1 0 20 5 5
+w3 0 18 48.016 23
+w4 60.031 18 24.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aa</a> <span style="position: relative; top: -4px; left: 3px"><a id="w2">bb</a><i id="a1" style="position: absolute; width: 5px; height: 5px"></i></span></div>
+all 0 0 100 20
+w1 0 -2 24.016 23
+w2 39.031 -6 24.016 23
+a1 63.047 -4 5 5
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; text-align: center"><i id="f1" style="float: left; width: 40px; height: 30px"></i><a id="w1">aa</a><i id="a1" style="position: absolute; width: 5px; height: 5px"></i></div>
+all 0 0 100 20
+f1 0 0 40 30
+w1 57.984 -2 24.016 23
+a1 82 0 5 5
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aa</a><span id="s" style="position: relative; top: -.5em; font-size: 75%; line-height: 0"><a id="w2">b</a></span> <a id="w3">c</a></div>
+all 0 0 100 20
+w1 0 -2 24.016 23
+s 24.016 -4.5 9.016 17
+w2 24.016 -4.5 9.016 17
+w3 45.047 -2 12.016 23
+-- <div id="all" style="width: 60px; position: relative; font: 20px/20px 'Liberation Mono'"><span id="s" style="position: relative; left: 10px; top: 3px"><a id="w1">aaa</a> <a id="w2">bbb</a> <a id="w3">ccc</a></span></div>
+all 0 0 60 60
+s 10 1 36.016 23
+s 10 21 36.016 23
+s 10 41 36.016 23
+w1 10 1 36.016 23
+w2 10 21 36.016 23
+w3 10 41 36.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><span id="s" style="position: relative; left: 10%; top: 50%"><a id="w1">aaa</a></span></div>
+all 0 0 100 20
+s 10 -2 36.016 23
+w1 10 -2 36.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><span id="s" style="position: relative; right: 10px; bottom: 5px"><a id="w1">aaa</a> <span id="t" style="position: relative; top: 1em"><a id="w2">bb</a></span></span> <a id="w3">c</a></div>
+all 0 0 100 20
+s -10 -7 72.047 23
+w1 -10 -7 36.016 23
+t 38.031 13 24.016 23
+w2 38.031 13 24.016 23
+w3 84.063 -2 12.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aa</a><b id="s" style="position: relative; top: -10px; display: inline-block"><a id="w2">b</a></b></div>
+all 0 0 100 20
+w1 0 -2 24.016 23
+s 24.016 -10 12.016 20
+w2 24.016 -12 12.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><span id="s" style="position: relative; left: 10px; top: 3px"><span id="t" style="position: relative; left: 1px; top: 2px"><a id="w1">aaa</a> <i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w2">bbb</a> <a id="w3">ccc</a></span></span></div>
+all 0 0 100 40
+s 10 1 84.047 23
+s 10 21 36.016 23
+t 11 3 84.047 23
+t 11 23 36.016 23
+w1 11 3 36.016 23
+a1 59.031 5 5 5
+w2 59.031 3 36.016 23
+w3 11 23 36.016 23
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aa</a> <span id="s" style="position: relative; top: 5px; vertical-align: top; font-size: 10px"><a id="w2">b</a></span> <b id="b1" style="display: inline-block; width: 5px; height: 40px"></b></div>
+all 0 0 100 45
+w1 0 23 24.016 23
+s 36.031 9 6.016 11
+w2 36.031 9 6.016 11
+b1 54.063 0 5 40
+-- <div id="all" style="width: 100px; position: relative; font: 20px/20px 'Liberation Mono'; direction: rtl"><span id="s" style="position: relative; left: 5px"><a id="w1">אב</a> <i id="a1" style="position: absolute; width: 5px; height: 5px"></i><a id="w2">גד</a></span></div>
+all 0 0 100 20
+s 44.953 -2 60.047 23
+w1 80.984 -2 24.016 23
+a1 63.969 0 5 5
+w2 44.953 -2 24.016 23
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <i id="f1" style="float: left; width: 30px; height: 30px"></i><a id="w2">bbb</a></div>
+all 0 0 114.047 20
+w1 30 -2 36.016 23
+f1 0 0 30 30
+w2 78.031 -2 36.016 23
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a> <i id="f1" style="float: left; width: 30px; height: 30px"></i><a id="w2">bbb</a></div>
+all 0 0 36.016 70
+w1 0 -2 36.016 23
+f1 0 20 30 30
+w2 0 48 36.016 23
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><a id="w1">aaa</a><br><a id="w2">bbbbb</a></div>
+all 0 0 66.016 50
+f1 0 0 30 30
+w1 30 -2 36.016 23
+w2 0 28 60.016 23
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><a id="w1">aaa</a><br><a id="w2">bbbbb</a></div>
+all 0 0 60.016 70
+f1 0 0 30 30
+w1 0 28 36.016 23
+w2 0 48 60.016 23
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a><i id="f1" style="float: left; width: 30px; height: 30px"></i><br><a id="w2">bbbbb</a></div>
+all 0 0 66.016 50
+w1 30 -2 36.016 23
+f1 0 0 30 30
+w2 0 28 60.016 23
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a><i id="f1" style="float: left; width: 30px; height: 30px"></i><br><a id="w2">bbbbb</a></div>
+all 0 0 60.016 70
+w1 0 -2 36.016 23
+f1 0 20 30 30
+w2 0 48 60.016 23
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: left; width: 40px; height: 30px"></i><a id="w1">aaa</a></div>
+all 0 0 106.016 20
+f1 0 0 30 30
+f2 30 0 40 30
+w1 70 -2 36.016 23
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: left; width: 40px; height: 30px"></i><a id="w1">aaa</a></div>
+all 0 0 40 80
+f1 0 0 30 30
+f2 0 30 40 30
+w1 0 58 36.016 23
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: left; width: 40px; height: 30px; clear: left"></i><a id="w1">aaa</a></div>
+all 0 0 76.016 20
+f1 0 0 30 30
+f2 0 30 40 30
+w1 30 -2 36.016 23
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: left; width: 40px; height: 30px; clear: left"></i><a id="w1">aaa</a></div>
+all 0 0 40 80
+f1 0 0 30 30
+f2 0 30 40 30
+w1 0 58 36.016 23
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><a id="w1">a</a><br style="clear: left"><a id="w2">bbb</a><i id="f2" style="float: left; width: 20px; height: 30px"></i></div>
+all 0 0 56.016 50
+f1 0 0 30 30
+w1 30 -2 12.016 23
+w2 20 28 36.016 23
+f2 0 30 20 30
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><a id="w1">a</a><br style="clear: left"><a id="w2">bbb</a><i id="f2" style="float: left; width: 20px; height: 30px"></i></div>
+all 0 0 36.016 70
+f1 0 0 30 30
+w1 0 28 12.016 23
+w2 0 48 36.016 23
+f2 0 70 20 30
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: right; width: 40px; height: 30px"></i><a id="w1">a</a></div>
+all 0 0 82.016 20
+f1 0 0 30 30
+f2 42.016 0 40 30
+w1 30 -2 12.016 23
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: right; width: 40px; height: 30px"></i><a id="w1">a</a></div>
+all 0 0 40 80
+f1 0 0 30 30
+f2 0 30 40 30
+w1 0 58 12.016 23
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: left; width: 40px; height: 30px"></i></div>
+all 0 0 70 0
+f1 0 0 30 30
+f2 30 0 40 30
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: left; width: 40px; height: 30px"></i></div>
+all 0 0 40 0
+f1 0 0 30 30
+f2 0 30 40 30
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a><i id="a1" style="position: absolute; width: 5px; height: 5px"></i></div>
+all 0 0 36.016 20
+w1 0 -2 36.016 23
+a1 36.016 0 5 5
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a><i id="a1" style="position: absolute; width: 5px; height: 5px"></i></div>
+all 0 0 36.016 20
+w1 0 -2 36.016 23
+a1 36.016 0 5 5
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: right; width: 40px; height: 30px; clear: both"></i><a id="w1">aaa</a></div>
+all 0 0 76.016 20
+f1 0 0 30 30
+f2 36.016 30 40 30
+w1 30 -2 36.016 23
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: left; width: 30px; height: 30px"></i><i id="f2" style="float: right; width: 40px; height: 30px; clear: both"></i><a id="w1">aaa</a></div>
+all 0 0 40 80
+f1 0 0 30 30
+f2 0 30 40 30
+w1 0 58 36.016 23
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: right; width: 30px; height: 30px"></i><i id="f2" style="float: left; width: 40px; height: 30px; clear: left"></i><a id="w1">aaa</a></div>
+all 0 0 106.016 20
+f1 76.016 0 30 30
+f2 0 0 40 30
+w1 40 -2 36.016 23
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><i id="f1" style="float: right; width: 30px; height: 30px"></i><i id="f2" style="float: left; width: 40px; height: 30px; clear: left"></i><a id="w1">aaa</a></div>
+all 0 0 40 80
+f1 10 0 30 30
+f2 0 30 40 30
+w1 0 58 36.016 23
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a><i id="f1" style="float: left; width: 50px; height: 30px"></i><a id="w2">bb</a> <a id="w3">ccc</a></div>
+all 0 0 158.063 20
+w1 50 -2 36.016 23
+f1 0 0 50 30
+w2 86.016 -2 24.016 23
+w3 122.047 -2 36.016 23
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a><i id="f1" style="float: left; width: 50px; height: 30px"></i><a id="w2">bb</a> <a id="w3">ccc</a></div>
+all 0 0 60.031 70
+w1 0 -2 36.016 23
+f1 0 20 50 30
+w2 36.016 -2 24.016 23
+w3 0 48 36.016 23
+-- <div id="all" style="width: max-content; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a><i id="f1" style="float: left; width: 30px; height: 30px; margin-left: -50px"></i></div>
+all 0 0 36.016 20
+w1 0 -2 36.016 23
+f1 -50 0 30 30
+-- <div id="all" style="width: min-content; position: relative; font: 20px/20px 'Liberation Mono'"><a id="w1">aaa</a><i id="f1" style="float: left; width: 30px; height: 30px; margin-left: -50px"></i></div>
+all 0 0 36.016 20
+w1 0 -2 36.016 23
+f1 -50 0 30 30
+-- <div style="width:190px;position:relative;font:20px/20px 'Liberation Mono'">abc <span id=s><i id=f style="float:right;width:40px;height:30px"></i></span> abcdefghijkl</div>
+s 36.016 -2 0 23
+f 150 0 40 30
+-- <div style="width:190px;position:relative;font:20px/20px 'Liberation Mono'">abc <span id=s><i id=f style="float:right;width:40px;height:30px"></i></span>abcdefghijkl</div>
+s 36.016 -2 0 23
+f 150 0 40 30
+-- <div style="width:190px;position:relative;font:20px/20px 'Liberation Mono'">abc<span id=s><i id=f style="float:right;width:40px;height:30px"></i></span> abcdefghijkl</div>
+s 36.016 -2 0 23
+f 150 0 40 30
+-- <div style="width:190px;position:relative;font:20px/20px 'Liberation Mono'">abc <span id=s>abcdefghijkl<i id=f style="float:right;width:40px;height:30px"></i></span></div>
+s 0 18 144.031 23
+f 150 20 40 30
+-- <div style="width:190px;position:relative;font:20px/20px 'Liberation Mono'">abc <span id=s><i id=f style="float:right;width:40px;height:30px"></i> abcdefghijkl</span></div>
+s 0 18 144.031 23
+f 150 20 40 30
+-- <div style="width:190px;position:relative;font:20px/20px 'Liberation Mono'">abc <span id=s><i id=f style="float:right;width:40px;height:30px"></i>abcdefghijkl</span></div>
+s 0 18 144.031 23
+f 150 20 40 30
+-- <div style="width:190px;position:relative;font:20px/20px 'Liberation Mono'">abc <span id=s>	<b id=b> <i id=f style="float:right;width:40px;height:30px"></i> </b></span> abcdefghijkl</div>
+s 36.016 -2 0 23
+b 36.016 -2 0 23
+f 150 0 40 30
+-- <div style="width:190px;position:relative;font:20px/20px 'Liberation Mono'">abc <span id=s><i id=f style="position:absolute;width:4px;height:3px"></i></span> abcdefghijkl</div>
+s 0 18 0 23
+f 0 20 4 3
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><span id=s style="border-left:5px solid"><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</span></div>
+s 0 -2 53.016 23
+a 0 20 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><span id=s style="border:5px solid"></span><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+s 0 -7 10 33
+a 0 20 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><b id=s></b><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+s 0 -2 0 23
+a 0 20 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';text-indent:30px">aaaaaaaaaaaaa <div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+a 0 20 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';direction:rtl">אב <div id=a style="position:absolute;width:5px;height:5px"></div>אב</div>
+a 195 20 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';direction:rtl"><span style="position:relative;left:-10px;top:3px">אב <div id=a style="position:absolute;width:5px;height:5px"></div>אב</span></div>
+a 185 23 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';direction:rtl"><span style="position:relative;left:-10px;top:3px"><div id=a style="position:absolute;width:5px;height:5px"></div>אב</span></div>
+a 185 3 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><img id=s style="width:0;height:0"><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+s 0 15 0 0
+a 0 20 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><i id=f style="float:left;width:50px;height:45px"></i>aa<br><span id=a style="position:absolute;width:5px;height:5px"></span></div>
+f 0 0 50 45
+a 50 20 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><i id=f style="float:left;width:50px;height:45px"></i>aa<br><div id=a style="position:absolute;width:5px;height:5px"></div></div>
+f 0 0 50 45
+a 0 20 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';text-align:center"><div id=a style="position:absolute;width:5px;height:5px"></div></div>
+a 0 0 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';text-align:right">aa<br><span id=a style="position:absolute;width:5px;height:5px"></span></div>
+a 200 20 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';text-align:center;direction:rtl">אב<br><i id=f style="float:left;width:50px;height:45px"></i><span id=a style="position:absolute;width:5px;height:5px"></span></div>
+f 0 20 50 45
+a 120 20 5 5
+-- <div style="width:300px;position:relative;font:20px/20px 'Liberation Mono'"><i id=f style="float:right;width:60px;height:50px"></i><i id=g style="float:right;clear:right;width:60px;height:50px"></i>Total due <span id=h style="float:right">12,00</span><b id=w>and</b> <b id=x>more</b> text here</div>
+f 240 0 60 50
+g 240 50 60 50
+h 179.984 50 60.016 20
+w 120.031 -2 36.016 23
+x 168.063 -2 48.016 23
+-- <div style="width:300px;position:relative;font:20px/20px 'Liberation Mono';text-align:justify"><i id=f style="float:right;width:60px;height:50px"></i><i id=g style="float:right;clear:right;width:60px;height:50px"></i>Total due <span id=h style="float:left">12,00</span><b id=w>and</b> <b id=x>more</b> text here</div>
+f 240 0 60 50
+g 240 50 60 50
+h 0 50 60.016 20
+w 135.969 -2 36.016 23
+x 191.969 -2 48.016 23
+-- <div style="width:203px;position:relative;font:20px/20px 'Liberation Mono';text-align:right"><i id=f style="float:left;width:100px;height:70px"></i><i id=g style="float:left;width:120px;height:50px"></i>aa bb <i id=h style="float:right;width:30px;height:20px"></i><b id=w>dd</b> ee ffff gg</div>
+f 0 0 100 70
+g 0 70 120 50
+h 173 70 30 20
+w 178.984 -2 24.016 23
+-- <div style="width:203px;position:relative;font:20px/20px 'Liberation Mono'"><i id=f style="float:left;width:100px;height:70px"></i><i id=g style="float:left;width:120px;height:50px"></i>aa bb <i id=h style="float:right;width:30px;height:20px"></i><b id=w>dd</b> ee ffff gg</div>
+f 0 0 100 70
+g 0 70 120 50
+h 173 70 30 20
+w 172.016 -2 24.016 23
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';text-align:center"><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+a 0 0 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';text-align:right"><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+a 0 0 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';text-indent:20px"><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+a 0 0 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><i id=f style="float:left;width:50px;height:45px"></i><div id=a style="position:absolute;width:5px;height:5px"></div>aaa b</div>
+f 0 0 50 45
+a 0 0 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';direction:rtl"><i id=f style="float:right;width:50px;height:45px"></i><div id=a style="position:absolute;width:5px;height:5px"></div>אב</div>
+f 150 0 50 45
+a 195 0 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><span style="position:relative;left:10px;top:3px"><div id=a style="position:absolute;width:5px;height:5px"></div>aaa</span></div>
+a 10 3 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><span style="position:relative;left:-10px;top:3px">a<div id=a style="position:absolute;width:5px;height:5px"></div></span></div>
+a -10 23 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><span style="position:relative;left:-10px;top:3px">a<br><div id=a style="position:absolute;width:5px;height:5px"></div></span></div>
+a -10 23 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono';text-align:center">aaaa bbbb<br><div id=a style="position:absolute;width:5px;height:5px"></div></div>
+a 0 20 5 5
+-- <div style="width:190px;position:relative;font:20px/20px 'Liberation Mono'">text <a id=l><i id=f style="float:right;width:40px;height:30px"></i></a> abcdefghijkl</div>
+l 48.016 -2 0 23
+f 150 0 40 30
+-- <div style="width:190px;position:relative;font:20px/20px 'Liberation Mono'">text <a id=l><b id=m><i id=f style="float:left;width:40px;height:30px"></i></b></a>abcdefghijkl</div>
+l 88.016 -2 0 23
+m 88.016 -2 0 23
+f 0 0 40 30
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><u><i id=f style="float:right;width:50px;height:45px"></i></u><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+f 150 0 50 45
+a 0 0 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'"><u><i id=f style="position:absolute;width:50px;height:45px"></i></u><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+f 0 0 50 45
+a 0 0 5 5
+-- <div style="width:200px;position:relative;font:20px/20px 'Liberation Mono'">aaa bbb<br><b><i id=f style="float:left;width:50px;height:45px"></i></b><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+f 0 20 50 45
+a 0 20 5 5
+-- <div style="width:100px;position:relative;font:20px/20px 'Liberation Mono'"><i id=f style="float:left;width:100%;height:40px"></i><div id=a style="position:absolute;width:5px;height:5px"></div>PAID</div>
+f 0 0 100 40
+a 0 0 5 5
+-- <div style="width:100px;position:relative;font:20px/20px 'Liberation Mono'"><div id=a style="position:absolute;width:5px;height:5px"></div><i id=f style="float:left;width:100%;height:40px"></i>PAID</div>
+a 0 0 5 5
+f 0 0 100 40
+-- <div style="width:100px;position:relative;font:20px/20px 'Liberation Mono'"><i id=f style="float:left;width:100%;height:40px"></i>PAID<div id=a style="position:absolute;width:5px;height:5px"></div></div>
+f 0 0 100 40
+a 0 60 5 5
+-- <div style="width:100px;position:relative;font:20px/20px 'Liberation Mono'"><i id=f style="float:left;width:120px;height:40px"></i><br><b id=b>PAID</b></div>
+f 0 0 120 40
+b 0 38 48.016 23
+-- <div style="width:100px;position:relative;font:20px/20px 'Liberation Mono'"><i id=f style="float:left;width:120px;height:40px"></i>a<br><b id=b>PAID</b></div>
+f 0 0 120 40
+b 0 58 48.016 23
+-- <div style="width:300px;position:relative;font:20px/20px 'Liberation Mono'"><div id=d style="float:right;width:200px;height:90px"></div><div><div id=a style="position:absolute;width:5px;height:5px"></div><b id=b>INVOICE00012345</b></div></div>
+d 100 0 200 90
+a 0 90 5 5
+b 0 88 180.031 23
+-- <div style="width:300px;position:relative;font:20px/20px 'Liberation Mono'"><div id=d style="float:left;width:100%;height:30px"></div><div><div id=a style="position:absolute;width:5px;height:5px"></div>Total</div></div>
+d 0 0 300 30
+a 0 30 5 5
+-- <div style="width:300px;position:relative;font:20px/20px 'Liberation Mono'"><div id=d style="float:right;width:200px;height:90px"></div>Ref 12<br><div id=a style="position:absolute;width:5px;height:5px"></div><b id=b>INVOICE00012345</b></div>
+d 100 0 200 90
+a 0 90 5 5
+b 0 88 180.031 23
+-- <div style="width:300px;position:relative;font:20px/20px 'Liberation Mono'"><div id=d style="float:right;width:200px;height:90px"></div><u><div id=a style="position:absolute;width:5px;height:5px"></div><b id=b>INVOICE00012345</b></u></div>
+d 100 0 200 90
+a 0 90 5 5
+b 0 88 180.031 23
+-- <div style="width:300px;position:relative;font:20px/20px 'Liberation Mono'"><div id=d style="float:right;width:200px;height:90px"></div><div id=a style="position:absolute;width:5px;height:5px"></div><b id=b>INVOICE00012345</b></div>
+d 100 0 200 90
+a 0 0 5 5
+b 0 88 180.031 23
+-- <div style="width:300px;position:relative;font:20px/20px 'Liberation Mono'"><u>aa <br><div id=d style="float:right;width:200px;height:90px"></div><div id=a style="position:absolute;width:5px;height:5px"></div><b id=b>INVOICE00012345</b></u></div>
+d 100 20 200 90
+a 0 20 5 5
+b 0 108 180.031 23
+-- <div style="width:100px;position:relative;font:20px/20px 'Liberation Mono'"><u><i id=f style="float:left;width:50px;height:10px"></i><div id=a style="position:absolute;width:5px;height:5px"></div></u>PAID<b id=b>E</b></div>
+f 0 0 50 10
+a 0 0 5 5
+b 48.016 8 12.016 23
+-- <div style="width:100px;position:relative;font:20px/20px 'Liberation Mono'"><u><div id=a style="position:absolute;width:5px;height:5px"></div><i id=f style="float:right;width:100px;height:20px"></i><b id=b>E</b></u></div>
+a 0 0 5 5
+f 0 0 100 20
+b 0 18 12.016 23
+-- <div style="width:100px;position:relative;font:20px/20px 'Liberation Mono'"><u><div id=a style="position:absolute;width:5px;height:5px"></div></u><i id=f style="float:left;width:100px;height:30px"></i><b id=b>E</b></div>
+a 0 0 5 5
+f 0 0 100 30
+b 0 28 12.016 23

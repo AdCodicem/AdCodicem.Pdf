@@ -70,6 +70,12 @@ internal sealed class LineFinder(LineContext context)
     /// <summary>A place the line may end at, until it is known what ends with it.</summary>
     private (int Place, LineBreakKind Kind, int Item)? _pending;
 
+    /// <summary>What takes note of the floats the line comes to; null where they are of no matter.</summary>
+    private ILineAsides? _asides;
+
+    /// <summary>Gets the text.</summary>
+    public LineText Text => context.Text;
+
     /// <summary>Gives whether something fits, but for what is too little to see.</summary>
     /// <param name="width">How wide it is.</param>
     /// <param name="available">How wide it may be.</param>
@@ -82,23 +88,40 @@ internal sealed class LineFinder(LineContext context)
     /// <param name="indent">What is before its text, which is in that width.</param>
     /// <param name="mayHyphenate">Whether it may end with a hyphen.</param>
     /// <returns>Where it ends; null where no line is left.</returns>
-    public LineEnd? Find(int start, double available, double indent, bool mayHyphenate) => Find(start, available, indent, mayHyphenate, FindMode.Line);
+    public LineEnd? Find(int start, double available, double indent, bool mayHyphenate) => Find(start, context.Text.ItemAt(start), available, indent, mayHyphenate, asides: null);
+
+    /// <summary>Finds the end of a line that may have floats in it.</summary>
+    /// <param name="start">Where it starts.</param>
+    /// <param name="item">The first item on it.</param>
+    /// <param name="available">How wide it may be.</param>
+    /// <param name="indent">What is before its text, which is in that width.</param>
+    /// <param name="mayHyphenate">Whether it may end with a hyphen.</param>
+    /// <param name="asides">What says how much of it they take.</param>
+    /// <returns>Where it ends; null where no line is left.</returns>
+    public LineEnd? Find(int start, int item, double available, double indent, bool mayHyphenate, ILineAsides? asides)
+    {
+        _asides = asides;
+        var end = Find(start, item, available, indent, mayHyphenate, FindMode.Line);
+        _asides = null;
+
+        return end;
+    }
 
     /// <summary>Finds the end of the shortest line there can be.</summary>
     /// <param name="start">Where it starts.</param>
     /// <param name="indent">What is before its text.</param>
     /// <param name="mayHyphenate">Whether it may end with a hyphen.</param>
     /// <returns>Where it ends; null where no line is left.</returns>
-    public LineEnd? FindLeast(int start, double indent, bool mayHyphenate) => Find(start, double.NegativeInfinity, indent, mayHyphenate, FindMode.Least);
+    public LineEnd? FindLeast(int start, double indent, bool mayHyphenate) => Find(start, context.Text.ItemAt(start), double.NegativeInfinity, indent, mayHyphenate, FindMode.Least);
 
     /// <summary>Finds how much of a line there is room for where the rest is not shown: as many characters as fit, which may be none.</summary>
     /// <param name="start">Where the line starts.</param>
     /// <param name="available">How wide that may be.</param>
     /// <param name="indent">What is before its text, which is in that width.</param>
     /// <returns>Where what is shown ends.</returns>
-    public int Clip(int start, double available, double indent) => Find(start, available, indent, mayHyphenate: false, FindMode.Clip) is { } end ? end.Shown : start;
+    public int Clip(int start, double available, double indent) => Find(start, context.Text.ItemAt(start), available, indent, mayHyphenate: false, FindMode.Clip) is { } end ? end.Shown : start;
 
-    private LineEnd? Find(int start, double available, double indent, bool mayHyphenate, FindMode mode)
+    private LineEnd? Find(int start, int item, double available, double indent, bool mayHyphenate, FindMode mode)
     {
         var text = context.Text;
         var items = text.Content.Items;
@@ -109,7 +132,7 @@ internal sealed class LineFinder(LineContext context)
         (_mayHyphenate, _mayCut) = (mayHyphenate, mayHyphenate && text.IsHyphenated);
         (_seenFrom, _seenCount) = (start, 0);
         text.StartAt(start);
-        var (item, isEmpty) = (text.ItemAt(start), true);
+        var isEmpty = true;
 
         if (item < items.Count && text.Around[item] is { } around)
         {
@@ -154,6 +177,10 @@ internal sealed class LineFinder(LineContext context)
                     (_hung, _shown) = (0, place + 1);
                     See();
                     Offer(place, item);
+                    break;
+
+                case InlineAside when _asides is not null:
+                    _available -= _asides.Meet(item, _across - _hung + _cloned, _available);
                     break;
 
                 case InlineText:
@@ -420,7 +447,7 @@ internal sealed class LineFinder(LineContext context)
     /// <summary>Gives the text a character is in, which is before something or is it.</summary>
     private int TextBefore(int place, int item)
     {
-        while (context.Text.Starts[item] > place || context.Text.Content.Items[item] is InlineStart or InlineEnd)
+        while (context.Text.Starts[item] > place || context.Text.Content.Items[item] is InlineStart or InlineEnd or InlineAside or InlineClear)
         {
             item--;
         }

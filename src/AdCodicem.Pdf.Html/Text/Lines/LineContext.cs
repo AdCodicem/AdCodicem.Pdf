@@ -76,7 +76,7 @@ internal closed class LineContext(LineText text, LayoutUnit? width, LineFonts fo
         var own = box is null ? [] : TextDecoration.Of(style, font);
         var (ascent, descent) = VerticalAlignment.HeightsOf(style, font);
 
-        return new OpenBox(outer, box, style, font, edges, ascent, descent, own.Count == 0 ? decorations : new DecorationLevel(own, decorations) { Depth = (outer?.Depth ?? 0) + 1 });
+        return new OpenBox(outer, box, style, font, edges, ascent, descent, own.Count == 0 ? decorations : new DecorationLevel(own, decorations) { Depth = (outer?.Depth ?? 0) + 1 }) { Moved = box is null ? default : ShiftOf(style) };
     }
 
     private DecorationLevel? DecorationsOf(DecoratedStyle? style)
@@ -107,6 +107,11 @@ internal closed class LineContext(LineText text, LayoutUnit? width, LineFonts fo
     /// <param name="item">It, by its place among the items.</param>
     /// <returns>The width, in CSS pixels.</returns>
     public abstract double WidthOf(int item);
+
+    /// <summary>Gives how far from its place in the line an inline box is painted, with all that is in it (CSS 2.2, section 9.4.3).</summary>
+    /// <param name="style">Its style.</param>
+    /// <returns>How far to the right, and down: the line is as if it were not.</returns>
+    public abstract (LayoutUnit Left, LayoutUnit Top) ShiftOf(ComputedStyle style);
 
     /// <summary>Has the glyphs made up to a character.</summary>
     /// <param name="place">Its place.</param>

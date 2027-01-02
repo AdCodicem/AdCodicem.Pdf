@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Style;
 
 namespace AdCodicem.Pdf.Html.Text.Lines;
@@ -16,6 +17,9 @@ internal sealed record OpenBox(OpenBox? Outer, InlineBox? Box, ComputedStyle Sty
 {
     /// <summary>Gets how many boxes it is in, and it: 0 for the line.</summary>
     public int Depth { get; } = Outer is null ? 0 : Outer.Depth + 1;
+
+    /// <summary>Gets how far from its place in the line it is painted.</summary>
+    public (LayoutUnit Left, LayoutUnit Top) Moved { get; init; }
 
     /// <summary>Gets what it takes of the line on the left of its content, with those it is in.</summary>
     public double Left { get; } = (Outer?.Left ?? 0) + Edges.Left;

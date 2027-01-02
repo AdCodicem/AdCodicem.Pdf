@@ -25,7 +25,7 @@ public class BreakTokenTests
         ContentPlace Place() => place switch
         {
             "before a block" => new NextChild(2),
-            "in a block" => new InChild(new BreakToken(blocks[2], new NextLine(default, Asides: 0), LayoutUnit.Zero, Children: null, HasMarkerLeft: false, Marker: null, FirstPage: 1, Floats: []), 3),
+            "in a block" => new InChild(new BreakToken(blocks[2], new NextLine(default, Floats: 0, Absolutes: 0), LayoutUnit.Zero, Children: null, HasMarkerLeft: false, Marker: null, FirstPage: 1, Floats: []), 3),
             _ => new RestOf(default, LayoutUnit.Zero, new NextChild(2), FirstPage: 1),
         };
     }
@@ -50,7 +50,7 @@ public class BreakTokenTests
         ContentPlace Place() => place switch
         {
             "before a block" => new NextChild(2),
-            "in a block" => new InChild(At(body, new NextLine(default, Asides: 0)), 3),
+            "in a block" => new InChild(At(body, new NextLine(default, Floats: 0, Absolutes: 0)), 3),
             "in what is cut" => new RestOf(default, LayoutUnit.Zero, new RestOf(default, LayoutUnit.Zero, new NextChild(2), FirstPage: 1), FirstPage: 1),
             "in what is cut, over" => new RestOf(default, LayoutUnit.Zero, new NoMore(default, Last: null), FirstPage: 1),
             _ => new NoMore(default, Last: null),

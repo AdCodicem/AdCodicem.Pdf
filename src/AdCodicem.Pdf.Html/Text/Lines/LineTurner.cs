@@ -223,10 +223,10 @@ internal sealed class LineTurner(LineContext context) : IDisposable
         var (count, kept, isFirst) = (_ordered.Count - marks, 0, true);
         var (drawn, isOpen) = (isRightToLeft ? _drawn.Count - 1 : 0, false);
 
-        // A box with nothing in it is not what is first, whatever the room.
-        while (kept < count && !isOpen && (LineFinder.Fits(EndOf(_ordered[kept]), room) || (isFirst && _ordered[kept] is BoxNode)))
+        // A box with nothing in it, or out of the flow, is not what is first, whatever the room.
+        while (kept < count && !isOpen && (LineFinder.Fits(EndOf(_ordered[kept]), room) || (isFirst && _ordered[kept] is BoxNode or AsideNode)))
         {
-            isFirst &= _ordered[kept] is BoxNode;
+            isFirst &= _ordered[kept] is BoxNode or AsideNode;
 
             while (_drawn[drawn] != _ordered[kept])
             {

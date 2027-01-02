@@ -8,18 +8,20 @@ namespace AdCodicem.Pdf.Html.Tests.Text.Lines;
 /// <summary>Where what is on a line is, up and down and across.</summary>
 public sealed class LineBoxTests
 {
-    public static TheoryData<string> Bodies => [.. ChromiumLines.Read("chromium-line-boxes.txt").Select(static one => one.Asked)];
+    private static readonly string[] Files = ["chromium-line-boxes.txt", "chromium-line-floats.txt"];
+
+    public static TheoryData<string, string> Bodies => [.. Files.SelectMany(static file => ChromiumLines.Read(file).Select(one => (file, one.Asked)))];
 
     /// <summary>To a third of a pixel: Chromium rounds the width of each text up.</summary>
     [Theory]
     [MemberData(nameof(Bodies))]
-    public void The_boxes_of_a_line_are_where_chromium_has_them(string body)
+    public void The_boxes_of_a_line_are_where_chromium_has_them(string file, string body)
     {
         using var bench = new LineBench();
         var root = new LayoutBench().Build(LayoutBench.Parse("<!doctype html><html><body style=\"margin: 0\">" + body.Replace("\\n", "\n", StringComparison.Ordinal)))!;
         var ours = new List<(string Name, double[] Box)>();
         Gather(new PlacedFragment(default, default, bench.Boxes.LayOut(root, LayoutBench.Page).Fragment), default, default, ours);
-        var theirs = ChromiumLines.Read("chromium-line-boxes.txt").Single(one => one.Asked == body).Answer.Select(static line => line.Split(' '))
+        var theirs = ChromiumLines.Read(file).Single(one => one.Asked == body).Answer.Select(static line => line.Split(' '))
             .Select(static words => (words[0], words[1..].Select(static word => double.Parse(word, CultureInfo.InvariantCulture)).ToArray()));
 
         ours.OrderBy(static one => one.Name, StringComparer.Ordinal).Should().Equal(
@@ -45,6 +47,11 @@ public sealed class LineBoxTests
         foreach (var child in placed.Fragment.Children)
         {
             Gather(child, left, top, boxes);
+        }
+
+        foreach (var aside in placed.Fragment is BoxFragment { Asides: var asides } ? asides : [])
+        {
+            Gather(aside.Placed!.Value, left, top, boxes);
         }
     }
 }

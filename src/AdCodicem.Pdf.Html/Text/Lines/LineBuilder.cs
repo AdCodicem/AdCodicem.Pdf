@@ -33,18 +33,24 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
     /// <summary>The last run that an end of the line was in: several texts may share it.</summary>
     private (TextRun Whole, TextRun Part)? _cut;
 
+    private readonly List<AsideNode> _asides = [];
+
+    /// <summary>Gets the boxes of the last line made that are out of the flow and no floats, where they would be were they in it.</summary>
+    public IReadOnlyList<AsideNode> Asides => _asides;
+
     /// <summary>Makes a line.</summary>
-    /// <param name="start">Where it starts.</param>
+    /// <param name="from">Where it starts, and the first item on it.</param>
     /// <param name="end">Where it ends.</param>
+    /// <param name="past">The first item after it.</param>
     /// <param name="indent">Where its text starts, in CSS pixels.</param>
     /// <param name="ellipsis">What is written at its end, in place of what is not shown; empty for nothing.</param>
     /// <param name="room">How far what is shown goes from the start of the line, the indent in, where the line is not shortened yet for what is written at its end; null otherwise.</param>
     /// <param name="fill">How far the line goes from the left where it is justified, the indent in; null where it is not.</param>
     /// <param name="next">Where the line after it starts, as the document has it.</param>
     /// <returns>The line, from the left of its text.</returns>
-    public LineFragment Build(int start, LineEnd end, double indent, IReadOnlyList<TextRun> ellipsis, double? room, double? fill, InlinePlace next)
+    public LineFragment Build((int Place, int Item) from, LineEnd end, int past, double indent, IReadOnlyList<TextRun> ellipsis, double? room, double? fill, InlinePlace next)
     {
-        var text = context.Text;
+        var (text, (start, item)) = (context.Text, from);
         _level = text.IsRightToLeftAt(start) ? (byte)1 : (byte)0;
         var shown = text.Text.AsSpan(start, end.Shown - start);
         _textEnd = start + BidiLine.EndOfText(shown);
@@ -52,11 +58,11 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
         text.StartAt(start);
         context.ShapeTo(Math.Max(end.Shown - 1, start));
         _nodes.Clear();
+        _asides.Clear();
         (_current, _across, _cut) = (0, indent, null);
         Open(context.Line, indent);
         var items = text.Content.Items;
-        var item = text.ItemAt(start);
-        var whole = WholeOf(item, end);
+        var whole = WholeOf(item, past);
 
         if (whole is not null)
         {
@@ -66,14 +72,9 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
         var root = _current;
         Reopen(text.Around[item], whole);
 
-        for (; item < items.Count; item++)
+        for (; item < past; item++)
         {
             var at = text.Starts[item];
-
-            if (IsPast(item, end))
-            {
-                break;
-            }
 
             switch (items[item])
             {
@@ -93,7 +94,13 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
                     Add(new AtomicNode(_current, atomic, box.Style, at) { Level = text.LevelAt(at) }, atomic.Width);
                     break;
 
-                case InlineAtomic:
+                case InlineAside { Box.Placing: not BoxPlacing.Float }:
+                    var aside = new AsideNode(_current, item) { Level = at > start && at < _textEnd ? text.LevelAt(at - 1) : _level };
+                    _asides.Add(aside);
+                    Add(aside, 0);
+                    break;
+
+                case InlineAtomic or InlineAside or InlineClear:
                     break;
 
                 case InlineText { Source: var source, Style: var style }:
@@ -131,21 +138,13 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
     /// <inheritdoc/>
     public void Dispose() => _turner?.Dispose();
 
-    /// <summary>Gives whether an item is after the line: a box that ends where the line does ends on it.</summary>
-    private bool IsPast(int item, in LineEnd end)
-    {
-        var at = context.Text.Starts[item];
-
-        return !end.IsLast && (at > end.Place || (at == end.Place && context.Text.Content.Items[item] is not InlineEnd));
-    }
-
     /// <summary>Gives the innermost box that goes over the whole of the line: it is open where the line starts, and not ended on it. Null for none.</summary>
-    private InlineLevel? WholeOf(int item, in LineEnd end)
+    private InlineLevel? WholeOf(int item, int past)
     {
         var (items, around) = (context.Text.Content.Items, context.Text.Around);
         var level = around[item];
 
-        for (; level is not null && item < items.Count && !IsPast(item, end); item++)
+        for (; level is not null && item < past; item++)
         {
             if (items[item] is InlineEnd && ReferenceEquals(around[item], level))
             {
@@ -380,7 +379,11 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
 
         for (var index = _nodes.Count - 1; index > 0; index--)
         {
-            if (index != around)
+            if (_nodes[index] is AsideNode aside)
+            {
+                aside.Moved = MovedAround(aside);
+            }
+            else if (index != around)
             {
                 var parent = (BoxNode)_nodes[_nodes[index].Parent];
                 (children[_nodes[index].Parent] ??= []).Add(Place(_nodes[index], parent, children[index], line, indent, heights));
@@ -404,15 +407,48 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
     private (LayoutUnit Top, LayoutUnit Bottom) ReachOf(int depth, LayoutUnit height, IReadOnlyList<PlacedFragment> inside, IReadOnlyList<PlacedFragment> after)
     {
         var (top, bottom) = Fragment.ReachOf(height, after);
+        var moved = LayoutUnit.Zero;
+
+        for (var index = depth; index > 0; index--)
+        {
+            moved += _levels[index].Box.Moved.Top;
+        }
 
         for (; depth > 0; depth--)
         {
             ref readonly var level = ref _levels[depth];
             var reach = Fragment.ReachOf(level.Height, inside);
-            (top, bottom, inside) = (LayoutUnit.Shorter(top, level.Top + reach.Top), LayoutUnit.Longer(bottom, level.Top + reach.Bottom), []);
+            (top, bottom, inside) = (LayoutUnit.Shorter(top, level.Top + moved + reach.Top), LayoutUnit.Longer(bottom, level.Top + moved + reach.Bottom), []);
+            moved -= level.Box.Moved.Top;
         }
 
         return (top, bottom);
+    }
+
+    /// <summary>Gives how far from their place the boxes around something on the line are painted, all together.</summary>
+    private (LayoutUnit Left, LayoutUnit Top) MovedAround(LineNode node)
+    {
+        var (left, top) = (LayoutUnit.Zero, LayoutUnit.Zero);
+
+        for (var index = node.Parent; index > 0; index = _nodes[index].Parent)
+        {
+            var box = (BoxNode)_nodes[index];
+
+            if (box.Open is { } open)
+            {
+                for (var outer = open; outer is not null; outer = outer.Outer)
+                {
+                    (left, top) = (left + outer.Moved.Left, top + outer.Moved.Top);
+                }
+            }
+            else
+            {
+                var (right, down) = context.ShiftOf(box.Style);
+                (left, top) = (left + right, top + down);
+            }
+        }
+
+        return (left, top);
     }
 
     private static List<PlacedFragment> InOrder(List<PlacedFragment>? reversed)
@@ -429,7 +465,7 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
     {
         BoxNode box => box.Style,
         AtomicNode atomic => atomic.Style,
-        TextNode => null,
+        TextNode or AsideNode => null,
     };
 
     private static bool IsWithLine(LineNode node) => StyleOf(node) is { } style && VerticalAlignment.IsWithLine(style);
@@ -441,13 +477,13 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
 
         // A text in another font than that of its style has the line as high as both, where the style leaves that to the font.
         TextNode { Run: var run } when run.Shaped.Run.Face != parent.Font.Face && parent.Style.Font.LineHeight is KeywordValue => VerticalAlignment.HeightsOf(parent.Style, LineFont.Of(run.Shaped.Run.Face, parent.Font.Size)),
-        TextNode => (parent.Ascent, parent.Descent),
+        TextNode or AsideNode => (parent.Ascent, parent.Descent),
     };
 
     /// <summary>Puts something where its style says from the letters around it, which then go as far up and down as it does.</summary>
     private void Align(LineNode node, BoxNode parent)
     {
-        if (IsWithLine(node))
+        if (IsWithLine(node) || node is AsideNode)
         {
             return;
         }
@@ -498,7 +534,7 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
     }
 
     /// <summary>Gives the fragment of something that is on the line, which the line itself is not.</summary>
-    private static PlacedFragment Place(LineNode node, BoxNode parent, List<PlacedFragment>? children, BoxNode line, double indent, OpenHeights? heights)
+    private PlacedFragment Place(LineNode node, BoxNode parent, List<PlacedFragment>? children, BoxNode line, double indent, OpenHeights? heights)
     {
         // Each is where it is on the line, to the nearest the layout counts: what is lost of each does not add up.
         var (left, top) = parent == line ? (LayoutUnit.Of(indent), LayoutUnit.Zero) : (LayoutUnit.Of(parent.Left), TopOf(parent, line));
@@ -507,8 +543,8 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
         return node switch
         {
             BoxNode { Font: var font, Edges: var edges } inline => new PlacedFragment(
-                LayoutUnit.Of(inline.Left) - left,
-                TopOf(inline, line) - top,
+                LayoutUnit.Of(inline.Left) - left + context.ShiftOf(inline.Style).Left,
+                TopOf(inline, line) - top + context.ShiftOf(inline.Style).Top,
                 new InlineBoxFragment(
                     inline.Box!,
                     Wide(inline.Left, inline.Right),
@@ -522,6 +558,7 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
                 Top = atomic.Fragment.Top + LayoutUnit.Of(baseline - atomic.Ascent) - top,
             },
             TextNode text => PlaceText(text, LineFont.Of(text.Run.Shaped.Run.Face, parent.Font.Size)),
+            AsideNode => throw new System.Diagnostics.UnreachableException(),
         };
 
         // It is as high as its font, and as the one its letters are in where that is another.

@@ -98,3 +98,15 @@ internal sealed class AtomicNode(int parent, LineAtomic atomic, ComputedStyle st
     /// <summary>Gets its style.</summary>
     public ComputedStyle Style { get; } = style;
 }
+
+/// <summary>The place, in the line, of a box that is out of the flow: it takes no room, and is no part of the line.</summary>
+/// <param name="parent">The inline box it is in.</param>
+/// <param name="item">The box, by its place among the items of the text.</param>
+internal sealed class AsideNode(int parent, int item) : LineNode(parent)
+{
+    /// <summary>Gets the box, by its place among the items of the text.</summary>
+    public int Item { get; } = item;
+
+    /// <summary>Gets or sets how far from their place in the line the inline boxes it is in are painted; null where it is in what the line does not show.</summary>
+    public (LayoutUnit Left, LayoutUnit Top)? Moved { get; set; }
+}
