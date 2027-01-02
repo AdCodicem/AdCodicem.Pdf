@@ -1,0 +1,111 @@
+---
+title: Paged media
+description: What a stylesheet says of the pages of a PDF rendered from HTML - their size, their margins, which of them a rule is for, and what runs in their margins.
+---
+
+# Paged media
+
+What a stylesheet says of pages, as [CSS Paged Media 3](https://www.w3.org/TR/css-page-3/) and
+[CSS Generated Content for Paged Media 3](https://www.w3.org/TR/css-gcpm-3/) have it. [CSS support](css-support.md#what-page-alone-takes) says which of it is applied in
+this version, and [Put headers and footers on pages](../guides/page-headers-and-footers.md) how to use it.
+
+## The sheet
+
+| Declaration in `@page` | What it does |
+|---|---|
+| `size: 210mm 297mm` | The width and the height of the sheet; one length is both |
+| `size: A4 landscape` | A name, a direction or both: `A5`, `A4`, `A3`, `B5`, `B4`, `JIS-B5`, `JIS-B4`, `letter`, `legal`, `ledger`; `portrait`, `landscape` |
+| `size: auto` | The sheet of the options, as when nothing is said |
+| `margin`, `border`, `padding` | What is around the content. A share is of the sheet: of its width across, of its height down |
+| `width`, `height`, and their least and most | The content itself; the margins that are `auto` take what is left |
+| `background` | Under the whole sheet, its margins included |
+| `page-orientation: rotate-left` | The page is laid out as it is, and a reader shows it turned; `rotate-right` turns it the other way |
+
+A page inherits from the root element: `font-size` on `html` is what an `em` of `@page` is of. The lengths `vw` and `vh` are shares of the content of the first page.
+
+A page that cannot be is given one that can, which is [reported](diagnostics.md#codes-a-render-reports) as `layout.page-adjusted`.
+
+## Which pages a rule is for
+
+| Selector | The pages |
+|---|---|
+| `@page` | All |
+| `@page :first` | The first of the document |
+| `@page :left`, `@page :right` | Those on the left, on the right, of two that face each other; the first is on the right, or on the left where the document goes from right to left |
+| `@page :blank` | Those with nothing of the document, which `break-before: right` and the like leave |
+| `@page annex` | Those an element with `page: annex` is on |
+| `@page :nth(2n+1)` | By their number in the document |
+| `@page :nth(1 of chapter)` | By their number in a group: each element with `page: chapter` that a forced break comes before starts one |
+| `@page annex:first` | Several at once: all must hold |
+
+A page ends where the name changes. Of two rules that say the same thing, the one with a name is the stronger, then the one with more of `:first`, `:blank` and `:nth()`, then the one with more of
+`:left` and `:right`, then the last.
+
+## The boxes of the margins
+
+Sixteen boxes are around the content, clockwise:
+
+| Side | Boxes |
+|---|---|
+| Top | `@top-left-corner`, `@top-left`, `@top-center`, `@top-right`, `@top-right-corner` |
+| Right | `@right-top`, `@right-middle`, `@right-bottom` |
+| Bottom | `@bottom-right-corner`, `@bottom-right`, `@bottom-center`, `@bottom-left`, `@bottom-left-corner` |
+| Left | `@left-bottom`, `@left-middle`, `@left-top` |
+
+- A box is there where its `content` is neither `normal` nor `none`.
+- The three of a side share it by what they hold, the one in the middle staying there. `width`, or `height` on the left and the right, says otherwise.
+- `text-align` and `vertical-align` (`top`, `middle`, `bottom`) place what a box holds; each starts with those its name says.
+- A box takes `margin`, `border`, `padding`, `background` and `overflow`. `z-index` puts one over another, and under the document where it is less than 0.
+- A box inherits from its page.
+
+## What they hold
+
+`content` takes any number of these, one after the other, but for `element()`, which is alone.
+
+| Value | What it shows |
+|---|---|
+| `"Draft"` | The text |
+| `counter(page)`, `counter(page, lower-roman)` | The number of the page, in a counter style |
+| `counter(pages)` | How many pages there are |
+| `string(name)` | The text a [named string](#named-strings) has on the page |
+| `element(name)` | The [element that runs](#elements-that-run) there |
+| `open-quote`, `close-quote` | The marks of the language of the document |
+
+### The counters of pages
+
+`page` goes up by one on each page, a blank one too. A rule changes that: `counter-reset`, `counter-set` and `counter-increment` in `@page`, for `page` or for a counter of its own. Those the elements
+of the document count are not seen from the margins.
+
+### Named strings
+
+`string-set` on an element gives a name a text, which the pages from there on have:
+
+```css
+h1 { string-set: title content() }
+```
+
+| In `string-set` | The text |
+|---|---|
+| `content()`, `content(text)` | That of the element |
+| `content(before)`, `content(after)` | That of its `::before`, of its `::after` |
+| `content(first-letter)` | Its first letter |
+| `attr(data-title)` | That of an attribute |
+| `counter(chapter)`, `counters(section, ".")` | The value of a counter there |
+| `"text"` | Itself |
+
+One element may set several, with a comma between two.
+
+### Elements that run
+
+`position: running(name)` takes an element out of the document and puts it where `element(name)` is, on its page and those after it, with its own styles. A later one of the same name takes its place.
+
+### Which one, where a page has several
+
+`string(name, …)` and `element(name, …)` take one of these:
+
+| Word | What is shown |
+|---|---|
+| `first`, or nothing | The first the page sets; where it sets none, what the page before ended with |
+| `start` | What the page before ended with, unless the page starts with an element that sets one |
+| `last` | The last the page sets |
+| `first-except` | Nothing on a page that sets one; elsewhere, what the page before ended with |
