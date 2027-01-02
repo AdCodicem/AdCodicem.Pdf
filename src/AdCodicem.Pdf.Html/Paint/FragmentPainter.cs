@@ -21,8 +21,8 @@ namespace AdCodicem.Pdf.Html.Paint;
 /// <param name="cancellationToken">Checked as fragments are drawn.</param>
 internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, double top, Box? backdrop, CancellationToken cancellationToken)
 {
-    /// <summary>The fragments drawn between two checks of the token.</summary>
-    private const int FragmentsPerCheck = 4096;
+    /// <summary>The fragments, and the lines along texts, drawn between two checks of the token.</summary>
+    private const int DrawnPerCheck = 4096;
 
     private const double PointsPerPixel = 0.75;
 
@@ -92,20 +92,13 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
                 continue;
             }
 
-            if (++_drawn % FragmentsPerCheck == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
-
+            Check();
             var (x, y) = (step.Left + placed.Left, step.Top + placed.Top);
 
             switch (placed.Fragment)
             {
                 case BoxFragment box when step.Layer == Layer.Blocks:
-                    if (box.Box != backdrop)
-                    {
-                        PaintBox(box.Box.Style, box, box.Border, box.Padding, x, y);
-                    }
+                    PaintBox(box.Box.Style, box, box.Border, box.Padding, x, y, hasBackground: box.Box != backdrop);
 
                     // A block whose lines are all it holds has nothing more in this layer.
                     if (box.Children is [.., { Fragment: not LineFragment }])
@@ -145,6 +138,15 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         }
 
         EndFill();
+    }
+
+    /// <summary>Counts what is drawn, and looks at the token from time to time.</summary>
+    private void Check()
+    {
+        if (++_drawn % DrawnPerCheck == 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+        }
     }
 
     private void PushWhole(in PlacedFragment placed, LayoutUnit x, LayoutUnit y, (LayoutUnit Top, LayoutUnit Bottom) shown)
@@ -219,7 +221,7 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         }
     }
 
-    private void PaintBox(ComputedStyle style, Fragment fragment, in BoxEdges edges, in BoxEdges inside, LayoutUnit x, LayoutUnit y)
+    private void PaintBox(ComputedStyle style, Fragment fragment, in BoxEdges edges, in BoxEdges inside, LayoutUnit x, LayoutUnit y, bool hasBackground = true)
     {
         if (style.Text.Visibility != Keyword.Visible)
         {
@@ -228,7 +230,12 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
         var border = new Area(x, y, x + fragment.Width, y + fragment.Height);
         var padding = border.Within(edges);
-        PaintBackground(style, border, padding, inside);
+
+        if (hasBackground)
+        {
+            PaintBackground(style, border, padding, inside);
+        }
+
         PaintBorders(style, border, padding);
     }
 
@@ -263,8 +270,11 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
     private void PaintDecorations(TextFragment text, IReadOnlyList<TextDecoration> decorations, bool isOver, LayoutUnit x, LayoutUnit baseline)
     {
+        var mostArcs = DecorationPainter.ArcsFor(text.Run.Length, decorations);
+
         for (var index = 0; index < decorations.Count; index++)
         {
+            Check();
             var line = decorations[index];
 
             if (line.Kind == Keyword.LineThrough != isOver || line.Thickness <= 0 || text.Width <= LayoutUnit.Zero || line.Color.Alpha <= 0)
@@ -275,7 +285,7 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
             StartDrawing();
             _content.Save();
             SetColor(line.Color, strokes: true);
-            DecorationPainter.Paint(_content, line.Style, XOf(x), YOf(baseline) - (line.Top * PointsPerPixel), text.Width.Pixels * PointsPerPixel, line.Thickness * PointsPerPixel, text.Run.Length);
+            DecorationPainter.Paint(_content, line.Style, XOf(x), YOf(baseline) - (line.Top * PointsPerPixel), text.Width.Pixels * PointsPerPixel, line.Thickness * PointsPerPixel, mostArcs);
             _content.Restore();
         }
     }
@@ -318,16 +328,9 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         // In one piece, no line shows where two sides meet.
         if (above == right && right == below && below == before)
         {
-            if (TryFillWith(above))
+            if (!border.IsEmpty && TryFillWith(above))
             {
-                Trace(border);
-
-                if (!padding.IsEmpty)
-                {
-                    Trace(padding);
-                }
-
-                _content.FillEvenOdd();
+                FillSides(border, padding);
             }
 
             return;
@@ -337,6 +340,43 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         PaintSide(right, border.Right > padding.Right, (border.Right, border.Top), (border.Right, border.Bottom), (padding.Right, padding.Bottom), (padding.Right, padding.Top));
         PaintSide(below, border.Bottom > padding.Bottom, (border.Right, border.Bottom), (border.Left, border.Bottom), (padding.Left, padding.Bottom), (padding.Right, padding.Bottom));
         PaintSide(before, padding.Left > border.Left, (border.Left, border.Bottom), (border.Left, border.Top), (padding.Left, padding.Top), (padding.Left, padding.Bottom));
+    }
+
+    /// <summary>Fills what is between two rectangles. A side there is none on is no part of what is filled: readers draw a thin line where a shape has no width.</summary>
+    private void FillSides(in Area border, in Area padding)
+    {
+        if (padding.IsEmpty)
+        {
+            Trace(border);
+            _content.Fill();
+            return;
+        }
+
+        if (padding.Left > border.Left && padding.Top > border.Top && padding.Right < border.Right && padding.Bottom < border.Bottom)
+        {
+            Trace(border);
+            Trace(padding);
+            _content.FillEvenOdd();
+            return;
+        }
+
+        ReadOnlySpan<Area> sides =
+        [
+            border with { Bottom = padding.Top },
+            border with { Top = padding.Bottom },
+            new Area(border.Left, padding.Top, padding.Left, padding.Bottom),
+            new Area(padding.Right, padding.Top, border.Right, padding.Bottom),
+        ];
+
+        foreach (ref readonly var side in sides)
+        {
+            if (!side.IsEmpty)
+            {
+                Trace(side);
+            }
+        }
+
+        _content.Fill();
     }
 
     private void PaintSide(ColorValue color, bool isThere, params ReadOnlySpan<(LayoutUnit X, LayoutUnit Y)> corners)

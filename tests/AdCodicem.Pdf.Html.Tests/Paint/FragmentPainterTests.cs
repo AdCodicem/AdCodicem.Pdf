@@ -6,6 +6,8 @@ using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Paint;
 using AdCodicem.Pdf.Html.Tests.Boxes;
 using AdCodicem.Pdf.Html.Tests.Layout;
+using AdCodicem.Pdf.Html.Tests.Text;
+using AdCodicem.Pdf.Html.Tests.Text.Lines;
 using AngleSharp.Html.Parser;
 
 namespace AdCodicem.Pdf.Html.Tests.Paint;
@@ -37,7 +39,11 @@ public class FragmentPainterTests
 
     [Theory]
     [InlineData("border: 4px solid blue", "q / 0 0 1 rg / 0 669 81 81 re / 3 672 75 75 re / f* / Q")]
-    [InlineData("border: 4px solid blue; width: 0; height: 0", "q / 0 0 1 rg / 0 744 6 6 re / f* / Q")]
+    [InlineData("border: 4px solid blue; width: 0; height: 0", "q / 0 0 1 rg / 0 744 6 6 re / f / Q")]
+    [InlineData("border: 4px solid blue; border-width: 0 0 4px", "q / 0 0 1 rg / 0 672 75 3 re / f / Q")]
+    [InlineData("border: 4px solid blue; border-width: 4px 0 4px 8px", "q / 0 0 1 rg / 0 747 81 3 re / 0 669 81 3 re / 0 672 6 75 re / f / Q")]
+    [InlineData("border: 4px solid blue; border-width: 4px 8px 0 0", "q / 0 0 1 rg / 0 747 81 3 re / 75 672 6 75 re / f / Q")]
+    [InlineData("border: 4px solid blue; border-width: 0 4px; height: 0", "")]
     [InlineData("border: 4px solid transparent", "")]
     [InlineData("border-bottom: 4px solid blue", "q / 0 0 1 rg / 75 672 m / 0 672 l / 0 675 l / 75 675 l / h / f / Q")]
     [InlineData("border-top: 4px solid blue; border-left: 8px solid red", "q / 0 0 1 rg / 0 750 m / 81 750 l / 81 747 l / 6 747 l / h / f / Q / q / 1 0 0 rg / 0 672 m / 0 750 l / 6 747 l / 6 672 l / h / f / Q")]
@@ -98,12 +104,22 @@ public class FragmentPainterTests
         FluentActions.Invoking(() => Draw(placed, new CancellationToken(canceled: true))).Should().Throw<OperationCanceledException>();
     }
 
+    [Fact]
+    public void A_drawing_of_many_lines_along_a_few_texts_stops_too()
+    {
+        const string Lines = "<u style='text-decoration: underline overline line-through'>";
+        using var bench = new LineBench();
+        var placed = LayoutBench.LayOut(new LayoutBench().Build(LayoutBench.Parse(LayoutBench.Start + new StringBuilder().Insert(0, Lines, 500) + "a<b>b</b>"))!, bench.Lines);
+
+        FluentActions.Invoking(() => Draw(placed, new CancellationToken(canceled: true))).Should().Throw<OperationCanceledException>();
+    }
+
     private static string DrawnBy(string body) => Draw(LayoutBench.LayOut(new LayoutBench().Build(LayoutBench.Parse(LayoutBench.Start + body))!));
 
     private static string Draw(PlacedFragment placed, CancellationToken cancellation = default)
     {
         var output = new ArrayBufferWriter<byte>();
-        using var document = (GeneratedDocument)new PdfGenerator().Begin(Stream.Null);
+        using var document = (GeneratedDocument)new PdfGenerator(fonts: ShapingBench.Fonts).Begin(Stream.Null);
         new FragmentPainter(new GeneratedPage(document, output, PdfPageSize.A4, PdfPageRotation.None), left: 0, top: 750, backdrop: null, cancellation).Paint(placed);
 
         return Encoding.Latin1.GetString(output.WrittenSpan).Trim().Replace("\n", " / ", StringComparison.Ordinal);
