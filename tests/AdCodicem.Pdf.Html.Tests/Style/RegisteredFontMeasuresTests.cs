@@ -50,6 +50,7 @@ public class RegisteredFontMeasuresTests
     [InlineData("font-style: oblique 10deg", "Italic")]
     [InlineData("font-style: oblique 0deg", "Regular")]
     [InlineData("font-weight: 700; font-style: italic; font-width: 0%", "Bold Italic")]
+    [InlineData("font-weight: clamp(400, calc(100vw / 1px), 900); font-width: calc(infinity * 1% * sign(1em))", "Bold")]
     public void A_face_is_asked_for_as_the_style_says(string declarations, string expected)
     {
         var font = RegisteredFontMeasures.ToTextFont(new StyleBench().Resolve($"font-family: serif; {declarations}").Font);

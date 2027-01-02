@@ -599,8 +599,8 @@ internal sealed class StyleResolver
     private StyleValue ComputeForm(PropertyId property, StyleValue value, ComputedStyle? from) => property switch
     {
         PropertyId.FontSize => FontValues.SizeOf(value, _lengths),
-        PropertyId.FontWeight => FontValues.WeightOf(value, from),
-        PropertyId.FontWidth => FontValues.WidthOf(value),
+        PropertyId.FontWeight => FontValues.WeightOf(value.Compute(_lengths), from),
+        PropertyId.FontWidth => FontValues.WidthOf(value.Compute(_lengths)),
         PropertyId.LineHeight => FontValues.LineHeightOf(value.Compute(_lengths), _lengths.FontSize),
         PropertyId.Color when value is KeywordValue => from?.Text.Color ?? new ColorValue(0, 0, 0),
         PropertyId.TextAlign or PropertyId.TextAlignLast when value is KeywordValue { Keyword: Keyword.MatchParent } => MatchParent(property, from),

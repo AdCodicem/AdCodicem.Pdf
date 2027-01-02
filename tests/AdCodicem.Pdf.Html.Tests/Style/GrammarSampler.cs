@@ -235,7 +235,7 @@ internal sealed class GrammarSampler(Random random, bool hasFontUnits = true)
         return word switch
         {
             "number" => Number(string.Empty),
-            "integer" => random.Next((int)least, (int)most + 1).ToString(CultureInfo.InvariantCulture),
+            "integer" => Worked(random.Next((int)least, (int)most + 1).ToString(CultureInfo.InvariantCulture)),
             "percentage" => Number("%"),
             "length" => Length(),
             "length-percentage" => random.Next(3) == 0 ? Number("%") : Length(),
@@ -264,8 +264,16 @@ internal sealed class GrammarSampler(Random random, bool hasFontUnits = true)
             var number = (Math.Round(least + (random.NextDouble() * (most - least)), 2) + 0.0).ToString(CultureInfo.InvariantCulture) + unit;
 
             // A share of what is left is no length, and takes part in no calculation (CSS Grid 1, section 7.2.4).
-            return random.Next(6) == 0 && unit != "fr" ? $"calc({number})" : number;
+            return unit == "fr" ? number : Worked(number);
         }
+
+        // What depends on the font is known once the style is computed alone, whatever it measures.
+        string Worked(string number) => random.Next(8) switch
+        {
+            0 => $"calc({number})",
+            1 when hasFontUnits => $"calc({number} * sign(1em))",
+            _ => number,
+        };
     }
 
     private string Pick(params ReadOnlySpan<string> samples) => samples[random.Next(samples.Length)];
