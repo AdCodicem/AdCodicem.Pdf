@@ -519,16 +519,18 @@ internal sealed partial class BlockLayout
         }
 
         // The margin lines start from has to be there; that they end at goes out of the block, as it does where no float is.
-        if (around.IsRightToLeft ? margins.Right > around.Width - start && margins.Right > end : margins.Left > around.Width - end && margins.Left > start)
+        var (margin, over, before) = around.IsRightToLeft ? (margins.Right, start, end) : (margins.Left, end, start);
+
+        if (over > LayoutUnit.Zero && margin > around.Width - over && margin > before)
         {
             return false;
         }
 
-        // A width of its own goes over its margin on the side where lines end, as it does where no float is (section 10.3.3), and not over a float.
-        var kept = around.IsRightToLeft ? margins.Left - (room.Left - left) : margins.Right - (left + around.Width - room.Left - room.Width);
+        // A width of its own goes over its margin on the side where lines end, as it does where no float is (section 10.3.3), and not over a float: with none there,
+        // it goes out of the block around, which it would under the floats as well.
         var width = WidthOf(next.Box, sizing, LayoutUnit.Longer(available, sizing.Edges.Across), around.Width, fits: false);
 
-        return width <= available || width <= around.Width - margins.Across + kept;
+        return width <= available || width <= (over > LayoutUnit.Zero ? around.Width - margin - over : room.Width);
     }
 
     /// <summary>Gives whether a block that starts a formatting context has room beside the floats where its margins have it start, those that wait put there.</summary>
