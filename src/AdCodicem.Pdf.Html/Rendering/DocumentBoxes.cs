@@ -24,7 +24,13 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
 
     private readonly CounterScopes _counters = new();
     private PlainBlocks? _plain;
-    private (BoxBuilder Builder, DocumentRules Rules, StyleAttributes Attributes, StylePage Area, DocumentPages Pages)? _first;
+
+    /// <summary>Whether a part read has children of the body.</summary>
+    private bool _hasBodyChildren;
+
+    /// <summary>What made the boxes around the sections, and is to end them; null where there are none: what it knows of the elements of a document given whole is let go once its boxes are made.</summary>
+    private BoxBuilder? _head;
+    private (DocumentRules Rules, StyleAttributes Attributes, StylePage Area, DocumentPages Pages)? _first;
 
     /// <summary>Gets the blocks of the sections. It is complete where the document is given whole.</summary>
     internal SectionBlocks Sections { get; } = new();
@@ -48,6 +54,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     internal Box? AddDocument(DocumentPart part, DocumentRules rules, bool hasSections)
     {
         var tree = ElementTree.Read(part.Document, rules.Names);
+        ShareBody(tree, hasSections);
         Look(part, tree);
         var attributes = new StyleAttributes(tree.IsQuirky, report);
         var area = AreaFor(part, tree, rules);
@@ -58,9 +65,13 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var root = tree[0].Source;
         var box = hasSections ? builder.BuildHead(root, Sections) : builder.Build(root);
         place.Pages = new DocumentPages(rules.Pages, environment, fonts, options, tree.IsQuirky, builder.RootStyle!);
-        _first = (builder, rules, attributes, area, place.Pages);
+        _first = (rules, attributes, area, place.Pages);
 
-        if (!hasSections)
+        if (hasSections)
+        {
+            _head = builder;
+        }
+        else
         {
             Sections.Complete();
         }
@@ -79,8 +90,9 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
             return;
         }
 
-        var (_, common, attributes, area, pages) = _first!.Value;
+        var (common, attributes, area, pages) = _first!.Value;
         var tree = ElementTree.Read(part.Document, rules.Names);
+        ShareBody(tree, hasSections: true);
         Look(part, tree);
         var environment = new StyleEnvironment(guard, report);
         var builder = BuilderFor(part, tree, rules, attributes, area, environment);
@@ -91,7 +103,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     }
 
     /// <summary>Ends the document, once its last section was added.</summary>
-    internal void EndSections() => _first!.Value.Builder.EndSections();
+    internal void EndSections() => _head!.EndSections();
 
     /// <summary>Gives where an element is.</summary>
     /// <param name="element">The element.</param>
@@ -147,6 +159,16 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var content = new DocumentPages(rules.Pages, environment, fonts, options, tree.IsQuirky, root).Of(new PageTraits(string.Empty, 1, root.IsRightToLeft ? PageSide.Left : PageSide.Right, IsBlank: false, [])).Content;
 
         return area with { Width = content.Width, Height = content.Height };
+    }
+
+    /// <summary>Has the body of a part know that others have children of it.</summary>
+    private void ShareBody(ElementTree tree, bool hasSections)
+    {
+        if (hasSections)
+        {
+            tree.ShareBody(_hasBodyChildren);
+            _hasBodyChildren |= tree.SharedBody >= 0 && tree[tree.SharedBody].ChildCount > 0;
+        }
     }
 
     /// <summary>Looks for what is reported of the elements themselves: scripts, and those nested too deep.</summary>

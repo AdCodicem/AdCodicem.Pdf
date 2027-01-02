@@ -841,6 +841,7 @@
               "html.script-ignored",
               "css.syntax-error",
               "css.selector-unsupported",
+              "css.streamed-selector-approximated",
               "limit.selector-cost",
               "limit.shaping-cost",
               "css.property-unsupported",
