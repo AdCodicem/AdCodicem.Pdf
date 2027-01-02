@@ -50,7 +50,7 @@
         { "id": "html-engine", "name": "HTML and CSS to PDF with a fully managed engine: no browser, no native PDF engine, no external process", "milestones": ["M12"], "status": "planned", "headline": true },
         { "id": "paged-media", "name": "Paged media: margin boxes, running headers, page groups, cross-references, tables of contents, footnotes, columns", "milestones": ["M12"], "status": "planned" },
         { "id": "typography", "name": "Contract-grade typography: Unicode line breaking, bidirectional text, OpenType features", "milestones": ["M12"], "status": "planned" },
-        { "id": "hyphenation", "name": "Hyphenation by each language's patterns: seven carried, and any other whose patterns are given", "milestones": ["M12"], "status": "planned" },
+        { "id": "hyphenation", "name": "Hyphenation by each language's patterns: seven carried, and any other whose patterns are given", "milestones": ["M12"], "status": "available" },
         { "id": "batch", "name": "Batch generation of thousands of documents with compiled templates and shared caches", "milestones": ["M12"], "status": "planned" },
         { "id": "safe-resources", "name": "Resources loaded deny-by-default: no request a template did not earn, no file outside its root", "milestones": ["M12"], "status": "planned" },
         { "id": "fonts", "name": "Font subsetting and embedding, per-character font fallback, WOFF2, an embedded OFL font set", "milestones": ["M08"], "status": "available" },

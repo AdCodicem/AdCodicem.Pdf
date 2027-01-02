@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — M12.2: justified lines, and words cut at their end ([#1539])
+
+- **What fills a line is added to the advance of a glyph**, so a page writes it with `TJ`, and a space is still drawn and read. The gaps are between words, or between characters for Chinese and Japanese,
+  as `text-justify` asks. The 308 words of the contract's first page are each within 0.7 point of where Chromium puts them.
+- **A word is cut by the hyphenator of the options**, or the one the application registered, asked word by word and only where a line does not fit; what it answers is held to the word, since one outside of
+  it stopped the render. The hyphen a line adds reads as a soft one. A language no hyphenator knows is said once.
+- **A time bound of the tests found what reading had not**: each line of a long word counted its letters again, looked for its two ends, and measured its hyphen at each place it may be cut. Each is done once a word.
+  The bound held here and not in CI, whose machines run such a text before it is optimized, under coverage, and slower: a bound is to be tried in both at once.
+- **The Chromium of its publisher puts each letter at a whole pixel, on paper too**, unless it is run with `--font-render-hinting=none`: the one installed here does not, so a comparison passed here and failed in
+  the container. Its image was moved to another version before that was known, and moved back: three other comparisons differ there ([#1576]).
+- **Left**: two limits of hyphenated lines ([#1579]).
+
 ## 2027-01-02 — M12.2: the first pages laid out and drawn, in both directions ([#1535], [#1538], [#1540], [#1541])
 
 - **A render draws boxes, lines and pages**, in place of a text that ran down the page: margins, borders, backgrounds, lists, counters, and the sheets `@page` asks for. A page is let go of once it is
@@ -7844,6 +7856,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1525
 [#1541]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1541
 [#1559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1559
+[#1576]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1576
+[#1579]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1579
 [#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
 [#1502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1502
 [#1509]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1509

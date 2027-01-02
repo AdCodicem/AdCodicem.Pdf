@@ -93,7 +93,7 @@ the next preview.
 | HTML and CSS to PDF with a fully managed engine: no browser, no native PDF engine, no external process | 📅 Planned — M12 |
 | Paged media: margin boxes, running headers, page groups, cross-references, tables of contents, footnotes, columns | 📅 Planned — M12 |
 | Contract-grade typography: Unicode line breaking, bidirectional text, OpenType features | 📅 Planned — M12 |
-| Hyphenation by each language's patterns: seven carried, and any other whose patterns are given | 📅 Planned — M12 |
+| Hyphenation by each language's patterns: seven carried, and any other whose patterns are given | ✅ Available |
 | Batch generation of thousands of documents with compiled templates and shared caches | 📅 Planned — M12 |
 | Resources loaded deny-by-default: no request a template did not earn, no file outside its root | 📅 Planned — M12 |
 | Font subsetting and embedding, per-character font fallback, WOFF2, an embedded OFL font set | ✅ Available |
