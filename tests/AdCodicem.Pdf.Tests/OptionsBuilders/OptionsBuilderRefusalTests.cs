@@ -90,6 +90,7 @@ public class OptionsBuilderRefusalTests
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapBoxDepth(0), "MaxBoxDepth");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapPages(0), "MaxPages");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapLayoutPasses(0), "MaxLayoutPasses");
+        Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapTableColumns(0), "MaxTableColumns");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapSelectorMatchingSteps(0), "MaxSelectorMatchingSteps");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapSelectorDepth(0), "MaxSelectorDepth");
         Refuses<ArgumentOutOfRangeException>(() => PdfRenderLimits.CreateBuilder().CapShapingStepsPerCharacter(0), "MaxShapingStepsPerCharacter");

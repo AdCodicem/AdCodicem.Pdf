@@ -130,6 +130,17 @@ internal sealed class BoxFragment(
     /// <summary>Gets the box.</summary>
     internal Box Box { get; } = box;
 
+    /// <summary>Gives it higher, what it holds moved down in it: a cell is as high as its row.</summary>
+    /// <param name="to">How high it is to be.</param>
+    /// <param name="down">How far down what it holds goes.</param>
+    /// <returns>The box.</returns>
+    internal BoxFragment Stretched(LayoutUnit to, LayoutUnit down) => to == Height && down == LayoutUnit.Zero
+        ? this
+        : new BoxFragment(Box, Width, to, Border, Padding, [.. Children.Select(child => child with { Top = child.Top + down })], FirstLine?.Down(down), [.. Asides.Select(aside => aside.Down(down))], HasStart, HasEnd)
+        {
+            Unplaced = [.. Unplaced.Select(box => box.Moved(LayoutUnit.Zero, down))],
+        };
+
     /// <summary>Gets its border.</summary>
     internal BoxEdges Border { get; } = border;
 

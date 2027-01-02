@@ -15,6 +15,9 @@ namespace AdCodicem.Pdf.Html.Tests.Paint;
 /// <summary>What a fragment draws, with the top left of the page at 0, 750 points: 1000 CSS pixels up.</summary>
 public class FragmentPainterTests
 {
+    /// <summary>The cells of a table are 40 pixels wide and high: 30 points.</summary>
+    private const string Cells = "<style>td { width: 40px; height: 40px; padding: 0; box-sizing: border-box }</style>";
+
     [Theory]
     [InlineData("background: red", "q / 1 0 0 rg / 0 675 600 75 re / f / Q")]
     [InlineData("background: red; margin: 20px; width: 40px", "q / 1 0 0 rg / 15 660 30 75 re / f / Q")]
@@ -28,6 +31,16 @@ public class FragmentPainterTests
     [InlineData("background: red; padding: 20px; width: 100px; background-image: none, none; background-clip: border-box, content-box", "q / 1 0 0 rg / 15 660 75 75 re / f / Q")]
     [InlineData("background: red; padding: 20px; width: 100px; background-image: none, none, none; background-clip: border-box, content-box", "q / 1 0 0 rg / 0 645 105 105 re / f / Q")]
     public void A_background_covers_what_it_is_cut_to(string style, string expected) => DrawnBy($"<div style='height: 100px; {style}'></div>").Should().Be(expected);
+
+    /// <summary>Rows that one cell holds together go over three pages here: each draws what it shows of them, and not the rest again.</summary>
+    [Fact]
+    public void Each_page_draws_its_part_of_the_rows_cut_over_it()
+    {
+        var rows = string.Concat(Enumerable.Repeat("<tr style='background: red'><td style='height: 30px'>", 9));
+        var pages = new PageBench().PagesOf($"{Cells}<table style='border-collapse: collapse'><tr><td rowspan=10>{rows}</table>");
+
+        pages.ConvertAll(page => Draw(page.Root!.Value).Split(" re / f").Length - 1).Should().Equal(4, 4, 3);
+    }
 
     [Fact]
     public void A_color_seen_through_is_drawn_so_and_changes_nothing_after()
@@ -85,6 +98,46 @@ public class FragmentPainterTests
     [Fact]
     public void Boxes_in_lines_are_drawn_where_they_are() =>
         DrawnBy("<div>a<p style='display: inline-block; width: 4px; height: 8px; margin: 4px; background: red'></p></div>").Should().Be("q / 1 0 0 rg / 15 741 3 6 re / f / Q");
+
+    /// <summary>What is behind the rows and the columns is seen under each cell, and not between two; the table's own is behind it all.</summary>
+    [Theory]
+    [InlineData("<table style='border-spacing: 4px; background: #00f'><tr style='background: #f00'><td><td></table>", "q / 0 0 1 rg / 0 714 69 36 re / f / Q / q / 1 0 0 rg / 3 717 30 30 re / f / 36 717 30 30 re / f / Q")]
+    [InlineData("<table style='border-spacing: 4px'><colgroup style='background: #f00'><col style='background: #0f0'><col></colgroup><tbody style='background: #00f'><tr style='background: #0ff'><td><td></table>", "q / 1 0 0 rg / 3 717 30 30 re / f / 36 717 30 30 re / f / Q / q / 0 1 0 rg / 3 717 30 30 re / f / Q / q / 0 0 1 rg / 3 717 30 30 re / f / 36 717 30 30 re / f / Q / q / 0 1 1 rg / 3 717 30 30 re / f / 36 717 30 30 re / f / Q")]
+    [InlineData("<table style='border-spacing: 0'><tr style='background: #f00'><td><td></table>", "q / 1 0 0 rg / 0 720 60 30 re / f / Q")]
+    [InlineData("<table style='border-spacing: 0; empty-cells: hide'><tr style='background: #f00'><td style='background: #0f0; border: 4px solid #00f'><td><div></div></table>", "q / 1 0 0 rg / 30 720 30 30 re / f / Q")]
+    public void The_backgrounds_of_a_table_are_under_its_cells(string table, string expected) => DrawnBy(Cells + table).Should().Be(expected);
+
+    /// <summary>What is under a cell is seen with it, whoever asked for it; the borders cells share are seen with the table.</summary>
+    [Theory]
+    [InlineData("", "<tr style='background: red; visibility: hidden'><td>", "")]
+    [InlineData("", "<tr style='background: red'><td style='visibility: hidden'>", "")]
+    [InlineData("", "<tr style='background: red; visibility: hidden'><td style='visibility: visible'>", "q / 1 0 0 rg / 1.5 718.5 30 30 re / f / Q")]
+    [InlineData("visibility: hidden; border-collapse: collapse", "<tr><td style='border: 4px solid red; visibility: visible'>", "")]
+    [InlineData("border-collapse: collapse", "<tr><td style='border-left: 4px solid red; visibility: hidden'>", "q / 1 0 0 rg / 0 720 3 30 re / f / Q")]
+    public void What_is_hidden_of_a_table_is_not_drawn(string table, string rows, string expected) => DrawnBy($"{Cells}<table style='{table}'>{rows}</table>").Should().Be(expected);
+
+    /// <summary>Of two borders as wide, what is seen is the one of the style that comes first (CSS 2.2, section 17.6.2.1); here it is green.</summary>
+    [Theory]
+    [InlineData("dashed", "solid")]
+    [InlineData("dotted", "dashed")]
+    [InlineData("ridge", "dotted")]
+    [InlineData("outset", "ridge")]
+    [InlineData("groove", "outset")]
+    [InlineData("inset", "groove")]
+    [InlineData("solid", "double")]
+    public void The_style_of_a_border_tells_which_of_two_is_seen(string weaker, string stronger) =>
+        DrawnBy($"{Cells}<table style='border-collapse: collapse'><tr><td style='border-right: 4px {weaker} #f00'><td style='border-left: 4px {stronger} #0f0'></table>").Should().Be("q / 0 1 0 rg / 28.5 720 3 30 re / f / Q");
+
+    /// <summary>Of the borders two cells share, one is seen, on the line between them; where it crosses others, the widest has the corner.</summary>
+    [Theory]
+    [InlineData("<tr><td style='border: 4px solid #f00'><td style='border: 4px solid #f00'>", "q / 1 0 0 rg / 0 747 63 3 re / f / 0 718.5 3 28.5 re / f / 30 718.5 3 28.5 re / f / 60 718.5 3 28.5 re / f / 0 717 63 3 re / f / Q")]
+    [InlineData("<tr><td style='border: 4px solid #f00'><td style='border: 8px solid #00f'>", "q / 1 0 0 rg / 0 745.5 28.5 3 re / f / Q / q / 0 0 1 rg / 28.5 744 36 6 re / f / Q / q / 1 0 0 rg / 0 717 3 28.5 re / f / Q / q / 0 0 1 rg / 28.5 717 6 27 re / f / 58.5 717 6 27 re / f / Q / q / 1 0 0 rg / 0 715.5 28.5 3 re / f / Q / q / 0 0 1 rg / 28.5 714 36 6 re / f / Q")]
+    [InlineData("<tr><td style='border-right: 8px solid #f00'><td><tr><td style='border: 4px solid #00f'><td>", "q / 1 0 0 rg / 28.5 720 6 30 re / f / Q / q / 0 0 1 rg / 0 718.5 28.5 3 re / f / Q / q / 1 0 0 rg / 28.5 718.5 6 3 re / f / Q / q / 0 0 1 rg / 0 690 3 28.5 re / f / 30 690 3 28.5 re / f / 0 688.5 33 3 re / f / Q")]
+    [InlineData("<tr><td style='border-right: 4px solid #f00'><td style='border-left: 4px hidden'>", "")]
+    [InlineData("<tr><td style='border: 4px solid #f00' rowspan=2><td><tr><td>", "q / 1 0 0 rg / 0 747 33 3 re / f / 0 688.5 3 58.5 re / f / 30 688.5 3 58.5 re / f / 0 687 33 3 re / f / Q")]
+    [InlineData("<col style='border-left: 4px solid #f00'><col style='border-left: 4px solid #0f0'><tr><td colspan=2><tr><td><td><tr><td>", "q / 1 0 0 rg / 0 720 3 30 re / f / 0 690 3 30 re / f / Q / q / 0 1 0 rg / 30 690 3 30 re / f / Q / q / 1 0 0 rg / 0 660 3 30 re / f / Q / q / 0 1 0 rg / 30 660 3 30 re / f / Q")]
+    [InlineData("<colgroup style='border: 4px solid #f00'><col><col></colgroup><tbody style='border: 4px solid #0f0'><tr style='border: 4px solid #00f'><td><td>", "q / 0 0 1 rg / 0 747 63 3 re / f / 0 718.5 3 28.5 re / f / 60 718.5 3 28.5 re / f / 0 717 63 3 re / f / Q")]
+    public void A_border_that_cells_share_is_drawn_once(string rows, string expected) => DrawnBy($"{Cells}<table style='border-collapse: collapse'>{rows}</table>").Should().Be(expected);
 
     [Fact]
     public void Boxes_nested_deep_are_drawn_on_no_stack_of_the_thread()

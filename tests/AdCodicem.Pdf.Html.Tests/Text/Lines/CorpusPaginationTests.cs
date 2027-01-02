@@ -60,8 +60,16 @@ public sealed class CorpusPaginationTests
                 paragraphs.Add(content);
                 break;
 
-            case BlockBox { Content.Value: BlockChildren children }:
-                foreach (var child in children)
+            case BlockBox { Content.Value: TableGrid grid }:
+                foreach (var cell in grid.Rows.SelectMany(static row => row.Cells))
+                {
+                    Gather(cell.Box, paragraphs);
+                }
+
+                break;
+
+            case BlockBox { Blocks: { } blocks }:
+                foreach (var child in blocks)
                 {
                     Gather(child, paragraphs);
                 }

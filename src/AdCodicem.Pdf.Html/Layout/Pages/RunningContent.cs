@@ -25,8 +25,8 @@ internal sealed class RunningContent
     /// <summary>Where the lines that go on on the next page stopped: the next of their assignments, and the place in their text. One block at most has such lines.</summary>
     private (int Mark, int Start) _lines;
 
-    /// <summary>What is left to come to of the one thing that is cut across pages.</summary>
-    private Queue<Met> _cut = [];
+    /// <summary>What is left to come to of the one thing that is cut across pages, each with its place in the document: from the top down, for cells are side by side.</summary>
+    private Queue<(Met Met, int Place)> _cut = [];
 
     /// <summary>Reads a page.</summary>
     /// <param name="root">What of the document is on it; null where nothing is.</param>
@@ -115,7 +115,7 @@ internal sealed class RunningContent
     /// <summary>Gives what is assigned in a fragment, in the order of the document. It keeps its own stack: boxes are as deep as the limit has them.</summary>
     private IEnumerable<Met> MetIn(PlacedFragment root)
     {
-        var open = new Stack<(BoxFragment Box, LayoutUnit Top, int Next, bool WasFirst)>();
+        var open = new Stack<(Fragment Of, LayoutUnit Top, int Next, bool WasFirst)>();
         var (placed, top) = (root, root.Top);
 
         while (true)
@@ -143,17 +143,27 @@ internal sealed class RunningContent
 
                     break;
 
+                // The rows of a table, one cell after the other.
+                case BandFragment band:
+                    open.Push((band, top, 0, _isFirst));
+                    break;
+
                 case CutFragment cut:
                     if (cut.HasStart)
                     {
-                        _cut = new Queue<Met>(MetIn(new PlacedFragment(default, default, cut.Whole)));
+                        _cut = new Queue<(Met Met, int Place)>(MetIn(new PlacedFragment(default, default, cut.Whole)).Select(static (met, place) => (met, place)).OrderBy(static one => one.met.Top.Count));
                     }
 
-                    while (_cut.TryPeek(out var next) && (cut.HasEnd || next.Top < cut.From + cut.Height))
-                    {
-                        _cut.Dequeue();
+                    var shown = new List<(Met Met, int Place)>();
 
-                        yield return next with { Top = top + next.Top - cut.From };
+                    while (_cut.TryPeek(out var next) && (cut.HasEnd || next.Met.Top < cut.From + cut.Height))
+                    {
+                        shown.Add(_cut.Dequeue());
+                    }
+
+                    foreach (var (met, _) in shown.OrderBy(static one => one.Place))
+                    {
+                        yield return met with { Top = top + met.Top - cut.From };
                     }
 
                     _isFirst = false;
@@ -172,13 +182,13 @@ internal sealed class RunningContent
                     yield break;
                 }
 
-                if (around.Next < around.Box.Children.Count)
+                if (around.Next < around.Of.Children.Count)
                 {
-                    placed = around.Box.Children[around.Next];
+                    placed = around.Of.Children[around.Next];
                     open.Push(around with { Next = around.Next + 1 });
 
                     // The marker beside a list item comes before nothing that is in it.
-                    if (placed.Fragment is BoxFragment { Box: BlockBox marker } && marker == (around.Box.Box as BlockBox)?.Marker)
+                    if (placed.Fragment is BoxFragment { Box: BlockBox marker } && around.Of is BoxFragment { Box: BlockBox item } && marker == item.Marker)
                     {
                         continue;
                     }
@@ -187,13 +197,18 @@ internal sealed class RunningContent
                     break;
                 }
 
-                _isFirst = !BoxOpening.Applies(around.Box.Box) && around.WasFirst;
-
-                if (around.Box.HasEnd)
+                if (around.Of is not BoxFragment ended)
                 {
-                    foreach (var assignment in around.Box.Box.Ends)
+                    continue;
+                }
+
+                _isFirst = !BoxOpening.Applies(ended.Box) && around.WasFirst;
+
+                if (ended.HasEnd)
+                {
+                    foreach (var assignment in ended.Box.Ends)
                     {
-                        yield return new Met(assignment, _isFirst, around.Top + around.Box.Height);
+                        yield return new Met(assignment, _isFirst, around.Top + ended.Height);
                     }
                 }
             }

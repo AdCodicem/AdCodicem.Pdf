@@ -29,6 +29,16 @@ public class PaintOrderTests
     public void What_is_positioned_is_over_the_rest_by_its_level_then_as_the_document_has_it(string body, string expected) => PaintOrder.Of(body, Large).Should().Be(expected);
 
     [Theory]
+    [InlineData($"<table><tr><td id=a style='{Over}'>a<td id=b>b</table><div id=c></div>", "b c a")]
+    [InlineData($"<table><tr style='{Over}'><td id=a>a<td id=b>b<tr><td id=c>c</table>", "c a b")]
+    [InlineData($"<table style='{Over}' id=a><tr><td id=b>b</table><div id=c></div>", "c a b")]
+    [InlineData("<table id=a><tr><td id=b><div id=c style='float: left'><p id=e></p></div><td id=d><p id=f></p></table>", "a b d f c e")]
+    [InlineData($"<table id=a><tr><td id=b><div id=c style='{Out}'></div><td id=d></table>", "a b d c")]
+    [InlineData($"<table id=a><tr><td id=b style='{Over}; z-index: 1'><div id=c style='{Out}; z-index: -1'></div><td id=d style='{Over}'></table>", "a d b c")]
+    [InlineData($"<table id=a style='{Over}; z-index: 0'><tr><td id=b><div id=c style='{Out}; z-index: -1'></div></table>", "a c b")]
+    public void The_cells_of_a_table_are_drawn_as_blocks_are(string body, string expected) => PaintOrder.Of(body, Large).Should().Be(expected);
+
+    [Theory]
     [InlineData($"<div id=a style='{Over}; z-index: 0'><p id=b style='{Over}; z-index: 9'></p></div><div id=c style='{Over}; z-index: 1'></div>", "a b c")]
     [InlineData($"<div id=a style='{Over}'><p id=b style='{Over}; z-index: 9'></p></div><div id=c style='{Over}; z-index: 1'></div>", "a c b")]
     [InlineData($"<div id=a style='{Over}'><p id=b style='{Over}; z-index: -1'></p></div>", "b a")]

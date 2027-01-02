@@ -790,6 +790,7 @@
               "limit.nodes",
               "limit.box-depth",
               "limit.pages",
+              "limit.table-columns",
               "limit.custom-property-expansion",
               "limit.resource-count",
               "limit.resource-length",

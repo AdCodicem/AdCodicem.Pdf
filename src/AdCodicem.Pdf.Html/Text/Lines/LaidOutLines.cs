@@ -54,9 +54,15 @@ internal sealed class LaidOutLines(LineText text, ContainingBlock around, BlockL
     /// <summary>Gives where the letters of the last line of a box stand, from its top; null where it has no line.</summary>
     private static LayoutUnit? LastBaselineOf(Fragment fragment)
     {
+        if (IsTable(fragment))
+        {
+            // A table stands on its first row.
+            return fragment.FirstLine?.Baseline;
+        }
+
         var top = LayoutUnit.Zero;
 
-        while (fragment.FirstLine is not null)
+        while (HasLine(fragment))
         {
             if (fragment is LineFragment { FirstLine: { } line })
             {
@@ -65,7 +71,7 @@ internal sealed class LaidOutLines(LineText text, ContainingBlock around, BlockL
 
             var index = fragment.Children.Count - 1;
 
-            while (index >= 0 && fragment.Children[index].Fragment.FirstLine is null)
+            while (index >= 0 && !HasLine(fragment.Children[index].Fragment))
             {
                 index--;
             }
@@ -80,4 +86,9 @@ internal sealed class LaidOutLines(LineText text, ContainingBlock around, BlockL
 
         return null;
     }
+
+    /// <summary>Gives whether a box may have a last line for what it is in. A table has none, as in browsers.</summary>
+    private static bool HasLine(Fragment fragment) => fragment.FirstLine is not null && !IsTable(fragment);
+
+    private static bool IsTable(Fragment fragment) => fragment is BoxFragment { Box: BlockBox { Kind: BlockKind.Table } };
 }

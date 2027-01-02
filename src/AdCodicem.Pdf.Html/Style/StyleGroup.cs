@@ -26,6 +26,21 @@ internal sealed class StyleGroup : IEquatable<StyleGroup>
     /// <returns>The value.</returns>
     internal StyleValue this[int slot] => _values[slot];
 
+    /// <summary>Gives a group with other values.</summary>
+    /// <param name="values">The values, each of a longhand of the group.</param>
+    /// <returns>The group.</returns>
+    internal StyleGroup With(ReadOnlySpan<(PropertyId Property, StyleValue Value)> values)
+    {
+        var all = (StyleValue[])_values.Clone();
+
+        foreach (var (property, value) in values)
+        {
+            all[PropertyTable.GetLonghand(property).Slot] = value;
+        }
+
+        return new StyleGroup(all);
+    }
+
     /// <summary>Gives a value that is a keyword.</summary>
     /// <param name="slot">The place of its property in the group.</param>
     /// <returns>The keyword.</returns>

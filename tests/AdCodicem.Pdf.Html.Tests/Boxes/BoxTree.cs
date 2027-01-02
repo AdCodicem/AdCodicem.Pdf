@@ -19,8 +19,13 @@ internal static class BoxTree
     {
         BlockChildren children => $"[{string.Join(' ', children.Select(Write))}]",
         InlineContent lines => $"[{Write(lines)}]",
+        TableGrid grid => string.Concat(grid.Groups.Select(group => $"({string.Join(' ', grid.Rows.Skip(group.Start).Take(group.Count).Select(Write))})")),
+        TableBand => "",
         null => "?",
     };
+
+    /// <summary>Writes a row as its cells, each after its column and what it takes: <c>{0+2x3 td["text"]}</c>.</summary>
+    private static string Write(TableRow row) => $"{{{string.Join(' ', row.Cells.Select(cell => $"{cell.Column}{(cell.Columns * cell.Rows == 1 ? "" : $"+{cell.Columns}x{cell.Rows}")} {Write(cell.Box)[1..]}"))}}}";
 
     internal static string Write(InlineContent content)
     {

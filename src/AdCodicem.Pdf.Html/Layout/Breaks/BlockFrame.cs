@@ -116,7 +116,7 @@ internal sealed class BlockFrame
         _page = BoxOpening.NameOf(box) ?? parent?._page ?? string.Empty;
         Last = (from?.Place as NoMore)?.Last;
         Marker = from?.Marker;
-        Children = from is null ? page is not null && box is BlockBox { Content: BlockChildren children } ? new ChildReader(children) : null : from.Children;
+        Children = from is null ? page is not null && box is BlockBox { Blocks: { } children } ? new ChildReader(children) : null : from.Children;
     }
 
     /// <summary>Gets the block.</summary>
@@ -145,6 +145,9 @@ internal sealed class BlockFrame
 
     /// <summary>Gets the size that what contains it gives it, where it is absolutely positioned; null where it is not, or takes that of its own.</summary>
     internal AbsoluteSize? Given { get; init; }
+
+    /// <summary>Gets whether it is the cell of a table: how high it is, which the boxes it contains are placed by, its row has yet to say.</summary>
+    internal bool IsCell { get; init; }
 
     /// <summary>Gets whether it is the root of the document.</summary>
     internal bool IsDocument { get; init; }
@@ -214,8 +217,9 @@ internal sealed class BlockFrame
     /// <param name="margins">Its margins, where floats take from the block around; null where they take nothing.</param>
     /// <param name="given">The size that what contains it gives it; null where it takes its own.</param>
     /// <param name="isDocument">Whether it is the root of the document.</param>
-    internal static BlockFrame Alone(Box box, BoxEdges? margins = null, AbsoluteSize? given = null, bool isDocument = false) =>
-        new(box, page: null, parent: null, default, index: 0, from: null, default, default, isCut: false, LayoutUnit.Max) { Margins = margins, Given = given, IsDocument = isDocument };
+    /// <param name="isCell">Whether it is the cell of a table.</param>
+    internal static BlockFrame Alone(Box box, BoxEdges? margins = null, AbsoluteSize? given = null, bool isDocument = false, bool isCell = false) =>
+        new(box, page: null, parent: null, default, index: 0, from: null, default, default, isCut: false, LayoutUnit.Max) { Margins = margins, Given = given, IsDocument = isDocument, IsCell = isCell };
 
     /// <summary>Starts the root of a document on a page, or goes on with it.</summary>
     /// <param name="box">The root.</param>
@@ -660,7 +664,8 @@ internal sealed class BlockFrame
         var (border, padding) = EdgesOf(height, height);
 
         // No marker around stands on a line that is cut away.
-        var line = Box is BlockBox { IsClipped: true } && flow.FirstLine is { Baseline: var baseline } && baseline > height ? null : flow.FirstLine;
+        var line = Box is BlockBox { Kind: BlockKind.Table } ? LineOfRows(flow) : flow.FirstLine;
+        line = Box is BlockBox { IsClipped: true } && line is { Baseline: var baseline } && baseline > height ? null : line;
 
         var isPassedThrough = _from is null && flow.IsOpen && height == LayoutUnit.Zero;
         var fragment = Hold(flow, layout, _clonedTop + height, border, padding, line, int.MaxValue, isOver: true);
@@ -682,6 +687,20 @@ internal sealed class BlockFrame
             Down = _down,
             ClearedTop = ClearedTopWith(flow.Before, TopOf(flow.Before)),
         };
+    }
+
+    /// <summary>Gives the first line of a table: what is beside it stands on that of its rows, and not on a caption.</summary>
+    private static FirstLine? LineOfRows(in BlockFlow flow)
+    {
+        foreach (var child in flow.Children)
+        {
+            if (child.Fragment is BoxFragment { Box: BlockBox { Content: TableGrid } })
+            {
+                return child.Fragment.FirstLine?.Down(child.Top);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Ends the block where the page does, and all those around it.</summary>
@@ -951,15 +970,16 @@ internal sealed class BlockFrame
         {
             var all = (_absolutes ?? []).TakeWhile(one => one.Met.Order < met).Select(one => one.Box.Moved(LayoutUnit.Zero - Left, LayoutUnit.Zero - TopOf(flow.Before))).ToList();
 
-            if (IsPositioned || IsDocument)
+            if (!IsCell && (IsPositioned || IsDocument))
             {
                 // The page contains those that nothing in it does.
-                var (left, top) = IsPositioned ? (border.Left, border.Top) : (LayoutUnit.Zero - Left, LayoutUnit.Zero - TopOf(flow.Before));
+                var (rim, start) = RimOf(flow, border, isOver);
+                var (left, top) = IsPositioned ? (rim.Left, rim.Top) : (LayoutUnit.Zero - Left, LayoutUnit.Zero - TopOf(flow.Before));
 
                 // How much of it, under its border, the pages before have.
-                var done = IsPositioned && _from is { Done: var above } ? above - _sizing.Border.Top + border.Top : LayoutUnit.Zero;
+                var done = IsPositioned && _from is { Done: var above } ? above - start + rim.Top : LayoutUnit.Zero;
                 var within = IsPositioned
-                    ? new ContainingBlock(_width - border.Across, _given is { } given ? given - _sizing.Border.Down : done + height - border.Down, Box.Style.IsRightToLeft)
+                    ? new ContainingBlock(_width - rim.Across, _given is { } given ? given - _sizing.Border.Down : done + height - rim.Down, Box.Style.IsRightToLeft)
                     : Around with { Height = Around.Height ?? height };
 
                 // What goes out of a block that is cut there shows on no page.
@@ -985,6 +1005,34 @@ internal sealed class BlockFrame
         return new BoxFragment(Box, _width, height, border, padding, flow.Children, line, flow.Asides, hasStart: _from is null, hasEnd: isOver) { Unplaced = unplaced };
     }
 
+    /// <summary>Gives what is between the edge of the block and where the absolutely positioned boxes it contains are placed from: its border, that of its rows for a table, or, for rows, what is between their cells and those around; and what it is above on the page it starts on.</summary>
+    private (BoxEdges Rim, LayoutUnit Start) RimOf(in BlockFlow flow, in BoxEdges border, bool isOver)
+    {
+        if (Box is BlockBox { Kind: BlockKind.Table })
+        {
+            // As in browsers, whether or not it has captions.
+            foreach (var child in flow.Children)
+            {
+                if (child.Fragment is BoxFragment { Box: BlockBox { Content: TableGrid } } rows)
+                {
+                    return (rows.Border, LayoutUnit.Of(rows.BoxStyle.Border.BorderTopWidth));
+                }
+            }
+
+            return (border, LayoutUnit.Zero);
+        }
+
+        var (first, last) = Box is BlockBox { Content: TableBand own }
+            ? (own, own)
+            : (BandOf((Box as BlockBox)?.Blocks?.FirstInFlow), BandOf(flow.Children is [.., { Fragment: BoxFragment { Box: var under } }] ? under : null));
+
+        return first is not { Grid.Spacing: var spacing }
+            ? (border, _sizing.Border.Top)
+            : (new BoxEdges(_from is null ? spacing.Down : LayoutUnit.Zero, spacing.Across, isOver && last?.End == first.Grid.Rows.Count ? spacing.Down : LayoutUnit.Zero, spacing.Across), spacing.Down);
+
+        static TableBand? BandOf(Box? box) => box is BlockBox { Content: TableBand band } ? band : null;
+    }
+
     /// <summary>Gives whether a box is placed from the end of the block, and that one is not known: it is on a page to come.</summary>
     private bool IsLeftToEnd(AbsoluteBox box, bool isOver) =>
         !isOver && IsPositioned && _given is null && box.Box.Style.Box is { Top: KeywordValue, Bottom: not KeywordValue };
@@ -994,7 +1042,7 @@ internal sealed class BlockFrame
 
     private bool IsPositioned => Box.Style.Box.Position is not KeywordValue { Keyword: Keyword.Static };
 
-    private bool IsInFlow => Box is BlockBox { Kind: not BlockKind.Root };
+    private bool IsInFlow => Box is BlockBox { Kind: not (BlockKind.Root or BlockKind.Table) };
 
     private BoxEnding Ending =>
         new(
@@ -1004,7 +1052,8 @@ internal sealed class BlockFrame
     private static ContentPlace StartOf(BlockBox block) => block.Content switch
     {
         InlineContent => new NextLine(default, Floats: 0, Absolutes: 0),
-        BlockChildren => new NextChild(0),
+        BlockChildren or TableGrid => new NextChild(0),
+        TableBand => throw new InvalidOperationException("Rows are put on a page whole."),
         null => throw new InvalidOperationException("A block holds something, were it no block."),
     };
 

@@ -121,13 +121,13 @@ public sealed class PageFramesTests
     {
         using var bench = new LineBench();
         var body = """
-            <div style="position: running(h)">no <b data-before="content: counter(page) '-' counter(page, lower-roman)"></b> of<ul><li data-marker="content: counter(page) '. '">x <i style="display: inline-block">y <b data-before="content: counter(page)"></b></i> z</ul></div>
+            <div style="position: running(h)">no <b data-before="content: counter(page) '-' counter(page, lower-roman)"></b> of<ul><li data-marker="content: counter(page) '. '">x <i style="display: inline-block">y <b data-before="content: counter(page)"></b></i> z</ul><table><tr><td rowspan=2>t <b data-before="content: counter(page)"></b><td>u<tr><td>v</table></div>
             <div style="break-after: page">x</div><div>x</div>
             """;
 
         var pages = FramesOf("@top-left { content: element(h) }", body, bench.Lines);
 
         pages.Select(page => LineBench.TextsOf(page.Over.Single().Placed)).Should().BeEquivalentTo(
-            new string[][] { ["no 1-i of", "1. ", "x # z", "y 1"], ["no 2-ii of", "2. ", "x # z", "y 2"] }, options => options.WithStrictOrdering());
+            new string[][] { ["no 1-i of", "1. ", "x # z", "y 1", "t 1", "u", "v"], ["no 2-ii of", "2. ", "x # z", "y 2", "t 2", "u", "v"] }, options => options.WithStrictOrdering());
     }
 }

@@ -47,7 +47,7 @@ public class BoxBuilderTests
     [InlineData("overflow: hidden", BlockKind.Root)]
     [InlineData("overflow: auto clip", BlockKind.Root)]
     [InlineData("display: flow-root", BlockKind.Root)]
-    [InlineData("display: table", BlockKind.Root)]
+    [InlineData("display: table", BlockKind.Table)]
     [InlineData("display: flex", BlockKind.Root)]
     [InlineData("display: grid", BlockKind.Root)]
     [InlineData("float: left", BlockKind.Root)]

@@ -33,6 +33,9 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
     /// <summary>What the fragments under way are cut to. It is written before the first thing drawn in it, and not where nothing is.</summary>
     private readonly List<Area> _clips = [];
 
+    /// <summary>The boxes of the rows of tables that are drawn already, under what is under the rest of these.</summary>
+    private readonly HashSet<BoxFragment> _under = new(ReferenceEqualityComparer.Instance);
+
     private int _clipsWritten;
 
     private int _drawn;
@@ -57,6 +60,9 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
         /// <summary>The floats.</summary>
         Floats,
+
+        /// <summary>The borders that the cells of a table share, over those of blocks.</summary>
+        Borders,
 
         /// <summary>What is in lines.</summary>
         Lines,
@@ -193,7 +199,10 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
                     break;
 
                 case BoxFragment box when step.Layer == Layer.Blocks:
-                    PaintBox(box.Box.Style, box, box.Border, box.Padding, x, y, hasBackground: box.Box != backdrop);
+                    if (!_under.Contains(box))
+                    {
+                        PaintBox(box.Box.Style, box, box.Border, box.Padding, x, y, hasBackground: box.Box != backdrop);
+                    }
 
                     // A block whose lines are all it holds has nothing more in this layer.
                     if (box.Children is [.., { Fragment: not LineFragment }])
@@ -207,6 +216,20 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
                 case BoxFragment box:
                     Clip(box, x, y);
                     PushChildren(step, box, x, y);
+                    break;
+
+                case BandFragment band when step.Layer == Layer.Borders:
+                    FillAll(band.Borders, x, y, step.Shown);
+                    break;
+
+                case BandFragment band:
+                    if (step.Layer == Layer.Blocks)
+                    {
+                        FillAll(band.Backgrounds, x, y, step.Shown);
+                        _steps.Push(step with { Layer = Layer.Borders });
+                    }
+
+                    PushChildren(step, band, x, y);
                     break;
 
                 case CutFragment area:
@@ -302,6 +325,20 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         _steps.Push(new Step(placed, x, y, shown, Layer.Floats));
         _steps.Push(new Step(placed, x, y, shown, Layer.Inside));
         PushUnder(above, index);
+
+        // What is seen of a table is the box of its rows: it is under these too.
+        if (placed.Fragment is BoxFragment { Box: BlockBox { Kind: BlockKind.Table } } table)
+        {
+            foreach (var child in table.Children)
+            {
+                if (child.Fragment is BoxFragment { Box: BlockBox { Content: TableGrid } } rows)
+                {
+                    _under.Add(rows);
+                    _steps.Push(new Step(child, x + placed.Left, y + placed.Top, shown, Layer.Own));
+                }
+            }
+        }
+
         _steps.Push(new Step(placed, x, y, shown, Layer.Own));
     }
 
@@ -593,6 +630,21 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         {
             Trace(area);
             _content.Fill();
+        }
+    }
+
+    private void FillAll(IReadOnlyList<ColoredArea> areas, LayoutUnit x, LayoutUnit y, (LayoutUnit Top, LayoutUnit Bottom) shown)
+    {
+        foreach (var area in areas)
+        {
+            Check();
+            var (top, bottom) = (y + area.Top, y + area.Top + area.Height);
+
+            // Rows cut over many pages have theirs on each: only what is seen of them is written.
+            if (top < shown.Bottom && bottom > shown.Top)
+            {
+                Fill(area.Color, new Area(x + area.Left, top, x + area.Left + area.Width, bottom));
+            }
         }
     }
 

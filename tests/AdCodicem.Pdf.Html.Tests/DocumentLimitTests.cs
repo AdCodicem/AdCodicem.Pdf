@@ -520,8 +520,7 @@ public class DocumentLimitTests
 
     private static PdfRenderFinding Reported(Rendered rendered, PdfDiagnosticCode code, string message)
     {
-        // A table says that it is laid out as plain blocks, which is no limit.
-        var finding = rendered.Result.Report.Findings.Should().ContainSingle(finding => finding.Code != PdfDiagnosticCode.LayoutModeUnsupported).Subject;
+        var finding = rendered.Result.Report.Findings.Should().ContainSingle().Subject;
         finding.Code.Should().Be(code);
         finding.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
         finding.Message.Should().Match(message);

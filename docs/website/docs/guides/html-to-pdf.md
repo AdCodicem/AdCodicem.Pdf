@@ -7,8 +7,8 @@ description: Turn an HTML text, file or stream into a PDF, render a long documen
 
 :::warning In progress
 
-The engine is being built, and its previews follow it. Today it lays out a document as **blocks and lines**, on the pages its `@page` rules ask for: margins, borders, background colors, lists, counters, generated
-text, and the text itself with what stylesheets say of it, floats, and positioned elements, the fixed ones on every page. Tables, flexible boxes, grids and columns are laid out as blocks, one under the other, and
+The engine is being built, and its previews follow it. Today it lays out a document as **blocks, lines and tables**, on the pages its `@page` rules ask for: margins, borders, background colors, lists, counters, generated
+text, and the text itself with what stylesheets say of it, floats, and positioned elements, the fixed ones on every page. Flexible boxes, grids and columns are laid out as blocks, one under the other, and
 [reported](../reference/diagnostics.md#codes-the-pagination-reports). [Headers and footers](page-headers-and-footers.md) are drawn in the margins. Images and links are **not drawn yet**.
 The [roadmap](/project/roadmap) says what comes when, and [CSS support](../reference/css-support.md) what of CSS is read and what is applied.
 

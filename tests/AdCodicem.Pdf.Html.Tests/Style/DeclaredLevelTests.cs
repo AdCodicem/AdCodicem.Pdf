@@ -23,6 +23,7 @@ public class DeclaredLevelTests
         .box { border-style: solid; background-color: lime; outline-style: solid; text-decoration-line: underline; background-image: linear-gradient(red, blue); background-size: 20px 20px;
           transform: rotate(9deg); overflow: hidden; width: 90px; height: 90px }
         .flex { display: flex; flex-wrap: wrap; height: 200px } .grid { display: grid; grid-template-columns: 50px 50px; height: 200px }
+        table { border: 2px solid red } td { border: 3px solid } .fixed { width: 200px }
         .near { position: relative } .far { position: absolute } .float { float: left } .columns { columns: 2; column-rule-style: solid }
         .box::before { content: counter(zeta) } .chapter { page: chapter; break-before: right; padding: 10px; background-color: lime } .verso { break-before: left } .aside { page: aside } .line { font-size: 1lh }
           .narrow { width: 50px } .cut { hyphens: auto } .solo { font-family: Solo } .small { font-variant-caps: small-caps } .above { font-variant-position: super } .even { text-align: justify } .turned { direction: rtl; unicode-bidi: bidi-override } .listed { list-style-type: c }
@@ -33,6 +34,7 @@ public class DeclaredLevelTests
         <p class=solo>office 1/2 1,234 <b>Bold</b> <i>Slant</i></p><p><span class=small>Small</span> <span class=above>2</span></p><div class=line>Line</div><div class=box>{{Words(5)}}</div><div class=flex><span>One</span><span>Two</span></div><div class=flex><span>One</span><span>{{Words(12)}}</span></div><div class=grid><span>One</span><span>Two</span><span>Three</span></div>
         <div class=float>Aside</div><div class=near>Near<span class=far>Far</span><span class=far>Over</span></div><div class=aside>Note</div><div class=columns>{{Words(60)}}<h2>Across</h2>{{Words(20)}}</div>
         <table><caption>Caption</caption><tr><td>A</td><td></td></tr><tr><td>{{Words(5)}}</td><td>B</td></tr></table>
+        <table class=fixed><tr><td></td><td>{{Words(5)}}</td></tr><tr><td>A</td></tr></table>
         <img width=20 height=10 src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4'/%3E%3C/svg%3E">
         <svg width=50 height=50><defs><marker id=m><circle r=2 /></marker></defs><path d="M0 0L9 9L20 0" stroke="red" /><text x=5 y=20>Text</text></svg>
         <div>{{Words(200)}}</div><div class=chapter>{{Words(400)}}</div><div class=verso>One</div><div class=verso>After a blank page</div></body></html>
