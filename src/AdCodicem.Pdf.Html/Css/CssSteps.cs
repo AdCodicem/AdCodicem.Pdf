@@ -19,6 +19,9 @@ internal sealed class CssSteps(int most, ICssReport report)
     private const string Reached =
         "Matching the selectors and styling the elements took more steps than PdfRenderLimits.MaxSelectorMatchingSteps allows; from this one on, selectors with a combinator or with others in them match nothing, and none does once as many more were taken.";
 
+    private const string Approximated =
+        "The selector asks for what is in the sections before or after the one it is matched in, each of which is read alone: it was answered as if that one were the whole of the body.";
+
     private readonly long _least = -(long)most * Step;
     private long _units = most == int.MaxValue ? long.MaxValue : (long)most * Step;
     private bool _isReported;
@@ -31,6 +34,13 @@ internal sealed class CssSteps(int most, ICssReport report)
 
     /// <summary>Gets whether nothing matches any more: the steps were all taken, and as many again.</summary>
     internal bool IsSpent => _units < _least;
+
+    /// <summary>Reports that a selector was answered by what is in a section of the document alone.</summary>
+    /// <param name="source">Its stylesheet.</param>
+    /// <param name="line">The line.</param>
+    /// <param name="column">The column.</param>
+    internal void ReportApproximated(CssSource source, int line, int column) =>
+        report.Report(PdfDiagnosticSeverity.Warning, PdfDiagnosticCode.CssStreamedSelectorApproximated, Approximated, source, line, column);
 
     /// <summary>Counts what is asked of other elements, and gives whether there was as much left.</summary>
     /// <param name="units">What it costs.</param>

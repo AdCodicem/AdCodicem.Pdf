@@ -1456,6 +1456,14 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode CssSelectorUnsupported = Known(PdfDiagnosticCodes.CssSelectorUnsupported);
 
     /// <summary>
+    /// A selector asked for what is in other sections of a document given in sections — <c>:last-child</c> or <c>h1 + p</c> of what is right in the body,
+    /// <c>body:has(table)</c> —, each of which is read alone: it was answered as if the section were the whole of the body. Warning.
+    /// </summary>
+    /// <remarks>An element around what a section has makes its own places known, and a document given whole is answered as a browser does.</remarks>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode CssStreamedSelectorApproximated = Known(PdfDiagnosticCodes.CssStreamedSelectorApproximated);
+
+    /// <summary>
     /// Matching the selectors of a document and styling its elements took more steps than the guard allows, <see cref="Html.PdfRenderLimits.MaxSelectorMatchingSteps"/>,
     /// which the message names and which says what does not match from there on: some rules do not apply to the elements left, or no <c>@page</c>
     /// rule to the pages left. Warning, once for a document, or for each section of one; once more where it is reached for its pages too.

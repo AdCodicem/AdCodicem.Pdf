@@ -19,6 +19,11 @@ internal readonly record struct CssNth(int Step, int Offset)
         return Step == 0 ? distance == 0 : distance % Step == 0 && distance / Step >= 0;
     }
 
+    /// <summary>Gives whether a place from one on is among them.</summary>
+    /// <param name="place">The place.</param>
+    /// <returns>Whether one is.</returns>
+    internal bool HasSomeFrom(int place) => Step > 0 || Offset >= place;
+
     /// <summary>
     /// Reads one, white space before it included, and leaves what follows it, white space after it being part of it only before its B. An
     /// integer past 32 bits is the nearest one.

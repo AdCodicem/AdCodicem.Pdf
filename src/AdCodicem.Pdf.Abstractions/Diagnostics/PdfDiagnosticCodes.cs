@@ -123,6 +123,7 @@ internal static class PdfDiagnosticCodes
     internal const string HtmlScriptIgnored = "html.script-ignored";
     internal const string CssSyntaxError = "css.syntax-error";
     internal const string CssSelectorUnsupported = "css.selector-unsupported";
+    internal const string CssStreamedSelectorApproximated = "css.streamed-selector-approximated";
     internal const string LimitSelectorCost = "limit.selector-cost";
     internal const string LimitShapingCost = "limit.shaping-cost";
     internal const string CssPropertyUnsupported = "css.property-unsupported";

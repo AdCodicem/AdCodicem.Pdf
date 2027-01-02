@@ -1,3 +1,5 @@
+using AdCodicem.Pdf.IO;
+
 namespace AdCodicem.Pdf.Html.Css;
 
 /// <summary>
@@ -38,6 +40,12 @@ internal sealed class CssSelectorMatcher
     private bool _isInHas;
     private int _asked = -1;
 
+    /// <summary>Whether what other sections have would have been looked at, were it there, for the selector asked about.</summary>
+    private bool _isApproximated;
+
+    /// <summary>The selectors it was reported of.</summary>
+    private HashSet<int>? _approximated;
+
     /// <summary>Makes a matcher for a document and the selectors of its stylesheets, all parsed.</summary>
     /// <param name="tree">The document.</param>
     /// <param name="selectors">The selectors.</param>
@@ -73,10 +81,16 @@ internal sealed class CssSelectorMatcher
     /// <returns>Whether it does.</returns>
     internal bool Matches(int selector, int element)
     {
-        _asked = selector;
+        (_asked, _isApproximated) = (selector, false);
         var matches = _steps.TrySpendOwn(Trial) && Matches(_selectors[selector], element, anchor: -1);
 
         TryReport();
+
+        if (_isApproximated && (_approximated ??= new HashSet<int>(SeededComparer.Instance)).Add(selector))
+        {
+            var (source, line, column) = _selectors[selector].Position;
+            _steps.ReportApproximated(source, line, column);
+        }
 
         return matches;
     }
@@ -138,7 +152,7 @@ internal sealed class CssSelectorMatcher
         {
             var combinator = compounds[index].Combinator;
             var isUp = combinator is CssCombinator.Descendant or CssCombinator.Child;
-            element = isUp ? _tree[element].Parent : _tree[element].Previous;
+            element = isUp ? _tree[element].Parent : PreviousOf(element);
             index--;
 
             if (isUp)
@@ -176,7 +190,7 @@ internal sealed class CssSelectorMatcher
                 // A sibling with no more before it fails all that is left of the last ancestor, as does an ancestor for the whole.
                 if (siblingIndex != NoChoice && !(isOutside && siblingIndex == index))
                 {
-                    sibling = _tree[sibling].Previous;
+                    sibling = PreviousOf(sibling);
                     (index, element) = (siblingIndex, sibling);
                 }
                 else if (ancestorIndex != NoChoice && !(isOutside && ancestorIndex == index))
@@ -224,11 +238,11 @@ internal sealed class CssSelectorMatcher
         CssSimpleKind.Class => _tree.ClassesOf(element).BinarySearch(NameIn(simple)) >= 0,
         CssSimpleKind.Attribute => MatchesAttribute(simple, element),
         CssSimpleKind.Root => element.Parent < 0,
-        CssSimpleKind.Empty => !element.HasContent,
-        CssSimpleKind.NthChild => simple.ListCount == 0 ? simple.Nth.Includes(element.Place) : HasPlaceAmong(simple, index),
-        CssSimpleKind.NthLastChild => simple.ListCount == 0 ? simple.Nth.Includes(SiblingCountOf(element) - element.Place + 1) : HasPlaceAmong(simple, index),
-        CssSimpleKind.NthOfType => simple.Nth.Includes(_tree.TypePlaceOf(index, fromEnd: false)),
-        CssSimpleKind.NthLastOfType => simple.Nth.Includes(_tree.TypePlaceOf(index, fromEnd: true)),
+        CssSimpleKind.Empty => IsEmpty(element, index),
+        CssSimpleKind.NthChild => HasPlace(simple, element, index),
+        CssSimpleKind.NthLastChild => HasPlace(simple, element, index),
+        CssSimpleKind.NthOfType => HasPlace(simple, element, index),
+        CssSimpleKind.NthLastOfType => HasPlace(simple, element, index),
         CssSimpleKind.Is => MatchesAny(simple, index),
         CssSimpleKind.Not => !MatchesAny(simple, index) && _steps.HasSome,
         CssSimpleKind.Has => Has(simple, index),
@@ -240,6 +254,51 @@ internal sealed class CssSelectorMatcher
 
     /// <summary>Gives the name of an id or a class as the document compares it.</summary>
     private int NameIn(in CssSimpleSelector simple) => _tree.IsQuirky ? simple.LowercaseName : simple.Name;
+
+    /// <summary>Gives whether an element has nothing in it, and notes where it is the body, which has what the other sections have.</summary>
+    private bool IsEmpty(in CssElement element, int index)
+    {
+        _isApproximated |= !element.HasContent && index == _tree.SharedBody;
+
+        return !element.HasContent;
+    }
+
+    /// <summary>Gives whether an element has a place among its siblings, and notes where those of other sections would have given another answer.</summary>
+    private bool HasPlace(in CssSimpleSelector simple, in CssElement element, int index)
+    {
+        var fromEnd = simple.Kind is CssSimpleKind.NthLastChild or CssSimpleKind.NthLastOfType;
+        var place = simple.Kind is CssSimpleKind.NthOfType or CssSimpleKind.NthLastOfType ? _tree.TypePlaceOf(index, fromEnd)
+            : simple.ListCount > 0 ? PlaceAmong(simple, index)
+            : fromEnd ? SiblingCountOf(element) - element.Place + 1
+            : element.Place;
+
+        if (place <= 0)
+        {
+            return false;
+        }
+
+        var isIncluded = simple.Nth.Includes(place);
+
+        // Its place is at least the one it has here, and may be any after it.
+        if (IsInSharedBody(element) && (fromEnd || _tree.IsFollowing))
+        {
+            _isApproximated |= isIncluded ? simple.Nth.Step != 1 : simple.Nth.HasSomeFrom(place);
+        }
+
+        return isIncluded;
+    }
+
+    /// <summary>Gives whether an element is right in a body that other sections have children of: the root is in none.</summary>
+    private bool IsInSharedBody(in CssElement element) => element.Parent >= 0 && element.Parent == _tree.SharedBody;
+
+    /// <summary>Gives the sibling before an element, or -1; notes where one may be in the section before.</summary>
+    private int PreviousOf(int element)
+    {
+        ref readonly var from = ref _tree[element];
+        _isApproximated |= from.Previous < 0 && _tree.IsFollowing && IsInSharedBody(from);
+
+        return from.Previous;
+    }
 
     private int SiblingCountOf(in CssElement element) => element.Parent < 0 ? 1 : _tree[element.Parent].ChildCount;
 
@@ -268,15 +327,15 @@ internal sealed class CssSelectorMatcher
     }
 
     /// <summary>
-    /// Gives whether an element has a place among those of its parent a list matches. Every one of them is given its place at the first
+    /// Gives the place of an element among those of its parent a list matches, which is less than 1 where it does not match it. Every one of them is given its place at the first
     /// question, or each would count those before it.
     /// </summary>
-    private bool HasPlaceAmong(in CssSimpleSelector simple, int index)
+    private int PlaceAmong(in CssSimpleSelector simple, int index)
     {
         // Those of a parent are only half counted where the steps ran out among them.
         if (!_steps.HasSome)
         {
-            return false;
+            return 0;
         }
 
         // A :has() in the list is not the same within another, nor then the places.
@@ -286,7 +345,7 @@ internal sealed class CssSelectorMatcher
         {
             if (!_steps.TrySpend((long)_tree.Count * Step))
             {
-                return false;
+                return 0;
             }
 
             places = kept = new int[_tree.Count];
@@ -306,7 +365,7 @@ internal sealed class CssSelectorMatcher
 
             if (!_steps.HasSome)
             {
-                return false;
+                return 0;
             }
 
             for (var sibling = parent < 0 ? index : parent + 1; fromEnd && sibling >= 0; sibling = _tree[sibling].Next)
@@ -315,7 +374,7 @@ internal sealed class CssSelectorMatcher
             }
         }
 
-        return places[index] > 0 && simple.Nth.Includes(places[index]);
+        return places[index];
     }
 
     private bool MatchesAttribute(in CssSimpleSelector simple, in CssElement element)
@@ -438,6 +497,13 @@ internal sealed class CssSelectorMatcher
             var found = Find(selector, seen, anchor);
             _isInHas = false;
             Remember(selector, seen, anchor, found);
+
+            // What is in the body, or after one of its children, may be in the sections after.
+            var compounds = _selectors.CompoundsOf(selector);
+            var isIn = compounds[0].Combinator is CssCombinator.Descendant or CssCombinator.Child;
+            var isNextHere = compounds is [{ Combinator: CssCombinator.NextSibling }] && _tree[anchor].Next >= 0;
+            var isBeforeBody = compounds.Length > 1 && _tree[anchor].Parent == 0 && anchor < _tree.SharedBody;
+            _isApproximated |= found < 0 && !isNextHere && (isIn ? _tree.IsAroundSharedBody(anchor) : isBeforeBody || IsInSharedBody(_tree[anchor]));
         }
 
         return seen[anchor] == Yes;

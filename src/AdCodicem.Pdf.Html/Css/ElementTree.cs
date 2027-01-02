@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.IO;
 using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
 
 namespace AdCodicem.Pdf.Html.Css;
 
@@ -46,6 +47,29 @@ internal sealed class ElementTree
 
     /// <summary>Gets how many elements there are.</summary>
     internal int Count { get; private set; }
+
+    /// <summary>Gets the body a part of a document given in sections is in, whose other children are not here; -1 where the document is given whole.</summary>
+    internal int SharedBody { get; private set; } = -1;
+
+    /// <summary>Gets whether children of the body are in the parts before this one.</summary>
+    internal bool IsFollowing { get; private set; }
+
+    /// <summary>Gives whether an element is that body, or the root it is in.</summary>
+    /// <param name="index">The element's index.</param>
+    internal bool IsAroundSharedBody(int index) => SharedBody >= 0 && (index == SharedBody || index == 0);
+
+    /// <summary>Says that the body has the children of other parts too.</summary>
+    /// <param name="isFollowing">Whether some are before.</param>
+    internal void ShareBody(bool isFollowing)
+    {
+        for (var index = 1; index < Count; index = _elements[index].End)
+        {
+            if (_elements[index].Source is IHtmlBodyElement)
+            {
+                (SharedBody, IsFollowing) = (index, isFollowing);
+            }
+        }
+    }
 
     /// <summary>Gets an element.</summary>
     /// <param name="index">Its index.</param>
