@@ -77,6 +77,8 @@ internal sealed class DocumentReader
         {
             // Scripts are not run, so the content of a noscript is the document's.
             IsScripting = false,
+
+            // Where an element is, for what is said of it: some 150 bytes each, a quarter of what the elements of a report take without.
             IsKeepingSourceReferences = true,
 
             // Its lines and its columns stop being right at 65,536: SourceLines has them of the index.

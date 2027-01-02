@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace AdCodicem.Pdf.Html.Style;
 
 /// <summary>The declarations of a rule or of a <c>style</c> attribute that count, in the order they are written, those that are <c>!important</c> apart.</summary>
@@ -29,10 +27,24 @@ internal sealed class DeclarationBlock
     /// <summary>Gives the last declaration of each property, in their order.</summary>
     private static StyleDeclaration[] Last(List<StyleDeclaration> declarations, bool isImportant)
     {
+        var count = 0;
+
+        foreach (var declaration in declarations)
+        {
+            count += declaration.IsImportant == isImportant ? 1 : 0;
+        }
+
+        if (count == 0)
+        {
+            return [];
+        }
+
+        // A stylesheet may have a million rules: each costs the array it keeps, and no more unless something is left out.
+        var kept = new StyleDeclaration[count];
+        var first = count;
         Span<bool> properties = stackalloc bool[PropertyTable.Count];
         properties.Clear();
         HashSet<CustomPropertyName>? names = null;
-        List<StyleDeclaration> kept = [];
         var hasAll = false;
 
         for (var index = declarations.Count - 1; index >= 0; index--)
@@ -44,7 +56,7 @@ internal sealed class DeclarationBlock
                 continue;
             }
 
-            var counts = declaration switch
+            var counts = count == 1 || declaration switch
             {
                 PropertyDeclaration { Property: var property } => !(hasAll && PropertyTable.IsInAll(property)) && !properties[(int)property],
                 AllDeclaration => !hasAll,
@@ -56,7 +68,7 @@ internal sealed class DeclarationBlock
                 continue;
             }
 
-            kept.Add(declaration);
+            kept[--first] = declaration;
 
             if (declaration is PropertyDeclaration { Property: var declared })
             {
@@ -66,8 +78,6 @@ internal sealed class DeclarationBlock
             hasAll |= declaration is AllDeclaration;
         }
 
-        CollectionsMarshal.AsSpan(kept).Reverse();
-
-        return [.. kept];
+        return first == 0 ? kept : kept[first..];
     }
 }

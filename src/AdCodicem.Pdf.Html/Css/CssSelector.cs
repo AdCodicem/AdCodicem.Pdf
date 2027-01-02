@@ -1,6 +1,7 @@
 namespace AdCodicem.Pdf.Html.Css;
 
 /// <summary>One selector of a list, its compounds from left to right.</summary>
+/// <remarks>Two characters of a stylesheet may make one, and it is the heaviest of what they make: it has the indexes of what others have, and no copy.</remarks>
 internal readonly struct CssSelector
 {
     /// <summary>Gets the index of its first compound.</summary>
@@ -28,11 +29,17 @@ internal readonly struct CssSelector
     internal required CssAncestors Marks { get; init; }
 
     /// <summary>
-    /// Gets the simple selector with a name that fewest elements have, of those an element must match: one of its last compound, or that of the only selector
-    /// of a list in it. It is one without a name where there is none.
+    /// Gets the index of the simple selector it is found by (<see cref="CssSelectors.KeyOf"/>), one of its last compound or that of the only selector of a list
+    /// in it, and -1 where there is none.
     /// </summary>
-    internal required CssSimpleSelector Key { get; init; }
+    internal required int Key { get; init; }
 
-    /// <summary>Gets where its text starts.</summary>
-    internal required (CssSource Source, int Line, int Column) Position { get; init; }
+    /// <summary>Gets the number of what its text was taken from (<see cref="CssSelectors.PositionOf"/>).</summary>
+    internal required int Source { get; init; }
+
+    /// <summary>Gets the line its text starts at, from 1.</summary>
+    internal required int Line { get; init; }
+
+    /// <summary>Gets the column its text starts at, from 1.</summary>
+    internal required int Column { get; init; }
 }

@@ -1,4 +1,3 @@
-using System.Buffers;
 using AdCodicem.Pdf.Html.Parsing;
 
 namespace AdCodicem.Pdf.Html.Css;
@@ -13,15 +12,14 @@ internal sealed class CssSyntaxTree : IDisposable
     private const int InitialCapacity = 64;
 
     private readonly SourceLines _lines;
-    private CssNode[] _nodes;
+    private readonly ChunkedList<CssNode> _nodes;
 
     /// <summary>Reads the tokens of a text, and starts a tree without an item.</summary>
     /// <param name="text">The text.</param>
     /// <param name="source">What the text was taken from.</param>
     internal CssSyntaxTree(string text, CssSource source)
     {
-        // A document may have a million stylesheets of a few characters.
-        _nodes = ArrayPool<CssNode>.Shared.Rent(Math.Clamp(text.Length, 1, InitialCapacity));
+        _nodes = ChunkedList<CssNode>.Pooled(Math.Min(text.Length, InitialCapacity));
         Tokens = CssTokenList.Read(text);
         Source = source;
         _lines = new SourceLines(() => Tokens.Text, SourceLines.CssEnds);
@@ -34,7 +32,7 @@ internal sealed class CssSyntaxTree : IDisposable
     internal CssSource Source { get; }
 
     /// <summary>Gets how many items there are, in blocks too.</summary>
-    internal int Count { get; private set; }
+    internal int Count => _nodes.Count;
 
     /// <summary>Gets the items that are in no block.</summary>
     internal CssNodeRange Roots => new(this, 0, Count);
@@ -42,7 +40,7 @@ internal sealed class CssSyntaxTree : IDisposable
     /// <summary>Gets an item.</summary>
     /// <param name="index">Its index.</param>
     /// <returns>The item.</returns>
-    internal ref readonly CssNode this[int index] => ref _nodes.AsSpan(0, Count)[index];
+    internal ref readonly CssNode this[int index] => ref _nodes[index];
 
     /// <summary>Gives the items of a rule's block, none where it has no block.</summary>
     /// <param name="index">The rule's index.</param>
@@ -77,20 +75,7 @@ internal sealed class CssSyntaxTree : IDisposable
     /// <summary>Adds an item after the last.</summary>
     /// <param name="node">The item.</param>
     /// <returns>Its index.</returns>
-    internal int Add(in CssNode node)
-    {
-        if (Count == _nodes.Length)
-        {
-            var larger = ArrayPool<CssNode>.Shared.Rent((int)Math.Min(2L * _nodes.Length, Array.MaxLength));
-            _nodes.AsSpan(0, Count).CopyTo(larger);
-            ArrayPool<CssNode>.Shared.Return(_nodes);
-            _nodes = larger;
-        }
-
-        _nodes[Count] = node;
-
-        return Count++;
-    }
+    internal int Add(in CssNode node) => _nodes.Add(node);
 
     /// <summary>Sets where the items of a rule's block end.</summary>
     /// <param name="index">The rule's index.</param>
@@ -100,13 +85,7 @@ internal sealed class CssSyntaxTree : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (_nodes.Length > 0)
-        {
-            ArrayPool<CssNode>.Shared.Return(_nodes);
-            _nodes = [];
-            Count = 0;
-        }
-
+        _nodes.Dispose();
         Tokens.Dispose();
     }
 }

@@ -23,6 +23,8 @@ internal sealed class TokenTemplate
     /// <summary>The value of a text without a variable, one for all the elements that have it.</summary>
     private readonly CustomPropertyValue? _literal;
 
+    private TokenTemplate(CustomPropertyValue literal) => (_text, _parts, _literal) = (string.Empty, [], literal);
+
     private TokenTemplate(string text, Part[] parts)
     {
         _text = text;
@@ -32,7 +34,7 @@ internal sealed class TokenTemplate
     }
 
     /// <summary>Gets how many texts and variables it has.</summary>
-    internal int PartCount => _parts.Length;
+    internal int PartCount => _literal is null ? _parts.Length : 1;
 
     /// <summary>Gets whether it has a variable.</summary>
     internal bool HasReference { get; }
@@ -63,7 +65,9 @@ internal sealed class TokenTemplate
     {
         value.PassWhiteSpace();
 
-        return value.IsEmpty ? new TokenTemplate(string.Empty, []) : new Builder(value.Tokens, value.Position, value.End).Read();
+        return value.IsEmpty ? new TokenTemplate(string.Empty, [])
+            : IsPlain(value.Tokens, value.Position, value.End) ? new TokenTemplate(LiteralOf(value.Tokens, value.Position, value.End))
+            : new Builder(value.Tokens, value.Position, value.End).Read();
     }
 
     /// <summary>Finds a variable that is not known yet, among those the text needs: those of a fallback that is not used are not (section 3.1).</summary>
@@ -160,6 +164,32 @@ internal sealed class TokenTemplate
 
         return new CustomPropertyValue(text.ToString(), weight);
     }
+
+    /// <summary>Gives whether a value is one or a few words, as most are, which are kept as they are: <see cref="Builder"/> reads the others.</summary>
+    private static bool IsPlain(CssTokenList tokens, int start, int end)
+    {
+        for (var index = start; index < end; index++)
+        {
+            ref readonly var token = ref tokens[index];
+
+            if (token.Kind is not (CssTokenKind.Ident or CssTokenKind.Number or CssTokenKind.Dimension or CssTokenKind.Percentage or CssTokenKind.Hash or CssTokenKind.WhiteSpace or CssTokenKind.Comma)
+                || (index == end - 1 && tokens.Text[token.End - 1] == '\\'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static CustomPropertyValue LiteralOf(CssTokenList tokens, int start, int end)
+    {
+        var text = tokens.Text[tokens[start].Start..tokens[end - 1].End];
+
+        return new CustomPropertyValue(text, WeightOf(end - start, text.Length));
+    }
+
+    private static int WeightOf(int tokens, int length) => tokens + (length / CharactersForToken);
 
     private static StringBuilder Join(StringBuilder text) => text.Length == 0 ? text : text.Append(Joint);
 
@@ -345,7 +375,7 @@ internal sealed class TokenTemplate
         {
             if (to > _start)
             {
-                _parts.Add(new Part(_text.Length, to - _start, _count + ((to - _start) / CharactersForToken)));
+                _parts.Add(new Part(_text.Length, to - _start, WeightOf(_count, to - _start)));
                 _text.Append(tokens.Text, _start, to - _start);
             }
 

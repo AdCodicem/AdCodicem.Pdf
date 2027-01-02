@@ -88,7 +88,7 @@ internal sealed class CssSelectorMatcher
 
         if (_isApproximated && (_approximated ??= new HashSet<int>(SeededComparer.Instance)).Add(selector))
         {
-            var (source, line, column) = _selectors[selector].Position;
+            var (source, line, column) = _selectors.PositionOf(_selectors[selector]);
             _steps.ReportApproximated(source, line, column);
         }
 
@@ -109,7 +109,7 @@ internal sealed class CssSelectorMatcher
             return false;
         }
 
-        var (source, line, column) = _selectors[_asked].Position;
+        var (source, line, column) = _selectors.PositionOf(_selectors[_asked]);
         _steps.Report(source, line, column);
 
         return true;

@@ -260,7 +260,9 @@ internal sealed class CssSelectorParser
                 Ancestors = ancestors,
                 Marks = marks,
                 Key = KeyOf(compounds[^1]),
-                Position = (_tree.Source, line, column),
+                Source = _selectors.NumberOf(_tree.Source),
+                Line = line,
+                Column = column,
             });
         }
 
@@ -349,27 +351,21 @@ internal sealed class CssSelectorParser
     /// <summary>Adds the simple selectors gathered as a compound, those that have selectors after those that cost less.</summary>
     private void AddCompound(CssCombinator combinator, int firstSimple)
     {
-        var simples = CollectionsMarshal.AsSpan(_simples)[firstSimple..];
-        var start = _selectors.SimpleCount;
+        var end = _simples.Count;
 
-        foreach (ref readonly var simple in simples)
+        foreach (var hasSelectors in (ReadOnlySpan<bool>)[false, true])
         {
-            if (!simple.HasSelectors)
+            for (var index = firstSimple; index < end; index++)
             {
-                _selectors.Add(simple);
+                if (_simples[index].HasSelectors == hasSelectors)
+                {
+                    _simples.Add(_simples[index]);
+                }
             }
         }
 
-        foreach (ref readonly var simple in simples)
-        {
-            if (simple.HasSelectors)
-            {
-                _selectors.Add(simple);
-            }
-        }
-
-        _compounds.Add(new CssCompoundSelector(combinator, start, simples.Length));
-        _simples.RemoveRange(firstSimple, simples.Length);
+        _compounds.Add(new CssCompoundSelector(combinator, _selectors.Add(CollectionsMarshal.AsSpan(_simples)[end..]), end - firstSimple));
+        _simples.RemoveRange(firstSimple, _simples.Count - firstSimple);
     }
 
     /// <summary>Gives the marks of the types, ids and classes the ancestors of the element matched must have, and those of what is in that element.</summary>
@@ -409,14 +405,24 @@ internal sealed class CssSelectorParser
         return marks;
     }
 
-    private CssSimpleSelector KeyOf(in CssCompoundSelector compound)
+    /// <summary>Gives the index of the simple selector with a name that fewest elements have, of those an element a compound matches must match, and -1 for none.</summary>
+    private int KeyOf(in CssCompoundSelector compound)
     {
-        var key = CssSimpleSelector.Never;
+        var (key, rarity) = (-1, 0);
+        var simples = _selectors.SimplesOf(compound);
 
-        foreach (ref readonly var simple in _selectors.SimplesOf(compound))
+        for (var index = 0; index < simples.Length; index++)
         {
-            var other = simple.Kind == CssSimpleKind.Is && simple.ListCount == 1 ? _selectors[_selectors.ListOf(simple)[0]].Key : simple;
-            key = other.Rarity > key.Rarity ? other : key;
+            ref readonly var simple = ref simples[index];
+            var (other, otherRarity) = (compound.Start + index, simple.Rarity);
+
+            if (simple.Kind == CssSimpleKind.Is && simple.ListCount == 1)
+            {
+                ref readonly var only = ref _selectors[_selectors.ListOf(simple)[0]];
+                (other, otherRarity) = (only.Key, _selectors.KeyOf(only).Rarity);
+            }
+
+            (key, rarity) = otherRarity > rarity ? (other, otherRarity) : (key, rarity);
         }
 
         return key;

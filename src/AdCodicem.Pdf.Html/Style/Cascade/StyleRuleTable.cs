@@ -86,9 +86,10 @@ internal sealed class StyleRuleTable
         var table = new StyleRuleTable(selectors, isQuirky, sheets.Styles.Count);
         List<StyleDeclaration> declarations = [];
 
-        // The last rule of each group, and its number: its selectors are read and indexed once, however many rules those nested in it cut it into.
+        // The last rule of each group, and the number of the last at each depth of nesting: its selectors are read and indexed once, however many rules those
+        // nested in it cut it into, and the next beside it comes after them all.
         List<int> lasts = [];
-        Dictionary<CssRuleSelectors, int> numbers = [];
+        List<(CssRuleSelectors? Selectors, int Group)> numbers = [];
         Dictionary<CssSyntaxTree, CssNestedSelectors> readers = [];
         var told = known > 0 ? SilentCssReport.Instance : report;
         var reader = new DeclarationReader(told, isQuirky);
@@ -105,12 +106,19 @@ internal sealed class StyleRuleTable
                 readers.Clear();
             }
 
-            if (!numbers.TryGetValue(rule.Selectors, out var group))
+            if (numbers.Count <= rule.Selectors.Depth)
+            {
+                CollectionsMarshal.SetCount(numbers, rule.Selectors.Depth + 1);
+            }
+
+            var (numbered, group) = numbers[rule.Selectors.Depth];
+
+            if (!ReferenceEquals(numbered, rule.Selectors))
             {
                 ref var nested = ref CollectionsMarshal.GetValueRefOrAddDefault(readers, rule.Selectors.Tree, out _);
                 nested ??= new CssNestedSelectors(new CssSelectorParser(selectors, namespaces.GetValueOrDefault(rule.Selectors.Tree) ?? new CssNamespaces(), maxSelectorDepth, told));
                 group = nested.TryRead(rule.Selectors, out var list) ? table.AddGroup(list) : None;
-                numbers.Add(rule.Selectors, group);
+                numbers[rule.Selectors.Depth] = (rule.Selectors, group);
 
                 if (group != None)
                 {

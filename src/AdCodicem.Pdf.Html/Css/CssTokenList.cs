@@ -6,34 +6,33 @@ namespace AdCodicem.Pdf.Html.Css;
 /// The tokens of a text, in order, each that opens a block or a function with the index of what closes it, so that a component value is
 /// passed over in one step and no reader needs to recurse: nesting costs no stack, however deep (CSS Syntax 3, sections 5.5.8 to 5.5.10).
 /// </summary>
-/// <remarks>The array is rented, and the text let go of with it: dispose the list once what it was read for is built.</remarks>
+/// <remarks>The arrays are rented, and the text let go of with it: dispose the list once what it was read for is built.</remarks>
 internal sealed class CssTokenList : IDisposable
 {
-    /// <summary>The least the array has, where the text has as many characters; it doubles from there, and a token has a character or more.</summary>
-    private const int InitialCapacity = 256;
-
     /// <summary>The most characters a name that CSS itself has: none is as long.</summary>
     internal const int NameLength = 64;
 
+    private readonly ChunkedList<CssToken> _tokens;
     private string _text;
-    private CssToken[] _tokens;
 
     private CssTokenList(string text)
     {
         _text = text;
-        _tokens = ArrayPool<CssToken>.Shared.Rent(Math.Max(Math.Clamp(text.Length, 1, InitialCapacity), Math.Min(text.Length / 4, 16_384)));
+
+        // A token has a character or more, four of a real stylesheet.
+        _tokens = ChunkedList<CssToken>.Pooled(Math.Max(Math.Min(text.Length, 256), text.Length / 4));
     }
 
     /// <summary>Gets the text the tokens are in.</summary>
     internal string Text => _text;
 
     /// <summary>Gets how many tokens there are, those of <see cref="AddUnicodeRanges"/> included.</summary>
-    internal int Count { get; private set; }
+    internal int Count => _tokens.Count;
 
     /// <summary>Gets a token.</summary>
     /// <param name="index">Its index.</param>
     /// <returns>The token.</returns>
-    internal ref readonly CssToken this[int index] => ref _tokens.AsSpan(0, Count)[index];
+    internal ref readonly CssToken this[int index] => ref _tokens[index];
 
     /// <summary>Reads the tokens of a text.</summary>
     /// <param name="text">The text.</param>
@@ -167,15 +166,10 @@ internal sealed class CssTokenList : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
-        if (_tokens.Length > 0)
-        {
-            ArrayPool<CssToken>.Shared.Return(_tokens);
-            _tokens = [];
-            Count = 0;
+        _tokens.Dispose();
 
-            // The list may still be held, by the task that gave it for one, and the text be of millions of characters.
-            _text = string.Empty;
-        }
+        // The list may still be held, by the task that gave it for one, and the text be of millions of characters.
+        _text = string.Empty;
     }
 
     private static bool IsEncoded(in CssToken token) => (token.Flags & CssTokenFlags.Encoded) != 0;
@@ -195,11 +189,6 @@ internal sealed class CssTokenList : IDisposable
 
         for (var token = tokenizer.Read(); token.Kind != CssTokenKind.EndOfText; token = tokenizer.Read())
         {
-            if (Count == _tokens.Length)
-            {
-                Grow();
-            }
-
             if (token.IsOpening)
             {
                 token = token.MatchedWith(open);
@@ -213,7 +202,7 @@ internal sealed class CssTokenList : IDisposable
                 open = outer;
             }
 
-            _tokens[Count++] = token;
+            _tokens.Add(token);
         }
 
         while (open >= 0)
@@ -230,12 +219,4 @@ internal sealed class CssTokenList : IDisposable
         CssTokenKind.OpenBracket => CssTokenKind.CloseBracket,
         _ => CssTokenKind.CloseParenthesis,
     };
-
-    private void Grow()
-    {
-        var larger = ArrayPool<CssToken>.Shared.Rent((int)Math.Min(2L * _tokens.Length, Array.MaxLength));
-        _tokens.AsSpan(0, Count).CopyTo(larger);
-        ArrayPool<CssToken>.Shared.Return(_tokens);
-        _tokens = larger;
-    }
 }

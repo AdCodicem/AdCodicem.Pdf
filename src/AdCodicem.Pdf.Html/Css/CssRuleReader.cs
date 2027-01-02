@@ -191,7 +191,12 @@ internal sealed class CssRuleReader
             }
             else if (Open(item, node, block) is { } opened)
             {
-                _outer.Push(block);
+                // Nothing is left of it where the rule ends with it: a stylesheet chooses how many do.
+                if (block.Next < block.End)
+                {
+                    _outer.Push(block);
+                }
+
                 block = opened;
             }
         }

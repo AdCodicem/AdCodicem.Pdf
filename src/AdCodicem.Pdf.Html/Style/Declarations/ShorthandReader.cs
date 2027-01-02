@@ -48,7 +48,7 @@ internal sealed class ShorthandReader(ValueReader reader)
         {
             foreach (var reset in property.Resets)
             {
-                if (!into.Exists(set => set.Property == reset))
+                if (!IsSet(reset, into))
                 {
                     into.Add((reset, InitialValues.Of(reset)));
                 }
@@ -56,6 +56,19 @@ internal sealed class ShorthandReader(ValueReader reader)
         }
 
         return isRead;
+    }
+
+    private static bool IsSet(PropertyId property, List<(PropertyId Property, StyleValue Value)> values)
+    {
+        foreach (var (set, _) in values)
+        {
+            if (set == property)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private StyleValue? Read(PropertyId property) => reader.Read(PropertyTable.GrammarOf(property).Grammar);

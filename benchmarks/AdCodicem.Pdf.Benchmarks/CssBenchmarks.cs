@@ -6,7 +6,7 @@ using BenchmarkDotNet.Attributes;
 
 namespace AdCodicem.Pdf.Benchmarks;
 
-/// <summary>Measures what reading a stylesheet costs: its tokens alone, which allocate nothing, then its rules and declarations; then what finding the rules of a document's elements does.</summary>
+/// <summary>Measures what reading a stylesheet costs: its tokens alone, which allocate nothing, then its rules and declarations, then its selectors; then what finding the rules of a document's elements does.</summary>
 /// <remarks>
 /// The stylesheet is the one of a source of the corpus, the largest it has, with its own document, as most templates have it; or Bootstrap's, over the body of
 /// that document a hundred times, its tables given the classes of Bootstrap's.
@@ -18,10 +18,12 @@ public class CssBenchmarks
     private const string Bootstrap = "bootstrap.css";
     private static readonly CssSource Source = new(Report);
     private readonly List<CssMatch> _matches = [];
+    private readonly List<int> _list = [];
     private string _text = string.Empty;
     private ElementTree _tree = null!;
     private CssRuleIndex _index = null!;
     private CssSelectorMatcher _matcher = null!;
+    private CssSyntaxTree _sheet = null!;
 
     /// <summary>Gets or sets the stylesheet.</summary>
     [Params(Report, Bootstrap)]
@@ -47,20 +49,8 @@ public class CssBenchmarks
         var selectors = new CssSelectors(names);
         _tree = ElementTree.Read(new HtmlParser().ParseDocument(html), names);
         _index = new CssRuleIndex(selectors, _tree.IsQuirky);
-        var parser = new CssSelectorParser(selectors, new CssNamespaces(), PdfRenderLimits.Default.MaxSelectorDepth, SilentCssReport.Instance);
-        var list = new List<int>();
-        using var sheet = CssParser.ParseStylesheet(_text, Source, SilentCssReport.Instance);
-
-        var count = 0;
-
-        for (var i = 0; i < sheet.Count; i++)
-        {
-            if (sheet[i].Kind == CssNodeKind.QualifiedRule && parser.TryParse(sheet, sheet.ValueOf(sheet[i]), list))
-            {
-                list.ForEach(selector => _index.Add(selector, i));
-                count += list.Count;
-            }
-        }
+        _sheet = CssParser.ParseStylesheet(_text, Source, SilentCssReport.Instance);
+        var count = Index(selectors, _index);
 
         _matcher = new CssSelectorMatcher(_tree, selectors, int.MaxValue, SilentCssReport.Instance);
         Console.WriteLine($"// {_tree.Count} elements, {count} selectors, {Match()} matches");
@@ -98,6 +88,16 @@ public class CssBenchmarks
         return tree.Count;
     }
 
+    /// <summary>Reads the selectors of the rules, and puts them in an index: what of a stylesheet stays for as long as its document is rendered.</summary>
+    /// <returns>How many there are.</returns>
+    [Benchmark]
+    public int Index()
+    {
+        var selectors = new CssSelectors(new CssNames());
+
+        return Index(selectors, new CssRuleIndex(selectors, isQuirky: false));
+    }
+
     /// <summary>Finds the rules of every element of the document the stylesheet is from.</summary>
     /// <returns>How many there are.</returns>
     [Benchmark]
@@ -110,6 +110,27 @@ public class CssBenchmarks
             _matches.Clear();
             _index.Match(_matcher, i, _matches);
             count += _matches.Count;
+        }
+
+        return count;
+    }
+
+    private int Index(CssSelectors selectors, CssRuleIndex index)
+    {
+        var parser = new CssSelectorParser(selectors, new CssNamespaces(), PdfRenderLimits.Default.MaxSelectorDepth, SilentCssReport.Instance);
+        var count = 0;
+
+        for (var rule = 0; rule < _sheet.Count; rule++)
+        {
+            if (_sheet[rule].Kind == CssNodeKind.QualifiedRule && parser.TryParse(_sheet, _sheet.ValueOf(_sheet[rule]), _list))
+            {
+                foreach (var selector in _list)
+                {
+                    index.Add(selector, rule);
+                }
+
+                count += _list.Count;
+            }
         }
 
         return count;

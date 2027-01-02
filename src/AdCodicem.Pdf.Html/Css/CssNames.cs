@@ -58,16 +58,34 @@ internal sealed class CssNames
     /// <summary>Gives the number of a name with its ASCII letters in lowercase.</summary>
     /// <param name="name">The name.</param>
     /// <returns>Its number.</returns>
-    internal int LowercaseNumberOf(ReadOnlySpan<char> name) => name.ContainsAnyInRange('A', 'Z') ? NumberOf(Lowercase(name)) : NumberOf(name);
+    internal int LowercaseNumberOf(ReadOnlySpan<char> name)
+    {
+        if (!name.ContainsAnyInRange('A', 'Z'))
+        {
+            return NumberOf(name);
+        }
+
+        if (name.Length > CssTokenList.NameLength)
+        {
+            return NumberOf(Lowercase(name));
+        }
+
+        Span<char> lowercase = stackalloc char[name.Length];
+        Lowercase(name, lowercase);
+
+        return NumberOf(lowercase);
+    }
 
     /// <summary>Gives a text with its ASCII letters in lowercase, and no other character changed.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The text in lowercase.</returns>
-    internal static string Lowercase(ReadOnlySpan<char> text) => string.Create(text.Length, text, static (lowercase, source) =>
+    internal static string Lowercase(ReadOnlySpan<char> text) => string.Create(text.Length, text, static (lowercase, source) => Lowercase(source, lowercase));
+
+    private static void Lowercase(ReadOnlySpan<char> text, Span<char> lowercase)
     {
-        for (var i = 0; i < source.Length; i++)
+        for (var i = 0; i < text.Length; i++)
         {
-            lowercase[i] = char.IsAsciiLetterUpper(source[i]) ? (char)(source[i] | 0x20) : source[i];
+            lowercase[i] = char.IsAsciiLetterUpper(text[i]) ? (char)(text[i] | 0x20) : text[i];
         }
-    });
+    }
 }

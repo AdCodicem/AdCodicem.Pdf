@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Resources;
 using AdCodicem.Pdf.Html.Style;
@@ -55,6 +56,52 @@ public class HostileCssTests
         TestContext.Current.SendDiagnosticMessage($"{name}: {cost.Time.TotalMilliseconds:F0} ms, {cost.Allocated >> 20} MB");
         cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(10), "of {0}", name);
         cost.Allocated.Should().BeLessThan(2L << 30, "of {0}", name);
+    }
+
+    /// <summary>A name, what the stylesheet starts with, what it has again until it is as long as all may be together, where <c>#</c> is a number that none of the others has, and what it ends with.</summary>
+    public static TheoryData<string, string, string, string> Longest => new()
+    {
+        { "selectors", "", "b,", "p{top:0}" },
+        { "selectors in capitals", "", "B,", "p{top:0}" },
+        { "selectors of two compounds", "", "b b,", "p{top:0}" },
+        { "selectors of two classes", "", ".a.b,", "p{top:0}" },
+        { "selectors of an attribute", "", "[a],", "p{top:0}" },
+        { "relative selectors", "", ":has(b),", "p{top:0}" },
+        { "rules", "", "b{x:0}", "" },
+        { "rules in rules", "", "b{i{s{u{top:0}}}}", "" },
+        { "rules in one", "p{", "i{top:0}", "}" },
+        { "rules in the one before", "", "p{", "top:0" },
+        { "rules of a shorthand", "", "b{font:1px a}", "" },
+        { "rules of a custom property of their own", "", "b{--#:0}", "" },
+        { "custom properties of one rule", "p{", "--#:0;", "}" },
+        { "rules in a layer of their own", "", "@layer n#{b{top:0}}", "" },
+        { "rules under a condition", "", "@supports(top:0){b{top:0}}", "" },
+        { "rules of pages", "", "@page{margin:0}", "" },
+    };
+
+    /// <summary>A stylesheet as long as the limit allows by default takes less than what .NET gives a container of 2 GB, whatever it is made of.</summary>
+    [Theory]
+    [MemberData(nameof(Longest))]
+    public async Task A_stylesheet_as_long_as_all_may_be_takes_a_bounded_memory(string name, string start, string again, string end)
+    {
+        var limit = (int)PdfRenderLimits.Default.MaxTotalStylesheetLength;
+        var css = new StringBuilder("<!DOCTYPE html><style>").Append(start);
+        var most = css.Length - start.Length + limit - end.Length;
+
+        for (var index = 0; css.Length + again.Length + 7 < most; index++)
+        {
+            css.Append(again).Replace("#", index.ToString("x", CultureInfo.InvariantCulture), css.Length - again.Length, again.Length);
+        }
+
+        var html = css.Append(end).Append("</style><p>").ToString();
+        using var cost = RenderCost.Start();
+
+        var render = new PdfRenderer().RenderAsync(HtmlSource.FromText(html), Stream.Null, cancellationToken: TestContext.Current.CancellationToken);
+
+        render.IsCompleted.Should().BeTrue();
+        (await render).Report.Findings.Select(finding => finding.Code.Value).Should().NotContain("limit.stylesheet-total-length", "of {0}", name);
+        TestContext.Current.SendDiagnosticMessage($"{name}: {cost.Time.TotalMilliseconds:F0} ms, {cost.Allocated / 1_000_000} MB");
+        cost.Allocated.Should().BeLessThan(1_200_000_000, "of {0}", name);
     }
 
     /// <summary>A name, the stylesheet and the document, where what the rules that match have each element take grows with both.</summary>

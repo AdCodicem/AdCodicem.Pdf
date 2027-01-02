@@ -241,8 +241,9 @@ public sealed record PdfRenderLimits
     /// <see cref="Diagnostics.PdfDiagnosticCode.LimitStylesheetTotalLength"/> reported.
     /// </summary>
     /// <remarks>
-    /// Each counts as often as it is named or imported, since its rules apply each time, and weighs many times its text. What a <c>style</c> element and a
-    /// <c>data:</c> address hold counts too, and so does, each time one is named, the address it is relative to.
+    /// Each counts as often as it is named or imported, since its rules apply each time, and weighs many times its text: up to
+    /// 130 bytes a character for one made for it. What a <c>style</c> element and a <c>data:</c> address hold counts too, and so does, each time one is named, the
+    /// address it is relative to.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxTotalStylesheetLength

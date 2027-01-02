@@ -10,7 +10,7 @@ internal sealed class CssRuleIndex(CssSelectors selectors, bool isQuirky)
 {
     private const int None = -1;
 
-    private readonly List<(int Selector, int Rule, int Next)> _entries = [];
+    private readonly ChunkedList<(int Selector, int Rule, int Next)> _entries = ChunkedList<(int Selector, int Rule, int Next)>.Owned();
     private int[] _ids = [];
     private int[] _classes = [];
     private int[] _types = [];
@@ -22,7 +22,7 @@ internal sealed class CssRuleIndex(CssSelectors selectors, bool isQuirky)
     /// <param name="rule">The rule, which a match gives back.</param>
     internal void Add(int selector, int rule)
     {
-        var key = selectors[selector].Key;
+        var key = selectors.KeyOf(selectors[selector]);
 
         switch (key.Rarity)
         {
@@ -133,9 +133,5 @@ internal sealed class CssRuleIndex(CssSelectors selectors, bool isQuirky)
         }
     }
 
-    private void Add(ref int first, int selector, int rule)
-    {
-        _entries.Add((selector, rule, first));
-        first = _entries.Count - 1;
-    }
+    private void Add(ref int first, int selector, int rule) => first = _entries.Add((selector, rule, first));
 }

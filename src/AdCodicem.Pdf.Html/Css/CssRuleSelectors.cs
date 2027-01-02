@@ -21,6 +21,9 @@ internal sealed class CssRuleSelectors(CssSyntaxTree tree, int node, CssRuleSele
     /// <remarks>A stylesheet chooses how many there are one above the other: what follows them must not recurse.</remarks>
     internal CssRuleSelectors? Parent => parent;
 
+    /// <summary>Gets how many rules it is nested in.</summary>
+    internal int Depth { get; } = parent is null ? 0 : parent.Depth + 1;
+
     /// <summary>Gets the selectors: a list, of relative ones where there is a <see cref="Parent"/>.</summary>
     internal CssComponentValues Values => tree.ValueOf(tree[node]);
 }
