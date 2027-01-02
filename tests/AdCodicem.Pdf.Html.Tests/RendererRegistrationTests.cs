@@ -1,8 +1,10 @@
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Hyphenation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 
 namespace AdCodicem.Pdf.Html.Tests;
 
@@ -124,6 +126,27 @@ public class RendererRegistrationTests
             using var output = new MemoryStream();
             await provider.GetRequiredService<IPdfRenderer>().RenderAsync(HtmlSource.FromText("a"), output, cancellationToken: TestContext.Current.CancellationToken);
             return ShownText.Of(output.ToArray()).Single().Font;
+        }
+    }
+
+    [Fact]
+    public void The_hyphenator_registered_is_taken_where_the_options_name_none()
+    {
+        var registered = Substitute.For<IPdfHyphenator>();
+        var named = Substitute.For<IPdfHyphenator>();
+
+        // Registered after the renderer, which looks for it once it is resolved.
+        HyphenatorOf(services => services.AddPdfRenderer().AddSingleton(registered)).Should().BeSameAs(registered);
+        HyphenatorOf(services => services.AddSingleton(registered).AddPdfRenderer(options => options.HyphenateWith(named))).Should().BeSameAs(named);
+        HyphenatorOf(services => services.AddSingleton(registered).AddPdfRenderer(options => options.HyphenateNothing())).Should().NotBeNull().And.NotBeSameAs(registered);
+        HyphenatorOf(services => services.AddPdfRenderer()).Should().BeNull();
+
+        static IPdfHyphenator? HyphenatorOf(Action<IServiceCollection> register)
+        {
+            var services = new ServiceCollection();
+            register(services);
+            using var provider = services.BuildServiceProvider();
+            return provider.GetRequiredService<IPdfRenderer>().Options.Hyphenator;
         }
     }
 

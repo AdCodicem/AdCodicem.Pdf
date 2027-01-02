@@ -2,6 +2,7 @@ using AdCodicem.Pdf.DependencyInjection;
 using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Html;
 using AdCodicem.Pdf.Html.Rendering;
+using AdCodicem.Pdf.Hyphenation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -12,7 +13,8 @@ namespace Microsoft.Extensions.DependencyInjection;
 /// <summary>Registers the renderer of HTML documents, <see cref="IPdfRenderer"/>.</summary>
 /// <remarks>
 /// The renderer is a singleton, built with the <see cref="PdfRenderOptions"/> registered, each change applied after those before it, and with the
-/// <see cref="IPdfFontRegistry"/> registered where it has a font, the Liberation fonts otherwise. Margins that leave no room on the pages are an
+/// <see cref="IPdfFontRegistry"/> registered where it has a font, the Liberation fonts otherwise. Where its options name no
+/// <see cref="PdfRenderOptions.Hyphenator"/>, it takes the <see cref="IPdfHyphenator"/> registered, if there is one. Margins that leave no room on the pages are an
 /// <c>OptionsValidationException</c> where the renderer is resolved, or where the application starts if it validates
 /// <see cref="PdfRenderOptions"/> then.
 /// </remarks>
@@ -92,6 +94,10 @@ public static class PdfRendererServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<PdfRenderOptions>, RenderOptionsValidation>());
         services.TryAddSingleton<IPdfRenderer>(static provider => new PdfRenderer(
             provider.GetService<IPdfFontRegistry>() is { Options.Fonts.Count: > 0 } fonts ? fonts : null,
-            provider.GetRequiredService<IOptions<PdfRenderOptions>>().Value));
+            WithHyphenator(provider.GetRequiredService<IOptions<PdfRenderOptions>>().Value, provider)));
     }
+
+    /// <summary>Gives the options with the hyphenator registered, where they name none.</summary>
+    private static PdfRenderOptions WithHyphenator(PdfRenderOptions options, IServiceProvider provider) =>
+        options.Hyphenator is null && provider.GetService<IPdfHyphenator>() is { } hyphenator ? options with { Hyphenator = hyphenator } : options;
 }

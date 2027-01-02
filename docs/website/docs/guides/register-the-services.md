@@ -71,7 +71,8 @@ builder.Services.AddPdfRenderer(renderer => renderer.OnPagesOf(PdfPageSize.Lette
 ```
 
 `IPdfHyphenator`, which [finds where words may be cut](hyphenation.md), is in a package of its own too, `AdCodicem.Pdf.Hyphenation`, and is registered by
-`AddPdfHyphenator`. It takes options or a callback, and no configuration section.
+`AddPdfHyphenator`. It takes options or a callback, and no configuration section. The renderer takes the one registered, where its own options name none:
+`HyphenateWith` names another, and `HyphenateNothing` keeps every word whole but at its soft hyphens.
 
 Options given whole replace every option set before them, by a configuration section or a callback too; a callback
 changes what it names, and a registration without options keeps them all.
