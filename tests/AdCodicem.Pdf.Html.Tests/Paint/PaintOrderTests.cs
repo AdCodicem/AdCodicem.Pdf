@@ -61,4 +61,17 @@ public class PaintOrderTests
     public void Contexts_in_contexts_are_each_drawn_once_each_over_the_one_it_is_in() =>
         PaintOrder.Of(string.Concat(Enumerable.Range(0, 250).Select(static index => $"<div id=x{index} style='{Over}; z-index: {index % 3}'>"))).Split(' ')
             .Should().Equal(Enumerable.Range(0, 250).Select(static index => $"x{index}"));
+
+    /// <summary>On pages of 100 by 100: what goes on to the next is over and under there what it is over and under here, be what it is in ended.</summary>
+    [Theory]
+    [InlineData("<div id=w style='position:relative;height:auto'><div id=f style='float:left;height:140px'></div><div id=n style='height:160px'></div></div>", "w n f | w n f")]
+    [InlineData("<div id=w style='position:relative;z-index:-1;height:auto'><div id=f style='float:left;height:140px'></div></div><div id=n style='height:160px'></div>", "f n | f n")]
+    [InlineData("<div id=w style='position:relative;z-index:1;height:auto'><div id=f style='float:left;height:140px'></div></div><div id=n style='height:160px;position:relative'></div>", "n f | n f")]
+    [InlineData("<div id=w style='position:relative;z-index:1;height:160px'><div id=a style='position:absolute;top:0;height:140px'></div></div>", "w a | w a")]
+    [InlineData("<div id=b style='position:absolute;z-index:1;top:0;height:160px'></div><div id=w style='position:relative;z-index:0;height:160px'><div id=a style='position:absolute;z-index:5;top:0;height:140px'></div></div>", "w a b | w a b")]
+    [InlineData("<div id=w style='position:relative;z-index:0;height:20px'><div id=a style='position:absolute;z-index:5;top:0;height:140px'></div></div><div id=b style='position:absolute;z-index:1;top:0;height:160px'></div>", "w a b | a b")]
+    [InlineData("<div id=w style='position:relative;z-index:0;height:160px'><div id=a style='position:absolute;z-index:-1;top:0;height:140px'></div></div>", "w a | w a")]
+    [InlineData("<div style='position:relative;z-index:0'><div style='position:relative;z-index:3'><div id=a style='position:absolute;height:140px'></div><div id=b style='position:absolute;height:150px'></div></div></div><div id=c style='position:relative;z-index:1;height:160px'></div>", "a b c | a b c")]
+    [InlineData("<div id=a style='position:absolute;z-index:0;height:250px'><div id=b style='position:absolute;z-index:9;height:240px'></div></div><div id=c style='position:absolute;z-index:1;height:260px'></div>", "a b c | a b c | a b c")]
+    public void What_goes_on_to_the_next_page_keeps_its_turn(string body, string expected) => PaintOrder.Of(body).Should().Be(expected);
 }

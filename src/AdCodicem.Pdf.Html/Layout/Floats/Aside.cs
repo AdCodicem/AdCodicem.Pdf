@@ -21,9 +21,15 @@ internal sealed class Aside(int line, bool isFloat)
     /// <summary>Gives it from a top that is higher.</summary>
     /// <param name="down">How much higher.</param>
     /// <returns>The box.</returns>
-    internal Aside Down(LayoutUnit down) => new(Line, IsFloat)
+    internal Aside Down(LayoutUnit down) => Moved(LayoutUnit.Zero, down);
+
+    /// <summary>Gives it from another point.</summary>
+    /// <param name="left">How far right the old point is from the new.</param>
+    /// <param name="top">How far down.</param>
+    /// <returns>The box.</returns>
+    internal Aside Moved(LayoutUnit left, LayoutUnit top) => new(Line, IsFloat)
     {
-        Placed = Placed is { } placed ? placed with { Top = placed.Top + down } : null,
-        Rest = Rest is { } rest ? rest with { Top = rest.Top + down } : null,
+        Placed = Placed is { } placed ? placed with { Left = placed.Left + left, Top = placed.Top + top } : null,
+        Rest = Rest is { } rest ? rest with { Left = rest.Left + left, Top = rest.Top + top } : null,
     };
 }

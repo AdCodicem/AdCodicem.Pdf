@@ -46,11 +46,17 @@ internal sealed class AbsoluteRests
 
     private void Gather(in PlacedFragment root)
     {
-        var open = new Stack<PlacedFragment>([root]);
+        var open = new Stack<(PlacedFragment Placed, Holder? Around)>([(root, null)]);
 
-        while (open.TryPop(out var placed))
+        while (open.TryPop(out var next))
         {
+            var (placed, holder) = next;
             var fragment = placed.Fragment;
+
+            if (fragment is BoxFragment { Box: var box })
+            {
+                holder = new Holder(holder, box, placed.Left, placed.Fragment.Width, shift: default);
+            }
 
             if (fragment is BoxFragment { Asides: var asides })
             {
@@ -58,7 +64,7 @@ internal sealed class AbsoluteRests
                 {
                     if (asides[index].Placed is { } aside)
                     {
-                        open.Push(Moved(aside, placed));
+                        open.Push((Moved(aside, placed), holder));
                     }
                 }
 
@@ -66,14 +72,14 @@ internal sealed class AbsoluteRests
                 {
                     if (aside.Rest is { } rest)
                     {
-                        _rests.Enqueue(rest with { Left = placed.Left + rest.Left }, (_passed + (placed.Top + rest.Top).Count, _order++));
+                        _rests.Enqueue(rest with { Left = placed.Left + rest.Left, What = rest.What with { In = holder } }, (_passed + (placed.Top + rest.Top).Count, _order++));
                     }
                 }
             }
 
             for (var index = fragment.Children.Count - 1; index >= 0; index--)
             {
-                open.Push(Moved(fragment.Children[index], placed));
+                open.Push((Moved(fragment.Children[index], placed), holder));
             }
         }
 

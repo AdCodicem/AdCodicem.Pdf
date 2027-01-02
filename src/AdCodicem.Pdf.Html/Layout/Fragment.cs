@@ -143,7 +143,7 @@ internal sealed class BoxFragment(
     internal bool HasEnd { get; } = hasEnd;
 
     /// <summary>Gets what is painted with it and is out of the flow: its floats, then the boxes it is the containing block of, each in the order of the document.</summary>
-    internal IReadOnlyList<Aside> Asides { get; } = asides;
+    internal IReadOnlyList<Aside> Asides { get; private set; } = asides;
 
     /// <summary>Gets the absolutely positioned boxes in it that what contains it is to place, from the left and the top of its border.</summary>
     internal IReadOnlyList<AbsoluteBox> Unplaced { get; init; } = [];
@@ -153,6 +153,10 @@ internal sealed class BoxFragment(
 
     /// <inheritdoc/>
     internal override int Order => Box.Order;
+
+    /// <summary>Adds what the pages before left of boxes that are in it. How far it goes is to be found again (<see cref="Settle"/>).</summary>
+    /// <param name="asides">What they left.</param>
+    internal void Add(IEnumerable<Aside> asides) => Asides = [.. Asides, .. asides];
 
     /// <inheritdoc/>
     internal override void Settle()
