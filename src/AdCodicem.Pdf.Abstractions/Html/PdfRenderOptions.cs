@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Html;
 /// <summary>How HTML documents are rendered. Immutable, and safe to share.</summary>
 /// <remarks>
 /// <para>What a document says of its own pages and styles wins over what is said here.</para>
-/// <para>In progress: a document is laid out as blocks and lines. Images, links and the margin boxes of its pages are not drawn, and nothing reports these.</para>
+/// <para>In progress: a document is laid out as blocks and lines. Images and links are not drawn, nor how many pages there are, and nothing reports these.</para>
 /// </remarks>
 public sealed record PdfRenderOptions
 {
