@@ -38,6 +38,8 @@ that did not take those decisions, and every finding it makes has to survive an 
 
 1. Check that every issue filed under the milestone is closed except the review's own. If one is still open,
    stop and tell the maintainer which one. A review of an unfinished milestone would review the wrong thing.
+   A sub-milestone's review waits on that sub-milestone's slices and debt alone: a debt filed while it was built
+   says in its body which sub-milestone pays it, and the report names those left open.
 2. Work out the **milestone's extent**, which is the range of commits the review covers. Fetch the whole
    history first (`git fetch --unshallow origin main`), because a session's clone is shallow.
    - Its **pull requests** are those that closed an issue filed under the milestone's GitHub milestone (each

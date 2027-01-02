@@ -57,7 +57,7 @@ existing PDF ─▶ lexer ─▶ xref ─▶ lazy objects ─▶ manipulation �
 Today the lower path is built: the reader indexes a file, resolves objects on demand, repairs what is
 wrong for reading and reports it; the repairer (`IPdfRepairer`) turns that recovery and the validator's findings into a
 plan of remedies and writes the repaired file with a report of what was changed and lost. The upper path is being built by M12
-([`docs/milestones/M12.md`](docs/milestones/M12.md)): it reads HTML, lays out its text and writes it, without its styles yet.
+([`docs/milestones/M12.md`](docs/milestones/M12.md)): it reads HTML and CSS, and lays out and draws the blocks and the text of a document, without images or tables yet.
 
 ## The three rules that shape everything else
 

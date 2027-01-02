@@ -317,7 +317,8 @@ and deleted by the system once closed, elsewhere made readable by its owner alon
 `Assembly.Load`, `Type.GetType`, `Activator`, P/Invoke, `Console`, `Trace` or logger.
 
 The only shared mutable state the library keeps is `PdfName`'s interned table, a `ConcurrentDictionary` safe to share
-across threads, which grows for the life of the process ([#37]). Every other static value is an immutable record or
+across threads, which grows for the life of the process ([#37]), and, in the HTML engine, three that our own data bounds:
+the grammars compiled (`GrammarCompiler`), the Liberation fonts (`PdfRenderer`) and HarfBuzz's functions (`ShapedFace`). Every other static value is an immutable record or
 singleton. Windows and Flate buffers are rented from the process-wide `ArrayPool<byte>.Shared` and go back to it
 uncleared ([#180]). A `PdfDocument` is not thread-safe, and nothing detects two threads using one.
 
@@ -1295,9 +1296,9 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
   (a drive, another stream of a file), a control character, the name of a device of Windows, more than 8,192 characters, another machine or a device (`//host/`, `file://host/`, `\\server\`, `\\?\`, `\\.\`). The rules are the same on every system. A step up written plainly stops at the root of the place.
 - **A folder gives the files under it alone** (`FolderPlace`): the full path is checked, then where its links lead, and that last path is what is opened. Against a link put there between the check and the opening, by someone who
   writes in the folder, Linux is asked where the open file is; on Windows and macOS the links are followed a second time, which a link put there and taken away in between escapes. What is opened must be a regular file, but a pipe in
-  the folder is waited for: what is in the folder is the application's.
+  the folder is waited for, past a cancellation: what is in the folder is the application's.
 - **An assembly gives the resources whose names start with the prefix alone** (`EmbeddedPlace`).
-- **Resources are bounded** by `PdfRenderLimits.MaxResourceCount`, those refused counted, `MaxResourceLength` and `MaxTotalResourceLength`: a stream is read one byte past what is left, whatever length it says (`BoundedRead`). A `data:`
+- **Resources are bounded** by `PdfRenderLimits.MaxResourceCount`, those refused counted, `MaxResourceLength` and `MaxTotalResourceLength`, and not in time yet (M12.5): a stream is read one byte past what is left, whatever length it says (`BoundedRead`). A `data:`
   address is decoded in the length it has, and bounded with what names it (`DataDecoder`).
 - **What is read is bounded** by `PdfRenderLimits.MaxDocumentLength`, for a document or each of its sections: a text is cut, and a stream read no further (`DocumentReader`, `CappedStream`).
 - **What is made of it is bounded** by `PdfRenderLimits.MaxNodes`, since the length is no bound: HTML has the elements left open copied in each block after them, with their attributes, so that 60 KB ask for two
@@ -1477,7 +1478,7 @@ prints from them.
   document must read without a repair, or refuse it as an image; look for blank pages
   in mutated page content, no exception allowed; read all a mutated font states and maps, or refuse it as no font; and decode a mutated web font, its Brotli data
   mutated decompressed, to a font read as much, or refuse it; and list the annotations and layers of a mutated document that has some, no exception allowed, then edit them in one of eight ways and save. The HTML engine's suite has its own, run
-  after them in the same hour: read the mutated stylesheets of the corpus's sources (`FuzzingCssTests`), and compute styles from their mutated declarations (`FuzzingStyleTests`), under the same bounds. Mutations of a document flip bits, rewrite digits, truncate, overwrite 1 to
+  after them in the same hour: read the mutated stylesheets of the corpus's sources (`FuzzingCssTests`), and compute styles from their mutated declarations (`FuzzingStyleTests`), under the same bounds; and render its mutated documents, whole and in sections (`FuzzingHtmlTests`), within 5 seconds and 32 MB and 4 KB for each character read. Mutations of a PDF flip bits, rewrite digits, truncate, overwrite 1 to
   64 random bytes, or break an `endstream` or `obj`. Each opening, validation and parse must finish within 5 seconds of
   the thread's processor time, checked once it returns, and allocate under 64 MB. Seeds are unencrypted corpus documents
   of 120 KB at most, read under the default limits. Every commit runs 128 seeds 60 times each; each night runs the
@@ -1491,8 +1492,8 @@ prints from them.
   too, pin their answers on the committed originals, the baseline M03's round trips will be held to (`docs/corpus.md`,
   *The referees*).
 
-What none of them reaches is the subject of the gaps below. A mutation never makes a file longer, so nothing
-size-dependent is fuzzed: the guards, the budgets, the rebuild's pieces. The byte buffers the lexer and parser
+What none of them reaches is the subject of the gaps below. A mutation of a PDF never makes it longer, so nothing
+size-dependent of the core is fuzzed: the guards, the budgets, the rebuild's pieces; the HTML suite's repeat a part, up to 1 MB. The byte buffers the lexer and parser
 properties draw stay at FsCheck's default size, 100 bytes at most. No coverage-guided fuzzer exists yet ([M23] slice
 11).
 
@@ -1501,7 +1502,7 @@ Known gaps:
 - [#176] The campaign never reaches RunLength, ASCIIHex, most predictor rows, any guard, encrypted files or inputs past
   120 KB, and cannot see a read past the end.
 - [#38] Throughput is not held in CI.
-- [#194] The nightly campaign starts its seeds at 0 every night, so it runs the same mutants of a document each time.
+- [#194] The nightly campaign of the core starts its seeds at 0 every night, so it runs the same mutants of a document each time.
 
 ## The package and its supply chain
 
