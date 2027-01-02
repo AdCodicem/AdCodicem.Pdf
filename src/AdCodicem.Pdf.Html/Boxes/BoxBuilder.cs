@@ -114,7 +114,6 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         block.IsStarted |= !blocks.IsEmpty;
         EndLines(block);
         GiveWaiting(block);
-        block.IsStarted |= block.Boxes.Count > 0;
 
         // The body, or the lines it is in.
         if (blocks == _around && block.Boxes is [.., BlockBox last])
