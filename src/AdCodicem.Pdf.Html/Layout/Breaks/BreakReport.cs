@@ -49,13 +49,13 @@ internal sealed class BreakReport(RenderFindings findings, Func<IElement, HtmlLo
     }
 
     /// <summary>Says that the pages before one do not have a fixed box: they were written before it was read.</summary>
-    /// <param name="box">The box.</param>
+    /// <param name="location">Where the element of the box is.</param>
     /// <param name="number">The number of the first page that has it.</param>
-    internal void TellLate(Box box, int number) => findings.Record(
+    internal void TellLate(in HtmlLocation location, int number) => findings.Record(
         PdfDiagnosticSeverity.Warning,
         PdfDiagnosticCode.LayoutFixedElementLate,
         string.Create(CultureInfo.InvariantCulture, $"This fixed element is in a section of the document, and the pages before were written when it was read: it is on page {number} and those after."),
-        locate(box.Source.Element));
+        location);
 
     private void Relax(in BreakPoint end, string rule)
     {

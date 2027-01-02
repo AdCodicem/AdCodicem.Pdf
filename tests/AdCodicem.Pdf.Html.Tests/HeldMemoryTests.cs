@@ -18,6 +18,8 @@ public class HeldMemoryTests
     [Theory]
     [InlineData("<i></i>", 50_000, "")]
     [InlineData("b", 1_000_000, "<x{0}")]
+    [InlineData("<i></i>", 50_000, "<b style='position: fixed'>a</b>")]
+    [InlineData("<i></i>", 50_000, "<div class=fixed-after>")]
     public async Task A_section_is_let_go_before_the_next_is_read(string repeated, int count, string before)
     {
         List<long> held = [];
@@ -31,7 +33,7 @@ public class HeldMemoryTests
             }
         }
 
-        await Rendered.Of(HtmlSource.FromSections("<title>a</title>", Sections()));
+        await Rendered.Of(HtmlSource.FromSections("<title>a</title><style>.fixed-after::after { content: 'a'; position: fixed }</style>", Sections()));
 
         // The text of the last is the caller's own to let go of, and the parser keeps its buffers.
         (held[^1] - held[1]).Should().BeLessThan(10_000_000);

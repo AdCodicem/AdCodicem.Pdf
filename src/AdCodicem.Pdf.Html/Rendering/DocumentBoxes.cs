@@ -25,6 +25,9 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     private readonly CounterScopes _counters = new();
     private PlainBlocks? _plain;
 
+    /// <summary>The document the sections are in, which is held as long as they come; null before it is read.</summary>
+    private IDocument? _head;
+
     /// <summary>How many boxes were made.</summary>
     private int _order;
     private (BoxBuilder Builder, DocumentRules Rules, StyleAttributes Attributes, StylePage Area, DocumentPages Pages)? _first;
@@ -61,6 +64,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var builder = BuilderFor(part, tree, rules, attributes, area, environment);
         var place = new Place { Part = part };
         _places.Add(part.Document, place);
+        _head = hasSections ? part.Document : null;
         var root = tree[0].Source;
         var box = hasSections ? builder.BuildHead(root, Sections) : builder.Build(root);
         _order = builder.Order;
@@ -99,6 +103,12 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         place.Pages = ReferenceEquals(rules, common) ? pages : new DocumentPages(rules.Pages, environment, fonts, options, tree.IsQuirky, builder.RootStyle!);
         _order = builder.Order;
         Fixed.Add(builder.Fixed, after: before);
+
+        foreach (var box in builder.Fixed)
+        {
+            // Every page from here on has it: out of its section, it holds nothing of that one.
+            _head!.AdoptNode(box.Box.Source.Element);
+        }
     }
 
     /// <summary>Ends the document, once its last section was added.</summary>

@@ -40,7 +40,7 @@ public class BreakTokenTests
     {
         var body = new LayoutBench().BodyOf("<p>0<p>1<p>2<p>3");
         var sections = new SectionBlocks();
-        sections.Add([.. (BlockChildren)body.Content.Value!]);
+        sections.Add([.. (BlockChildren)body.Content.Value!], []);
         var given = new BlockBox(body.Style, body.Source, body.Kind, new BlockChildren(sections));
 
         At(given, Place()).StartedOf(sections).Should().Be(started);
