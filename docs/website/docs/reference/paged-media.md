@@ -54,7 +54,7 @@ Sixteen boxes are around the content, clockwise:
 
 - A box is there where its `content` is neither `normal` nor `none`.
 - The three of a side share it by what they hold, the one in the middle staying there. `width`, or `height` on the left and the right, says otherwise.
-- `text-align` and `vertical-align` (`top`, `middle`, `bottom`) place what a box holds; each starts with those its name says.
+- `text-align` and `vertical-align` (`top`, `middle`, `bottom`) place what a box holds; each starts with those its name says. An element that runs has the `text-align` of its place in the document.
 - A box takes `margin`, `border`, `padding`, `background` and `overflow`. `z-index` puts one over another, and under the document where it is less than 0.
 - A box inherits from its page.
 

@@ -65,13 +65,47 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
     }
 
     /// <summary>Draws the background that is behind all of the page.</summary>
-    /// <param name="width">The width of the content of the page, in CSS pixels.</param>
-    /// <param name="height">Its height.</param>
-    internal void PaintBackdrop(double width, double height)
+    /// <param name="sheet">The sheet of the page, whose border, padding and content the background is cut by, and not by those of its own box (CSS Paged Media 3, section 3.1).</param>
+    internal void PaintBackdrop(PageSheet sheet)
     {
         if (backdrop is not null && backdrop.Style.Text.Visibility == Keyword.Visible)
         {
-            Fill(backdrop.Style.ColorOf(backdrop.Style.Background.BackgroundColor), new Area(default, default, LayoutUnit.Of(width), LayoutUnit.Of(height)));
+            var (border, content) = (sheet.BorderBox, sheet.Content);
+            var area = ClipOf(backdrop.Style) switch
+            {
+                Keyword.PaddingBox => border.Within(sheet.Border),
+                Keyword.ContentBox => content,
+                _ => border,
+            };
+
+            // From the content of the page, as what is in it is.
+            Fill(backdrop.Style.ColorOf(backdrop.Style.Background.BackgroundColor), AreaOf(new PageArea(area.Left - content.Left, area.Top - content.Top, area.Width, area.Height)));
+        }
+
+        EndFill();
+    }
+
+    /// <summary>Draws the background of a page, which covers its sheet whatever <c>background-clip</c> says (section 3.1).</summary>
+    /// <param name="page">The style of the page.</param>
+    /// <param name="sheet">The sheet.</param>
+    internal void PaintSheet(ComputedStyle page, PageSheet sheet)
+    {
+        if (page.Text.Visibility == Keyword.Visible)
+        {
+            Fill(page.ColorOf(page.Background.BackgroundColor), AreaOf(new PageArea(0, 0, sheet.Width, sheet.Height)));
+        }
+
+        EndFill();
+    }
+
+    /// <summary>Draws the borders of a page.</summary>
+    /// <param name="page">The style of the page.</param>
+    /// <param name="sheet">The sheet.</param>
+    internal void PaintBorders(ComputedStyle page, PageSheet sheet)
+    {
+        if (page.Text.Visibility == Keyword.Visible)
+        {
+            PaintBorders(page, AreaOf(sheet.BorderBox), AreaOf(sheet.BorderBox.Within(sheet.Border)));
         }
 
         EndFill();
@@ -292,11 +326,7 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
     private void PaintBackground(ComputedStyle style, in Area border, in Area padding, in BoxEdges inside)
     {
-        // The color is under the last of the images, and cut as it is: there are as many layers as images, for which the list is gone through again where it is
-        // shorter (CSS Backgrounds 3, sections 2.2 and 3.10).
-        var images = style.Background.BackgroundImage is ListValue { Items.Length: var count } ? count : 1;
-        var clip = style.Background.BackgroundClip is ListValue { Items: var clips } ? clips[(images - 1) % clips.Length] : style.Background.BackgroundClip;
-        var area = ((KeywordValue)clip).Keyword switch
+        var area = ClipOf(style) switch
         {
             Keyword.PaddingBox => padding,
             Keyword.ContentBox => padding.Within(inside),
@@ -304,6 +334,18 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         };
 
         Fill(style.ColorOf(style.Background.BackgroundColor), area);
+    }
+
+    /// <summary>
+    /// Gives the box the color of a background is cut by. It is under the last of the images, and cut as it is: there are as many layers as images, for which the
+    /// list is gone through again where it is shorter (CSS Backgrounds 3, sections 2.2 and 3.10).
+    /// </summary>
+    private static Keyword ClipOf(ComputedStyle style)
+    {
+        var images = style.Background.BackgroundImage is ListValue { Items.Length: var count } ? count : 1;
+        var clip = style.Background.BackgroundClip is ListValue { Items: var clips } ? clips[(images - 1) % clips.Length] : style.Background.BackgroundClip;
+
+        return ((KeywordValue)clip).Keyword;
     }
 
     private void Fill(ColorValue color, in Area area)
@@ -444,6 +486,8 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
     }
 
     private static PdfColor PdfColorOf(ColorValue color) => color is { Red: 0, Green: 0, Blue: 0 } ? PdfColor.Black : new PdfRgbColor(color.Red / 255d, color.Green / 255d, color.Blue / 255d);
+
+    private static Area AreaOf(in PageArea area) => new(LayoutUnit.Of(area.Left), LayoutUnit.Of(area.Top), LayoutUnit.Of(area.Left + area.Width), LayoutUnit.Of(area.Top + area.Height));
 
     private void Trace(in Area area) => _content.Rectangle(XOf(area.Left), YOf(area.Bottom), (area.Right.Pixels - area.Left.Pixels) * PointsPerPixel, (area.Bottom.Pixels - area.Top.Pixels) * PointsPerPixel);
 

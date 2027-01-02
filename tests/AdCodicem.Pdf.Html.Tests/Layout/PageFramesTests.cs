@@ -22,7 +22,7 @@ public sealed class PageFramesTests
         var html = LayoutBench.Parse($"<!doctype html><html><body style=\"margin: 0; font-size: 10px; line-height: 20px\">{body}");
         var root = document.Build(html)!;
         var blocks = new BlockLayout(lines ?? new PlainLines(), TestContext.Current.CancellationToken);
-        var frames = new PageFrames(sheets, document.MarginContents(), blocks, document, new BoxSource(html, string.Empty));
+        var frames = new PageFrames(_ => sheets, document.MarginContents(), blocks, document, new BoxSource(html, string.Empty));
 
         return [.. new PageBench().Paginate(root, TestContext.Current.CancellationToken).Select(laid => frames.Of(laid with { Sheet = sheets.Of(laid.Traits) }))];
     }

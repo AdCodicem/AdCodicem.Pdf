@@ -281,6 +281,15 @@ public sealed class PikepdfReferee(PythonRefereeContainer container)
         return (Strings(answer.RootElement.GetProperty("lines")), answer.RootElement.GetProperty("data").GetBytesFromBase64());
     }
 
+    /// <summary>Reads what each page of a document marks as no part of what it says, and how large and which way up the page is.</summary>
+    /// <param name="path">The document.</param>
+    /// <returns>The pages, and what qpdf repaired.</returns>
+    public async Task<(IReadOnlyList<PikepdfArtifactPage> Pages, IReadOnlyList<string> Warnings)> ArtifactsAsync(string path)
+    {
+        using var answer = await RunAsync("artifacts", container.Map(path)).ConfigureAwait(false);
+        return (answer.RootElement.GetProperty("pages").Deserialize<List<PikepdfArtifactPage>>(JsonSerializerOptions.Web)!, Strings(answer.RootElement.GetProperty("warnings")));
+    }
+
     private static List<int> Numbers(JsonElement array)
     {
         var numbers = new List<int>();

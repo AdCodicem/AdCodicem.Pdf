@@ -180,6 +180,10 @@ internal sealed class RenderOperation : IDisposable
         await parts.MoveNextAsync().ConfigureAwait(false);
         var root = await ReadFirstAsync(boxes, parts, hasSections).ConfigureAwait(false);
 
+        using var lines = new InlineLayout(_fonts, _options.Hyphenator, _guard, _findings, cache: null, _cancellationToken);
+        var blocks = new BlockLayout(lines, _cancellationToken);
+        var frames = boxes.FramesWith(blocks);
+
         if (root is null)
         {
             // Nothing shows, and what is wrong in it is told all the same.
@@ -188,13 +192,12 @@ internal sealed class RenderOperation : IDisposable
                 await ReadNextAsync(boxes, parts).ConfigureAwait(false);
             }
 
-            await WriteAsync(document, boxes.BlankPage, backdrop: null).ConfigureAwait(false);
+            await WriteAsync(document, boxes.BlankPage, frames, backdrop: null).ConfigureAwait(false);
             return;
         }
 
-        using var lines = new InlineLayout(_fonts, _options.Hyphenator, _guard, _findings, cache: null, _cancellationToken);
-        var paginator = new Paginator(new BlockLayout(lines, _cancellationToken), boxes, new BreakReport(_findings, boxes.Locate), _guard, boxes.Locate);
-        await paginator.PaginateAsync(root, boxes.Sections, () => ReadNextAsync(boxes, parts), page => WriteAsync(document, page, FragmentPainter.BackdropOf(root))).ConfigureAwait(false);
+        var paginator = new Paginator(blocks, boxes, new BreakReport(_findings, boxes.Locate), _guard, boxes.Locate);
+        await paginator.PaginateAsync(root, boxes.Sections, () => ReadNextAsync(boxes, parts), page => WriteAsync(document, page, frames, FragmentPainter.BackdropOf(root))).ConfigureAwait(false);
     }
 
     private async ValueTask<Box?> ReadFirstAsync(DocumentBoxes boxes, IAsyncEnumerator<DocumentPart> parts, bool hasSections)
@@ -224,17 +227,23 @@ internal sealed class RenderOperation : IDisposable
         rules.EndPart();
     }
 
-    private async ValueTask WriteAsync(GeneratedDocument document, LaidOutPage page, Box? backdrop)
+    private async ValueTask WriteAsync(GeneratedDocument document, LaidOutPage page, PageFrames frames, Box? backdrop)
     {
-        var (sheet, content) = (page.Sheet, page.Sheet.Content);
+        var (sheet, content, around) = (page.Sheet, page.Sheet.Content, frames.Of(page));
         var canvas = await document.AddPageAsync(new PdfPageSize(PointsOf(sheet.Width), PointsOf(sheet.Height)), sheet.Rotation, _cancellationToken).ConfigureAwait(false);
+        var margins = new MarginPainter(document, canvas, sheet, _cancellationToken);
+        margins.PaintSheet(around.Context);
+        margins.Paint(around.Under);
         var painter = new FragmentPainter(canvas, content.Left / CssMedia.PixelsPerPoint, (sheet.Height - content.Top) / CssMedia.PixelsPerPoint, backdrop, _cancellationToken);
-        painter.PaintBackdrop(content.Width, content.Height);
+        painter.PaintBackdrop(sheet);
+        margins.PaintBorders(around.Context);
 
         if (page.Root is { } root)
         {
             painter.Paint(root);
         }
+
+        margins.Paint(around.Over);
 
         _monitor.Advance(++_pages);
 

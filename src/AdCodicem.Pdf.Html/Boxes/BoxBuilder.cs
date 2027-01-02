@@ -16,6 +16,9 @@ namespace AdCodicem.Pdf.Html.Boxes;
 /// <param name="cancellationToken">Checked as the document is walked.</param>
 internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, CancellationToken cancellationToken)
 {
+    /// <summary>For how many names of a section the element that runs is taken out of it: each is looked for among those beside it.</summary>
+    private const int MostRunning = 1_024;
+
     private readonly Stack<Level> _levels = [];
 
     /// <summary>What gathers lines, used again once the block it was for has ended.</summary>
@@ -24,6 +27,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     private readonly List<Box> _fixed = [];
 
     private readonly ElementText _text = new();
+
+    /// <summary>The last element that runs under each name, which the pages may have long after, for some names.</summary>
+    private readonly Dictionary<string, IElement> _running = new(StringComparer.Ordinal);
 
     /// <summary>How much of the document is read: characters, and one for each node.</summary>
     private long _read;
@@ -105,6 +111,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
 
         _sections!.Complete();
+        _around?.Complete();
     }
 
     /// <summary>Gives the boxes a block has so far to what it holds, which has more once the sections are read.</summary>
@@ -113,7 +120,6 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         // What of the block is under way comes after the sections, where there were any.
         block.IsStarted |= !blocks.IsEmpty;
         EndLines(block);
-        GiveWaiting(block);
 
         // The body, or the lines it is in.
         if (blocks == _around && block.Boxes is [.., BlockBox last])
@@ -121,15 +127,17 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             _sections!.AddHolder(last);
         }
 
-        blocks.Add(block.Boxes, []);
+        blocks.Add(block.Boxes, before: [], block.Waiting);
         block.Boxes.Clear();
+        block.Waiting.Clear();
     }
 
     /// <summary>Makes the boxes of a section: what is in the body of a document of its own.</summary>
     /// <param name="root">The root of that document, whose style is what the section inherits, as is that of the body.</param>
     /// <param name="body">The body.</param>
     /// <param name="sections">Receives its boxes, each a block: none where the root or the body is not displayed.</param>
-    internal void BuildSection(IElement root, IElement body, SectionBlocks sections)
+    /// <param name="hasPlace">Whether it is known of an element itself where it was written.</param>
+    internal void BuildSection(IElement root, IElement body, SectionBlocks sections, Func<IElement, bool> hasPlace)
     {
         _fixed.Clear();
         var around = Around(root, outer: null);
@@ -149,8 +157,16 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
 
         EndLines(level);
-        GiveWaiting(level);
-        sections.Add(level.Boxes, level.Starts);
+        sections.Add(level.Boxes, level.Starts, level.Waiting);
+
+        // An element knows what it is in, and so all there is there. Nothing looks for it by that any more.
+        // Where one without a place of its own was written is told by what it is in.
+        foreach (var element in _running.Values.Where(hasPlace))
+        {
+            element.Remove();
+        }
+
+        body.Remove();
     }
 
     /// <summary>Gives what a section is in, which has its box already.</summary>
@@ -471,8 +487,20 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     }
 
     /// <summary>Gives a running element, where there is room for its name: each is looked for by it.</summary>
-    private RunningElement[] RunningOf(string name, Box box, long length, bool hasPageCounters) =>
-        generated.TakeName(name, box.Source.Element) ? [new RunningElement(name, box, length, hasPageCounters)] : [];
+    private RunningElement[] RunningOf(string name, Box box, long length, bool hasPageCounters)
+    {
+        if (!generated.TakeName(name, box.Source.Element))
+        {
+            return [];
+        }
+
+        if (_running.Count < MostRunning || _running.ContainsKey(name))
+        {
+            _running[name] = box.Source.Element;
+        }
+
+        return [new RunningElement(name, box, length, hasPageCounters)];
+    }
 
     private static void AssignToLines(BlockLevel block)
     {
@@ -483,8 +511,8 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     private static BlockContent ContentOf(InlineContentBuilder lines, ComputedStyle style, DecoratedStyle? decorated) => lines.IsEmpty ? new BlockChildren([]) : lines.Finish(style, decorated, style.Box.UnicodeBidi, isFirst: true);
 
     /// <summary>
-    /// Gives something to the margins of the pages where the document has come to: along the lines of a block, after the last block in it, or where it starts. So no
-    /// page ends for it, and what comes first in a block goes with it to the next page. Where something waits for the next box or line, it waits after that.
+    /// Gives something to the margins of the pages where the document has come to: along the lines of a block, where it starts, or with the
+    /// next box or line in it, and with the last where none comes. So it goes to the next page with what it is before.
     /// </summary>
     private static void Assign(Level level, PageAssignment assignment)
     {
@@ -498,13 +526,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             block.Lines.Assign(assignment);
         }
-        else if (block.Waiting.Count > 0)
+        else if (block.Waiting.Count + block.Boxes.Count > 0)
         {
             block.Waiting.Add(assignment);
-        }
-        else if (block.Boxes is [.., var last])
-        {
-            last.AssignAfter(assignment);
         }
         else
         {

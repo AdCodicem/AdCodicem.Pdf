@@ -3,6 +3,7 @@ using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Rendering;
 using AdCodicem.Pdf.Html.Style;
 using AdCodicem.Pdf.Html.Tests.Layout;
+using AngleSharp.Dom;
 
 namespace AdCodicem.Pdf.Html.Tests.Boxes;
 
@@ -33,7 +34,22 @@ public sealed class NamedStringTests
         generated.Added.Should().Be(length);
     }
 
-    /// <summary>Each page has room of its own, as long as the limit was never reached.</summary>
+    /// <summary>Each is looked for among those beside it: a section of as many names as it has room for would take the square of them.</summary>
+    [Fact]
+    public void The_elements_that_run_are_taken_out_of_their_section_for_a_bounded_number_of_names()
+    {
+        static string Running(int name) => $"<i style='position: running(n{name})'>{name}</i>";
+        var root = LayoutBench.Parse($"<div>{string.Concat(Enumerable.Range(0, 1_030).Select(Running))}{Running(0)}</div>");
+        var around = root.QuerySelector("div")!;
+        IElement[] elements = [.. around.Children];
+
+        _bench.BuildSection(root, new SectionBlocks());
+
+        // The last of a name alone, which a page after may ask for.
+        elements.Select((element, index) => (element, index)).Where(pair => pair.element.ParentElement is null).Select(pair => pair.index).Should().Equal([.. Enumerable.Range(1, 1_023), 1_030]);
+    }
+
+    /// <summary>Each page has room of its own, which is not kept for the next, as long as the limit was never reached.</summary>
     [Fact]
     public void A_page_gives_no_room_back_once_the_limit_is_reached()
     {
@@ -41,6 +57,8 @@ public sealed class NamedStringTests
         var page = _bench.StyleOf(string.Empty);
 
         generated.StartPage(page, _source.Element);
+        generated.StartPage(page, _source.Element);
+        generated.TakeAgain(2_048, _source.Element).Should().BeTrue();
         generated.TakeAgain(1, _source.Element).Should().BeTrue();
 
         // All that is left, to the last.

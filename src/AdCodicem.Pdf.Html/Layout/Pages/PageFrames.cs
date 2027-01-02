@@ -5,12 +5,12 @@ using AdCodicem.Pdf.Html.Style;
 namespace AdCodicem.Pdf.Html.Layout;
 
 /// <summary>Lays out what is around the content of each page: what the boxes of its margins hold, in lines, and these boxes by what that takes.</summary>
-/// <param name="pages">Gives the styles of the pages.</param>
+/// <param name="pagesOf">Gives what has the styles of a page.</param>
 /// <param name="contents">Gives what the boxes hold.</param>
 /// <param name="blocks">What lays it out.</param>
 /// <param name="styles">Gives the style of what has no element.</param>
 /// <param name="root">The root of the document, which the boxes are said to be of.</param>
-internal sealed class PageFrames(DocumentPages pages, PageMarginContents contents, BlockLayout blocks, IBoxStyles styles, BoxSource root)
+internal sealed class PageFrames(Func<PageTraits, DocumentPages> pagesOf, PageMarginContents contents, BlockLayout blocks, IBoxStyles styles, BoxSource root)
 {
     /// <summary>Lays out what is around a page. Each page is asked for once, in their order, the blank ones too: the counters follow them.</summary>
     /// <param name="page">The page.</param>
@@ -18,13 +18,13 @@ internal sealed class PageFrames(DocumentPages pages, PageMarginContents content
     /// <exception cref="Diagnostics.PdfLimitExceededException">A limit is reached, and the options ask for an exception.</exception>
     internal PageFrame Of(LaidOutPage page)
     {
-        var (context, boxes) = pages.StylesOf(page.Traits);
+        var (context, boxes) = pagesOf(page.Traits).StylesOf(page.Traits);
         var held = contents.Of(page.Root, context, boxes);
         var laidOut = new Contents(blocks);
 
         for (var index = 0; index < boxes.Count; index++)
         {
-            laidOut.Add(boxes[index].Box, BlockOf(held[index], boxes[index].Style));
+            laidOut.Add(boxes[index].Box, BlockOf(held[index], boxes[index].Style), held[index]);
         }
 
         List<MarginFragment> under = [];
@@ -33,7 +33,7 @@ internal sealed class PageFrames(DocumentPages pages, PageMarginContents content
         // Those of one level are drawn in the order they are in, clockwise (CSS Paged Media 3, section 3.1).
         foreach (var box in PageMarginLayout.Place(page.Sheet, boxes, laidOut).OrderBy(LevelOf))
         {
-            (LevelOf(box) < 0 ? under : over).Add(new MarginFragment(box.Box, Place(box, laidOut)));
+            (LevelOf(box) < 0 ? under : over).Add(new MarginFragment(box.Box, Place(box, laidOut), IsShared: laidOut.ContentOf(box.Box) is RunningElement { HasPageCounters: false }));
         }
 
         return new PageFrame(context, under, over);
@@ -45,7 +45,7 @@ internal sealed class PageFrames(DocumentPages pages, PageMarginContents content
     private BlockBox BlockOf(PageMarginContent content, ComputedStyle style) => new(styles.AnonymousIn(style), root, BlockKind.Root, content switch
     {
         InlineContent lines => lines,
-        Box box => new BlockChildren([box]),
+        RunningElement element => new BlockChildren([element.Box]),
         null => new BlockChildren([]),
     });
 
@@ -81,7 +81,13 @@ internal sealed class PageFrames(DocumentPages pages, PageMarginContents content
             hasStart: true,
             hasEnd: true);
 
-        return new PlacedFragment(LayoutUnit.Of(box.BorderBox.Left), LayoutUnit.Of(box.BorderBox.Top), fragment);
+        // What is at the end of a side stays there to the last unit whatever its size is rounded to, so that it is drawn alike from page to page.
+        var outer = box.BorderBox;
+
+        return new PlacedFragment(
+            box.Box is PageMarginBox.TopRight or PageMarginBox.BottomRight ? LayoutUnit.Of(outer.Left + outer.Width) - fragment.Width : LayoutUnit.Of(outer.Left),
+            box.Box is PageMarginBox.LeftBottom or PageMarginBox.RightBottom ? LayoutUnit.Of(outer.Top + outer.Height) - fragment.Height : LayoutUnit.Of(outer.Top),
+            fragment);
     }
 
     private static BoxEdges Round(EdgeLengths edges) => new(LayoutUnit.Of(edges.Top), LayoutUnit.Of(edges.Right), LayoutUnit.Of(edges.Bottom), LayoutUnit.Of(edges.Left));
@@ -94,7 +100,11 @@ internal sealed class PageFrames(DocumentPages pages, PageMarginContents content
         /// <summary>What each came to last, and the width it was given.</summary>
         private readonly (LayoutUnit Width, Fragment Fragment)?[] _laidOut = new (LayoutUnit Width, Fragment Fragment)?[PageMarginBoxes.Count];
 
-        public void Add(PageMarginBox box, BlockBox block) => _blocks[(int)box] = block;
+        private readonly PageMarginContent[] _contents = new PageMarginContent[PageMarginBoxes.Count];
+
+        public void Add(PageMarginBox box, BlockBox block, PageMarginContent content) => (_blocks[(int)box], _contents[(int)box]) = (block, content);
+
+        public PageMarginContent ContentOf(PageMarginBox box) => _contents[(int)box];
 
         /// <inheritdoc/>
         public (double Least, double Most) WidthsOf(in PageMarginStyle box)

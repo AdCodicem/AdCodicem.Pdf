@@ -25,6 +25,9 @@ output, read by PikepdfReferee.cs. Nothing here is the library's code: it is qpd
                        every marked-content identifier of the pages' content streams and of the form XObjects they paint,
                        followed to the element the parent tree names for it, and whether the structure tree, walked from
                        its root, reaches it from that element, once
+    artifacts PATH     for each page, its /MediaBox and /Rotate, and what its content marks as an /Artifact: the /Type, the /Subtype
+                       and the edges it is /Attached to, null where it says none, and the numbers of the forms drawn within; and
+                       what qpdf repaired
     attachments LIST   for each document LIST names, one path a line, the files it carries at every level, in the order
                        the library lists them: the /EmbeddedFiles name tree's, the catalog's /AF not in it, then page by
                        page its /AF, its FileAttachment annotations and their /AF; each with its key, file name, MIME
@@ -525,6 +528,38 @@ def marked_content(path):
                     unreached.append(where)
         dangling = [f"{holder[0]} {holder[1]} R, MCID {mcid}" for holder, mcid in reached if (holder, mcid) not in held]
         return {"marked": marked, "unnamed": unnamed, "unreached": unreached, "twice": twice, "dangling": dangling,
+                "warnings": said + pdf.get_warnings()}
+
+
+def _artifacts_of(page):
+    """What the content of a page marks as artifacts, in its order."""
+    found, open_marks = [], []
+    for operands, operator in pikepdf.parse_content_stream(page):
+        name = str(operator)
+        if name in ("BMC", "BDC"):
+            artifact = None
+            if operands[0] == pikepdf.Name("/Artifact"):
+                said = operands[1] if name == "BDC" else pikepdf.Dictionary()
+                said = said if isinstance(said, pikepdf.Dictionary) else page.obj.Resources.Properties[said]
+                artifact = {"type": str(said["/Type"]) if "/Type" in said else None,
+                            "subtype": str(said["/Subtype"]) if "/Subtype" in said else None,
+                            "attached": [str(edge) for edge in said.get("/Attached", [])],
+                            "forms": []}
+                found.append(artifact)
+            open_marks.append(artifact)
+        elif name == "EMC":
+            open_marks.pop()
+        elif name == "Do" and (within := next(filter(None, reversed(open_marks)), None)) is not None:
+            within["forms"].append(page.obj.Resources.XObject[operands[0]].objgen[0])
+    return found
+
+
+def artifacts(path):
+    """What each page marks as no part of the document, with its size and the way up it is shown."""
+    pdf, said = open_saying(path)
+    with pdf:
+        return {"pages": [{"box": [float(edge) for edge in page.mediabox], "rotate": int(page.obj.get("/Rotate", 0)), "artifacts": _artifacts_of(page)}
+                          for page in pdf.pages],
                 "warnings": said + pdf.get_warnings()}
 
 
@@ -1118,6 +1153,8 @@ def main(arguments):
         answer = rewrite(arguments[1], arguments[2])
     elif command == "marked-content":
         answer = marked_content(arguments[1])
+    elif command == "artifacts":
+        answer = artifacts(arguments[1])
     elif command == "attachments":
         answer = attachments(arguments[1])
     elif command == "fields":

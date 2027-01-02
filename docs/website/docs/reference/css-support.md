@@ -33,7 +33,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`align-content`](https://drafts.csswg.org/css-align-3/#propdef-align-content) | Partial: Not flow-start nor flow-end. `normal \| <baseline-position> \| <content-distribution> \| <overflow-position>? <content-position>` | Not yet |
 | [`align-items`](https://drafts.csswg.org/css-align-3/#propdef-align-items) | Partial: Not flow-start nor flow-end. `normal \| stretch \| <baseline-position> \| <overflow-position>? <self-position>` | Not yet |
 | [`align-self`](https://drafts.csswg.org/css-align-3/#propdef-align-self) | Partial: Not flow-start nor flow-end, nor safe or unsafe before normal. `auto \| normal \| stretch \| <baseline-position> \| <overflow-position>? <self-position>` | Not yet |
-| [`all`](https://drafts.csswg.org/css-cascade-5/#propdef-all) | Partial, not revert-rule: sets every property but `direction` and `unicode-bidi` | `font-family`, `font-size`, `font-weight`, `font-style`, `font-width`, `line-height`, `font-kerning`, `font-variant-ligatures`, `font-variant-caps`, `font-variant-numeric`, `font-variant-position`, `font-feature-settings`, `font-synthesis-weight`, `font-synthesis-style`, `font-synthesis-small-caps`, `font-synthesis-position`, `letter-spacing`, `word-spacing`, `color`, `direction`, `visibility`, `text-align`, `text-align-last`, `text-justify`, `text-indent`, `text-transform`, `text-underline-offset`, `text-underline-position`, `white-space-collapse`, `text-wrap-mode`, `text-wrap-style`, `tab-size`, `word-break`, `line-break`, `overflow-wrap`, `hyphens`, `hyphenate-character`, `hyphenate-limit-chars`, `hyphenate-limit-lines`, `orphans`, `widows`, `list-style-type`, `list-style-position`, `quotes`, `display`, `box-sizing`, `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height`, `aspect-ratio`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left`, `overflow-x`, `overflow-y`, `vertical-align`, `unicode-bidi`, `text-decoration-line`, `text-decoration-style`, `text-decoration-color`, `text-decoration-thickness`, `text-overflow`, `line-clamp`, `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width`, `border-top-style` in part, `border-right-style` in part, `border-bottom-style` in part, `border-left-style` in part, `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color`, `box-decoration-break`, `background-color`, `background-clip`, `break-before`, `break-after`, `break-inside`, `page`, `size`, `page-orientation`, `content`, `counter-reset`, `counter-increment`, `counter-set` alone |
+| [`all`](https://drafts.csswg.org/css-cascade-5/#propdef-all) | Partial, not revert-rule: sets every property but `direction` and `unicode-bidi` | `font-family`, `font-size`, `font-weight`, `font-style`, `font-width`, `line-height`, `font-kerning`, `font-variant-ligatures`, `font-variant-caps`, `font-variant-numeric`, `font-variant-position`, `font-feature-settings`, `font-synthesis-weight`, `font-synthesis-style`, `font-synthesis-small-caps`, `font-synthesis-position`, `letter-spacing`, `word-spacing`, `color`, `direction`, `visibility`, `text-align`, `text-align-last`, `text-justify`, `text-indent`, `text-transform`, `text-underline-offset`, `text-underline-position`, `white-space-collapse`, `text-wrap-mode`, `text-wrap-style`, `tab-size`, `word-break`, `line-break`, `overflow-wrap`, `hyphens`, `hyphenate-character`, `hyphenate-limit-chars`, `hyphenate-limit-lines`, `orphans`, `widows`, `list-style-type`, `list-style-position`, `quotes`, `display`, `box-sizing`, `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height`, `aspect-ratio`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left`, `overflow-x`, `overflow-y`, `vertical-align`, `unicode-bidi`, `text-decoration-line`, `text-decoration-style`, `text-decoration-color`, `text-decoration-thickness`, `text-overflow`, `line-clamp`, `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width`, `border-top-style` in part, `border-right-style` in part, `border-bottom-style` in part, `border-left-style` in part, `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color`, `box-decoration-break`, `background-color`, `background-clip`, `break-before`, `break-after`, `break-inside`, `page`, `size`, `page-orientation`, `content`, `counter-reset`, `counter-increment`, `counter-set`, `string-set` alone |
 | [`aspect-ratio`](https://drafts.csswg.org/css-sizing-4/#propdef-aspect-ratio) | Supported | Yes |
 | [`background`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background) | Partial, as what it sets: sets `background-image`, `background-position`, `background-size`, `background-repeat`, `background-attachment`, `background-origin`, `background-clip`, `background-color`; and `background-blend-mode`, to what the value says or to their initial value | `background-clip`, `background-color` alone |
 | [`background-attachment`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-attachment) | Supported | Not yet |
@@ -274,7 +274,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`place-content`](https://drafts.csswg.org/css-align-3/#propdef-place-content) | Partial, as what it sets: sets `align-content`, `justify-content` | Not yet |
 | [`place-items`](https://drafts.csswg.org/css-align-3/#propdef-place-items) | Partial, as what it sets: sets `align-items`, `justify-items` | Not yet |
 | [`place-self`](https://drafts.csswg.org/css-align-3/#propdef-place-self) | Partial, as what it sets: sets `align-self`, `justify-self` | Not yet |
-| [`position`](https://drafts.csswg.org/css-position-3/#propdef-position) | Supported | Not in its place: the box stays in its own in the flow, as a block where it is `absolute` or `fixed`, which is reported |
+| [`position`](https://drafts.csswg.org/css-position-3/#propdef-position) | Supported | Not in its place: the box stays in its own in the flow, as a block where it is `absolute` or `fixed`, which is reported. An element that is `running()` is drawn in the margins |
 | [`print-color-adjust`](https://drafts.csswg.org/css-color-adjust-1/#propdef-print-color-adjust) | Supported | Not yet |
 | [`quotes`](https://drafts.csswg.org/css-content-3/#propdef-quotes) | Partial: Not match-parent. `auto \| none \| [ <string> <string> ]+` | Yes |
 | [`r`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#RProperty) | Supported | Not yet |
@@ -284,7 +284,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`ry`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#RyProperty) | Supported | Not yet |
 | [`stop-color`](https://w3c.github.io/svgwg/svg2-draft/pservers.html#StopColorProperty) | Supported | Not yet |
 | [`stop-opacity`](https://w3c.github.io/svgwg/svg2-draft/pservers.html#StopOpacityProperty) | Supported | Not yet |
-| [`string-set`](https://drafts.csswg.org/css-content-3/#propdef-string-set) | Supported | Not yet |
+| [`string-set`](https://drafts.csswg.org/css-content-3/#propdef-string-set) | Supported | Yes |
 | [`stroke`](https://w3c.github.io/svgwg/svg2-draft/painting.html#StrokeProperty) | Supported | Not yet |
 | [`stroke-dasharray`](https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-dasharray) | Supported | Not yet |
 | [`stroke-dashoffset`](https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-dashoffset) | Supported | Not yet |
@@ -398,23 +398,23 @@ What the engine adds to CSS starts with `-adcp-`. There is none yet. Another eng
 | [`@supports`](https://drafts.csswg.org/css-conditional-3/#at-ruledef-supports) | Supported | Yes |
 | [`@font-face`](https://drafts.csswg.org/css-fonts-5/#at-font-face-rule) | Partial: What is in it is not read yet | Not yet |
 | [`@counter-style`](https://drafts.csswg.org/css-counter-styles-3/#at-ruledef-counter-style) | Partial: Without images as symbols, nor `speak-as`; of what is in it, only what leaves it defining nothing is reported, but for its syntax | Yes |
-| [`@page`](https://drafts.csswg.org/css-page-3/#at-ruledef-page) | Supported | Yes, but the margin boxes, the borders and the backgrounds, which are not drawn |
-| [`@top-left-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left-corner) | Supported | Not yet |
-| [`@top-left`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left) | Supported | Not yet |
-| [`@top-center`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-center) | Supported | Not yet |
-| [`@top-right`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-right) | Supported | Not yet |
-| [`@top-right-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-right-corner) | Supported | Not yet |
-| [`@right-top`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-top) | Supported | Not yet |
-| [`@right-middle`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-middle) | Supported | Not yet |
-| [`@right-bottom`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-bottom) | Supported | Not yet |
-| [`@bottom-right-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-right-corner) | Supported | Not yet |
-| [`@bottom-right`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-right) | Supported | Not yet |
-| [`@bottom-center`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-center) | Supported | Not yet |
-| [`@bottom-left`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-left) | Supported | Not yet |
-| [`@bottom-left-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-left-corner) | Supported | Not yet |
-| [`@left-bottom`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-bottom) | Supported | Not yet |
-| [`@left-middle`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-middle) | Supported | Not yet |
-| [`@left-top`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-top) | Supported | Not yet |
+| [`@page`](https://drafts.csswg.org/css-page-3/#at-ruledef-page) | Supported | Yes, with the boxes of the margins, which their own `z-index` orders; of a background, the color alone |
+| [`@top-left-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left-corner) | Supported | Yes |
+| [`@top-left`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left) | Supported | Yes |
+| [`@top-center`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-center) | Supported | Yes |
+| [`@top-right`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-right) | Supported | Yes |
+| [`@top-right-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-right-corner) | Supported | Yes |
+| [`@right-top`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-top) | Supported | Yes |
+| [`@right-middle`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-middle) | Supported | Yes |
+| [`@right-bottom`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-right-bottom) | Supported | Yes |
+| [`@bottom-right-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-right-corner) | Supported | Yes |
+| [`@bottom-right`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-right) | Supported | Yes |
+| [`@bottom-center`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-center) | Supported | Yes |
+| [`@bottom-left`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-left) | Supported | Yes |
+| [`@bottom-left-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-bottom-left-corner) | Supported | Yes |
+| [`@left-bottom`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-bottom) | Supported | Yes |
+| [`@left-middle`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-middle) | Supported | Yes |
+| [`@left-top`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-left-top) | Supported | Yes |
 
 **Without effect**: `@-webkit-keyframes`, `@keyframes`
 

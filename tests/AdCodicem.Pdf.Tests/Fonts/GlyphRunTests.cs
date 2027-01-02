@@ -292,6 +292,23 @@ public class GlyphRunTests
     }
 
     [Fact]
+    public void A_form_that_is_shared_is_written_once_for_those_that_are_the_same_to_the_last_byte()
+    {
+        using var output = new MemoryStream();
+        var document = new GeneratedDocument(output, PdfGenerationOptions.Default, Noto);
+        var (small, large) = (new PdfRectangle(0, 0, 10, 10), new PdfRectangle(0, 0, 20, 10));
+
+        var first = document.AddSharedForm(small, canvas => canvas.Content.Rectangle(0, 0, 5, 5).Fill());
+
+        document.AddSharedForm(small, canvas => canvas.Content.Rectangle(0, 0, 5, 5).Fill()).Should().BeSameAs(first);
+        document.AddSharedForm(small, canvas => canvas.Content.Rectangle(0, 0, 5, 6).Fill()).Should().NotBeSameAs(first);
+        document.AddSharedForm(large, canvas => canvas.Content.Rectangle(0, 0, 5, 5).Fill()).Should().NotBeSameAs(first);
+        document.AddForm(small, canvas => canvas.Content.Rectangle(0, 0, 5, 5).Fill()).Should().NotBeSameAs(first, "what a caller asks for is its own");
+        document.AddPage(PdfPageSize.A4).Content.DrawForm(first);
+        document.Finish(cancellationToken: TestContext.Current.CancellationToken).Diagnostics.Should().BeEmpty();
+    }
+
+    [Fact]
     public void A_page_and_a_form_draw_a_run_alike_with_the_same_font()
     {
         var run = Noto.Run("AB");

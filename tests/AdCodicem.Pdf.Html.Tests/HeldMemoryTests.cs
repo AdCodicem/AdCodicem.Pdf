@@ -37,6 +37,27 @@ public class HeldMemoryTests
         (held[^1] - held[1]).Should().BeLessThan(10_000_000);
     }
 
+    /// <summary>The margins keep the element, which any page after may ask for, and not what was around it.</summary>
+    [Fact]
+    public async Task An_element_that_runs_does_not_hold_the_section_it_was_in()
+    {
+        List<long> held = [];
+
+        IEnumerable<string> Sections()
+        {
+            for (var section = 0; section < 20; section++)
+            {
+                held.Add(GC.GetTotalMemory(forceFullCollection: true));
+                yield return string.Create(CultureInfo.InvariantCulture, $"<div><div style='position: running(n{section})'>G</div><div style='position: running(n{section})'>H</div>{OnItsPage}a{string.Concat(Enumerable.Repeat("<i></i>", 50_000))}</div>");
+            }
+        }
+
+        await Rendered.Of(HtmlSource.FromSections("<title>a</title>", Sections()));
+
+        // Of the twenty megabytes of each, the text stays, which its place is counted in.
+        (held[^1] - held[1]).Should().BeLessThan(60_000_000);
+    }
+
     /// <summary>What is read of a <c>style</c> attribute is kept for the sections that come after, and an image of each section's own is not.</summary>
     [Fact]
     public async Task The_attributes_of_a_section_are_let_go_however_long_they_are()
