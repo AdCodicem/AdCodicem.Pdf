@@ -233,7 +233,6 @@ internal sealed class LineTurner(LineContext context) : IDisposable
                 drawn += isRightToLeft ? -1 : 1;
             }
 
-
             if (!isFirst && !LineFinder.Fits(EndOf(_ordered[kept]) + AroundEndAfter(drawn, isRightToLeft), room))
             {
                 // What it is in goes on past the end, as where there is no room for what is next in it.

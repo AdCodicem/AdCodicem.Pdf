@@ -86,8 +86,12 @@ internal sealed class TextNode(int parent, TextRun run, BoxSource source) : Line
 /// <param name="parent">The box it is in.</param>
 /// <param name="atomic">The box.</param>
 /// <param name="style">Its style.</param>
-internal sealed class AtomicNode(int parent, LineAtomic atomic, ComputedStyle style) : LineNode(parent)
+/// <param name="place">Where it is in the text.</param>
+internal sealed class AtomicNode(int parent, LineAtomic atomic, ComputedStyle style, int place) : LineNode(parent)
 {
+    /// <summary>Gets where it is in the text.</summary>
+    public int Place { get; } = place;
+
     /// <summary>Gets the box.</summary>
     public LineAtomic Atomic { get; } = atomic;
 

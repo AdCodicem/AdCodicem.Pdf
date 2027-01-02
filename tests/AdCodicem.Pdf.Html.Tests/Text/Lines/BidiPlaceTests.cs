@@ -6,21 +6,23 @@ using AdCodicem.Pdf.Html.Tests.Layout;
 
 namespace AdCodicem.Pdf.Html.Tests.Text.Lines;
 
-/// <summary>Where each letter of a line is, and each part of a box, when the text is not all read one way.</summary>
+/// <summary>Where each letter of a line is, and each part of a box, when the text is not all read one way, and when it is spread to fill the line.</summary>
 public sealed class BidiPlaceTests
 {
-    public static TheoryData<string> Bodies => [.. ChromiumLines.Read("chromium-bidi-lines.txt").Select(static one => one.Asked)];
+    private static readonly string[] Files = ["chromium-bidi-lines.txt", "chromium-justified-lines.txt"];
+
+    public static TheoryData<string, string> Bodies => [.. Files.SelectMany(static file => ChromiumLines.Read(file).Select(one => (file, one.Asked)))];
 
     /// <summary>To a third of a pixel across: Chromium rounds the width of each text up. A letter is on the line it is on there, whose tops are 20 pixels apart; the top of one is that of the
     /// first font there, not of its own.</summary>
     [Theory]
     [MemberData(nameof(Bodies))]
-    public void The_letters_of_a_line_are_where_chromium_has_them(string body)
+    public void The_letters_of_a_line_are_where_chromium_has_them(string file, string body)
     {
         using var bench = new LineBench();
         var ours = new List<(string Name, double Left, double Other)>();
         Gather(new PlacedFragment(default, default, bench.Boxes.LayOut(BidiPages.Build(body), LayoutBench.Page).Fragment), 0, 0, ours);
-        var theirs = ChromiumLines.Read("chromium-bidi-lines.txt").Single(one => one.Asked == body).Answer.Select(static line => line.Split(' '))
+        var theirs = ChromiumLines.Read(file).Single(one => one.Asked == body).Answer.Select(static line => line.Split(' '))
             .Select(static words => (words[0], double.Parse(words[1], CultureInfo.InvariantCulture), double.Parse(words[2], CultureInfo.InvariantCulture)));
 
         var (mine, other) = (Sorted(Joined(ours)), Sorted(Joined(theirs)));

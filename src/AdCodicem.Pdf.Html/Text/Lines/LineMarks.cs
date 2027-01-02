@@ -21,4 +21,7 @@ internal enum LineMarks : byte
 
     /// <summary>A line that ends there only where nothing else would fit it is one the least width counts: <c>overflow-wrap: anywhere</c>.</summary>
     IsAnywhere = 1 << 6,
+
+    /// <summary>A word may be cut after it, where no character says so: <c>hyphens: auto</c>. It is the end of a character.</summary>
+    Hyphenates = 1 << 7,
 }

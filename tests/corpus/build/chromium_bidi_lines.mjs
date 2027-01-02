@@ -1,4 +1,4 @@
-// Writes where Chromium puts each letter of some lines whose text is not all read one way, for BidiPlaceTests, which reads them with no browser.
+// Writes where Chromium puts each letter of some lines whose text is not all read one way, or is spread to fill them, for BidiPlaceTests, which reads them with no browser.
 //
 //   node tests/corpus/build/chromium_bidi_lines.mjs tests/AdCodicem.Pdf.Html.Tests/Fixtures/chromium-bidi-lines.txt
 //
