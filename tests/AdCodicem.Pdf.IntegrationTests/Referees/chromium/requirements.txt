@@ -1,6 +1,6 @@
 # The Python side of Playwright and everything it depends on, each at an exact version, installed as built wheels only and
 # without resolving dependencies (ChromiumRefereeContainer.cs). Playwright's version is the one of the image, whose browsers it drives.
 greenlet==3.5.6
-playwright==1.63.0
+playwright==1.66.1
 pyee==13.0.1
 typing-extensions==4.16.0
