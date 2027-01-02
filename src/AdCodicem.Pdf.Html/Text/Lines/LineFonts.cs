@@ -13,6 +13,7 @@ internal sealed class LineFonts(IPdfFontRegistry fonts, TextShaper shaper)
     internal const int MostKept = 1024;
 
     /// <summary>How long what a style has written at the end of a line may be, in UTF-16 units: a longer one would be written again on each, and the usual sign is in its place.</summary>
+    /// <remarks>No guard (ADR 34): it bounds a sign and no text of the document. CSS Text 4 lets a user agent limit that of <c>hyphenate-character</c>.</remarks>
     internal const int LongestMark = 32;
 
     private const string Hyphen = "\u2010";

@@ -1336,8 +1336,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode ContentOperandsDropped = Known(PdfDiagnosticCodes.ContentOperandsDropped);
 
     /// <summary>
-    /// A text was drawn with characters its font has no glyph for, each drawn as a box, and still found and copied as the character
-    /// asked. The message lists the code points the font lacks with their counts, the first 64 in their order and how many are left out: of a
+    /// A text was drawn with characters its font has no glyph for, each drawn as what the font has in its place, a box in most and nothing in some, and still found and copied
+    /// as the character asked. The message lists the code points the font lacks with their counts, the first 64 in their order and how many are left out: of a
     /// letter and its accent, drawn as one box, the one it does. Warning, once for each font of the document.
     /// </summary>
     [KnownValue]

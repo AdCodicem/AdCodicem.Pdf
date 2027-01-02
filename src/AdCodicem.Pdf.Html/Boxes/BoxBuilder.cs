@@ -17,6 +17,7 @@ namespace AdCodicem.Pdf.Html.Boxes;
 internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, CancellationToken cancellationToken)
 {
     /// <summary>For how many names of a section the element that runs is taken out of it: each is looked for among those beside it.</summary>
+    /// <remarks>No guard (ADR 34): past it, the elements of a section are held longer, and what is drawn is the same.</remarks>
     private const int MostRunning = 1_024;
 
     /// <summary>What is no letter in HTML.</summary>
