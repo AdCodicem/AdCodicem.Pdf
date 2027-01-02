@@ -77,7 +77,7 @@ public class PaginationBenchmarks
 
             for (var line = from.Lines; line < LinesEach; line++)
             {
-                yield return new PlacedLine(LayoutUnit.Zero, top, new LineFragment(around.Width, height, [], LayoutUnit.Of(15), new InlinePlace(0, line + 1, Hyphens: 0)));
+                yield return new PlacedLine(LayoutUnit.Zero, top, new LineFragment(around.Width, height, [], LayoutUnit.Of(15), new InlinePlace(0, line + 1, Hyphens: 0, Item: 0)));
 
                 top += height;
             }

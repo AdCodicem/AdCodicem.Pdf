@@ -152,6 +152,9 @@ internal sealed class BlockFrame
     /// <summary>Gets where the page ends for what is in it.</summary>
     internal LayoutUnit End => _end - _clonedBottom;
 
+    /// <summary>Gets or sets the item of its text after the last float that was on a page before.</summary>
+    internal int AboveUntil { get; set; }
+
     /// <summary>Gets the page; null where there is none.</summary>
     internal PageRun? Page { get; }
 
@@ -416,7 +419,7 @@ internal sealed class BlockFrame
         }
         else if (page.HasContent ? page is { HasRests: true, End: null } : top + Edges.Top > _repeated + _clonedTop)
         {
-            Offer(flow, flow.Count == 0 && Place is NextLine first ? first : new NextLine(start, Asides: 0), BreakRank.Edge, flow.Count);
+            Offer(flow, flow.Count == 0 && Place is NextLine first ? first : LineFrom(start), BreakRank.Edge, flow.Count);
         }
 
         top += Edges.Top + line.Top;
@@ -443,15 +446,17 @@ internal sealed class BlockFrame
     /// <param name="flow">What the block has above it.</param>
     /// <param name="beside">That and the floats that are with the line, which are there if it is cut.</param>
     /// <param name="place">Where the line starts, those left aside.</param>
+    /// <param name="space">What has the absolutely positioned boxes of the line, which are there only if it is.</param>
     /// <param name="more">How many lines there are from that one, as far as <c>widows</c> asks.</param>
-    internal void StopBefore(in PlacedLine line, in BlockFlow flow, in BlockFlow beside, NextLine place, int more)
+    internal void StopBefore(in PlacedLine line, in BlockFlow flow, in BlockFlow beside, NextLine place, LineSpace space, int more)
     {
         OfferLines(flow, more);
         var room = RoomUnder(TopOf(flow.Before) + Edges.Top + line.Top + _clonedBottom);
 
         if (room > LayoutUnit.Zero)
         {
-            OfferCut(beside, new BlockResult(line.Line, line.Left, default, default, IsPassedThrough: false, default) { Down = line.Top - flow.End }, LayoutUnit.Zero, room, new NextLine(line.Line.Next, Asides: 0), Page!.Number);
+            space.Contain();
+            OfferCut(beside, new BlockResult(line.Line, line.Left, default, default, IsPassedThrough: false, default) { Down = line.Top - flow.End }, LayoutUnit.Zero, room, LineFrom(line.Line.Next), Page!.Number);
         }
 
         if (Page!.End is null)
@@ -485,7 +490,25 @@ internal sealed class BlockFrame
     }
 
     /// <summary>Gives where the line after one starts: the first may be what is left of one the page before cut.</summary>
-    private ContentPlace PlaceAfter(in BlockFlow flow, int count) => count == 1 && _from?.Place is RestOf rest ? rest.Then : new NextLine(flow.PlaceAfter(count), Asides: 0);
+    private ContentPlace PlaceAfter(in BlockFlow flow, int count) => count == 1 && _from?.Place is RestOf rest ? rest.Then : LineFrom(flow.PlaceAfter(count));
+
+    /// <summary>Gives where a line starts, with the floats after it that were on a page before this one: beside them the lines may end sooner, and not come to all of them here.</summary>
+    /// <param name="start">Where it starts.</param>
+    /// <returns>The place.</returns>
+    internal NextLine LineFrom(InlinePlace start)
+    {
+        var count = 0;
+
+        if (((BlockBox)Box).Content is InlineContent { Items: var items })
+        {
+            for (var index = start.Item; index < AboveUntil; index++)
+            {
+                count += items[index] is InlineAside { Box.Placing: BoxPlacing.Float } ? 1 : 0;
+            }
+        }
+
+        return new NextLine(start, count, Absolutes: 0);
+    }
 
     /// <summary>Takes note of what the last block put in it asks of the place under it.</summary>
     /// <param name="child">The block: one that is out of the flow asks nothing, and what the one before asks still holds.</param>
@@ -873,12 +896,11 @@ internal sealed class BlockFrame
 
     /// <summary>Ends the page after floats that are with a line and have room where that one has not, or after all the lines where the last floats have none.</summary>
     /// <param name="flow">What the block has, the first in.</param>
-    /// <param name="start">Where the next line starts.</param>
-    /// <param name="asides">How many of the boxes out of the flow that come after that place are on the page.</param>
+    /// <param name="place">Where the next line starts, and what of it is on the page.</param>
     /// <param name="isLast">Whether there is no next line.</param>
-    internal void StopAmongFloats(in BlockFlow flow, InlinePlace start, int asides, bool isLast)
+    internal void StopAmongFloats(in BlockFlow flow, NextLine place, bool isLast)
     {
-        Offer(flow, new NextLine(start, asides), isLast && flow.Count > 0 ? Rank : BreakRank.Edge);
+        Offer(flow, place, isLast && flow.Count > 0 ? Rank : BreakRank.Edge);
         Page!.Stop();
     }
 
@@ -981,7 +1003,7 @@ internal sealed class BlockFrame
 
     private static ContentPlace StartOf(BlockBox block) => block.Content switch
     {
-        InlineContent => new NextLine(default, Asides: 0),
+        InlineContent => new NextLine(default, Floats: 0, Absolutes: 0),
         BlockChildren => new NextChild(0),
         null => throw new InvalidOperationException("A block holds something, were it no block."),
     };

@@ -13,9 +13,15 @@ internal sealed class NoFloats(int width) : ILineSpace
 
     public LayoutUnit WidthOf(InlineAside aside) => LayoutUnit.Zero;
 
+    public bool HasFloatsFrom(LayoutUnit top) => true;
+
     public void Place(InlineAside aside, LayoutUnit top, LayoutUnit left)
     {
     }
 
     public LayoutUnit Clear(Keyword sides, LayoutUnit top) => top;
+
+    public void End(LayoutUnit top)
+    {
+    }
 }

@@ -110,7 +110,11 @@ internal sealed class PlainLines : IInlineLayout
                 {
                     var taken = space.WidthOf(aside);
 
-                    if (under.Count > 0 || (aside.Box.Placing == BoxPlacing.Float && room.IsNarrowed | beside + left > LayoutUnit.Zero && left + beside + taken > room.Width))
+                    if (aside.Box.Placing != BoxPlacing.Float && !aside.Box.Style.WouldBeInLine && left > LayoutUnit.Zero)
+                    {
+                        under.Add((aside, LayoutUnit.Zero));
+                    }
+                    else if (under.Exists(static one => one.Aside.Box.Placing == BoxPlacing.Float) || (aside.Box.Placing == BoxPlacing.Float && room.IsNarrowed | beside + left > LayoutUnit.Zero && left + beside + taken > room.Width))
                     {
                         under.Add((aside, left));
                     }
@@ -142,7 +146,7 @@ internal sealed class PlainLines : IInlineLayout
             }
 
             LaidOut++;
-            from = new InlinePlace(from.Text + line.Count(one => one.Aside is null && one.Letter != '\n') + 1, from.Lines + 1, Hyphens: 0);
+            from = new InlinePlace(from.Text + line.Count(one => one.Aside is null && one.Letter != '\n') + 1, from.Lines + 1, Hyphens: 0, ItemAfter(content, from.Lines + 1));
 
             var made = new LineFragment(room.IsNarrowed ? room.Width : around.Width, height, inside, baseline, from);
 
@@ -160,6 +164,30 @@ internal sealed class PlainLines : IInlineLayout
 
             top += height;
         }
+    }
+
+    /// <summary>Gives the first item that is not on so many lines, or not all of it.</summary>
+    private static int ItemAfter(InlineContent content, int lines)
+    {
+        for (var index = 0; index < content.Items.Count; index++)
+        {
+            if (content.Items[index] is not InlineText text)
+            {
+                continue;
+            }
+
+            var letters = content.Text.AsSpan(text.Start, text.Length);
+
+            for (var at = 0; at < letters.Length; at++)
+            {
+                if (letters[at] == '\n' && --lines == 0)
+                {
+                    return at == letters.Length - 1 ? index + 1 : index;
+                }
+            }
+        }
+
+        return content.Items.Count;
     }
 
     /// <summary>Gives what each line has: letters and boxes, and what is out of the flow among them. A content with neither letters nor boxes has no line.</summary>

@@ -493,13 +493,12 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
     /// <summary>Puts lines in a block: all of them, or from where the page before stopped to where this one does.</summary>
     private void AddLines(BlockFrame frame, InlineContent content, in ContainingBlock inside, ref BlockFlow flow)
     {
-        InlinePlace start;
-        var placed = 0;
+        NextLine from;
 
         switch (frame.Place)
         {
             case NextLine next:
-                (start, placed) = next;
+                from = next;
                 break;
 
             case RestOf { Then: NextLine next } cut:
@@ -508,15 +507,16 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
                     return;
                 }
 
-                start = next.Place;
+                from = next;
                 break;
 
             default:
                 return;
         }
 
+        var start = from.Place;
         var under = flow.End;
-        var space = new LineSpace(this, frame, content, flow, start, placed);
+        var space = new LineSpace(this, frame, content, flow, from);
         using var made = lines.LayOut(content, start, inside, space, this).GetEnumerator();
 
         while (made.MoveNext())
@@ -544,28 +544,31 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
             }
             else if (frame.CanPutOff(flow) || line.Top <= flow.End)
             {
-                var (beside, place) = (flow, new NextLine(start, space.Placed));
+                var (beside, place) = (flow, new NextLine(start, space.Floats, Absolutes: 0));
                 space.AddTo(ref beside);
                 space.Close();
-                frame.StopBefore(line, flow, beside, place, CountFrom(line, made, frame, under));
+                frame.StopBefore(line, flow, beside, place, space, CountFrom(line, made, frame, under));
 
                 return;
             }
             else
             {
                 // Floats have put it down: the next page has more room for it, and they are there no more.
-                var asides = space.Placed;
+                var place = new NextLine(start, space.Floats, Absolutes: 0);
                 space.AddTo(ref flow);
-                frame.StopAmongFloats(flow, start, asides, isLast: false);
+                frame.StopAmongFloats(flow, place, isLast: false);
 
                 return;
             }
 
+            space.Contain();
             space.AddTo(ref flow);
         }
 
-        var count = space.Placed;
+        var end = new NextLine(start, space.Floats, space.Absolutes);
+        space.Contain();
         space.AddTo(ref flow);
+        flow.Hold(under + space.Bottom);
 
         if (space.IsFull)
         {
@@ -575,7 +578,7 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
                 return;
             }
 
-            frame.StopAmongFloats(flow, start, count, isLast: true);
+            frame.StopAmongFloats(flow, end, isLast: true);
 
             return;
         }
@@ -585,7 +588,7 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
             frame.OfferLines(flow, more: 0);
         }
 
-        frame.EndOfContent = new NextLine(start, count);
+        frame.EndOfContent = end;
     }
 
     /// <summary>Counts the lines from one on, as far as <c>widows</c> asks. Where they fill a page they are enough, however many it asks for: no page has more.</summary>
