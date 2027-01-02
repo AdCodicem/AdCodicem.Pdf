@@ -15,15 +15,10 @@ internal sealed class FixedBoxes
     /// <summary>How many sheets they are kept for.</summary>
     internal const int MostSheets = 16;
 
-    /// <summary>How many boxes, those in them counted, are laid out again for other sheets. Past it, they are where a sheet they were laid out for has them.</summary>
-    internal const long MostLaidOutAgain = 1L << 20;
-
     private readonly List<(FixedBox Fixed, int After)> _boxes = [];
 
     /// <summary>Those laid out for each sheet, that of the last page first.</summary>
     private readonly List<SheetParts> _sheets = [];
-
-    private long _again;
 
     /// <summary>How many of them are on the pages: they come in the order of the sections.</summary>
     private int _shown;
@@ -58,25 +53,24 @@ internal sealed class FixedBoxes
             return [];
         }
 
-        var parts = PartsOf(sheet);
+        var parts = PartsOf(sheet, blocks.IsOverAgain);
 
         if (parts.Count < _shown)
         {
             var area = new ContainingBlock(LayoutUnit.Of(sheet.Content.Width), LayoutUnit.Of(sheet.Content.Height), isRightToLeft);
-            var before = blocks.LaidOut;
-            parts.Add(_boxes, _shown, box => blocks.LayOutFixed(box, area));
-            _again += _sheets.Count > 1 ? blocks.LaidOut - before : 0;
+            parts.Add(_boxes, _shown, _sheets.Count == 1 ? box => blocks.LayOutFixed(box, area) : box => blocks.LayOutFixedAgain(box, area));
         }
 
         return parts.Parts;
     }
 
-    private SheetParts PartsOf(PageSheet sheet)
+    private SheetParts PartsOf(PageSheet sheet, bool hasNoMore)
     {
         var index = _sheets.FindIndex(parts => parts.IsFor(sheet));
 
-        if (index < 0 && _again > MostLaidOutAgain)
+        if (index < 0 && hasNoMore && _sheets.Count > 0)
         {
+            // Where the last page has them.
             index = 0;
         }
 

@@ -65,4 +65,12 @@ public class PositionedLayoutTests
     // Static ignores the sides.
     [InlineData("<div id=a style='position: static; top: 50px; left: 50px; height: 20px'></div>", "a 0 0 800 20")]
     public void Positioned_boxes_go_where_their_sides_say(string body, string expected) => LayoutBench.Say(body).Should().Be(expected);
+
+    /// <summary>Nothing scrolls a page, whatever the side asks. Chromium moves the second down, as at the top of a window that has not scrolled yet, and has the first here too.</summary>
+    [Theory]
+    [InlineData("top: 0")]
+    [InlineData("top: 20px")]
+    public void A_sticky_box_is_at_its_place_in_the_flow_and_contains_what_is_absolute(string side) =>
+        LayoutBench.Say($"<div id=h style='position: sticky; {side}; height: 20px'><div id=a style='position: absolute; bottom: 0; right: 0; width: 9px; height: 5px'></div></div><div id=b style='height: 10px'></div>")
+            .Should().Be("h 0 0 800 20, a 791 15 9 5, b 0 20 800 10");
 }

@@ -36,7 +36,7 @@ internal sealed class PageBench(PlainLines? lines = null, PdfRenderOptions? opti
 
         static HtmlLocation Locate(IElement element) => new(element.Id is { Length: > 0 } id ? id : element.LocalName, 1, 1);
 
-        return new Paginator(new BlockLayout(Lines, cancellationToken), this, new BreakReport(_findings, Locate), new LimitGuard(options ?? PdfRenderOptions.Default, _findings), Locate, onEach).Paginate(root);
+        return new Paginator(new BlockLayout(Lines, cancellationToken) { MostAgain = (options ?? PdfRenderOptions.Default).Limits.MaxNodes }, this, new BreakReport(_findings, Locate), new LimitGuard(options ?? PdfRenderOptions.Default, _findings), Locate, onEach).Paginate(root);
     }
 
     internal List<LaidOutPage> PagesOf(string body, string html = "") =>
@@ -58,7 +58,7 @@ internal sealed class PageBench(PlainLines? lines = null, PdfRenderOptions? opti
     {
         var places = (page.Root is { } root ? PlacesIn(root) : []).Concat(page.Fixed.SelectMany(static part => part.Boxes).SelectMany(static box => PlacesIn(box))).ToList();
 
-        return places.Count == 0 ? "-" : string.Join(", ", places);
+        return page.Root is null && page.Fixed.Count == 0 ? "-" : string.Join(", ", places);
     }
 
     /// <summary>Gives what each page has of the boxes with an <c>id</c>.</summary>

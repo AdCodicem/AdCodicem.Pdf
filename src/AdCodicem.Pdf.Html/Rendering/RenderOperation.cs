@@ -194,7 +194,7 @@ internal sealed class RenderOperation : IDisposable
         }
 
         using var lines = new InlineLayout(_fonts, _guard, _findings, cache: null, _cancellationToken);
-        var paginator = new Paginator(new BlockLayout(lines, _cancellationToken), boxes, new BreakReport(_findings, boxes.Locate), _guard, boxes.Locate, boxes.Fixed);
+        var paginator = new Paginator(new BlockLayout(lines, _cancellationToken) { MostAgain = _guard.Limits.MaxNodes }, boxes, new BreakReport(_findings, boxes.Locate), _guard, boxes.Locate, boxes.Fixed);
         await paginator.PaginateAsync(root, boxes.Sections, () => ReadNextAsync(boxes, parts), page => WriteAsync(document, page, FragmentPainter.BackdropOf(root))).ConfigureAwait(false);
     }
 

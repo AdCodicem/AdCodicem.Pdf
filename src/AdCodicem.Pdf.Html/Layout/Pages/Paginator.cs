@@ -21,6 +21,8 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="fixedBoxes">What is at the same place of each page.</param>
 internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakReport report, LimitGuard guard, Func<IElement, HtmlLocation> locate, FixedBoxes fixedBoxes)
 {
+    private bool _isOverAgain;
+
     /// <summary>Lays out a document.</summary>
     /// <param name="root">Its box.</param>
     /// <returns>Its pages.</returns>
@@ -129,6 +131,7 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
 
             content = blocks.AddRests(course.Rests.TakeOf(run.Height), root, content, run);
             course.Rests.EndPage(content, run);
+            ReportAgain();
 
             if (run is { IsOver: true, End: { } end })
             {
@@ -150,6 +153,22 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
             var started = isOver || sections is null ? int.MaxValue : next?.StartedOf(sections) ?? 0;
 
             return fixedBoxes.On(sheet, isRightToLeft, started, blocks, box => TellIfLate(box, number));
+        }
+    }
+
+    private void ReportAgain()
+    {
+        if (blocks.IsOverAgain && !_isOverAgain)
+        {
+            _isOverAgain = true;
+            guard.Report(
+                PdfDiagnosticCode.LimitNodes,
+                nameof(PdfRenderLimits.MaxNodes),
+                guard.Limits.MaxNodes,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The floats and the positioned elements that go on from a page to the next have more than {guard.Limits.MaxNodes} elements to lay out again there, each page counted: what is left of them is left out."),
+                location: null);
         }
     }
 

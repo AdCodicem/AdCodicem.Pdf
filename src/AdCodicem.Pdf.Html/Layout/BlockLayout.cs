@@ -25,8 +25,33 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
 
     private long _laidOut;
 
-    /// <summary>Gets how many boxes were laid out.</summary>
+    /// <summary>Gets how many boxes were laid out, each as many times as it was.</summary>
     internal long LaidOut => _laidOut;
+
+    /// <summary>
+    /// Gets how many boxes, out of the flow, are laid out again on pages that come after the one they start on. Each goes on over as many pages as it is high, beside
+    /// any number of others: a document could ask for one times the other. Past it, what is left of them is left out.
+    /// </summary>
+    internal long MostAgain { get; init; } = long.MaxValue;
+
+    /// <summary>Gets how many were.</summary>
+    internal long LaidOutAgain { get; private set; }
+
+    /// <summary>Gets whether they are as many as may be.</summary>
+    internal bool IsOverAgain => LaidOutAgain > MostAgain;
+
+    /// <summary>Lays out a fixed box for pages of one more sheet.</summary>
+    /// <param name="box">The box.</param>
+    /// <param name="area">The area of the page.</param>
+    /// <returns>The box, from the left and the top of that area.</returns>
+    internal PlacedFragment LayOutFixedAgain(Box box, in ContainingBlock area)
+    {
+        var before = _laidOut;
+        var placed = LayOutFixed(box, area);
+        LaidOutAgain += _laidOut - before;
+
+        return placed;
+    }
 
     /// <summary>Lays out the root of a document.</summary>
     /// <param name="root">The box.</param>
