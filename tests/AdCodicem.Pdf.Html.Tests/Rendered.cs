@@ -32,11 +32,11 @@ internal sealed record Rendered(byte[] Bytes, PdfRenderResult Result)
     /// <summary>The lines of every page.</summary>
     public List<string> AllLines() => [.. Enumerable.Range(0, Result.PageCount).SelectMany(Lines)];
 
-    /// <summary>The operators of the first page.</summary>
-    public string Content()
+    /// <summary>The operators of a page.</summary>
+    public string Content(int page = 0)
     {
         using var document = new PdfReader().Open(Bytes);
-        return Encoding.Latin1.GetString(((PdfStream)document.Pages[(PdfPageIndex)0].Dictionary.Get(PdfName.Contents)!).Decode().Span);
+        return Encoding.Latin1.GetString(((PdfStream)document.Pages[(PdfPageIndex)page].Dictionary.Get(PdfName.Contents)!).Decode().Span);
     }
 
     /// <summary>The size of the page, as the document says it.</summary>

@@ -39,8 +39,11 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     /// <summary>The body of the head; null where it is not displayed.</summary>
     private Level? _body;
 
-    /// <summary>The style of what comes at the end of that body; null where nothing does.</summary>
-    private ComputedStyle? _afterBody;
+    /// <summary>The root of that head; null where it is not displayed.</summary>
+    private BlockLevel? _head;
+
+    /// <summary>What the root of the head has, where the body has a block of its own in it: what comes after the body is known after the last section too.</summary>
+    private SectionBlocks? _around;
 
     /// <summary>
     /// Gets the boxes that stay at one place of each page (<c>position: fixed</c>), in the order of the document. They are in no flow: a page before the element
@@ -84,26 +87,34 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     /// <summary>Ends what the sections are in, once the last was added.</summary>
     internal void EndSections()
     {
-        // Those of the document's own body are with the sections already.
-        _holder?.Boxes.Clear();
-
         if (_body is { } body)
         {
-            AddPart(body, CssPseudoElement.After, _afterBody);
+            AddPart(body, CssPseudoElement.After);
+            generated.Leave(body.Outer!.Inside);
         }
 
-        if (_holder is { } holder)
+        if (_head is { } head)
         {
-            if (holder.Outer is null)
-            {
-                AddPart(holder, CssPseudoElement.After);
-            }
+            AddPart(head, CssPseudoElement.After);
+            GiveTo(_holder == head ? _sections! : _around!, head);
+        }
 
-            EndLines(holder);
-            _sections!.Add(holder.Boxes, []);
+        if (_holder is { } holder && holder != _head)
+        {
+            GiveTo(_sections!, holder);
         }
 
         _sections!.Complete();
+    }
+
+    /// <summary>Gives the boxes a block has so far to what it holds, which has more once the sections are read.</summary>
+    private void GiveTo(SectionBlocks blocks, BlockLevel block)
+    {
+        EndLines(block);
+        GiveWaiting(block);
+        block.IsStarted |= block.Boxes.Count > 0;
+        blocks.Add(block.Boxes, []);
+        block.Boxes.Clear();
     }
 
     /// <summary>Makes the boxes of a section: what is in the body of a document of its own.</summary>
@@ -120,6 +131,8 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             return;
         }
+
+        level.IsStarted = !sections.IsEmpty;
 
         for (level.Next = 0; level.Next < level.Nodes.Length;)
         {
@@ -172,14 +185,6 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             if (level.Next == level.Nodes.Length && _sections is not null && (level == _body || level.Outer is null))
             {
                 // Their counters go on in the sections, and what the stylesheets put at their end is after these.
-                if (level == _body)
-                {
-                    _afterBody = styles.StyleOf(level.Source.Element, CssPseudoElement.After, level.Style);
-                }
-                else if (level != _holder)
-                {
-                    AddPart(level, CssPseudoElement.After);
-                }
 
                 // The pages do not wait for the sections: a text of all of it is that of the head.
                 Complete(level);
@@ -279,7 +284,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         // Those of a body that is no block are in the one it is in.
         if (_sections is not null && around is null)
         {
-            _holder = level.Block;
+            _holder = _head = level.Block;
         }
         else if (_sections is not null && around?.Outer is null && element.LocalName == "body")
         {
@@ -322,7 +327,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             case BlockLevel block:
                 var content = Finish(block);
 
-                if (block != _holder)
+                if (block != _holder && block != _head)
                 {
                     _spare.Push(block.Lines);
                 }
@@ -344,7 +349,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                     Place(box, block.Outer, block.IsInLine, block.FixedBefore, given);
                 }
 
-                if (block == _holder || (_holder is not null && block.Outer is null))
+                if (_head is not null && (block == _holder || block == _head))
                 {
                     _sections!.AddHolder(box);
                 }
@@ -408,19 +413,18 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             AssignToLines(block);
             block.AnonymousStyle ??= styles.AnonymousIn(block.Style);
-            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, isFirst: block.Boxes.Count == 0)));
+            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, isFirst: !block.IsStarted && block.Boxes.Count == 0)));
         }
     }
 
     private BlockContent Finish(BlockLevel block)
     {
-        if (block == _holder)
+        if (_head is not null && (block == _holder || block == _head))
         {
-            EndLines(block);
-            GiveWaiting(block);
-            _sections!.Add(block.Boxes, []);
+            var blocks = block == _holder ? _sections! : _around = new SectionBlocks(_sections);
+            GiveTo(blocks, block);
 
-            return new BlockChildren(_sections);
+            return new BlockChildren(blocks);
         }
 
         if (block.Boxes.Count == 0)
@@ -565,18 +569,17 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
     }
 
-    private void AddPart(Level level, CssPseudoElement part) => AddPart(level, part, styles.StyleOf(level.Source.Element, part, level.Style));
-
-    private void AddPart(Level level, CssPseudoElement part, ComputedStyle? style)
+    private void AddPart(Level level, CssPseudoElement part)
     {
         generated.Copy = level.Strings?.PartsOf(part);
-        WritePart(level, part, style);
+        WritePart(level, part);
         generated.Copy = null;
     }
 
-    private void WritePart(Level level, CssPseudoElement part, ComputedStyle? style)
+    private void WritePart(Level level, CssPseudoElement part)
     {
         var element = level.Source.Element;
+        var style = styles.StyleOf(element, part, level.Style);
 
         if (style is null || style.Box.Display == Keyword.None || !GeneratedContent.IsAsked(style))
         {
@@ -825,6 +828,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         /// <summary>Gets how many counters of the pages there were before it.</summary>
         public int CountersBefore { get; init; }
+
+        /// <summary>Gets or sets whether boxes come before those it has here, which are in it all the same.</summary>
+        public bool IsStarted { get; set; }
 
         /// <summary>Gets or sets the marker beside it, where it is a list item that has one there.</summary>
         public BlockBox? Marker { get; set; }

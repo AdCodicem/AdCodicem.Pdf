@@ -149,6 +149,43 @@ public partial class RenderedPageTests
         rendered.Lines().Should().Equal("Head", "One", "Two", "End");
     }
 
+    /// <summary>What comes after the sections is as in a document given whole: it counts on from them, and its marker too.</summary>
+    [Theory]
+    [InlineData("body::after { content: 'End'; display: list-item }")]
+    [InlineData("html { counter-reset: c } p { counter-increment: c } html::after { content: 'Parts: ' counter(c); display: block }")]
+    [InlineData("html { counter-reset: c } p::before { content: counter(c) '. '; counter-increment: c } html::after { content: 'End'; counter-increment: c 10; display: block }")]
+    [InlineData("html { counter-reset: c } p { counter-increment: c } body { counter-reset: d } body::after { content: counter(c) ' parts' } html::after { content: 'End ' counter(c) }")]
+    [InlineData("body { display: contents; counter-reset: c } p { counter-increment: c } body::after { content: counter(c) ' parts'; display: block } html::after { content: 'End' }")]
+    public async Task What_comes_after_the_sections_is_as_in_the_document_given_whole(string css)
+    {
+        var (head, sections) = ($"{NoMargins}<style>{css}</style><p>Head</p>", Enumerable.Range(0, 30).Select(index => $"<p>{index}</p>").ToList());
+
+        var rendered = await Rendered.Of(HtmlSource.FromSections(head, sections));
+
+        rendered.AllLines().Should().HaveCountGreaterThan(31).And.Equal((await Rendered.Of(head + string.Concat(sections))).AllLines());
+    }
+
+    [Fact]
+    public async Task Only_the_first_line_of_the_body_is_indented()
+    {
+        var rendered = await Rendered.Of(HtmlSource.FromSections($"{NoMargins}<style>body {{ text-indent: 100px }} body::after {{ content: 'End' }}</style>One", ["<p style='text-indent: 0'>Two</p>", "Three"]));
+
+        rendered.Shown().GroupBy(text => text.Y).OrderByDescending(line => line.Key).Select(line => line.Min(text => text.X)).Should().Equal(75, 0, 0, 0);
+    }
+
+    [Fact]
+    public async Task The_background_of_the_body_is_behind_each_page_of_the_sections()
+    {
+        var rendered = await Rendered.Of(HtmlSource.FromSections($"{NoMargins}<style>body {{ background: lime }}</style>", Enumerable.Repeat("<p>Text</p>", 25)));
+
+        rendered.Result.PageCount.Should().Be(3);
+
+        for (var page = 0; page < 3; page++)
+        {
+            rendered.Content(page).Should().MatchRegex(@"0 1 0 rg\s+0 0 300 300 re");
+        }
+    }
+
     [Theory]
     [InlineData("<div style='float: left'>a</div>", "floats")]
     [InlineData("<p style='position: absolute'>a</p>", "position")]
@@ -176,7 +213,9 @@ public partial class RenderedPageTests
     [InlineData("position: sticky; top: 0")]
     [InlineData("position: static; top: 1px")]
     [InlineData("position: relative; top: 0")]
+    [InlineData("position: relative; top: 0%")]
     [InlineData("column-count: 1")]
+    [InlineData("column-count: 2; display: inline")]
     public async Task What_stays_where_the_flow_has_it_is_reported_by_nothing(string style) =>
         (await Rendered.Of($"<!DOCTYPE html><p style='{style}'>a</p>")).Result.Report.IsEmpty.Should().BeTrue();
 

@@ -5,7 +5,8 @@ namespace AdCodicem.Pdf.Html.Boxes;
 
 /// <summary>The blocks of a body that is given in sections, one section after the other: they are added as the layout comes to them, and let go once they are laid out.</summary>
 /// <remarks>Whoever reads them learns from <see cref="IsShort"/> that it came to the end of what there is, and not to that of the body: what it made of it is to be made again.</remarks>
-internal sealed class SectionBlocks : IEnumerable<Box>
+/// <param name="inside">The blocks of the body, where these are those of the box around it: they end together. Null for those of the body.</param>
+internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<Box>
 {
     private readonly List<Box> _held = [];
 
@@ -19,7 +20,10 @@ internal sealed class SectionBlocks : IEnumerable<Box>
     private readonly List<Box> _holders = [];
 
     /// <summary>Gets whether no section comes after those there are.</summary>
-    internal bool IsComplete { get; private set; }
+    internal bool IsComplete { get => inside?.IsComplete ?? field; private set; }
+
+    /// <summary>Gets whether there was none so far.</summary>
+    internal bool IsEmpty => _gone + _held.Count == 0;
 
     /// <summary>Gets whether a reader came to the end of those there are, where more may come.</summary>
     internal bool IsShort { get; private set; }
@@ -65,6 +69,12 @@ internal sealed class SectionBlocks : IEnumerable<Box>
     /// <param name="index">How many they are.</param>
     internal void LetGoBefore(int index)
     {
+        // The body itself is asked for again on each page, and is held by whoever laid it out.
+        if (inside is not null)
+        {
+            return;
+        }
+
         _held.RemoveRange(0, index - _gone);
         _gone = index;
     }
@@ -84,7 +94,7 @@ internal sealed class SectionBlocks : IEnumerable<Box>
             return true;
         }
 
-        IsShort |= !IsComplete;
+        (inside ?? this).IsShort |= !IsComplete;
         box = null;
 
         return false;

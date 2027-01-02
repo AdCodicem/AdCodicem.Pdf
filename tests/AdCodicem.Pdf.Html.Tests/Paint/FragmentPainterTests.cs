@@ -44,6 +44,8 @@ public class FragmentPainterTests
     [InlineData("border: 4px solid blue; border-width: 4px 0 4px 8px", "q / 0 0 1 rg / 0 747 81 3 re / 0 669 81 3 re / 0 672 6 75 re / f / Q")]
     [InlineData("border: 4px solid blue; border-width: 4px 8px 0 0", "q / 0 0 1 rg / 0 747 81 3 re / 75 672 6 75 re / f / Q")]
     [InlineData("border: 4px solid blue; border-width: 0 4px; height: 0", "")]
+    [InlineData("border-left: 4px solid blue; height: 0", "")]
+    [InlineData("border-top: 4px solid blue; width: 0", "")]
     [InlineData("border: 4px solid transparent", "")]
     [InlineData("border-bottom: 4px solid blue", "q / 0 0 1 rg / 75 672 m / 0 672 l / 0 675 l / 75 675 l / h / f / Q")]
     [InlineData("border-top: 4px solid blue; border-left: 8px solid red", "q / 0 0 1 rg / 0 750 m / 81 750 l / 81 747 l / 6 747 l / h / f / Q / q / 1 0 0 rg / 0 672 m / 0 750 l / 6 747 l / 6 672 l / h / f / Q")]

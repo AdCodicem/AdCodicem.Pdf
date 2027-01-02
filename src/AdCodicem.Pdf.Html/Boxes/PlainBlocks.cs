@@ -33,7 +33,7 @@ internal sealed class PlainBlocks(RenderFindings findings, Func<IElement, HtmlLo
                 break;
         }
 
-        if (style.Page.ColumnCount is NumberValue { Number: > 1 } || (style.Page.ColumnCount is KeywordValue && style.Page.ColumnWidth is not KeywordValue))
+        if (style.Box.Display != Keyword.Inline && (style.Page.ColumnCount is NumberValue { Number: > 1 } || (style.Page.ColumnCount is KeywordValue && style.Page.ColumnWidth is not KeywordValue)))
         {
             Tell("columns", "What is to be in columns is", element);
         }
@@ -66,7 +66,7 @@ internal sealed class PlainBlocks(RenderFindings findings, Func<IElement, HtmlLo
         _ => true,
     };
 
-    private static bool Moves(StyleValue offset) => offset is not KeywordValue and not LengthValue { Pixels: 0 };
+    private static bool Moves(StyleValue offset) => offset is not KeywordValue and not LengthValue { Pixels: 0 } and not PercentageValue { Percent: 0 };
 
     private void Tell(string kind, string what, IElement element)
     {
