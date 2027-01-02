@@ -9,7 +9,7 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 ## At a glance
 
 - **Current milestone**: **M12 — HTML → PDF engine** (`docs/milestones/M12.md`), opened on 2027-01-01. The maintainer settled the frame of its public API that day
-  (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, has all of its slices, [#1517] to [#1524]: its adversarial review ([#1525]) is next.
+  (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, has all of its slices, [#1517] to [#1524]; its adversarial review ([#1525]) is under way.
     **M12.2, layout, text and pagination**, is in flight, its names settled: its slices are [#1535] to [#1546], its review [#1547].
   - **What is there**: the contract of the renderer, `IPdfRenderer`, in the abstractions; the package `AdCodicem.Pdf.Html`, whose `PdfRenderer` puts the text of a document
     on pages, in the fonts and the sizes its styles say, without what they do not display; `AddPdfRenderer`; and the guards of a document's length, elements, comments, depth and pages ([#1517]).
@@ -21,9 +21,11 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     Of M12.2, **what no page shows yet**, the renderer still putting the text alone on its pages: the tree of boxes, with the styles of the cascade, and the layout of blocks, held to Chromium over
     74 fixtures and 211 documents of the W3C's tests ([#1535]); the fonts of a text and its glyphs, shaped by HarfBuzz under a guard ([#1536]); a text put in lines, one at a time, held to Chromium over
     55 bodies ([#1537]); counters, the styles of `@counter-style`, markers and quotes, but for the numbers of pages (part of [#1543]); a document laid out page after page, each ending where CSS asks
-    (part of [#1540] and [#1541]); the rules of `@page`, the sheet they give and the places of the sixteen boxes of its margins (part of [#1540]); a text of two directions in the order it is drawn in,
+    (part of [#1540] and [#1541]); the rules of `@page`, the sheet they give and the places of the sixteen boxes of its margins (part of [#1540]), and what each holds on
+    each page, running elements and named strings included, as WeasyPrint has it (part of [#1544]); a text of two directions in the order it is drawn in,
     by UAX #9 (part of [#1538]); and the package `AdCodicem.Pdf.Hyphenation`, which cuts the words of seven languages, and of any other whose patterns are given (part of [#1539]).
-    **What comes next** is to wire them into the renderer and to draw the text, then floats and positions ([#1542]) and what runs from page to page ([#1544], [#1545]).
+    **What comes next** is to wire them into the renderer and to draw the text, then floats and positions ([#1542]), the margins of pages ([#1544]) and references forward ([#1545]). The
+    adversarial review of M12.1 ([#1525]) is under way.
   - **The regression threshold** of the visual references (`tests/visual`): rendered at 150 dpi, a pixel differs when a channel is more than 2 of 255 away; at most 0.01 % of the
     pixels of a page may, and no region of them over 3 pixels. A removed word is a region of 136.
   - **Measured**, on the three French sources of the corpus: 18 to 45 ms a document once the code is warm. A hostile document of 32 M characters takes 1.5 GB and 7 s at the most by its tags, 0.7 GB and

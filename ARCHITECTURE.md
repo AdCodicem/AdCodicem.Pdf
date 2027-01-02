@@ -205,7 +205,8 @@ written out in [`docs/architecture.md`](docs/architecture.md).
   `python` image, pinned by digest; SwissQRBill (MIT), at the exact version `SwissQrBillRefereeContainer` names, from Maven
   Central, under a JDK (GPL-2.0 with the Classpath Exception) in the `eclipse-temurin` image, pinned by digest; Chromium (BSD-3-Clause, with what it bundles) in
   Playwright's image, pinned by digest, and Playwright (Apache-2.0), greenlet (MIT and PSF-2.0), pyee (MIT) and typing_extensions (PSF-2.0), which
-  drive it, at the exact versions `Referees/chromium/requirements.txt` pins, from PyPI. Renovate updates the
+  drive it, at the exact versions `Referees/chromium/requirements.txt` pins, from PyPI; WeasyPrint and what it needs, at the exact versions
+  `Referees/weasyprint/requirements.txt` pins, under the licenses said below for the corpus build, from PyPI, with Pango and poppler from Alpine's packages. Renovate updates the
   requirements files and the packages' pins and locks, and each image's tag and digest through a regex manager that `RenovateTests` holds
   to each place they are written.
 - **The corpus build** (`tests/corpus/build/build_corpus.py`), run by a maintainer or by `remote-corpus.yml`'s

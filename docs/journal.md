@@ -7,6 +7,15 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — M12.2: what the margins of pages hold ([#1544])
+
+- **Running elements and named strings are read from finished pages**, rather than followed while pages are laid out: it is simpler, and a page end taken back costs nothing.
+- **WeasyPrint is a referee now**, in a container of its own: it says the same of each margin box of each page of a report written for paper, which joins the corpus with its rendering and Chromium's.
+- **What has no text was counted against no limit**: a `content()` of a part that is not there, or a `string()` with no value, took 15 s for 4,000 elements. Names looked up are counted too.
+- **Mutation showed that the budget was tested for stopping, and not for what it counts**: exact counts are asserted now. Twenty of its 65 mutants asked for tests.
+- **The review of M12.1, begun the same night, found in its first hour what the reviews of the slices had not**: a `font-weight` worked out from a unit of the font or of the page ended the render with an
+  exception. Each property of the table is now sampled with such a value, and read as the layout reads it: only that one and `font-width` failed.
+
 ## 2027-01-02 — M12.2: pages, lines, and the rules of `@page` ([#1524], [#1537], [#1540], [#1541])
 
 - **A text is put in lines**, by UAX #14 with what CSS Text 3 changes of it: line boxes, `vertical-align`, inline boxes across lines, alignment, `text-wrap: balance`, `text-overflow`, decorations.
@@ -7818,6 +7827,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1543
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
 [#1540]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1540
+[#1544]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1544
+[#1525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1525
 [#1541]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1541
 [#1559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1559
 [#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
