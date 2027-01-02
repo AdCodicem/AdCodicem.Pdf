@@ -515,7 +515,7 @@ internal sealed class BlockFrame
         var line = Box is BlockBox { IsClipped: true } && flow.FirstLine is { Baseline: var baseline } && baseline > height ? null : flow.FirstLine;
 
         return new BlockResult(
-            new BoxFragment(Box, _width, _clonedTop + height, border, padding, flow.Children, line),
+            new BoxFragment(Box, _width, _clonedTop + height, border, padding, flow.Children, line, hasStart: _from is null, hasEnd: true),
             _left,
             above,
             isOpenBelow && _given is null && height == taken ? after.With(flow.After) : after,
@@ -588,7 +588,7 @@ internal sealed class BlockFrame
             (border, padding) = (border with { Bottom = _sizing.Border.Bottom }, padding with { Bottom = _sizing.Padding.Bottom });
         }
 
-        var fragment = new BoxFragment(Box, _width, _clonedTop + shown + _clonedBottom, border, padding, flow.Children, flow.FirstLine);
+        var fragment = new BoxFragment(Box, _width, _clonedTop + shown + _clonedBottom, border, padding, flow.Children, flow.FirstLine, hasStart: _from is null, hasEnd: false);
         place = place is NoMore rest ? rest with { Height = rest.Height - shown } : place;
         LetGoBefore(place);
 
