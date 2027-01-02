@@ -84,5 +84,5 @@ legend[align=right i] { justify-self: right; }
 :is(embed, iframe, img, input[type=image i], object)[align=baseline i] { vertical-align: baseline; }
 :is(embed, iframe, img, input[type=image i], object)[align=texttop i] { vertical-align: text-top; }
 :is(embed, iframe, img, input[type=image i], object):is([align=absmiddle i], [align=abscenter i]) { vertical-align: middle; }
-:is(embed, iframe, img, input[type=image i], object):is([align=center i], [align=middle i]) { vertical-align: middle; }
+:is(embed, iframe, img, input[type=image i], object):is([align=center i], [align=middle i]) { vertical-align: -webkit-baseline-middle; }
 :is(embed, iframe, img, input[type=image i], object)[align=bottom i] { vertical-align: bottom; }

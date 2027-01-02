@@ -31,6 +31,7 @@ internal sealed class StyleResolver
     private readonly LengthContext _lengths;
     private readonly CustomPropertyScope _scope;
     private readonly PropertyReader _reader;
+    private readonly bool _isQuirky;
     private readonly StyleInterner _interner = new();
     private readonly Dictionary<(VariableValue Variable, object With), List<(PropertyId Property, DeclaredValue Value)>> _expanded = new(new SameReferences());
     private readonly Dictionary<CustomKey, CustomPropertyMap> _maps = [];
@@ -62,6 +63,7 @@ internal sealed class StyleResolver
     /// <param name="isQuirky">Whether the document is in quirks mode.</param>
     internal StyleResolver(StyleEnvironment environment, IFontMeasures fonts, double pageWidth, double pageHeight, bool isQuirky = false)
     {
+        _isQuirky = isQuirky;
         _reader = new PropertyReader(isQuirky);
         _environment = environment;
         _lengths = new LengthContext(fonts, environment.Steps, pageWidth, pageHeight);
@@ -209,7 +211,7 @@ internal sealed class StyleResolver
             if (wide is { } back && Rollback.Is(back, level))
             {
                 // Until something weaker is found, it is as if nothing declared it.
-                (found.Rollback ??= new Rollback()).GoBack(back, level);
+                found.Rollback = Rollback.Of(back, level);
                 wide = WideKeyword.Unset;
             }
             else
@@ -326,7 +328,7 @@ internal sealed class StyleResolver
         {
             var (declaration, level) = declarations[index];
 
-            if (rollback is not null)
+            if (rollback is { } back)
             {
                 // A stylesheet chooses how many there are to pass over, for each property of each element.
                 if (!_environment.Steps.TrySpendOwn(PassedOver))
@@ -334,7 +336,7 @@ internal sealed class StyleResolver
                     return null;
                 }
 
-                if (!rollback.Keeps(level) || !(isAllAlone ? declaration is AllDeclaration : Sets(declaration, property)))
+                if (!back.Keeps(level) || !(isAllAlone ? declaration is AllDeclaration : Sets(declaration, property)))
                 {
                     continue;
                 }
@@ -359,7 +361,7 @@ internal sealed class StyleResolver
                 return null;
             }
 
-            (rollback ??= new Rollback()).GoBack(keyword, level);
+            rollback = Rollback.Of(keyword, level);
             keyword = WideKeyword.Unset;
         }
 
@@ -485,7 +487,7 @@ internal sealed class StyleResolver
         switch (origin)
         {
             case KeywordOrigin { Size: var size }:
-                _values[(int)PropertyId.FontSize] = LengthValue.Of(FontValues.SizeOf(size, isCode));
+                _values[(int)PropertyId.FontSize] = LengthValue.Of(isCode ? FontValues.CodeSizeOf(size, _isQuirky) : FontValues.SizeOf(size));
                 break;
             case ShareOrigin when isCode != wasCode:
                 var computed = ((LengthValue)_values[(int)PropertyId.FontSize]).Pixels;

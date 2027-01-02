@@ -28,6 +28,7 @@ internal static class VerticalAlignment
         KeywordValue { Keyword: Keyword.Sub } => (around.Font.FontSize / 5) + 1,
         KeywordValue { Keyword: Keyword.Super } => -(around.Font.FontSize / 3) - 1,
         KeywordValue { Keyword: Keyword.Middle } => ((ascent - descent) / 2) - (font.XHeight / 2),
+        KeywordValue { Keyword: Keyword.WebkitBaselineMiddle } => (ascent - descent) / 2,
         KeywordValue { Keyword: Keyword.TextTop } => ascent - font.Ascent,
         KeywordValue { Keyword: Keyword.TextBottom } => font.Descent - descent,
         LengthValue length => -length.Pixels,

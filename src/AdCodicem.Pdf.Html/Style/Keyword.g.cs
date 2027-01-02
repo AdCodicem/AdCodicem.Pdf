@@ -10,6 +10,9 @@ internal enum Keyword : ushort
     /// <summary><c>-infinity</c>.</summary>
     MinusInfinity,
 
+    /// <summary><c>-webkit-baseline-middle</c>.</summary>
+    WebkitBaselineMiddle,
+
     /// <summary><c>-webkit-center</c>.</summary>
     WebkitCenter,
 
@@ -1524,6 +1527,7 @@ internal static partial class Keywords
     private static readonly string[] Names =
     [
         "-infinity",
+        "-webkit-baseline-middle",
         "-webkit-center",
         "-webkit-flex",
         "-webkit-inline-flex",

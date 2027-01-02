@@ -87,6 +87,7 @@ internal sealed class PresentationalHints(ElementTree tree, string source)
         "table" => Attributes.Table,
         "td" or "th" or "tr" or "thead" or "tbody" or "tfoot" or "col" or "colgroup" => Attributes.Cell,
         "hr" => Attributes.Rule,
+        "marquee" => Attributes.Marquee,
         "img" or "embed" or "object" or "iframe" or "video" or "canvas" or "input" => Attributes.Image,
         _ => [],
     };
@@ -125,6 +126,12 @@ internal sealed class PresentationalHints(ElementTree tree, string source)
                 break;
             case "hr":
                 ReadRule(values);
+                break;
+            case "marquee":
+                AddColor(PropertyId.BackgroundColor, values[0]);
+                Add(PropertyId.Width, values[1], LegacyValues.ReadDimension);
+                Add(PropertyId.Height, values[2], LegacyValues.ReadDimension);
+                AddSpace(values[3], values[4]);
                 break;
             case "col" or "colgroup":
                 // Browsers take the width of a group for that of its columns, as spreadsheets write it. What is a part of what is left, as in HTML 4, is no length.
@@ -239,10 +246,7 @@ internal sealed class PresentationalHints(ElementTree tree, string source)
 
         if (name is "img" or "embed" or "object" or "input")
         {
-            Add(PropertyId.MarginLeft, values[2], LegacyValues.ReadDimension);
-            Add(PropertyId.MarginRight, values[2], LegacyValues.ReadDimension);
-            Add(PropertyId.MarginTop, values[3], LegacyValues.ReadDimension);
-            Add(PropertyId.MarginBottom, values[3], LegacyValues.ReadDimension);
+            AddSpace(values[2], values[3]);
         }
 
         if (name is "img" or "object" or "input" && values[4] is { } border && LegacyValues.ReadCount(border) is > 0 and var thickness)
@@ -254,6 +258,14 @@ internal sealed class PresentationalHints(ElementTree tree, string source)
         {
             AddBorder(0, Keyword.None, isStyled: false);
         }
+    }
+
+    private void AddSpace(string? across, string? down)
+    {
+        Add(PropertyId.MarginLeft, across, LegacyValues.ReadDimension);
+        Add(PropertyId.MarginRight, across, LegacyValues.ReadDimension);
+        Add(PropertyId.MarginTop, down, LegacyValues.ReadDimension);
+        Add(PropertyId.MarginBottom, down, LegacyValues.ReadDimension);
     }
 
     /// <summary>Gives whether a <c>border</c> attribute is there and is not zero: one that is no number is a border (HTML, section 15.3.8).</summary>
@@ -387,6 +399,7 @@ internal sealed class PresentationalHints(ElementTree tree, string source)
         internal static readonly string[] Table = ["cellspacing", "width", "height", "background", "bgcolor", "bordercolor", "border"];
         internal static readonly string[] Cell = ["bgcolor", "background", "width", "height"];
         internal static readonly string[] Rule = ["size", "color", "noshade", "width"];
+        internal static readonly string[] Marquee = ["bgcolor", "width", "height", "hspace", "vspace"];
         internal static readonly string[] Image = ["width", "height", "hspace", "vspace", "border", "frameborder", "type"];
     }
 

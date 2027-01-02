@@ -29,20 +29,35 @@ internal static class FontValues
         _ => LengthOrigin.Instance,
     };
 
-    /// <summary>Gives the size a keyword names, which is smaller in the font of code.</summary>
+    /// <summary>Gives the size a keyword names.</summary>
     /// <param name="size">The keyword.</param>
-    /// <param name="isCode">Whether it is for that font.</param>
     /// <returns>The size, in CSS pixels, as browsers have it.</returns>
-    internal static double SizeOf(Keyword size, bool isCode) => size switch
+    internal static double SizeOf(Keyword size) => size switch
     {
         Keyword.XxSmall => 9,
         Keyword.XSmall => 10,
-        Keyword.Small => isCode ? 12 : 13,
-        Keyword.Large => isCode ? 16 : 18,
-        Keyword.XLarge => isCode ? 20 : 24,
-        Keyword.XxLarge => isCode ? 26 : 32,
-        Keyword.XxxLarge => isCode ? 39 : 48,
-        _ => isCode ? MediumSize * CodeScale : MediumSize,
+        Keyword.Small => 13,
+        Keyword.Large => 18,
+        Keyword.XLarge => 24,
+        Keyword.XxLarge => 32,
+        Keyword.XxxLarge => 48,
+        _ => MediumSize,
+    };
+
+    /// <summary>Gives the size a keyword names in the font of code, which is smaller.</summary>
+    /// <param name="size">The keyword.</param>
+    /// <param name="isQuirky">Whether the document is in quirks mode, where three are others: no standard says it, Chromium has it so.</param>
+    /// <returns>The size, in CSS pixels, as browsers have it.</returns>
+    internal static double CodeSizeOf(Keyword size, bool isQuirky) => size switch
+    {
+        Keyword.XxSmall => 9,
+        Keyword.XSmall => isQuirky ? 9 : 10,
+        Keyword.Small => isQuirky ? 10 : 12,
+        Keyword.Large => 16,
+        Keyword.XLarge => 20,
+        Keyword.XxLarge => 26,
+        Keyword.XxxLarge => isQuirky ? 40 : 39,
+        _ => MediumSize * CodeScale,
     };
 
     /// <summary>The largest size, in CSS pixels, which browsers stop at too: a line of a larger one would take thousands of pages.</summary>
@@ -56,7 +71,7 @@ internal static class FontValues
     {
         KeywordValue { Keyword: Keyword.Larger } => LengthValue.Of(lengths.FontSize * Step),
         KeywordValue { Keyword: Keyword.Smaller } => LengthValue.Of(lengths.FontSize / Step),
-        KeywordValue { Keyword: var size } => LengthValue.Of(SizeOf(size, isCode: false)),
+        KeywordValue { Keyword: var size } => LengthValue.Of(SizeOf(size)),
         PercentageValue share => LengthValue.Of(share.Percent * lengths.FontSize / 100),
         MathValue math => LengthValue.Of(math.PixelsOf(lengths.FontSize)),
         var length => length,

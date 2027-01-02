@@ -319,7 +319,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`transform-origin`](https://drafts.csswg.org/css-transforms-1/#propdef-transform-origin) | Supported | Not yet |
 | [`unicode-bidi`](https://drafts.csswg.org/css-writing-modes-4/#propdef-unicode-bidi) | Supported | Yes |
 | [`vector-effect`](https://w3c.github.io/svgwg/svg2-draft/coords.html#VectorEffectProperty) | Partial: Not non-scaling-size, non-rotation nor fixed-position. `none \| non-scaling-stroke` | Not yet |
-| [`vertical-align`](https://drafts.csswg.org/css-inline-3/#propdef-vertical-align) | Partial: One keyword or a length: not first, last, center, alphabetic, ideographic, central, mathematical nor hanging. `baseline \| sub \| super \| text-top \| text-bottom \| middle \| top \| bottom \| <length-percentage>` | Yes |
+| [`vertical-align`](https://drafts.csswg.org/css-inline-3/#propdef-vertical-align) | Partial: One keyword or a length: not first, last, center, alphabetic, ideographic, central, mathematical nor hanging. `baseline \| sub \| super \| text-top \| text-bottom \| middle \| -webkit-baseline-middle \| top \| bottom \| <length-percentage>` | Yes |
 | [`visibility`](https://drafts.csswg.org/css-display-4/#propdef-visibility) | Partial: Not force-hidden. `visible \| hidden \| collapse` | Yes |
 | [`white-space`](https://drafts.csswg.org/css-text-4/#propdef-white-space) | Partial, not discard, nor what white-space-trim takes: sets `white-space-collapse`, `text-wrap-mode` | Yes |
 | [`white-space-collapse`](https://drafts.csswg.org/css-text-4/#propdef-white-space-collapse) | Partial: Not discard. `collapse \| preserve \| preserve-breaks \| preserve-spaces \| break-spaces` | Yes |

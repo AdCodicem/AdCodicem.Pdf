@@ -236,3 +236,8 @@ a 2 17 46 25
 a 9.422 37 38.578 25
 b 26 20 18 19
 b 13.422 40 30.578 19
+-- <div id="all" style="width: 300px">a <img id="a" style="display: inline-block; width: 20px; height: 40px; vertical-align: -webkit-baseline-middle"><img id="b" style="display: inline-block; width: 20px; height: 8px; vertical-align: -webkit-baseline-middle"> <span id="c" style="font-size: 9px; vertical-align: -webkit-baseline-middle">small</span></div>
+all 0 0 300 40
+a 11.109 0 20 40
+b 31.109 16 20 8
+c 55.109 14.375 19.5 10

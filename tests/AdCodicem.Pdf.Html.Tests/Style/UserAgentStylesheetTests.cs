@@ -58,6 +58,11 @@ public class UserAgentStylesheetTests
     [InlineData("<img id=x align=right>", "margin-left", "3px")]
     [InlineData("<img id=x align=right hspace=2>", "margin-left", "2px")]
     [InlineData("<center><table id=x>", "text-align", "start")]
+    [InlineData("<code><font size=1><b id=x>", "font-size", "9px")]
+    [InlineData("<code><font size=2><b id=x>", "font-size", "10px")]
+    [InlineData("<code><font size=3><b id=x>", "font-size", "13px")]
+    [InlineData("<code><font size=7><b id=x>", "font-size", "40px")]
+    [InlineData("<font size=1><b id=x>", "font-size", "10px")]
     public void In_quirks_mode_some_look_otherwise(string html, string property, string expected) =>
         new DocumentBench(html).ValueOf("x", property).Should().Be(expected);
 }

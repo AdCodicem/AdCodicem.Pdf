@@ -3167,6 +3167,7 @@ vector-effect: auto auto auto
 vector-effect: non-scaling-stroke
 vector-effect: none
 vector-effect: thick currentcolor dotted
+vertical-align: -webkit-baseline-middle
 vertical-align: -50%
 vertical-align: 0
 vertical-align: 10

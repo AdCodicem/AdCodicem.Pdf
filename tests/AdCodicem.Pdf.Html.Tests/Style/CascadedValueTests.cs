@@ -123,7 +123,8 @@ public class CascadedValueTests
     [Theory]
     [InlineData("margin-left: 5px", "margin-left: revert-layer !important", "5px")]
     [InlineData("margin-left: 5px !important", "margin-left: 6px !important", "5px")]
-    [InlineData("margin-left: revert-layer !important", "margin-left: 6px", "6px")]
+    [InlineData("margin-left: revert-layer !important", "margin-left: 6px", "1px")]
+    [InlineData("margin-left: revert-layer !important; margin-left: 5px", "margin-left: 6px", "1px")]
     [InlineData("margin-left: revert !important", "margin-left: 6px", "1px")]
     public void Importance_turns_the_layers_round(string first, string second, string expected)
     {
@@ -131,6 +132,14 @@ public class CascadedValueTests
 
         bench.Resolve(null, (Engine, "margin-left: 1px"), (First, first), (Second, second)).ValueOf("margin-left").Should().Be(expected);
     }
+
+    /// <summary>What is between the normal and the important levels of a layer goes with it, for a custom property as for the others, and what is before stays.</summary>
+    [Theory]
+    [InlineData("--a: revert-layer !important", "first")]
+    [InlineData("--a: revert !important", null)]
+    public void An_important_custom_property_goes_back_past_what_is_after_its_layer(string second, string? expected) =>
+        (new StyleBench().Resolve(null, (First, "--a: first"), (Second, second), (Unlayered, "--a: third; --a: fourth !important")).CustomProperties.Find("--a")?.Text)
+            .Should().Be(expected);
 
     [Theory]
     [InlineData("revert", "red")]
@@ -143,7 +152,8 @@ public class CascadedValueTests
         var bench = new StyleBench();
         var style = bench.Resolve(bench.Resolve("--a: blue"), (Engine, "--a: red"), (First, "--a: green"), (Second, $"--a: {keyword}"));
 
-        style.CustomProperties.Find("--a")?.Text.Should().Be(expected);
+        style.CustomProperties.Find("--a")?.Text
+            .Should().Be(expected);
         (style.CustomProperties.Find("--a") is null).Should().Be(expected is null);
     }
 
