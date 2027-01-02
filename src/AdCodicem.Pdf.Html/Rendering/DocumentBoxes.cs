@@ -48,7 +48,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     internal Box? AddDocument(DocumentPart part, DocumentRules rules, bool hasSections)
     {
         var tree = ElementTree.Read(part.Document, rules.Names);
-        Look(part, tree, first: 0, tree.Count);
+        Look(part, tree);
         var attributes = new StyleAttributes(tree.IsQuirky, report);
         var area = AreaFor(part, tree, rules);
         var environment = new StyleEnvironment(guard, report);
@@ -81,14 +81,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
 
         var (_, common, attributes, area, pages) = _first!.Value;
         var tree = ElementTree.Read(part.Document, rules.Names);
-        var inside = 1;
-
-        while (!ReferenceEquals(tree[inside].Source, body))
-        {
-            inside++;
-        }
-
-        Look(part, tree, inside + 1, tree[inside].End);
+        Look(part, tree);
         var environment = new StyleEnvironment(guard, report);
         var builder = BuilderFor(part, tree, rules, attributes, area, environment);
         var place = new Place { Part = part };
@@ -157,12 +150,12 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     }
 
     /// <summary>Looks for what is reported of the elements themselves: scripts, and those nested too deep.</summary>
-    private void Look(DocumentPart part, ElementTree tree, int first, int end)
+    private void Look(DocumentPart part, ElementTree tree)
     {
         var around = new Stack<int>();
         var isTooDeep = false;
 
-        for (var index = 0; index < end; index++)
+        for (var index = 0; index < tree.Count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -172,12 +165,6 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
             }
 
             around.Push(index);
-
-            if (index < first)
-            {
-                continue;
-            }
-
             var element = tree[index].Source;
 
             if (ScriptFinder.Find(element) is { } script)

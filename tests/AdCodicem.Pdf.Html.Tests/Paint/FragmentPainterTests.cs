@@ -98,12 +98,23 @@ public class FragmentPainterTests
         drawn.Split(" / ").Count(one => one == "Q").Should().Be(20_001);
     }
 
-    [Fact]
-    public void A_drawing_that_is_cancelled_stops()
+    /// <summary>The root, the body and each block are gone through twice: for what is under, and for what is in lines.</summary>
+    [Theory]
+    [InlineData(2_046, true)]
+    [InlineData(2_045, false)]
+    public void A_drawing_that_is_cancelled_stops_within_4096_fragments(int blocks, bool stops)
     {
-        var placed = LayoutBench.LayOut(new LayoutBench().Build(LayoutBench.Parse(LayoutBench.Start + new StringBuilder().Insert(0, "<p></p>", 5_000)))!);
+        var placed = LayoutBench.LayOut(new LayoutBench().Build(LayoutBench.Parse(LayoutBench.Start + new StringBuilder().Insert(0, "<div></div>", blocks)))!);
+        var drawing = FluentActions.Invoking(() => Draw(placed, new CancellationToken(canceled: true)));
 
-        FluentActions.Invoking(() => Draw(placed, new CancellationToken(canceled: true))).Should().Throw<OperationCanceledException>();
+        if (stops)
+        {
+            drawing.Should().Throw<OperationCanceledException>();
+        }
+        else
+        {
+            drawing.Should().NotThrow();
+        }
     }
 
     [Fact]
