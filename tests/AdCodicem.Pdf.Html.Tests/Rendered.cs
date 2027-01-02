@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Objects;
 
@@ -7,7 +8,7 @@ namespace AdCodicem.Pdf.Html.Tests;
 /// <summary>A document rendered, and what its pages show.</summary>
 /// <param name="Bytes">The PDF.</param>
 /// <param name="Result">What the render says of it.</param>
-internal sealed record Rendered(byte[] Bytes, PdfRenderResult Result)
+internal sealed partial record Rendered(byte[] Bytes, PdfRenderResult Result)
 {
     /// <summary>Renders a text.</summary>
     public static Task<Rendered> Of(string html, Action<PdfRenderOptionsBuilder>? configure = null) => Of(HtmlSource.FromText(html), configure);
@@ -38,6 +39,18 @@ internal sealed record Rendered(byte[] Bytes, PdfRenderResult Result)
         using var document = new PdfReader().Open(Bytes);
         return Encoding.Latin1.GetString(((PdfStream)document.Pages[(PdfPageIndex)page].Dictionary.Get(PdfName.Contents)!).Decode().Span);
     }
+
+    /// <summary>The operators of a page, with those of each drawing the pages share where the page has it.</summary>
+    public string WholeContent(int page = 0)
+    {
+        using var document = new PdfReader().Open(Bytes);
+        var drawings = (PdfDictionary?)document.Pages[(PdfPageIndex)page].Resources.Get(PdfName.XObject);
+
+        return DrawingName().Replace(Content(page), match => Encoding.Latin1.GetString(((PdfStream)drawings!.Get(PdfName.Get(match.Groups[1].Value))!).Decode().Span));
+    }
+
+    [GeneratedRegex("/([^ ]+) Do")]
+    private static partial Regex DrawingName();
 
     /// <summary>The size of the page, as the document says it.</summary>
     public PdfRectangle MediaBox()

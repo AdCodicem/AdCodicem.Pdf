@@ -18,14 +18,14 @@ public class BreakTokenTests
         var reader = new ChildReader(new BlockChildren(sections));
         reader.TryRead(3, out _).Should().BeTrue();
 
-        new BreakToken(blocks[0], Place(), LayoutUnit.Zero, reader, HasMarkerLeft: false, Marker: null, FirstPage: 1).LetGo();
+        new BreakToken(blocks[0], Place(), LayoutUnit.Zero, reader, HasMarkerLeft: false, Marker: null, FirstPage: 1, Floats: []).LetGo();
 
         sections.First().Should().BeSameAs(blocks[gone]);
 
         ContentPlace Place() => place switch
         {
             "before a block" => new NextChild(2),
-            "in a block" => new InChild(new BreakToken(blocks[2], new NextLine(default), LayoutUnit.Zero, Children: null, HasMarkerLeft: false, Marker: null, FirstPage: 1), 3),
+            "in a block" => new InChild(new BreakToken(blocks[2], new NextLine(default, Asides: 0), LayoutUnit.Zero, Children: null, HasMarkerLeft: false, Marker: null, FirstPage: 1, Floats: []), 3),
             _ => new RestOf(default, LayoutUnit.Zero, new NextChild(2), FirstPage: 1),
         };
     }

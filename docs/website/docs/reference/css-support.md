@@ -33,7 +33,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`align-content`](https://drafts.csswg.org/css-align-3/#propdef-align-content) | Partial: Not flow-start nor flow-end. `normal \| <baseline-position> \| <content-distribution> \| <overflow-position>? <content-position>` | Not yet |
 | [`align-items`](https://drafts.csswg.org/css-align-3/#propdef-align-items) | Partial: Not flow-start nor flow-end. `normal \| stretch \| <baseline-position> \| <overflow-position>? <self-position>` | Not yet |
 | [`align-self`](https://drafts.csswg.org/css-align-3/#propdef-align-self) | Partial: Not flow-start nor flow-end, nor safe or unsafe before normal. `auto \| normal \| stretch \| <baseline-position> \| <overflow-position>? <self-position>` | Not yet |
-| [`all`](https://drafts.csswg.org/css-cascade-5/#propdef-all) | Partial, not revert-rule: sets every property but `direction` and `unicode-bidi` | `font-family`, `font-size`, `font-weight`, `font-style`, `font-width`, `line-height`, `font-kerning`, `font-variant-ligatures`, `font-variant-caps`, `font-variant-numeric`, `font-variant-position`, `font-feature-settings`, `font-synthesis-weight`, `font-synthesis-style`, `font-synthesis-small-caps`, `font-synthesis-position`, `letter-spacing`, `word-spacing`, `color`, `direction`, `visibility`, `text-align`, `text-align-last`, `text-indent`, `text-transform`, `text-underline-offset`, `text-underline-position`, `white-space-collapse`, `text-wrap-mode`, `text-wrap-style`, `tab-size`, `word-break`, `line-break`, `overflow-wrap`, `hyphens`, `hyphenate-character`, `orphans`, `widows`, `list-style-type`, `list-style-position`, `quotes`, `display`, `box-sizing`, `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height`, `aspect-ratio`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left`, `overflow-x`, `overflow-y`, `vertical-align`, `text-decoration-line`, `text-decoration-style`, `text-decoration-color`, `text-decoration-thickness`, `text-overflow`, `line-clamp`, `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width`, `border-top-style` in part, `border-right-style` in part, `border-bottom-style` in part, `border-left-style` in part, `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color`, `box-decoration-break`, `background-color`, `background-clip`, `break-before`, `break-after`, `break-inside`, `page`, `size`, `page-orientation`, `content`, `counter-reset`, `counter-increment`, `counter-set` alone |
+| [`all`](https://drafts.csswg.org/css-cascade-5/#propdef-all) | Partial, not revert-rule: sets every property but `direction` and `unicode-bidi` | `font-family`, `font-size`, `font-weight`, `font-style`, `font-width`, `line-height`, `font-kerning`, `font-variant-ligatures`, `font-variant-caps`, `font-variant-numeric`, `font-variant-position`, `font-feature-settings`, `font-synthesis-weight`, `font-synthesis-style`, `font-synthesis-small-caps`, `font-synthesis-position`, `letter-spacing`, `word-spacing`, `color`, `direction`, `visibility`, `text-align`, `text-align-last`, `text-indent`, `text-transform`, `text-underline-offset`, `text-underline-position`, `white-space-collapse`, `text-wrap-mode`, `text-wrap-style`, `tab-size`, `word-break`, `line-break`, `overflow-wrap`, `hyphens`, `hyphenate-character`, `orphans`, `widows`, `list-style-type`, `list-style-position`, `quotes`, `display`, `position`, `float`, `clear`, `box-sizing`, `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height`, `aspect-ratio`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left`, `top`, `right`, `bottom`, `left`, `z-index`, `overflow-x`, `overflow-y`, `vertical-align`, `text-decoration-line`, `text-decoration-style`, `text-decoration-color`, `text-decoration-thickness`, `text-overflow`, `line-clamp`, `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width`, `border-top-style` in part, `border-right-style` in part, `border-bottom-style` in part, `border-left-style` in part, `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color`, `box-decoration-break`, `background-color`, `background-clip`, `break-before`, `break-after`, `break-inside`, `page`, `size`, `page-orientation`, `content`, `counter-reset`, `counter-increment`, `counter-set` alone |
 | [`aspect-ratio`](https://drafts.csswg.org/css-sizing-4/#propdef-aspect-ratio) | Supported | Yes |
 | [`background`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background) | Partial, as what it sets: sets `background-image`, `background-position`, `background-size`, `background-repeat`, `background-attachment`, `background-origin`, `background-clip`, `background-color`; and `background-blend-mode`, to what the value says or to their initial value | `background-clip`, `background-color` alone |
 | [`background-attachment`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-attachment) | Supported | Not yet |
@@ -104,7 +104,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`border-top-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-top-style) | Supported | Only `none`, `hidden` and `solid`, as which any other is drawn |
 | [`border-top-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-top-width) | Partial: Not hairline. `<line-width>` | Yes |
 | [`border-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-width) | Partial, as what it sets: sets `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width` | Yes |
-| [`bottom`](https://drafts.csswg.org/css-position-3/#propdef-bottom) | Supported | Not yet |
+| [`bottom`](https://drafts.csswg.org/css-position-3/#propdef-bottom) | Supported | Yes |
 | [`box-decoration-break`](https://drafts.csswg.org/css-break-4/#propdef-box-decoration-break) | Supported | Yes |
 | [`box-shadow`](https://drafts.csswg.org/css-borders-4/#propdef-box-shadow) | Partial: Not outset, nor none for the offsets. `none \| <shadow-spread>#` | Not yet |
 | [`box-sizing`](https://drafts.csswg.org/css-sizing-3/#propdef-box-sizing) | Supported | Yes |
@@ -112,7 +112,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`break-before`](https://drafts.csswg.org/css-break-4/#propdef-break-before) | Partial: Not region nor avoid-region. `auto \| avoid \| always \| all \| avoid-page \| page \| left \| right \| recto \| verso \| avoid-column \| column` | Yes |
 | [`break-inside`](https://drafts.csswg.org/css-break-4/#propdef-break-inside) | Partial: Not avoid-region. `auto \| avoid \| avoid-page \| avoid-column` | Yes |
 | [`caption-side`](https://drafts.csswg.org/css-tables-3/#propdef-caption-side) | Supported | Not yet |
-| [`clear`](https://drafts.csswg.org/css-page-floats-3/#propdef-clear) | Partial: Not block-start, block-end, top, bottom, both-inline nor both-block. `left \| right \| both \| none \| inline-start \| inline-end` | Not yet |
+| [`clear`](https://drafts.csswg.org/css-page-floats-3/#propdef-clear) | Partial: Not block-start, block-end, top, bottom, both-inline nor both-block. `left \| right \| both \| none \| inline-start \| inline-end` | Yes |
 | [`clip`](https://drafts.csswg.org/css-masking-1/#propdef-clip) | Supported | Not yet |
 | [`clip-path`](https://drafts.csswg.org/css-masking-1/#propdef-clip-path) | Partial: The shapes inset(), circle(), ellipse(), polygon() and path(), and an SVG clipPath; not half-border-box. `<url> \| [ <basic-shape> \|\| [ border-box \| padding-box \| content-box \| margin-box \| fill-box \| stroke-box \| view-box ] ] \| none` | Not yet |
 | [`clip-rule`](https://drafts.csswg.org/css-masking-1/#propdef-clip-rule) | Supported | Not yet |
@@ -148,7 +148,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`flex-grow`](https://drafts.csswg.org/css-flexbox-2/#propdef-flex-grow) | Supported | Not yet |
 | [`flex-shrink`](https://drafts.csswg.org/css-flexbox-2/#propdef-flex-shrink) | Supported | Not yet |
 | [`flex-wrap`](https://drafts.csswg.org/css-flexbox-2/#propdef-flex-wrap) | Partial: Not balance. `nowrap \| wrap \| wrap-reverse` | Not yet |
-| [`float`](https://drafts.csswg.org/css-page-floats-3/#propdef-float) | Partial: Not the floats of a page: block-start, block-end, top, bottom, snap-block and snap-inline. `left \| right \| none \| footnote \| inline-start \| inline-end` | Not at a side: as `display: block`, in its place in the flow, which is reported |
+| [`float`](https://drafts.csswg.org/css-page-floats-3/#propdef-float) | Partial: Not the floats of a page: block-start, block-end, top, bottom, snap-block and snap-inline. `left \| right \| none \| footnote \| inline-start \| inline-end` | Yes |
 | [`font`](https://drafts.csswg.org/css-fonts-4/#propdef-font) | Partial, as what it sets: sets `font-style`, `font-variant-caps`, `font-weight`, `font-width`, `font-size`, `line-height`, `font-family`; and `font-variant-ligatures`, `font-variant-numeric`, `font-variant-position`, `font-variant-east-asian`, `font-feature-settings`, `font-kerning`, `font-variation-settings`, to what the value says or to their initial value | `font-style`, `font-variant-caps`, `font-weight`, `font-width`, `font-size`, `line-height`, `font-family`, `font-variant-ligatures`, `font-variant-numeric`, `font-variant-position`, `font-feature-settings`, `font-kerning` alone |
 | [`font-family`](https://drafts.csswg.org/css-fonts-4/#propdef-font-family) | Supported | Yes |
 | [`font-feature-settings`](https://drafts.csswg.org/css-fonts-4/#propdef-font-feature-settings) | Supported | Yes |
@@ -194,18 +194,18 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`hyphens`](https://drafts.csswg.org/css-text-4/#propdef-hyphens) | Supported | Soft hyphens alone: `auto` is `manual` |
 | [`image-orientation`](https://drafts.csswg.org/css-images-3/#propdef-image-orientation) | Partial: Not an angle nor flip. `from-image \| none` | Not yet |
 | [`inline-size`](https://drafts.csswg.org/css-sizing-3/#propdef-inline-size) | Partial, as what it sets: `width` | Yes |
-| [`inset`](https://drafts.csswg.org/css-position-3/#propdef-inset) | Supported: sets `top`, `right`, `bottom`, `left` | Not yet |
-| [`inset-block`](https://drafts.csswg.org/css-position-3/#propdef-inset-block) | Supported: sets `inset-block-start`, `inset-block-end` | Not yet |
-| [`inset-block-end`](https://drafts.csswg.org/css-position-3/#propdef-inset-block-end) | Supported: `bottom` | Not yet |
-| [`inset-block-start`](https://drafts.csswg.org/css-position-3/#propdef-inset-block-start) | Supported: `top` | Not yet |
-| [`inset-inline`](https://drafts.csswg.org/css-position-3/#propdef-inset-inline) | Supported: sets `inset-inline-start`, `inset-inline-end` | Not yet |
-| [`inset-inline-end`](https://drafts.csswg.org/css-position-3/#propdef-inset-inline-end) | Supported: `right`, or `left` where the text goes from right to left | Not yet |
-| [`inset-inline-start`](https://drafts.csswg.org/css-position-3/#propdef-inset-inline-start) | Supported: `left`, or `right` where the text goes from right to left | Not yet |
+| [`inset`](https://drafts.csswg.org/css-position-3/#propdef-inset) | Supported: sets `top`, `right`, `bottom`, `left` | Yes |
+| [`inset-block`](https://drafts.csswg.org/css-position-3/#propdef-inset-block) | Supported: sets `inset-block-start`, `inset-block-end` | Yes |
+| [`inset-block-end`](https://drafts.csswg.org/css-position-3/#propdef-inset-block-end) | Supported: `bottom` | Yes |
+| [`inset-block-start`](https://drafts.csswg.org/css-position-3/#propdef-inset-block-start) | Supported: `top` | Yes |
+| [`inset-inline`](https://drafts.csswg.org/css-position-3/#propdef-inset-inline) | Supported: sets `inset-inline-start`, `inset-inline-end` | Yes |
+| [`inset-inline-end`](https://drafts.csswg.org/css-position-3/#propdef-inset-inline-end) | Supported: `right`, or `left` where the text goes from right to left | Yes |
+| [`inset-inline-start`](https://drafts.csswg.org/css-position-3/#propdef-inset-inline-start) | Supported: `left`, or `right` where the text goes from right to left | Yes |
 | [`isolation`](https://drafts.csswg.org/compositing-2/#propdef-isolation) | Supported | Not yet |
 | [`justify-content`](https://drafts.csswg.org/css-align-3/#propdef-justify-content) | Partial: Not flow-start nor flow-end. `normal \| <content-distribution> \| <overflow-position>? [ <content-position> \| left \| right ]` | Not yet |
 | [`justify-items`](https://drafts.csswg.org/css-align-3/#propdef-justify-items) | Partial: Not flow-start nor flow-end. `normal \| stretch \| <baseline-position> \| <overflow-position>? [ <self-position> \| left \| right ] \| legacy \| legacy && [ left \| right \| center ]` | Not yet |
 | [`justify-self`](https://drafts.csswg.org/css-align-3/#propdef-justify-self) | Partial: Not flow-start nor flow-end, nor safe or unsafe before normal. `auto \| normal \| stretch \| <baseline-position> \| <overflow-position>? [ <self-position> \| left \| right ]` | Not yet |
-| [`left`](https://drafts.csswg.org/css-position-3/#propdef-left) | Supported | Not yet |
+| [`left`](https://drafts.csswg.org/css-position-3/#propdef-left) | Supported | Yes |
 | [`letter-spacing`](https://drafts.csswg.org/css-text-4/#propdef-letter-spacing) | Supported | Yes |
 | [`line-break`](https://drafts.csswg.org/css-text-4/#propdef-line-break) | Supported | Yes |
 | [`line-clamp`](https://drafts.csswg.org/css-overflow-4/#propdef-line-clamp) | Partial: A number of lines, which an ellipsis ends. `none \| <integer [1,∞]>` | Yes |
@@ -274,11 +274,11 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`place-content`](https://drafts.csswg.org/css-align-3/#propdef-place-content) | Partial, as what it sets: sets `align-content`, `justify-content` | Not yet |
 | [`place-items`](https://drafts.csswg.org/css-align-3/#propdef-place-items) | Partial, as what it sets: sets `align-items`, `justify-items` | Not yet |
 | [`place-self`](https://drafts.csswg.org/css-align-3/#propdef-place-self) | Partial, as what it sets: sets `align-self`, `justify-self` | Not yet |
-| [`position`](https://drafts.csswg.org/css-position-3/#propdef-position) | Supported | Not in its place: the box stays in its own in the flow, as a block where it is `absolute` or `fixed`, which is reported |
+| [`position`](https://drafts.csswg.org/css-position-3/#propdef-position) | Supported | Yes, a `fixed` box on every page; a `sticky` one stays in its place, which nothing scrolls, and is positioned otherwise. An `absolute` box goes by the nearest block that is positioned, an inline box around it being passed over |
 | [`print-color-adjust`](https://drafts.csswg.org/css-color-adjust-1/#propdef-print-color-adjust) | Supported | Not yet |
 | [`quotes`](https://drafts.csswg.org/css-content-3/#propdef-quotes) | Partial: Not match-parent. `auto \| none \| [ <string> <string> ]+` | Yes |
 | [`r`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#RProperty) | Supported | Not yet |
-| [`right`](https://drafts.csswg.org/css-position-3/#propdef-right) | Supported | Not yet |
+| [`right`](https://drafts.csswg.org/css-position-3/#propdef-right) | Supported | Yes |
 | [`row-gap`](https://drafts.csswg.org/css-gaps-1/#propdef-row-gap) | Partial: Not thin, medium nor thick. `normal \| <length-percentage [0,∞]>` | Not yet |
 | [`rx`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#RxProperty) | Supported | Not yet |
 | [`ry`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#RyProperty) | Supported | Not yet |
@@ -313,7 +313,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`text-wrap`](https://drafts.csswg.org/css-text-4/#propdef-text-wrap) | Partial, as what it sets: sets `text-wrap-mode`, `text-wrap-style` | Yes |
 | [`text-wrap-mode`](https://drafts.csswg.org/css-text-4/#propdef-text-wrap-mode) | Supported | Yes |
 | [`text-wrap-style`](https://drafts.csswg.org/css-text-4/#propdef-text-wrap-style) | Partial: Not avoid-short-last-line; stable and pretty are laid out as auto. `auto \| balance \| stable \| pretty` | Yes |
-| [`top`](https://drafts.csswg.org/css-position-3/#propdef-top) | Supported | Not yet |
+| [`top`](https://drafts.csswg.org/css-position-3/#propdef-top) | Supported | Yes |
 | [`transform`](https://drafts.csswg.org/css-transforms-1/#propdef-transform) | Partial: The functions of two dimensions. `none \| <transform-function>+` | Not yet |
 | [`transform-box`](https://drafts.csswg.org/css-transforms-1/#propdef-transform-box) | Supported | Not yet |
 | [`transform-origin`](https://drafts.csswg.org/css-transforms-1/#propdef-transform-origin) | Supported | Not yet |
@@ -330,7 +330,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`writing-mode`](https://drafts.csswg.org/css-writing-modes-4/#propdef-writing-mode) | Partial: Lines are horizontal. `horizontal-tb` | Not yet |
 | [`x`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#XProperty) | Supported | Not yet |
 | [`y`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#YProperty) | Supported | Not yet |
-| [`z-index`](https://drafts.csswg.org/css2/#propdef-z-index) | Supported | Not yet |
+| [`z-index`](https://drafts.csswg.org/css2/#propdef-z-index) | Supported | Yes |
 
 A custom property, `--name`, is read and has its value where `var()` asks for it.
 

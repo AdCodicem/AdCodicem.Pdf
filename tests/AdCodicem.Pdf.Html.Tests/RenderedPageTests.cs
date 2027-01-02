@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
@@ -247,10 +248,35 @@ public partial class RenderedPageTests
         }
     }
 
+    /// <summary>As the corpus invoice has it: the last of the body, and on the pages before all the same.</summary>
+    [Fact]
+    public async Task A_fixed_footer_is_on_every_page_and_drawn_once()
+    {
+        var rendered = await Rendered.Of($"{NoMargins}<p style='height: 1000px'>Text</p><footer style='position: fixed; bottom: 10px; left: 20px'>Footer</footer>");
+
+        rendered.Result.PageCount.Should().Be(3);
+        rendered.Result.Report.IsEmpty.Should().BeTrue();
+        Enumerable.Range(0, 3).Select(page => rendered.Content(page)).Should().AllSatisfy(static content => content.Should().Contain(" Do"));
+        Regex.Count(Encoding.Latin1.GetString(rendered.Bytes), "/Subtype ?/Form").Should().Be(1);
+        rendered.WholeContent(2).Should().Contain("15 ").And.Contain("BT");
+    }
+
+    [Fact]
+    public async Task A_fixed_element_of_a_section_is_on_the_pages_from_its_own_which_is_reported_past_the_first()
+    {
+        var rendered = await Rendered.Of(HtmlSource.FromSections(
+            "<style>@page { size: 400px 400px; margin: 0 } body { margin: 0 } section { height: 400px } i { position: fixed; top: 0; background: red; height: 9px; width: 9px }</style>",
+            ["<section><i></i></section>", "<section></section>", "<section id=late><i style='background: blue'></i></section>", "<section></section>"]));
+
+        Enumerable.Range(0, 4).Select(page => (rendered.WholeContent(page).Contains("1 0 0 rg", StringComparison.Ordinal), rendered.WholeContent(page).Contains("0 0 1 rg", StringComparison.Ordinal)))
+            .Should().Equal((true, false), (true, false), (true, true), (true, true));
+        var finding = rendered.Result.Report.Findings.Should().ContainSingle().Subject;
+        finding.Code.Should().Be(PdfDiagnosticCode.LayoutFixedElementLate);
+        finding.Severity.Should().Be(PdfDiagnosticSeverity.Warning);
+        finding.Message.Should().Contain("page 3");
+    }
+
     [Theory]
-    [InlineData("<div style='float: left'>a</div>", "floats")]
-    [InlineData("<p style='position: absolute'>a</p>", "position")]
-    [InlineData("<p style='position: relative; top: 1px'>a</p>", "position")]
     [InlineData("<table><tr><td>a</table>", "table")]
     [InlineData("<div style='display: table-cell'>a</div>", "table")]
     [InlineData("<div style='display: flex'>a</div>", "flexible")]
@@ -270,14 +296,14 @@ public partial class RenderedPageTests
     }
 
     [Theory]
-    [InlineData("position: relative")]
+    [InlineData("position: relative; top: 1px")]
     [InlineData("position: sticky; top: 0")]
-    [InlineData("position: static; top: 1px")]
-    [InlineData("position: relative; top: 0")]
-    [InlineData("position: relative; top: 0%")]
+    [InlineData("position: absolute")]
+    [InlineData("position: fixed; bottom: 0")]
+    [InlineData("float: left")]
     [InlineData("column-count: 1")]
     [InlineData("column-count: 2; display: inline")]
-    public async Task What_stays_where_the_flow_has_it_is_reported_by_nothing(string style) =>
+    public async Task What_there_is_a_layout_for_is_reported_by_nothing(string style) =>
         (await Rendered.Of($"<!DOCTYPE html><p style='{style}'>a</p>")).Result.Report.IsEmpty.Should().BeTrue();
 
     /// <summary>A clearfix.</summary>

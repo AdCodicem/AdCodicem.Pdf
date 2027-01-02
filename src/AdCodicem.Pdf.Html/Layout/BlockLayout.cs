@@ -25,6 +25,9 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
 
     private long _laidOut;
 
+    /// <summary>Gets how many boxes were laid out.</summary>
+    internal long LaidOut => _laidOut;
+
     /// <summary>Lays out the root of a document.</summary>
     /// <param name="root">The box.</param>
     /// <param name="page">The area of the page.</param>

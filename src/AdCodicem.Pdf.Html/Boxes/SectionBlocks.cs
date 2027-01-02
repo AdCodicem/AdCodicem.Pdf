@@ -23,10 +23,13 @@ internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<
     internal bool IsComplete { get => inside?.IsComplete ?? field; private set; }
 
     /// <summary>Gets whether there was none so far.</summary>
-    internal bool IsEmpty => _gone + _held.Count == 0;
+    internal bool IsEmpty => Count == 0;
 
     /// <summary>Gets whether a reader came to the end of those there are, where more may come.</summary>
     internal bool IsShort { get; private set; }
+
+    /// <summary>Gets how many blocks there are, those that were let go included.</summary>
+    internal int Count => _gone + _held.Count;
 
     /// <summary>Adds blocks after those there are.</summary>
     /// <param name="boxes">The blocks.</param>

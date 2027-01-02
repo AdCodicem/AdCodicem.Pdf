@@ -53,7 +53,7 @@ internal sealed class LayoutBench : IBoxStyles
     }
 
     /// <summary>Gets the boxes that stay at one place of each page, of the last document.</summary>
-    internal IReadOnlyList<Box> Fixed { get; private set; } = [];
+    internal IReadOnlyList<FixedBox> Fixed { get; private set; } = [];
 
     /// <summary>Gives what finds the content of the margins of the last document.</summary>
     internal PageMarginContents MarginContents() => new(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1), new BoxSource(_root!, LanguageOf(_root!)));
@@ -82,7 +82,7 @@ internal sealed class LayoutBench : IBoxStyles
 
             foreach (var one in Fixed)
             {
-                Gather(new BlockLayout(new PlainLines(), CancellationToken.None).LayOutFixed(one, Page), 0, 0, places);
+                Gather(new BlockLayout(new PlainLines(), CancellationToken.None).LayOutFixed(one.Box, Page), 0, 0, places);
             }
         }
 
