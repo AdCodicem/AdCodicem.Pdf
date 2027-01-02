@@ -2144,6 +2144,7 @@ namespace AdCodicem.Pdf.Documents
         System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.IPdfPageWriter> AddPageAsync(AdCodicem.Pdf.Documents.PdfPageSize size, System.Threading.CancellationToken cancellationToken = default);
         AdCodicem.Pdf.Documents.PdfOperationReport Finish(System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
         System.Threading.Tasks.ValueTask<AdCodicem.Pdf.Documents.PdfOperationReport> FinishAsync(System.IProgress<AdCodicem.Pdf.Documents.PdfProgress>? progress = null, System.Threading.CancellationToken cancellationToken = default);
+        AdCodicem.Pdf.Documents.PdfReservedForm ReserveForm(AdCodicem.Pdf.Documents.PdfRectangle box);
     }
     public interface IPdfGenerator
     {
@@ -5222,6 +5223,13 @@ namespace AdCodicem.Pdf.Documents
         public string File { get; }
     }
     public sealed record PdfRemovedBox : AdCodicem.Pdf.Documents.PdfBoxChange, System.IEquatable<AdCodicem.Pdf.Documents.PdfRemovedBox> { }
+    public abstract class PdfReservedForm
+    {
+        public abstract AdCodicem.Pdf.Content.PdfFormReference Form { get; }
+        public abstract void Fill(System.Action<AdCodicem.Pdf.Documents.IPdfCanvas> draw);
+        [System.Obsolete("A form is drawn at once: await the data before the call, then draw.", true)]
+        public void Fill(System.Func<AdCodicem.Pdf.Documents.IPdfCanvas, System.Threading.Tasks.Task> draw) { }
+    }
     [AdCodicem.ValueObjects.Annotations.ValueObjectAttribute<double>(Description="A resolution in dots per inch: above 0, and a million at most.", ExplicitConversionFromValue=true, ImplicitConversionToValue=true)]
     [System.ComponentModel.TypeConverter(typeof(AdCodicem.Pdf.Documents.PdfResolution.ValueTypeConverter))]
     [System.Text.Json.Serialization.JsonConverter(typeof(AdCodicem.Pdf.Documents.PdfResolution.ValueJsonConverter))]

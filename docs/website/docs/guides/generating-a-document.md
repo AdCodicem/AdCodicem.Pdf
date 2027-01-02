@@ -131,6 +131,28 @@ The rectangle is what the form shows, in its own coordinates, which `Transform` 
 lambda returns, so an `async` lambda does not compile: await the data before the call. The form belongs to the document it was
 added to: another document refuses it.
 
+### Draw it once the document has its last page
+
+What a form shows may be known only at the end, as how many pages there are. Reserve the form, draw it on each page, and fill it before the document is finished:
+
+```csharp
+var total = document.ReserveForm(new PdfRectangle(0, 0, 60, 12));
+
+foreach (var invoice in invoices)
+{
+    count++;
+    page = document.AddPage(PdfPageSize.A4);
+    page.Content.Save().Transform(1, 0, 0, 1, 500, 30).DrawForm(total.Form).Restore();
+}
+
+total.Fill(form => form.DrawText($"of {count}", 0, 2, small));
+document.Finish();
+```
+
+A form is filled once, and a document with one left unfilled does not finish: both throw an `InvalidOperationException`.
+
+### Give it a matrix or a transparency group
+
 For a form with a matrix or a transparency group, a translucent watermark for instance, give `AddForm` a
 [`PdfFormWriter`](../reference/api/AdCodicem.Pdf.Content.PdfFormWriter.md) whose `Content` draws the form that holds the text.
 

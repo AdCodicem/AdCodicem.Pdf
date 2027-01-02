@@ -28,6 +28,18 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
     /// <summary>The forms that were drawn to be shown more than once, by the digest of what they are.</summary>
     private readonly Dictionary<string, PdfFormReference> _shared = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The forms that show one that was not drawn yet when they were written, if only through another, and those that are still to be drawn: with what they draw.
+    /// A form that draws itself is found by these alone.
+    /// </summary>
+    private readonly Dictionary<int, int[]> _toFill = new(SeededComparer.Instance);
+
+    /// <summary>What the dictionary that was checked last names.</summary>
+    private readonly HashSet<int> _named = new(SeededComparer.Instance);
+
+    /// <summary>How many forms were reserved and are not filled.</summary>
+    private int _unfilled;
+
     private GeneratedPage? _page;
     private volatile State _state;
 
@@ -128,7 +140,101 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
     /// <returns>The form.</returns>
     public PdfFormReference AddSharedForm(PdfRectangle box, Action<IPdfCanvas> draw) => AddForm(box, draw, shared: true);
 
-    private PdfFormReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw, bool shared)
+    /// <inheritdoc/>
+    public PdfReservedForm ReserveForm(PdfRectangle box)
+    {
+        ThrowIfOver();
+
+        // What a form refuses of its box is said here, where it is given.
+        _ = new PdfFormWriter(box);
+        var form = new GeneratedReservedForm(this, new PdfFormReference(Give(_writer.Reserve())), box);
+        _toFill.Add(form.Form.Reference.Id.Number, []);
+        _unfilled++;
+
+        return form;
+    }
+
+    /// <summary>Draws a form that was reserved, and writes it.</summary>
+    /// <param name="form">A form of this document.</param>
+    /// <param name="draw">Draws it.</param>
+    internal void Fill(GeneratedReservedForm form, Action<IPdfCanvas> draw)
+    {
+        ThrowIfFilled();
+        var stream = Draw(form.Box, draw).FinishAs(_options.Compress);
+        CheckReferences(stream.Dictionary, nameof(draw));
+
+        // What drew it may have filled it.
+        ThrowIfFilled();
+        var id = form.Form.Reference.Id;
+
+        if (Shows(id.Number))
+        {
+            throw new ArgumentException("The form draws itself, which no reader shows.", nameof(draw));
+        }
+
+        form.IsFilled = true;
+        _unfilled--;
+        Keep(id.Number);
+        Write(id, stream, stream.Data.GetBytes().Span);
+
+        void ThrowIfFilled()
+        {
+            if (form.IsFilled)
+            {
+                throw new InvalidOperationException("The form is filled already.");
+            }
+        }
+    }
+
+    /// <summary>Gives whether what the dictionary that was checked last names shows a form, if only through others.</summary>
+    private bool Shows(int form)
+    {
+        var left = new Stack<int>(_named);
+        var seen = new HashSet<int>(_named, SeededComparer.Instance);
+
+        while (left.TryPop(out var number))
+        {
+            if (number == form)
+            {
+                return true;
+            }
+
+            foreach (var drawn in _toFill.GetValueOrDefault(number, []))
+            {
+                if (seen.Add(drawn))
+                {
+                    left.Push(drawn);
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Keeps what a form draws, of what the dictionary that was checked last names, as long as one of these may come to draw it.</summary>
+    private void Keep(int form)
+    {
+        int[] drawn = [.. _named.Where(_toFill.ContainsKey)];
+
+        if (drawn.Length > 0)
+        {
+            _toFill[form] = drawn;
+        }
+        else
+        {
+            _toFill.Remove(form);
+        }
+
+        if (_unfilled == 0)
+        {
+            // Nothing is left that what is written could come to draw itself by.
+            _toFill.Clear();
+        }
+    }
+
+    private PdfFormReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw, bool shared) => AddForm(Draw(box, draw), nameof(draw), shared);
+
+    private PdfFormWriter Draw(PdfRectangle box, Action<IPdfCanvas> draw)
     {
         ArgumentNullException.ThrowIfNull(draw);
         ThrowIfOver();
@@ -144,7 +250,10 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
             canvas.Close();
         }
 
-        return AddForm(form, nameof(draw), shared);
+        // What draws a form may have finished the document.
+        ThrowIfOver();
+
+        return form;
     }
 
     /// <inheritdoc/>
@@ -197,9 +306,14 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
     public bool TryMap(PdfReference reference, out PdfObjectId mapped)
     {
         mapped = reference.Id;
-        return ReferenceEquals(reference.Source, this) && _given.Contains(reference.Id.Number)
-            ? true
-            : throw new ArgumentException($"The content draws the object {reference.Id}, which this document did not give.");
+
+        if (!ReferenceEquals(reference.Source, this) || !_given.Contains(reference.Id.Number))
+        {
+            throw new ArgumentException($"The content draws the object {reference.Id}, which this document did not give.");
+        }
+
+        _named.Add(reference.Id.Number);
+        return true;
     }
 
     /// <inheritdoc/>
@@ -222,7 +336,6 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
     /// <param name="shared">Whether one that is the same is given where there is one.</param>
     private PdfFormReference AddForm(PdfFormWriter form, string parameter, bool shared)
     {
-        // What draws a form may have finished the document.
         ThrowIfOver();
         var stream = form.FinishAs(_options.Compress);
         var dictionary = CheckReferences(stream.Dictionary, parameter);
@@ -235,18 +348,8 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
         }
 
         var id = _writer.Reserve();
-
-        try
-        {
-            _writer.BeginStream(id, stream.Dictionary, data.Length, this).Write(data.Span);
-            _writer.EndStream();
-        }
-        catch
-        {
-            Fail();
-            throw;
-        }
-
+        Keep(id.Number);
+        Write(id, stream, data.Span);
         var reference = new PdfFormReference(Give(id));
 
         if (digest is not null)
@@ -255,6 +358,20 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
         }
 
         return reference;
+    }
+
+    private void Write(PdfObjectId id, PdfStream form, ReadOnlySpan<byte> data)
+    {
+        try
+        {
+            _writer.BeginStream(id, form.Dictionary, data.Length, this).Write(data);
+            _writer.EndStream();
+        }
+        catch
+        {
+            Fail();
+            throw;
+        }
     }
 
     private static string DigestOf(ReadOnlySpan<byte> dictionary, ReadOnlySpan<byte> data)
@@ -312,6 +429,11 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
             throw new InvalidOperationException("The document has no page: AddPage adds one.");
         }
 
+        if (_unfilled > 0)
+        {
+            throw new InvalidOperationException($"Forms that were reserved are not filled: {_unfilled} of the document.");
+        }
+
         CompletePage();
     }
 
@@ -320,6 +442,7 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
     private ReadOnlySpan<byte> CheckReferences(PdfDictionary dictionary, string? parameter = null)
     {
         var written = new ArrayBufferWriter<byte>();
+        _named.Clear();
 
         try
         {
