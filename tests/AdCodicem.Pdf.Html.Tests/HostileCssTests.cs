@@ -184,19 +184,6 @@ public class HostileCssTests
     /// <summary>A calculation that nothing of is worked out before the page is known.</summary>
     private static string Most(int count) => $"max(1px,{string.Join(',', Enumerable.Range(1, count).Select(index => $"{index}%"))})";
 
-    /// <summary>Where a page ends is looked up among what is in the text, and not gone through to: each page would take the time of all those before.</summary>
-    [Fact]
-    public async Task A_text_that_goes_on_for_pages_takes_each_in_the_time_of_one()
-    {
-        const int Lines = 60_000;
-        using var cost = RenderCost.Start();
-
-        var rendered = await Rendered.Of($"<style>@page {{ size: 200pt 30pt; margin: 0 }}</style><body>{string.Concat(Enumerable.Repeat("<b>a</b><br>", Lines))}");
-
-        rendered.Result.PageCount.Should().BeGreaterThan(Lines / 3);
-        cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(10));
-    }
-
     /// <summary>Four lengths of one, in pixels or in hundredths as the bits of a number say.</summary>
     private static string Units(int bits) => string.Join(' ', Enumerable.Range(0, 4).Select(index => (bits >> index & 1) == 0 ? "1px" : "1%"));
 

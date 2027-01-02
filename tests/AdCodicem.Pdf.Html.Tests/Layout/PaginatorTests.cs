@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Text;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Boxes;
@@ -5,6 +6,8 @@ using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Rendering;
 using AdCodicem.Pdf.Html.Style;
+using AdCodicem.Pdf.Html.Tests.Text.Lines;
+using AngleSharp.Dom;
 
 namespace AdCodicem.Pdf.Html.Tests.Layout;
 
@@ -607,10 +610,57 @@ public sealed class PaginatorTests
         }
     }
 
+    /// <summary>Where a page ends is looked up among what is in the text, and not gone through to: each page would read all that is before it.</summary>
+    [Fact]
+    public void A_text_that_goes_on_for_pages_is_not_read_from_its_start_at_each()
+    {
+        const int Lines = 2_000;
+        var bench = new PageBench();
+        using var lines = new LineBench();
+        var body = new LayoutBench().BodyOf(string.Concat(Enumerable.Repeat("<b>a</b><br>", Lines)));
+        var content = (InlineContent)body.Content.Value!;
+        var items = new CountedItems(content.Items);
+        var box = new BlockBox(body.Style, body.Source, BlockKind.Flow, new InlineContent(content.Style, content.Text, items, around: null));
+        var guard = new LimitGuard(PdfRenderOptions.Default, new RenderFindings(0));
+        static HtmlLocation Locate(IElement element) => new(element.LocalName, 1, 1);
+
+        var pages = new Paginator(new BlockLayout(lines.Lines, CancellationToken.None), bench, new BreakReport(new RenderFindings(0), Locate), guard, Locate).Paginate(box).Count();
+
+        pages.Should().BeGreaterThan(Lines / 10);
+        (items.Read / items.Count).Should().BeLessThan(50);
+    }
+
     private static IEnumerable<double> MarkersIn(PlacedFragment placed, double top = 0)
     {
         top += placed.Top.Pixels;
 
         return placed.Fragment is BoxFragment { Box.Source.Part: CssPseudoElement.Marker } ? [top] : placed.Fragment.Children.SelectMany(child => MarkersIn(child, top));
+    }
+
+    /// <summary>Counts how many times one of its items is read.</summary>
+    private sealed class CountedItems(IReadOnlyList<InlineItem> items) : IReadOnlyList<InlineItem>
+    {
+        public int Read { get; private set; }
+
+        public int Count => items.Count;
+
+        public InlineItem this[int index]
+        {
+            get
+            {
+                Read++;
+                return items[index];
+            }
+        }
+
+        public IEnumerator<InlineItem> GetEnumerator()
+        {
+            for (var index = 0; index < items.Count; index++)
+            {
+                yield return this[index];
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }
