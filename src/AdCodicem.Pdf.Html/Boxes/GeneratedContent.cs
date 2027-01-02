@@ -30,6 +30,12 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     /// <summary>The counter of the pages.</summary>
     private const string Page = "page";
 
+    /// <summary>The counter of how many pages there are.</summary>
+    internal const string Pages = "pages";
+
+    /// <summary>The counter of how many pages there are in the group of pages a page is in, which no specification has one for (CSS GCPM 3, section 3.2).</summary>
+    internal const string GroupPages = "-adcp-group-pages";
+
     /// <summary>What each page may have in its margins, beside what the document may: a document of any length has its headers, and no text is set again on each page for nothing.</summary>
     /// <remarks>The most pages there may be come to some hundred million characters, a few times what the document may have. What a page does not use is not for the next.</remarks>
     private const int PageAllowance = 2_048;
@@ -42,6 +48,18 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
 
     /// <summary>Gets what gives the strings of the page whose margins are written (CSS GCPM 3, section 1.1.2); null where it is the document that is.</summary>
     internal RunningContent? Running { get; init; }
+
+    /// <summary>Gets what keeps room for how many pages there are; null where it is the document that is written.</summary>
+    internal PageTotals? Totals { get; init; }
+
+    /// <summary>Gets how many pages there are where the text of the document says it; null where that is not known, nor asked for again once it is.</summary>
+    internal TotalInText? Total { get; init; }
+
+    /// <summary>Gets what is told of a counter that the text cannot have; null where nothing is.</summary>
+    internal RenderFindings? Findings { get; init; }
+
+    /// <summary>Gets or sets a value indicating whether what is written is of an element that runs, whose counters of the pages are written on each page.</summary>
+    internal bool IsInRunning { get; set; }
 
     /// <summary>Gets or sets what receives the parts of the text written, beside the lines they go in; null where nothing asks for them.</summary>
     internal List<StringPart>? Copy { get; set; }
@@ -56,6 +74,11 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     /// <param name="counter">A counter of the pages.</param>
     /// <returns>Whether it is.</returns>
     internal static bool IsOfAllPages(FunctionValue counter) => NameIn(counter.Arguments) != Page;
+
+    /// <summary>Gives whether a counter is that of the pages of the group a page is in.</summary>
+    /// <param name="counter">A counter of the pages.</param>
+    /// <returns>Whether it is.</returns>
+    internal static bool IsOfGroup(FunctionValue counter) => NameIn(counter.Arguments) == GroupPages;
 
     /// <summary>Counts what a page has again of the document.</summary>
     /// <param name="length">How long it is.</param>
@@ -345,11 +368,36 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
 
         void AddPageCounter(FunctionValue counter)
         {
-            if (Take(1, source.Element))
+            if (TypeOf(counter.Arguments) is not KeywordValue && Take(1, source.Element))
             {
                 Flush(style, source, lines);
+
+                if (Total is not null && !IsInRunning && IsOfGroup(counter))
+                {
+                    // What is before the group ends is laid out before its pages are counted, and no pass is made for it: nothing says it.
+                    if (Total.IsFirstOfGroup())
+                    {
+                        Findings?.Record(
+                            PdfDiagnosticSeverity.Warning,
+                            PdfDiagnosticCode.CssValueUnsupported,
+                            $"counter({GroupPages}) is for the margins of the pages, and for what runs there: in the text, it is left out.",
+                            locate(source.Element));
+                    }
+
+                    return;
+                }
+
+                if (Total is not null && !IsInRunning && IsOfAllPages(counter))
+                {
+                    Total.Ask(() => locate(source.Element));
+                    lines.Add(TextOf(StyleOf(counter.Arguments), Total.Count, source.Element), style, source);
+                    Copy?.Add(counter);
+                    return;
+                }
+
                 PageCounters++;
-                lines.Add(new PageCounterBox(styles.AnonymousIn(style), source, counter));
+                var box = new PageCounterBox(styles.AnonymousIn(style), source, counter);
+                lines.Add(Totals is null ? box : Totals.Reserve(box, this));
                 Copy?.Add(counter);
             }
         }
@@ -391,7 +439,7 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
 
     /// <summary>Gives the counter of the pages that is asked for, where its value is not known yet: in the margins of a page, that of the page is.</summary>
     private FunctionValue? PageCounterIn(StyleValue item) =>
-        item is FunctionValue { Name: Keyword.Counter or Keyword.Counters } counter && (NameIn(counter.Arguments) is "pages" || (Running is null && NameIn(counter.Arguments) is Page)) ? counter : null;
+        item is FunctionValue { Name: Keyword.Counter or Keyword.Counters } counter && (NameIn(counter.Arguments) is Pages or GroupPages || (Running is null && NameIn(counter.Arguments) is Page)) ? counter : null;
 
     /// <summary>Gives the letters of a part of a text that are known.</summary>
     private static string LettersOf(StringPart part) => part switch
@@ -425,19 +473,13 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
             return;
         }
 
-        var (separator, type) = arguments switch
-        {
-            ListValue { Items: [_, StringValue between, .. var last] } => (between.Text, last is [var named] ? named : null),
-            ListValue { Items: [_, var named] } => (null, named),
-            _ => (null, null),
-        };
-
-        if (type is KeywordValue)
+        if (TypeOf(arguments) is KeywordValue)
         {
             return;
         }
 
-        var style = type is null ? counters.Of(CounterStyles.Decimal) : counters.Of(type);
+        var separator = arguments is ListValue { Items: [_, StringValue between, ..] } ? between.Text : null;
+        var style = StyleOf(arguments);
 
         if (separator is null)
         {
@@ -461,6 +503,27 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
                 Append(separator, element);
             }
         }
+    }
+
+    /// <summary>Gives how a counter is asked to be written: the name of a style, <c>symbols()</c>, or <c>none</c>; null where nothing is said of it.</summary>
+    private static StyleValue? TypeOf(StyleValue arguments) => arguments is ListValue { Items: [_, .., not StringValue and var type] } ? type : null;
+
+    /// <summary>Gives the style a counter is written in.</summary>
+    /// <param name="arguments">What <c>counter()</c> or <c>counters()</c> is given, where it is not <c>none</c>.</param>
+    /// <returns>The style.</returns>
+    internal CounterStyle StyleOf(StyleValue arguments) => TypeOf(arguments) is { } type ? counters.Of(type) : counters.Of(CounterStyles.Decimal);
+
+    /// <summary>Gives a number as a counter of a style is written.</summary>
+    /// <param name="style">The style.</param>
+    /// <param name="value">The number.</param>
+    /// <param name="element">What asks for it.</param>
+    /// <returns>The text; empty where there is no room for it.</returns>
+    /// <exception cref="PdfLimitExceededException">The limit is reached, and the options ask for an exception.</exception>
+    internal string TextOf(CounterStyle style, int value, IElement element)
+    {
+        WriteCounter(style, value, element);
+
+        return TakeText();
     }
 
     private void WriteCounter(CounterStyle style, int value, IElement element)

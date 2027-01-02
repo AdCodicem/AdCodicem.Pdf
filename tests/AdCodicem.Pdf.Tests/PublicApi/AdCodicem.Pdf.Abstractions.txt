@@ -1728,11 +1728,17 @@ namespace AdCodicem.Pdf.Diagnostics
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LayoutBreakRuleRelaxed;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LayoutForwardReferenceUnsettled;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LayoutModeUnsupported;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LayoutMonolithicOverflow;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LayoutPageAdjusted;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LayoutReservedWidthExceeded;
+        [AdCodicem.ValueObjects.Annotations.KnownValue]
+        public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LayoutSourceChanged;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
         public static readonly AdCodicem.Pdf.Diagnostics.PdfDiagnosticCode LimitBoxDepth;
         [AdCodicem.ValueObjects.Annotations.KnownValue]
@@ -7099,6 +7105,7 @@ namespace AdCodicem.Pdf.Html
         public int MaxCustomPropertyExpansion { get; init; }
         public int MaxDocumentLength { get; init; }
         public int MaxImportDepth { get; init; }
+        public int MaxLayoutPasses { get; init; }
         public int MaxNodes { get; init; }
         public int MaxPages { get; init; }
         public int MaxResourceCount { get; init; }
@@ -7120,6 +7127,7 @@ namespace AdCodicem.Pdf.Html
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapCustomPropertyExpansion(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapDocumentLength(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapImportDepth(int limit) { }
+        public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapLayoutPasses(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapNodes(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapPages(int limit) { }
         public AdCodicem.Pdf.Html.PdfRenderLimitsBuilder CapResourceCount(int limit) { }
@@ -7139,6 +7147,7 @@ namespace AdCodicem.Pdf.Html
         public AdCodicem.Pdf.Html.PdfRenderLimits Limits { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageMargins Margins { get; init; }
         public AdCodicem.Pdf.Documents.PdfPageSize PageSize { get; init; }
+        public int ReservedCounterDigits { get; init; }
         public AdCodicem.Pdf.Documents.PdfResolution Resolution { get; init; }
         public AdCodicem.Pdf.Html.HtmlResourceOptions Resources { get; init; }
         public System.Collections.Generic.IReadOnlyList<AdCodicem.Pdf.Html.HtmlStylesheet> Stylesheets { get; init; }
@@ -7164,6 +7173,7 @@ namespace AdCodicem.Pdf.Html
         public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder OnPagesOf(AdCodicem.Pdf.Documents.PdfPageSize size) { }
         public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder RefuseResources() { }
         public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder ReportLimits() { }
+        public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder ReserveCounterDigits(int count) { }
         public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder ThrowOnLimit() { }
         public AdCodicem.Pdf.Html.PdfRenderOptionsBuilder WithoutLimits() { }
     }

@@ -17,10 +17,11 @@ public interface IPdfRenderer
     /// <remarks>What the functions, the sections and the streams of the caller throw comes out as it is.</remarks>
     /// <param name="source">The HTML.</param>
     /// <param name="output">
-    /// The stream the PDF is written to, from where it stands, forward only, by asynchronous writes alone, and left open. A render that fails or is
+    /// The stream the PDF is written to, from where it stands, forward only, by asynchronous writes alone, and left open. Where the text of the
+    /// document says how many pages there are, one that can seek and ends there is cut back to there, and written again (<see cref="PdfRenderResult.LayoutPasses"/>). A render that fails or is
     /// canceled leaves in it what was written, which is no document.
     /// </param>
-    /// <param name="progress">Where the render reports the pages laid out (<see cref="PdfProgressStage.LayingOut"/>), then written, or null.</param>
+    /// <param name="progress">Where the render reports the pages laid out (<see cref="PdfProgressStage.LayingOut"/>), then written, both again from zero each time the document is laid out, or null.</param>
     /// <param name="cancellationToken">Cancels the render, and is given to the streams' reads and writes and to the resolvers.</param>
     /// <returns>The task, whose result says what was rendered, what was loaded for it, and what of the document the PDF does not show as it asks.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="output"/> is null.</exception>

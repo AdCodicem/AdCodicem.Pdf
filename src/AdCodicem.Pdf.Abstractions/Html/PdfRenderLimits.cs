@@ -21,6 +21,7 @@ public sealed record PdfRenderLimits
         MaxNodes = int.MaxValue,
         MaxBoxDepth = int.MaxValue,
         MaxPages = int.MaxValue,
+        MaxLayoutPasses = int.MaxValue,
         MaxSelectorMatchingSteps = int.MaxValue,
         MaxSelectorDepth = int.MaxValue,
         MaxShapingStepsPerCharacter = int.MaxValue,
@@ -99,6 +100,22 @@ public sealed record PdfRenderLimits
             field = value;
         }
     } = 100_000;
+
+    /// <summary>
+    /// Gets how many times a document may be laid out; 4 by default. It is once, unless its text says how many pages there are, by <c>counter(pages)</c>: it is then laid
+    /// out again with their number until that is what it says. Past it the document stays as it is, and
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LayoutForwardReferenceUnsettled"/> is reported.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
+    public int MaxLayoutPasses
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, nameof(MaxLayoutPasses));
+            field = value;
+        }
+    } = 4;
 
     /// <summary>
     /// Gets how many steps matching the selectors of the stylesheets with the elements of a document, or of each section of one, and making the styles of these, may take; 50,000,000 by default. Past it, a selector

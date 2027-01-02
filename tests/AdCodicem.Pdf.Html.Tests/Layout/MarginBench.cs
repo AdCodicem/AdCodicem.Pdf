@@ -49,7 +49,7 @@ internal sealed class MarginBench(PdfRenderOptions? options = null)
         {
             said.Remove(atomic.Start, 1).Insert(
                 atomic.Start,
-                atomic.Box is PageCounterBox { Counter: var counter } ? GeneratedContent.IsOfAllPages(counter) ? "N" : throw new InvalidOperationException("A counter of the page is left.") : BoxTree.Write(atomic.Box));
+                atomic.Box is PageCounterBox ? throw new InvalidOperationException("A counter of the pages is left.") : BoxTree.Write(atomic.Box));
         }
 
         return said.ToString();

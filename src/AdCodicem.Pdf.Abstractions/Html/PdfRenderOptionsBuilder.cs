@@ -114,6 +114,16 @@ public sealed class PdfRenderOptionsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfRenderOptions.ReservedCounterDigits"/>.</summary>
+    /// <param name="count">How many digits, from 1 to 10.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderOptions.ReservedCounterDigits"/> refuses the value.</exception>
+    public PdfRenderOptionsBuilder ReserveCounterDigits(int count)
+    {
+        _options = _options with { ReservedCounterDigits = count };
+        return this;
+    }
+
     /// <summary>Changes <see cref="PdfRenderOptions.Generation"/>, from those this builder holds.</summary>
     /// <param name="configure">Sets how the PDF is written.</param>
     /// <returns>This builder, to chain another call.</returns>

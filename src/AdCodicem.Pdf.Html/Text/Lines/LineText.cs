@@ -378,7 +378,7 @@ internal sealed class LineText
                     break;
 
                 case InlineAtomic atomic:
-                    written?.Append(InlineContent.Object);
+                    written?.Append(Content.Text[atomic.Start]);
                     places?.Add(atomic.Start);
                     at++;
                     break;
@@ -409,6 +409,10 @@ internal sealed class LineText
             {
                 case InlineText text:
                     runs.Add(new LineBreakRun(EndOf(index), BreakStyleOf(text.Style, text.Source.Language)));
+                    break;
+
+                case InlineAtomic { Box: PageTotalBox total }:
+                    runs.Add(new LineBreakRun(EndOf(index), BreakStyleOf(total.Style, total.Source.Language)));
                     break;
 
                 case InlineAtomic:

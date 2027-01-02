@@ -178,6 +178,7 @@ internal static class PdfOptionsBinder
         new(nameof(PdfRenderLimits.MaxNodes), static (limits, section) => limits with { MaxNodes = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxBoxDepth), static (limits, section) => limits with { MaxBoxDepth = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxPages), static (limits, section) => limits with { MaxPages = Int32(section) }),
+        new(nameof(PdfRenderLimits.MaxLayoutPasses), static (limits, section) => limits with { MaxLayoutPasses = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxSelectorMatchingSteps), static (limits, section) => limits with { MaxSelectorMatchingSteps = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxSelectorDepth), static (limits, section) => limits with { MaxSelectorDepth = Int32(section) }),
         new(nameof(PdfRenderLimits.MaxShapingStepsPerCharacter), static (limits, section) => limits with { MaxShapingStepsPerCharacter = Int32(section) }),
@@ -194,6 +195,7 @@ internal static class PdfOptionsBinder
     [
         new(nameof(PdfRenderOptions.Resolution), static (options, section) => options with { Resolution = Resolution(section) }),
         new(nameof(PdfRenderOptions.Generation), static (options, section) => options with { Generation = Bind(section, options.Generation) }),
+        new(nameof(PdfRenderOptions.ReservedCounterDigits), static (options, section) => options with { ReservedCounterDigits = Int32(section) }),
         new(nameof(PdfRenderOptions.FindingCapacity), static (options, section) => options with { FindingCapacity = Int32(section) }),
         new(nameof(PdfRenderOptions.Limits), static (options, section) => options with { Limits = Bind(section, options.Limits, RenderLimitBindings) }),
         new(nameof(PdfRenderOptions.ThrowOnLimit), static (options, section) => options with { ThrowOnLimit = Boolean(section) }),

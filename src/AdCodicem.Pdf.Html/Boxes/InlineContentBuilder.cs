@@ -72,7 +72,7 @@ internal sealed class InlineContentBuilder
     internal void Add(Box box)
     {
         Add(new InlineAtomic(_text.Length, box));
-        _text.Append(InlineContent.Object);
+        _text.Append(box is PageTotalBox { Total: var total } ? total.Letter : InlineContent.Object);
         (_isSpaced, _isFeed) = (false, false);
     }
 

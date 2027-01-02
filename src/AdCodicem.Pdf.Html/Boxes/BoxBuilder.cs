@@ -290,6 +290,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 FixedBefore = _fixed.Count,
                 IsHeightKnown = BoxSizing.HasHeight(style, around?.Block.IsHeightKnown ?? true),
                 RunningName = running,
+                IsInRunning = generated.IsInRunning,
                 Before = _read + generated.Added,
                 CountersBefore = generated.PageCounters,
 
@@ -304,6 +305,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
 
         _levels.Push(level);
+        generated.IsInRunning |= running is not null;
 
         // Those of a body that is no block are in the one it is in.
         if (_sections is not null && around is null)
@@ -366,6 +368,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
                 if (block.RunningName is { } name)
                 {
+                    generated.IsInRunning = block.IsInRunning;
                     Assign(block.Outer!, [.. RunningOf(name, box, _read + generated.Added - block.Before, generated.PageCounters > block.CountersBefore), .. given]);
                 }
                 else
@@ -854,6 +857,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         /// <summary>Gets the name the margins ask for it by, where it is in them; null where it is not.</summary>
         public string? RunningName { get; init; }
+
+        /// <summary>Gets a value indicating whether what it is in runs.</summary>
+        public bool IsInRunning { get; init; }
 
         /// <summary>Gets how much there was in the document before it.</summary>
         public long Before { get; init; }

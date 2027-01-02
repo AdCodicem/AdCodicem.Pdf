@@ -48,6 +48,8 @@ public class RendererRegistrationTests
             ["Renderer:Limits:MaxNodes"] = "7",
             ["Renderer:Limits:MaxBoxDepth"] = "8",
             ["Renderer:Limits:MaxPages"] = "9",
+            ["Renderer:Limits:MaxLayoutPasses"] = "19",
+            ["Renderer:ReservedCounterDigits"] = "5",
             ["Renderer:Limits:MaxSelectorMatchingSteps"] = "10",
             ["Renderer:Limits:MaxResourceCount"] = "11",
             ["Renderer:Limits:MaxResourceLength"] = "12",
@@ -66,6 +68,7 @@ public class RendererRegistrationTests
             options.Resolution.Should().Be((PdfResolution)600);
             options.Generation.Version.Should().Be(PdfOutputVersion.Pdf20);
             options.FindingCapacity.Should().Be(7);
+            options.ReservedCounterDigits.Should().Be(5);
             options.ThrowOnLimit.Should().BeTrue();
             options.Limits.Should().Be(new PdfRenderLimits
             {
@@ -73,6 +76,7 @@ public class RendererRegistrationTests
                 MaxNodes = 7,
                 MaxBoxDepth = 8,
                 MaxPages = 9,
+                MaxLayoutPasses = 19,
                 MaxSelectorMatchingSteps = 10,
                 MaxResourceCount = 11,
                 MaxResourceLength = 12,

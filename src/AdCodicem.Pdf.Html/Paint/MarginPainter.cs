@@ -11,10 +11,11 @@ namespace AdCodicem.Pdf.Html.Paint;
 /// <param name="document">The document, which has once what several pages show.</param>
 /// <param name="canvas">The page.</param>
 /// <param name="sheet">Its sheet.</param>
+/// <param name="totals">What draws how many pages there are.</param>
 /// <param name="cancellationToken">Checked as fragments are drawn.</param>
-internal sealed class MarginPainter(GeneratedDocument document, GeneratedCanvas canvas, PageSheet sheet, CancellationToken cancellationToken)
+internal sealed class MarginPainter(GeneratedDocument document, GeneratedCanvas canvas, PageSheet sheet, PageTotalForms totals, CancellationToken cancellationToken)
 {
-    private readonly FragmentPainter _painter = PainterOn(canvas, sheet, cancellationToken);
+    private readonly FragmentPainter _painter = PainterOn(canvas, sheet, totals, cancellationToken);
 
     /// <summary>Draws the background of the page.</summary>
     /// <param name="page">Its style.</param>
@@ -36,7 +37,7 @@ internal sealed class MarginPainter(GeneratedDocument document, GeneratedCanvas 
             {
                 canvas.Shapes.DrawForm(document.AddSharedForm(
                     new PdfRectangle(0, 0, sheet.Width / CssMedia.PixelsPerPoint, sheet.Height / CssMedia.PixelsPerPoint),
-                    form => PainterOn((GeneratedCanvas)form, sheet, cancellationToken).Paint(placed)));
+                    form => PainterOn((GeneratedCanvas)form, sheet, totals, cancellationToken).Paint(placed)));
             }
             else
             {
@@ -47,8 +48,8 @@ internal sealed class MarginPainter(GeneratedDocument document, GeneratedCanvas 
         }
     }
 
-    private static FragmentPainter PainterOn(GeneratedCanvas canvas, PageSheet sheet, CancellationToken cancellationToken) =>
-        new(canvas, left: 0, sheet.Height / CssMedia.PixelsPerPoint, backdrop: null, cancellationToken);
+    private static FragmentPainter PainterOn(GeneratedCanvas canvas, PageSheet sheet, PageTotalForms totals, CancellationToken cancellationToken) =>
+        new(canvas, left: 0, sheet.Height / CssMedia.PixelsPerPoint, backdrop: null, totals, cancellationToken);
 
     private static PdfMarkAnchor AnchorOf(PageMarginBox box) => box switch
     {

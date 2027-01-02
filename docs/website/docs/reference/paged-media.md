@@ -35,7 +35,7 @@ A page that cannot be is given one that can, which is [reported](diagnostics.md#
 | `@page :blank` | Those with nothing of the document, which `break-before: right` and the like leave |
 | `@page annex` | Those an element with `page: annex` is on |
 | `@page :nth(2n+1)` | By their number in the document |
-| `@page :nth(1 of chapter)` | By their number in a group: each element with `page: chapter` that a forced break comes before starts one |
+| `@page :nth(1 of chapter)` | By their number in a [group](#the-pages-of-a-group): each element with `page: chapter` and a forced break of its own starts one |
 | `@page annex:first` | Several at once: all must hold |
 
 A page ends where the name changes. Of two rules that say the same thing, the one with a name is the stronger, then the one with more of `:first`, `:blank` and `:nth()`, then the one with more of
@@ -67,14 +67,42 @@ Sixteen boxes are around the content, clockwise:
 | `"Draft"` | The text |
 | `counter(page)`, `counter(page, lower-roman)` | The number of the page, in a counter style |
 | `counter(pages)` | How many pages there are |
+| `counter(-adcp-group-pages)` | How many there are in the [group](#the-pages-of-a-group) the page is in |
 | `string(name)` | The text a [named string](#named-strings) has on the page |
 | `element(name)` | The [element that runs](#elements-that-run) there |
 | `open-quote`, `close-quote` | The marks of the language of the document |
 
 ### The counters of pages
 
-`page` goes up by one on each page, a blank one too. A rule changes that: `counter-reset`, `counter-set` and `counter-increment` in `@page`, for `page` or for a counter of its own. Those the elements
+`page` goes up by one on each page, a blank one too. A rule changes that: `counter-reset`, `counter-set` and `counter-increment` in `@page`, for `page` or for a counter of its own. The page is counted after the reset: `counter-reset: page` has it be 1, as `counter-set: page 1` does. Those the elements
 of the document count are not seen from the margins.
+
+### The pages of a group
+
+`counter(-adcp-group-pages)` is how many pages there are in the group the page is in: each element that has both a name for its [`page`](#which-pages-a-rule-is-for) and
+a forced `break-before` or `break-after` of its own starts a group. A break that an element beside it or in it asks for starts none for it.
+Where a group is in another, it is that of the one within. A page that is in none, as a blank one between two groups, has the number of the document.
+
+No specification has such a counter. Another engine takes it for one that nothing counts, and shows 0. In the text, as opposed to the margins and to what runs there, it is left out and reported as
+[`css.value-unsupported`](diagnostics.md#codes-a-stylesheet-reports).
+
+### The number of pages in the text
+
+`counter(pages)` is also what the text of a document says it is, in `::before`, `::after` or `::marker`. The document is laid out as if it had one page, then again with the number it came to, until the
+text is right: [`PdfRenderResult.LayoutPasses`](api/AdCodicem.Pdf.Html.PdfRenderResult.md) says how many times.
+
+| The output | How many times |
+|---|---|
+| A file or a `MemoryStream`, written at its end | Twice, or once for a document of one page; three times where the number itself adds pages |
+| A stream that cannot seek, as the response of a web server | Once more: nothing is written before the number is right |
+
+It stops at [`PdfRenderLimits.MaxLayoutPasses`](render-limits.md), or where the numbers come round, and the places that are wrong are reported as
+[`layout.forward-reference-unsettled`](diagnostics.md#codes-a-stylesheet-reports).
+
+A document [given in sections](api/AdCodicem.Pdf.Html.HtmlSource.md) is enumerated each time, and gives the same sections. Put the rule that asks for `counter(pages)` in its head: one in the stylesheet of a section
+comes when the pages before are written, and is right only in an output that can be written again. Such a rule has the document laid out twice for a stream that cannot seek, though it is of an element that runs in the margins.
+
+`counter(page)` shows nothing in the text: it is for the margins alone.
 
 ### Named strings
 

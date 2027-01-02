@@ -89,7 +89,7 @@ internal sealed class BlockBox(ComputedStyle style, BoxSource source, BlockKind 
 /// <param name="source">What it is of.</param>
 internal sealed class ReplacedBox(ComputedStyle style, BoxSource source) : Box(style, source);
 
-/// <summary>The place, in a line, of a counter of the pages, whose value is known once there are pages. It takes none for now.</summary>
+/// <summary>The place, in a line, of a counter of the pages, whose value is known once there are pages. It takes no room.</summary>
 /// <param name="style">Its style.</param>
 /// <param name="source">What it is of.</param>
 /// <param name="counter">What is asked for: <c>counter()</c> or <c>counters()</c>, of <c>page</c> or of <c>pages</c>.</param>
@@ -97,4 +97,14 @@ internal sealed class PageCounterBox(ComputedStyle style, BoxSource source, Func
 {
     /// <summary>Gets what is asked for.</summary>
     internal FunctionValue Counter { get; } = counter;
+}
+
+/// <summary>The room, in a line of the margins of a page, for how many pages there are.</summary>
+/// <param name="style">Its style.</param>
+/// <param name="source">What it is of.</param>
+/// <param name="total">What the room is for.</param>
+internal sealed class PageTotalBox(ComputedStyle style, BoxSource source, PageTotal total) : Box(style, source)
+{
+    /// <summary>Gets what the room is for.</summary>
+    internal PageTotal Total { get; } = total;
 }

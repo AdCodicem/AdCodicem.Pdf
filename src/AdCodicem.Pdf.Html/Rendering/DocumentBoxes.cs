@@ -16,8 +16,9 @@ namespace AdCodicem.Pdf.Html.Rendering;
 /// <param name="guard">The limits.</param>
 /// <param name="findings">Where findings go.</param>
 /// <param name="report">Where those of stylesheets go.</param>
+/// <param name="total">How many pages there are, where the text says it.</param>
 /// <param name="cancellationToken">Checked as boxes are made.</param>
-internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures fonts, LimitGuard guard, RenderFindings findings, CssFindingReport report, CancellationToken cancellationToken) : IPageSheets
+internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures fonts, LimitGuard guard, RenderFindings findings, CssFindingReport report, TotalInText total, CancellationToken cancellationToken) : IPageSheets
 {
     /// <summary>What is known of the parts, by their documents: an element gives its own, and no part lives on by being here.</summary>
     private readonly ConditionalWeakTable<IDocument, Place> _places = [];
@@ -132,9 +133,10 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     /// <returns>It, which is asked for each page once.</returns>
     internal PageFrames FramesWith(BlockLayout blocks)
     {
-        var contents = new PageMarginContents(_first!.Styles, new CounterStyles(_first.Rules.CounterStyles), guard, Locate, _first.Root);
+        var totals = new PageTotals(options.ReservedCounterDigits, blocks, _first!.Styles, _first.Root, findings, Locate);
+        var contents = new PageMarginContents(_first.Styles, new CounterStyles(_first.Rules.CounterStyles), guard, Locate, totals, _first.Root);
 
-        return new PageFrames(PagesOf, contents, blocks, _first.Styles, _first.Root);
+        return new PageFrames(PagesOf, contents, totals, blocks, _first.Styles, _first.Root);
 
         DocumentPages PagesOf(PageTraits page) => _pages.TryGetValue(page, out var pages) ? pages : throw new InvalidOperationException("A page has a sheet before it has margins.");
     }
@@ -148,7 +150,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     private BoxBuilder BuilderFor(DocumentPart part, ElementTree tree, DocumentRules rules, StyleAttributes attributes, StylePage area, StyleEnvironment environment)
     {
         var styles = new DocumentBoxStyles(tree, StylesFor(part, tree, rules, attributes, area, environment));
-        var generated = new GeneratedContent(styles, new CounterStyles(rules.CounterStyles), guard, Locate, _counters);
+        var generated = new GeneratedContent(styles, new CounterStyles(rules.CounterStyles), guard, Locate, _counters) { Total = total, Findings = findings };
 
         return new BoxBuilder(styles, generated, cancellationToken) { KeepsFixedInFlow = true, PlainBlocks = _plain ??= new PlainBlocks(findings, Locate) };
     }

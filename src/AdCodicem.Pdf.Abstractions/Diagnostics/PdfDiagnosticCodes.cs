@@ -133,6 +133,9 @@ internal static class PdfDiagnosticCodes
     internal const string LayoutBreakRuleRelaxed = "layout.break-rule-relaxed";
     internal const string LayoutMonolithicOverflow = "layout.monolithic-overflow";
     internal const string LayoutPageAdjusted = "layout.page-adjusted";
+    internal const string LayoutReservedWidthExceeded = "layout.reserved-width-exceeded";
+    internal const string LayoutForwardReferenceUnsettled = "layout.forward-reference-unsettled";
+    internal const string LayoutSourceChanged = "layout.source-changed";
     internal const string LayoutModeUnsupported = "layout.mode-unsupported";
     internal const string ResourceRefused = "resource.refused";
     internal const string ResourceNotFound = "resource.not-found";

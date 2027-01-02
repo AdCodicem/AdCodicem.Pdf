@@ -16,6 +16,7 @@ public sealed class PdfRenderOptionsBuilderTests() : OptionsBuilderTests<PdfRend
     new("HyphenateWith", builder => builder.HyphenateWith(Hyphenator), options => options with { Hyphenator = Hyphenator }),
     new("HyphenateNothing", builder => builder.HyphenateNothing(), options => options with { Hyphenator = NoHyphenator.Instance }),
     new("GenerateWith", builder => builder.GenerateWith(generation => generation.WritePdf20()), options => options with { Generation = options.Generation with { Version = PdfOutputVersion.Pdf20 } }),
+    new("ReserveCounterDigits", builder => builder.ReserveCounterDigits(6), options => options with { ReservedCounterDigits = 6 }),
     new("KeepFindings", builder => builder.KeepFindings(7), options => options with { FindingCapacity = 7 }),
     new("Limit", builder => builder.Limit(limits => limits.CapPages(9)), options => options with { Limits = options.Limits with { MaxPages = 9 } }),
     new("WithoutLimits", builder => builder.WithoutLimits(), options => options with { Limits = PdfRenderLimits.Unbounded }),

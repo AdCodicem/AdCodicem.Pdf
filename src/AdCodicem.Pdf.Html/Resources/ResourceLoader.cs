@@ -13,16 +13,13 @@ internal sealed class ResourceLoader
 {
     private const string PastTotal = "takes the resources of the document past";
 
+    private readonly LoadedResources _loaded;
     private readonly LimitGuard _guard;
     private readonly RenderFindings _findings;
-    private readonly IResourcePlace[] _places;
 
-    /// <summary>What became of each resource asked for. The kind counts: a resolver may give as an image what it refuses to attach.</summary>
-    /// <remarks>So does whether the address resolves: one that does not is as it was written, which may be what another resolves to.</remarks>
-    private readonly Dictionary<(string Address, bool IsResolved, HtmlResourceKind Kind), Entry> _entries = [];
+    /// <summary>Those left out for their length that were reported.</summary>
+    private readonly HashSet<TooLong> _told = new(ReferenceEqualityComparer.Instance);
 
-    private readonly List<HtmlResourceUse> _uses = [];
-    private long _length;
     private bool _isFull;
 
     /// <summary>Makes the loader of a render.</summary>
@@ -30,18 +27,18 @@ internal sealed class ResourceLoader
     /// <param name="guard">The limits, and what is told when one is reached.</param>
     /// <param name="findings">Where what does not come is reported.</param>
     public ResourceLoader(HtmlResourceOptions options, LimitGuard guard, RenderFindings findings)
+        : this(new LoadedResources(options), guard, findings)
     {
-        (_guard, _findings) = (guard, findings);
-        _places = [.. options.Places.Select(static place => (IResourcePlace)(place switch
-        {
-            HtmlFolderPlace folder => new FolderPlace(folder.Path),
-            HtmlEmbeddedPlace embedded => new EmbeddedPlace(embedded.Assembly, embedded.Prefix),
-            HtmlResolverPlace own => new ResolverPlace(own.Resolver),
-        }))];
     }
 
+    /// <summary>Makes the loader of a document that is laid out, maybe not for the first time.</summary>
+    /// <param name="loaded">What was loaded for it before, which is not asked for again, and is reported again.</param>
+    /// <param name="guard">The limits, and what is told when one is reached.</param>
+    /// <param name="findings">Where what does not come is reported.</param>
+    public ResourceLoader(LoadedResources loaded, LimitGuard guard, RenderFindings findings) => (_loaded, _guard, _findings) = (loaded, guard, findings);
+
     /// <summary>Gets the resources asked for so far, in their order; not what a <c>data:</c> address holds, nor what has no address a place could be asked for.</summary>
-    public IReadOnlyList<HtmlResourceUse> Uses => _uses;
+    public IReadOnlyList<HtmlResourceUse> Uses => _loaded.Uses;
 
     /// <summary>Loads a resource.</summary>
     /// <param name="text">Its address, as it is written.</param>
@@ -78,9 +75,9 @@ internal sealed class ResourceLoader
 
         var key = (address.Text, address is not (RefusedAddress or UnreadableAddress), kind);
 
-        if (!_entries.TryGetValue(key, out var entry))
+        if (!_loaded.Entries.TryGetValue(key, out var entry))
         {
-            if (_entries.Count >= _guard.Limits.MaxResourceCount)
+            if (_loaded.Entries.Count >= _guard.Limits.MaxResourceCount)
             {
                 ReportCount(location);
                 return null;
@@ -95,15 +92,20 @@ internal sealed class ResourceLoader
             {
                 var request = new HtmlResourceRequest((HtmlResourceAddress)address.Text, kind, location);
                 entry = await AskAsync(address, request, cancellationToken).ConfigureAwait(false);
-                _uses.Add(new HtmlResourceUse(request, entry.Outcome));
+                _loaded.Uses.Add(new HtmlResourceUse(request, entry.Outcome));
             }
 
-            _entries.Add(key, entry);
+            _loaded.Entries.Add(key, entry);
         }
 
         if (entry is NotCome)
         {
             Report(entry.Outcome, address, location);
+        }
+
+        if (entry is TooLong left && _told.Add(left))
+        {
+            left.Tell(_guard, location);
         }
 
         return entry switch
@@ -113,18 +115,18 @@ internal sealed class ResourceLoader
         };
     }
 
-    private async ValueTask<Entry> AskAsync(ResourceAddress address, HtmlResourceRequest request, CancellationToken cancellationToken)
+    private async ValueTask<LoadedEntry> AskAsync(ResourceAddress address, HtmlResourceRequest request, CancellationToken cancellationToken)
     {
         var isMissing = false;
 
-        foreach (var place in _places)
+        foreach (var place in _loaded.Places)
         {
             switch (await place.AskAsync(address, request, cancellationToken).ConfigureAwait(false))
             {
                 case HtmlResourceContent content:
                     await using (content.Stream.ConfigureAwait(false))
                     {
-                        return await ReadAsync(address, content, request.Location, cancellationToken).ConfigureAwait(false);
+                        return await ReadAsync(address, content, cancellationToken).ConfigureAwait(false);
                     }
 
                 case HtmlResourceRefused answer:
@@ -150,10 +152,10 @@ internal sealed class ResourceLoader
         }));
     }
 
-    private async ValueTask<Entry> ReadAsync(ResourceAddress address, HtmlResourceContent content, HtmlLocation location, CancellationToken cancellationToken)
+    private async ValueTask<LoadedEntry> ReadAsync(ResourceAddress address, HtmlResourceContent content, CancellationToken cancellationToken)
     {
         var limits = _guard.Limits;
-        var left = limits.MaxTotalResourceLength - _length;
+        var left = limits.MaxTotalResourceLength - _loaded.Length;
         byte[]? bytes;
 
         try
@@ -167,7 +169,7 @@ internal sealed class ResourceLoader
 
         if (bytes is not null)
         {
-            _length += bytes.Length;
+            _loaded.Length += bytes.Length;
             return new Came(new HtmlResourceLoaded(bytes.Length, content.MediaType), new LoadedResource(address, bytes, content.MediaType));
         }
 
@@ -175,8 +177,7 @@ internal sealed class ResourceLoader
             ? (PdfDiagnosticCode.LimitResourceLength, nameof(PdfRenderLimits.MaxResourceLength), limits.MaxResourceLength, "is longer than")
             : (PdfDiagnosticCode.LimitResourceTotalLength, nameof(PdfRenderLimits.MaxTotalResourceLength), limits.MaxTotalResourceLength, PastTotal);
 
-        ReportLength(code, name, limit, what, address, location);
-        return new TooLong(new HtmlResourceRefused($"It {what} {nameof(PdfRenderLimits)}.{name}."));
+        return new TooLong(new HtmlResourceRefused($"It {what} {nameof(PdfRenderLimits)}.{name}."), (guard, place) => ReportLength(guard, code, name, limit, what, address, place));
     }
 
     private void Report(HtmlResourceOutcome outcome, ResourceAddress address, HtmlLocation location)
@@ -203,8 +204,8 @@ internal sealed class ResourceLoader
     private void Report(PdfDiagnosticCode code, string what, ResourceAddress address, string reason, HtmlLocation location) =>
         _findings.Record(PdfDiagnosticSeverity.Warning, code, $"The resource {AddressQuote.Of(address.Text)} {what}: {reason}", location);
 
-    private void ReportLength(PdfDiagnosticCode code, string name, int limit, string what, ResourceAddress address, HtmlLocation location) =>
-        _guard.Report(code, name, limit, string.Create(CultureInfo.InvariantCulture, $"The resource {AddressQuote.Of(address.Text)} {what} {limit} bytes: it is left out."), location);
+    private static void ReportLength(LimitGuard guard, PdfDiagnosticCode code, string name, int limit, string what, ResourceAddress address, HtmlLocation location) =>
+        guard.Report(code, name, limit, string.Create(CultureInfo.InvariantCulture, $"The resource {AddressQuote.Of(address.Text)} {what} {limit} bytes: it is left out."), location);
 
     private void ReportCount(HtmlLocation location)
     {
@@ -221,17 +222,4 @@ internal sealed class ResourceLoader
                 location);
         }
     }
-
-    /// <summary>What became of a resource.</summary>
-    /// <param name="Outcome">What the result says of it.</param>
-    private closed record Entry(HtmlResourceOutcome Outcome);
-
-    /// <summary>It came.</summary>
-    private sealed record Came(HtmlResourceOutcome Outcome, LoadedResource Resource) : Entry(Outcome);
-
-    /// <summary>It did not come, which is reported at each place that names it.</summary>
-    private sealed record NotCome(HtmlResourceOutcome Outcome) : Entry(Outcome);
-
-    /// <summary>It came and was left out for its length, which is reported once.</summary>
-    private sealed record TooLong(HtmlResourceOutcome Outcome) : Entry(Outcome);
 }

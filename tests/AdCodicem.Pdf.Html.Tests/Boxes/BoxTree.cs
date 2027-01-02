@@ -10,6 +10,7 @@ internal static class BoxTree
     {
         ReplacedBox => $"<{box.Source.Element.LocalName}>",
         PageCounterBox page => $"<{page.Counter}>",
+        PageTotalBox => "N",
         BlockBox { Kind: BlockKind.Anonymous } block => $"(){Write(block.Content)}",
         BlockBox block => $"{(block.Kind == BlockKind.Root ? "*" : "")}{NameOf(block.Source)}{(block.Marker is { } marker ? $"<{Write(marker.Content)[1..^1]}>" : "")}{Write(block.Content)}",
     };

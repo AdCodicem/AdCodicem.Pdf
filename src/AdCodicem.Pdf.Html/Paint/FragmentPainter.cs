@@ -18,8 +18,9 @@ namespace AdCodicem.Pdf.Html.Paint;
 /// <param name="left">Where the left of the fragments is, in points.</param>
 /// <param name="top">Where the top of the fragments is, in points upward.</param>
 /// <param name="backdrop">The box whose background is that of all of the page (<see cref="BackdropOf"/>); null where none is.</param>
+/// <param name="totals">What draws how many pages there are.</param>
 /// <param name="cancellationToken">Checked as fragments are drawn.</param>
-internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, double top, Box? backdrop, CancellationToken cancellationToken)
+internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, double top, Box? backdrop, PageTotalForms totals, CancellationToken cancellationToken)
 {
     /// <summary>The fragments, and the lines along texts, drawn between two checks of the token.</summary>
     private const int DrawnPerCheck = 4096;
@@ -158,6 +159,16 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
                 case LineFragment line:
                     PushChildren(step, line, x, y);
+                    break;
+
+                case PageTotalFragment total:
+                    // Letters of no size show nothing, and a form has an area.
+                    if (total.Total.Reserved.Style.Font.FontSize > 0)
+                    {
+                        StartDrawing();
+                        _content.Save().Transform(1, 0, 0, 1, XOf(x), YOf(y)).DrawForm(totals.Of(total)).Restore();
+                    }
+
                     break;
 
                 case InlineBoxFragment box:

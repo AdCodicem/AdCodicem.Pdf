@@ -7,10 +7,11 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <summary>Lays out what is around the content of each page: what the boxes of its margins hold, in lines, and these boxes by what that takes.</summary>
 /// <param name="pagesOf">Gives what has the styles of a page.</param>
 /// <param name="contents">Gives what the boxes hold.</param>
+/// <param name="totals">What keeps room in them for how many pages there are.</param>
 /// <param name="blocks">What lays it out.</param>
 /// <param name="styles">Gives the style of what has no element.</param>
 /// <param name="root">The root of the document, which the boxes are said to be of.</param>
-internal sealed class PageFrames(Func<PageTraits, DocumentPages> pagesOf, PageMarginContents contents, BlockLayout blocks, IBoxStyles styles, BoxSource root)
+internal sealed class PageFrames(Func<PageTraits, DocumentPages> pagesOf, PageMarginContents contents, PageTotals totals, BlockLayout blocks, IBoxStyles styles, BoxSource root)
 {
     /// <summary>Lays out what is around a page. Each page is asked for once, in their order, the blank ones too: the counters follow them.</summary>
     /// <param name="page">The page.</param>
@@ -19,6 +20,7 @@ internal sealed class PageFrames(Func<PageTraits, DocumentPages> pagesOf, PageMa
     internal PageFrame Of(LaidOutPage page)
     {
         var (context, boxes) = pagesOf(page.Traits).StylesOf(page.Traits);
+        totals.Start(page.Traits);
         var held = contents.Of(page.Root, context, boxes);
         var laidOut = new Contents(blocks);
 
@@ -38,6 +40,20 @@ internal sealed class PageFrames(Func<PageTraits, DocumentPages> pagesOf, PageMa
 
         return new PageFrame(context, under, over);
     }
+
+    /// <summary>Ends the document: no page is left to ask for.</summary>
+    /// <param name="count">How many there are.</param>
+    internal void End(int count) => totals.End(count);
+
+    /// <summary>Gives how many pages there are in what has ended since this was asked last: the groups of pages before the one that was asked for last, and the document.</summary>
+    /// <returns>The numbers, with the room kept for each.</returns>
+    internal IReadOnlyList<EndedTotal> TakeEnded() => totals.TakeEnded();
+
+    /// <summary>Lays out how many pages there are, once that is known.</summary>
+    /// <param name="total">The room kept for it, and how many there are.</param>
+    /// <returns>The number.</returns>
+    /// <exception cref="Diagnostics.PdfLimitExceededException">A limit is reached, and the options ask for an exception.</exception>
+    internal FilledTotal Fill(EndedTotal total) => contents.Fill(total);
 
     private static double LevelOf(PlacedMarginBox box) => box.Style.Box.ZIndex is NumberValue { Number: var level } ? level : 0;
 
