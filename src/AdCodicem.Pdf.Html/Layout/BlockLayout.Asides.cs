@@ -99,8 +99,9 @@ internal sealed partial class BlockLayout
 
         // What was left by the page before is above all this one may end at.
         var isRest = unplaced is not null;
-        var isPutOffAlone = frame.Page is not null && !isUnderLine && frame.IsPutOffAlone(at);
-        var canPutOff = isPutOffAlone || (!isRest && (isUnderLine || frame.IsPutOffWithOthers));
+        var isInLine = isUnderLine && met.Line >= 0;
+        var isPutOffAlone = frame.Page is not null && !isInLine && frame.IsPutOffAlone(at);
+        var canPutOff = isPutOffAlone || (!isRest && (isInLine || frame.IsPutOffWithOthers(rest.Box)));
 
         if (frame.Page is not null && frame.MostShift(isUnderLine) is var shift && (canPutOff || room - shift >= LayoutUnit.Pixel))
         {
@@ -130,6 +131,7 @@ internal sealed partial class BlockLayout
 
             if (left2 is not null)
             {
+                frame.Page!.HasCut |= left2 is CutFloat;
                 frame.Leave(rest with { Part = left2 }, met);
                 height = LayoutUnit.Longer(room, LayoutUnit.Zero);
             }
@@ -212,6 +214,7 @@ internal sealed partial class BlockLayout
         return rest.Part switch
         {
             CutFloat cut => Cut(cut.Whole, cut.Shown, room),
+            WholeFloat when BoxOpening.IsWhole(rest.Box) && mayPutOff => (null, room, rest.Part),
             WholeFloat when BoxOpening.IsWhole(rest.Box) => Cut(whole ?? LayOutInLine(rest.Box, rest.Around), LayoutUnit.Zero, room),
             WholeFloat { HasMargin: var hasMargin } => LayOutFrom(token: null, hasMargin),
             FloatFrom { Token: var token } => LayOutFrom(token, hasMargin: false),
@@ -222,11 +225,14 @@ internal sealed partial class BlockLayout
             var part = new PageRun(page.Number, hasMargin, page.IsRightToLeft, room);
             var (root, next) = LayOutPart(rest.Box, rest.Around, part, token, rest.Given, isDocument: false);
 
-            if (mayPutOff && part.End is { Rank: BreakRank.Cut or BreakRank.CutAtTop })
+            var isCut = part.HasCut || (next is not null && part.End is { Rank: BreakRank.Cut or BreakRank.CutAtTop });
+
+            if (mayPutOff && isCut)
             {
                 return (null, room, rest.Part);
             }
 
+            page.HasCut |= isCut;
             page.HasAbsoluteRests |= part.HasAbsoluteRests;
 
             return (root, next) switch
@@ -247,11 +253,14 @@ internal sealed partial class BlockLayout
         }
 
         var (fragment, box) = (whole.Fragment.Fragment, whole.Fragment);
-        var end = LayoutUnit.Shorter(done + room, whole.Height);
-        var (from, to) = (LayoutUnit.Longer(box.Top, done), LayoutUnit.Shorter(box.Top + fragment.Height, end));
+
+        // Its margin under it ends with the page, and none comes for that alone.
+        var under = box.Top + fragment.Height;
+        var end = LayoutUnit.Shorter(done + room, LayoutUnit.Longer(whole.Height, under));
+        var (from, to) = (LayoutUnit.Longer(box.Top, done), LayoutUnit.Shorter(under, end));
         PlacedFragment? shown = to > from ? new PlacedFragment(box.Left, from - done, new CutFragment(fragment, from - box.Top, to - from)) : null;
 
-        return (shown, end - done, end < whole.Height ? new CutFloat(whole, end) : null);
+        return (shown, LayoutUnit.Longer(LayoutUnit.Shorter(end, whole.Height) - done, LayoutUnit.Zero), end < under ? new CutFloat(whole, end) : null);
     }
 
     /// <summary>Puts at the top of a page what the one before left of its floats.</summary>
@@ -299,7 +308,7 @@ internal sealed partial class BlockLayout
 
         foreach (var (box, aside) in places.Given)
         {
-            floats.Hand(box, new HandedRest(aside, []));
+            floats.Hand(box, new HandedPart(aside));
         }
 
         frame.Page!.HasRests = frame.Page.HasContent;
@@ -320,7 +329,10 @@ internal sealed partial class BlockLayout
 
         if (holder.Around is null || goingOn.Contains(holder.Box))
         {
-            frame.Floats!.Hand(holder.Box, new HandedRest(Aside: null, unplaced));
+            foreach (var box in unplaced)
+            {
+                frame.Floats!.Hand(holder.Box, new HandedBox(box));
+            }
 
             return;
         }
@@ -644,7 +656,7 @@ internal sealed partial class BlockLayout
         {
             var place = places.Of(rest.What.In!);
 
-            if (place.IsHidden)
+            if (place is RestPlaces.HiddenPlace)
             {
                 continue;
             }

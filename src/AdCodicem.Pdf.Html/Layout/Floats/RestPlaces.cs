@@ -66,10 +66,10 @@ internal sealed class RestPlaces(Func<Box, RestPlaces.Extent> on)
 
         if (around is null || extent != Extent.None)
         {
-            return new Place(this, holder.Box, asides: null, default, isHidden: false, isLast: around is { IsLast: true } || extent == Extent.Last);
+            return new PlaceOnPage(this, holder.Box, around is { IsLast: true } || extent == Extent.Last);
         }
 
-        if (!holder.IsSeen || around.IsHidden)
+        if (!holder.IsSeen || around is HiddenPlace)
         {
             return around;
         }
@@ -77,31 +77,26 @@ internal sealed class RestPlaces(Func<Box, RestPlaces.Extent> on)
         if (holder.IsCutting)
         {
             // What it does not contain is still to be placed, by what is around.
-            return new Place(this, around.Box, asides: null, default, isHidden: true, isLast: true);
+            return new HiddenPlace(around.Box);
         }
 
+        // It is of no height, where a border does not show, and cuts what is in it between those at its sides.
+        var border = new BoxSizing(holder.Box, holder.Width, LayoutUnit.Zero).Border with { Top = LayoutUnit.Zero, Bottom = LayoutUnit.Zero };
         List<Aside> asides = [];
-        var part = new BoxFragment(holder.Box, holder.Width, LayoutUnit.Zero, default, default, [], firstLine: null, asides, hasStart: false, hasEnd: false);
+        var part = new BoxFragment(holder.Box, holder.Width, LayoutUnit.Zero, border, default, [], firstLine: null, asides, hasStart: false, hasEnd: false);
         _made.Add(part);
         around.Add(new PlacedFragment(holder.Left + holder.Shift.Left, holder.Shift.Top, part), rest: null, isFloat: !StackingOrder.IsPositioned(holder.Box.Style));
 
-        return new Place(this, around.Box, asides, holder.Left, isHidden: false, around.IsLast);
+        return new PlaceInMade(around.Box, asides, holder.Left, around.IsLast);
     }
 
     /// <summary>A place.</summary>
-    /// <param name="places">Those of the page.</param>
     /// <param name="box">The box that what is there is in.</param>
-    /// <param name="asides">What is in the part made of the box; null where the page has one of its own.</param>
-    /// <param name="left">Where that part starts.</param>
-    /// <param name="isHidden">Whether nothing there shows.</param>
     /// <param name="isLast">Whether nothing of it shows on the pages that come.</param>
-    internal sealed class Place(RestPlaces places, Box box, List<Aside>? asides, LayoutUnit left, bool isHidden, bool isLast)
+    internal abstract class Place(Box box, bool isLast)
     {
         /// <summary>Gets the box that what is there is in.</summary>
         internal Box Box { get; } = box;
-
-        /// <summary>Gets whether nothing there shows.</summary>
-        internal bool IsHidden { get; } = isHidden;
 
         /// <summary>Gets whether nothing of it shows on the pages that come.</summary>
         internal bool IsLast { get; } = isLast;
@@ -114,19 +109,38 @@ internal sealed class RestPlaces(Func<Box, RestPlaces.Extent> on)
         {
             var aside = new Aside(line: -1, isFloat) { Placed = placed, Rest = IsLast ? null : rest };
 
-            if (IsHidden || aside is { Placed: null, Rest: null })
+            if (aside is not { Placed: null, Rest: null })
             {
-                return;
-            }
-
-            if (asides is null)
-            {
-                places._given.Add((Box, aside));
-            }
-            else
-            {
-                asides.Add(aside.Moved(LayoutUnit.Zero - left, LayoutUnit.Zero));
+                Add(aside);
             }
         }
+
+        /// <summary>Puts something there.</summary>
+        /// <param name="aside">It, from the left and the top that all is counted from.</param>
+        protected abstract void Add(Aside aside);
+    }
+
+    /// <summary>A place where nothing shows.</summary>
+    /// <param name="box">The box that what does not go out of sight with it is in.</param>
+    internal sealed class HiddenPlace(Box box) : Place(box, isLast: true)
+    {
+        /// <inheritdoc/>
+        protected override void Add(Aside aside)
+        {
+        }
+    }
+
+    /// <summary>A place in a box that the page has a part of.</summary>
+    private sealed class PlaceOnPage(RestPlaces places, Box box, bool isLast) : Place(box, isLast)
+    {
+        /// <inheritdoc/>
+        protected override void Add(Aside aside) => places._given.Add((Box, aside));
+    }
+
+    /// <summary>A place in the part made of a box that has ended.</summary>
+    private sealed class PlaceInMade(Box around, List<Aside> asides, LayoutUnit left, bool isLast) : Place(around, isLast)
+    {
+        /// <inheritdoc/>
+        protected override void Add(Aside aside) => asides.Add(aside.Moved(LayoutUnit.Zero - left, LayoutUnit.Zero));
     }
 }

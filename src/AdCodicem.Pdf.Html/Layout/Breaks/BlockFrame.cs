@@ -753,8 +753,10 @@ internal sealed class BlockFrame
     internal bool IsPutOffAlone(LayoutUnit top) =>
         Floats!.IsPuttingOff || (Page!.FloatUnderEnd < top && !(Page.End is { Rank: < BreakRank.CutAtTop, Frame.Avoided: var avoided } && avoided < Avoided));
 
-    /// <summary>Gives whether the page may end above a float that has no room: under something, or where nothing but margins would go to the next with it.</summary>
-    internal bool IsPutOffWithOthers => Page is { End: not null } page && (page.FloatUnderEnd is null || page.HasContentAtEnd);
+    /// <summary>Gives whether the page may end above a float that has no room: under something. One that has only margins above it would leave a page with nothing.</summary>
+    /// <param name="box">The float: where the page is not to end there, as under a title, one that may be cut is.</param>
+    internal bool IsPutOffWithOthers(Box box) =>
+        Page is { End: { Rank: var rank }, HasContentAtEnd: true } && (rank < BreakRank.Avoided || BoxOpening.IsWhole(box) || box.Style.Page.BreakInside is Keyword.Avoid or Keyword.AvoidPage);
 
     /// <summary>Gives what the next page is to know of the block, and of those around it in its formatting context, for what is left of its floats.</summary>
     private Holder AsHolder()
@@ -811,14 +813,14 @@ internal sealed class BlockFrame
 
         foreach (var rest in isOver ? handed.Values.SelectMany(static rests => rests) : handed.GetValueOrDefault(Box) ?? [])
         {
-            if (rest.Aside is { } aside)
+            switch (rest)
             {
-                flow.Add(aside.Moved(left, top));
-            }
-
-            foreach (var box in rest.Unplaced)
-            {
-                Contain(box, Meet(line: -1));
+                case HandedPart { Aside: var aside }:
+                    flow.Add(aside.Moved(left, top));
+                    break;
+                case HandedBox { Absolute: var box }:
+                    Contain(box, Meet(line: -1));
+                    break;
             }
         }
 
@@ -923,8 +925,8 @@ internal sealed class BlockFrame
                     ? new ContainingBlock(_width - border.Across, _given is { } given ? given - _sizing.Border.Down : done + height - border.Down, Box.Style.IsRightToLeft)
                     : Around with { Height = Around.Height ?? height };
 
-                // What goes out of a block that is clipped shows on no page.
-                var goesOn = !isOver || Box is not BlockBox { IsClipped: true };
+                // What goes out of a block that is cut there shows on no page.
+                var goesOn = !isOver || !Holder.CutsDown(Box);
 
                 foreach (var box in isOver ? FromEnd.In(_from?.FromEnd).Concat(all) : all)
                 {
@@ -1175,8 +1177,23 @@ internal sealed class BlockFrame
     /// <returns>Whether the page is over.</returns>
     internal bool EndsAboveFloated(BlockFrame next, in BlockFlow flow, int index)
     {
-        if (Page is not { HasContent: true } page || Floats is { Waiting.Count: > 0 } || !(next._down > LayoutUnit.Zero || next.IsPutUnderFloats) || RoomUnder(next.TopOf(default)) >= LayoutUnit.Pixel)
+        if (Page is not { HasContent: true } page || Floats is { Waiting.Count: > 0 } || !(next._down > LayoutUnit.Zero || next.IsPutUnderFloats))
         {
+            return false;
+        }
+
+        var room = RoomUnder(next.TopOf(default));
+
+        if (room >= LayoutUnit.Pixel)
+        {
+            return false;
+        }
+
+        if (room >= LayoutUnit.Zero && Floats is not { HasRests: true })
+        {
+            // One of no height ends this page where those floats do, and asks for none of its own. Any other is for the next.
+            Offer(flow, new NextChild(index), Rank);
+
             return false;
         }
 

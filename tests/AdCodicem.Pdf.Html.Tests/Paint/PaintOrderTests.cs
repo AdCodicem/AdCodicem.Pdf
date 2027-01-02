@@ -73,5 +73,17 @@ public class PaintOrderTests
     [InlineData("<div id=w style='position:relative;z-index:0;height:160px'><div id=a style='position:absolute;z-index:-1;top:0;height:140px'></div></div>", "w a | w a")]
     [InlineData("<div style='position:relative;z-index:0'><div style='position:relative;z-index:3'><div id=a style='position:absolute;height:140px'></div><div id=b style='position:absolute;height:150px'></div></div></div><div id=c style='position:relative;z-index:1;height:160px'></div>", "a b c | a b c")]
     [InlineData("<div id=a style='position:absolute;z-index:0;height:250px'><div id=b style='position:absolute;z-index:9;height:240px'></div></div><div id=c style='position:absolute;z-index:1;height:260px'></div>", "a b c | a b c | a b c")]
+    [InlineData("<ul style='margin:0'><li id=l style='height:auto'><div id=w style='position:relative;z-index:-1;height:150px'><div id=f style='float:left;height:140px'></div></div></li></ul>", "w f l | w f l")]
     public void What_goes_on_to_the_next_page_keeps_its_turn(string body, string expected) => PaintOrder.Of(body).Should().Be(expected);
+
+    /// <summary>A box that cuts at its sides only cuts what goes on to the next page between its borders there too.</summary>
+    [Fact]
+    public void What_goes_on_is_cut_between_the_borders_of_what_has_ended()
+    {
+        const string Body = "<div style='overflow-x: clip; border: solid #ccc; border-width: 0 30px; width: 60px'><div style='float: left; width: 120px; height: 150px; background: red'></div></div><div style='height: 160px'></div>";
+        var pages = new PageBench().PagesOf(Body);
+
+        pages.Should().HaveCount(2);
+        pages.Should().AllSatisfy(static page => PaintOrder.Draw(page).Should().MatchRegex(@"^q\n22\.5 \S+ 45 \S+ re\nW\nn\nq\n1 0 0 rg"));
+    }
 }

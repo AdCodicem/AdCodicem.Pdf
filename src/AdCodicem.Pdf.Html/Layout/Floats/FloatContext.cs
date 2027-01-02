@@ -139,10 +139,16 @@ internal sealed class FloatContext
     }
 }
 
-/// <summary>What a page has of what the one before left, for a block that goes on.</summary>
+/// <summary>What the page before left, for a block that goes on.</summary>
+internal closed record HandedRest;
+
+/// <summary>What the page has of something out of the flow.</summary>
 /// <param name="Aside">It, from the left and the top of the page.</param>
-/// <param name="Unplaced">The boxes in it that what contains that block, or the block, is to place.</param>
-internal sealed record HandedRest(Aside? Aside, IReadOnlyList<AbsoluteBox> Unplaced);
+internal sealed record HandedPart(Aside Aside) : HandedRest;
+
+/// <summary>A box in such a thing that what contains that block, or the block, is to place.</summary>
+/// <param name="Absolute">The box, from the left and the top of the page.</param>
+internal sealed record HandedBox(AbsoluteBox Absolute) : HandedRest;
 
 /// <summary>A box out of the flow that waits for the margins above it to come to something.</summary>
 /// <param name="Met">Where it was met.</param>

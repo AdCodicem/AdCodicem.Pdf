@@ -230,10 +230,10 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
         foreach (var part in parts)
         {
-            above.Add(new Positioned(part.Level, part.Order, above.Count, new Step(Placed: null, x, y, shown, Layer.Whole, Part: part)));
+            above.Add(new Positioned(part.Level, part.Order, IsStandIn: false, above.Count, new Step(Placed: null, x, y, shown, Layer.Whole, Part: part)));
         }
 
-        above.Sort(static (one, other) => (one.Level, one.Order, one.Index).CompareTo((other.Level, other.Order, other.Index)));
+        above.Sort(static (one, other) => (one.Level, one.Order, one.IsStandIn, one.Index).CompareTo((other.Level, other.Order, other.IsStandIn, other.Index)));
         var index = above.Count - 1;
 
         for (; index >= 0 && above[index].Level >= 0; index--)
@@ -319,7 +319,7 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
             if (child.Fragment is { IsPositioned: true, BoxStyle: { } style } && !isFound)
             {
-                found.Add(new Positioned(StackingOrder.LevelOf(style), child.Fragment.Order, found.Count, step));
+                found.Add(new Positioned(StackingOrder.LevelOf(style), child.Fragment.Order, child.Fragment is BoxFragment { IsStandIn: true }, found.Count, step));
 
                 if (StackingOrder.IsContext(style))
                 {
@@ -689,8 +689,8 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
     /// <param name="Part">What the pages share, in place of a fragment.</param>
     private readonly record struct Step(PlacedFragment? Placed, LayoutUnit Left, LayoutUnit Top, (LayoutUnit Top, LayoutUnit Bottom) Shown, Layer Layer, Area? Clip = null, FixedPart? Part = null);
 
-    /// <summary>What is positioned, with what its turn comes from.</summary>
-    private readonly record struct Positioned(double Level, int Order, int Index, Step Step);
+    /// <summary>What is positioned, with what its turn comes from. What stands in for a box is over what the page has of that one, whose background is under all that is in it.</summary>
+    private readonly record struct Positioned(double Level, int Order, bool IsStandIn, int Index, Step Step);
 
     /// <summary>A rectangle, its top the least.</summary>
     private readonly record struct Area(LayoutUnit Left, LayoutUnit Top, LayoutUnit Right, LayoutUnit Bottom)

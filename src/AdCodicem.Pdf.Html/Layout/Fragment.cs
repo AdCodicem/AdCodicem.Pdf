@@ -142,6 +142,9 @@ internal sealed class BoxFragment(
     /// <summary>Gets whether no page after has a part of it.</summary>
     internal bool HasEnd { get; } = hasEnd;
 
+    /// <summary>Gets whether it shows nothing of the box: it is there for what the pages before left of what is in that one.</summary>
+    internal bool IsStandIn => !HasStart && !HasEnd && Height == LayoutUnit.Zero;
+
     /// <summary>Gets what is painted with it and is out of the flow: its floats, then the boxes it is the containing block of, each in the order of the document.</summary>
     internal IReadOnlyList<Aside> Asides { get; private set; } = asides;
 
