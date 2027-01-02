@@ -101,6 +101,8 @@ internal sealed partial class BlockLayout
         var isRest = unplaced is not null;
         var isInLine = isUnderLine && met.Line >= 0;
         var isPutOffAlone = frame.Page is not null && !isInLine && frame.IsPutOffAlone(at);
+        // Above it, be it against what is asked there, rather than in a line of it.
+        var canEndAbove = !isRest && frame.Page is { End: not null, HasContentAtEnd: true };
         var canPutOff = isPutOffAlone || (!isRest && (isInLine || frame.IsPutOffWithOthers(rest.Box)));
 
         if (frame.Page is not null && frame.MostShift(isUnderLine) is var shift && (canPutOff || room - shift >= LayoutUnit.Pixel))
@@ -122,7 +124,7 @@ internal sealed partial class BlockLayout
         }
         else
         {
-            (shown, height, var left2) = LayOutPart(rest, whole, room, frame.Page!, mayPutOff: (canPutOff || frame.Page!.FloatUnderEnd is not null) && room < frame.RoomForLines);
+            (shown, height, var left2) = LayOutPart(rest, whole, room, frame.Page!, mayPutOff: (canPutOff || canEndAbove || frame.Page!.FloatUnderEnd is not null) && room < frame.RoomForLines);
 
             if (shown is null && left2 == rest.Part)
             {
@@ -151,7 +153,7 @@ internal sealed partial class BlockLayout
 
         bool PutOff()
         {
-            if (canPutOff && !isPutOffAlone)
+            if ((canPutOff || (canEndAbove && frame.Page!.FloatUnderEnd is null)) && !isPutOffAlone)
             {
                 return false;
             }

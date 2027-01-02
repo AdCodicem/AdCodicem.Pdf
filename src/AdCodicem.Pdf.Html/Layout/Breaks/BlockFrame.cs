@@ -756,7 +756,7 @@ internal sealed class BlockFrame
     /// <summary>Gives whether the page may end above a float that has no room: under something. One that has only margins above it would leave a page with nothing.</summary>
     /// <param name="box">The float: where the page is not to end there, as under a title, one that may be cut is.</param>
     internal bool IsPutOffWithOthers(Box box) =>
-        Page is { End: { Rank: var rank }, HasContentAtEnd: true } && (rank < BreakRank.Avoided || BoxOpening.IsWhole(box) || box.Style.Page.BreakInside is Keyword.Avoid or Keyword.AvoidPage);
+        Page is { End: { Rank: var rank }, HasContentAtEnd: true } && (rank < BreakRank.FewLines || BoxOpening.IsWhole(box) || box.Style.Page.BreakInside is Keyword.Avoid or Keyword.AvoidPage);
 
     /// <summary>Gives what the next page is to know of the block, and of those around it in its formatting context, for what is left of its floats.</summary>
     private Holder AsHolder()
@@ -1168,7 +1168,7 @@ internal sealed class BlockFrame
     }
 
     /// <summary>Gets what is asked of the place between floats and what is beside them. Where one of them is on the next page, what comes after it may be too.</summary>
-    private BreakRank RankUnderFloats => Floats is { IsPuttingOff: true } ? Rank : BreakRank.Edge;
+    private BreakRank RankUnderFloats => Floats is { IsPuttingOff: true } or { HasRests: true } ? Rank : BreakRank.Edge;
 
     /// <summary>Ends the page before a block that floats have put where the page has no room left: on the next it is under what is left of them, or beside.</summary>
     /// <param name="next">The block, which has its place.</param>
