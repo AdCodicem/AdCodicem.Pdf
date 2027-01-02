@@ -155,12 +155,12 @@ internal sealed class ResourceLoader
     private async ValueTask<LoadedEntry> ReadAsync(ResourceAddress address, HtmlResourceContent content, CancellationToken cancellationToken)
     {
         var limits = _guard.Limits;
-        var left = limits.MaxTotalResourceLength - _loaded.Length;
+        var left = Math.Max(limits.MaxTotalResourceLength - _loaded.Length, 0);
         byte[]? bytes;
 
         try
         {
-            bytes = await BoundedRead.ReadAsync(content.Stream, (int)Math.Min(limits.MaxResourceLength, left), cancellationToken).ConfigureAwait(false);
+            bytes = await BoundedRead.ReadAsync(content.Stream, (int)Math.Min(limits.MaxResourceLength, left), count => _loaded.Length += count, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException)
         {
@@ -169,7 +169,6 @@ internal sealed class ResourceLoader
 
         if (bytes is not null)
         {
-            _loaded.Length += bytes.Length;
             return new Came(new HtmlResourceLoaded(bytes.Length, content.MediaType), new LoadedResource(address, bytes, content.MediaType));
         }
 

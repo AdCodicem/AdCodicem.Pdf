@@ -20,7 +20,7 @@ public sealed class HtmlResourceOptionsBuilder
     /// <param name="path">The folder.</param>
     /// <returns>This builder, to chain another call.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty, or has the character U+0000.</exception>
     public HtmlResourceOptionsBuilder AllowFolder(string path) => Allow(new HtmlFolderPlace(path));
 
     /// <summary>Allows the resources of an assembly whose names start with a prefix (<see cref="HtmlEmbeddedPlace"/>).</summary>

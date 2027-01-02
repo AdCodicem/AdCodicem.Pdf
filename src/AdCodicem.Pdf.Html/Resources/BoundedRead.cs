@@ -9,9 +9,10 @@ internal static class BoundedRead
     /// <summary>Reads what is left of a stream.</summary>
     /// <param name="stream">The stream.</param>
     /// <param name="limit">The most bytes it may have.</param>
+    /// <param name="count">Is told of the bytes read as they are, kept or not, and even where the reading then fails.</param>
     /// <param name="cancellationToken">Cancels the reading.</param>
     /// <returns>The bytes; null where there are more than that, one byte past which is all that is read.</returns>
-    public static async ValueTask<byte[]?> ReadAsync(Stream stream, int limit, CancellationToken cancellationToken)
+    public static async ValueTask<byte[]?> ReadAsync(Stream stream, int limit, Action<int> count, CancellationToken cancellationToken)
     {
         limit = Math.Min(limit, Array.MaxLength);
 
@@ -29,7 +30,11 @@ internal static class BoundedRead
 
         while (true)
         {
-            read += await stream.ReadAtLeastAsync(bytes.AsMemory(read), bytes.Length - read, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+            while (read < bytes.Length && await stream.ReadAsync(bytes.AsMemory(read), cancellationToken).ConfigureAwait(false) is > 0 and var more)
+            {
+                count(more);
+                read += more;
+            }
 
             // A buffer that is full tells nothing of what follows: one byte more does.
             if (read < bytes.Length || await stream.ReadAsync(next, cancellationToken).ConfigureAwait(false) == 0)
@@ -37,6 +42,8 @@ internal static class BoundedRead
                 Array.Resize(ref bytes, read);
                 return bytes;
             }
+
+            count(1);
 
             if (bytes.Length == limit)
             {

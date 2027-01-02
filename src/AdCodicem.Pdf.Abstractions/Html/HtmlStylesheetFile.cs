@@ -5,8 +5,7 @@ public sealed record HtmlStylesheetFile : HtmlStylesheet
 {
     internal HtmlStylesheetFile(string path)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        Path = path;
+        Path = HtmlPath.Checked(path);
     }
 
     /// <summary>Gets the file's path, as it was given.</summary>

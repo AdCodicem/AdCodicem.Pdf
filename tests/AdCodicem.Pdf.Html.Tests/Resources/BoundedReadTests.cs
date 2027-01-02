@@ -34,7 +34,22 @@ public class BoundedReadTests
     [Fact]
     public async Task A_stream_is_not_read_again_once_it_ended() => (await ReadAsync(new EndedStream(), 100)).Should().Be(3);
 
-    private static async Task<int?> ReadAsync(Stream stream, int limit) => (await BoundedRead.ReadAsync(stream, limit, TestContext.Current.CancellationToken))?.Length;
+    /// <summary>What is left out was read all the same, but where its length said it was too long.</summary>
+    [Theory]
+    [InlineData(3, 3, 3)]
+    [InlineData(4, 3, 4)]
+    [InlineData(20_000, 30_000, 20_000)]
+    [InlineData(40_000, 30_000, 30_001)]
+    public async Task What_is_read_is_counted_kept_or_not(int length, int limit, int expected)
+    {
+        var counted = 0;
+
+        await BoundedRead.ReadAsync(new ToldStream(length, null), limit, count => counted += count, TestContext.Current.CancellationToken);
+
+        counted.Should().Be(expected);
+    }
+
+    private static async Task<int?> ReadAsync(Stream stream, int limit) => (await BoundedRead.ReadAsync(stream, limit, static _ => { }, TestContext.Current.CancellationToken))?.Length;
 
     private sealed class EndedStream : MemoryStream
     {

@@ -21,7 +21,7 @@ internal sealed class LoadedResources(HtmlResourceOptions options)
     /// <summary>Gets what the result says of them, in the order they were asked for.</summary>
     internal List<HtmlResourceUse> Uses { get; } = [];
 
-    /// <summary>Gets or sets how long they are together.</summary>
+    /// <summary>Gets or sets how many bytes were read for them, those of what was then left out or failed too.</summary>
     internal long Length { get; set; }
 }
 

@@ -384,6 +384,27 @@ public sealed class ResourceLoadingTests : IDisposable
         rendered.Result.Report.Findings[0].Message.Should().Match("The resource b takes the resources of the document past 10 bytes*PdfRenderLimits.MaxTotalResourceLength *");
     }
 
+    /// <summary>A resolver whose streams do not say their length would have as much read as it has streams.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_was_read_of_a_resource_that_is_left_out_or_fails_counts_in_the_total(bool fails)
+    {
+        var streams = Enumerable.Range(0, 4).Select(_ => fails ? (Stream)new CutStream(6) : new WatchedStream(100)).ToArray();
+        var next = 0;
+        var resolver = Substitute.For<IHtmlResourceResolver>();
+        resolver.ResolveAsync(Arg.Any<HtmlResourceRequest>(), Arg.Any<CancellationToken>()).Returns(_ => new HtmlResourceContent(streams[next++]));
+
+        var rendered = await Rendered.Of(
+            "<link rel=stylesheet href=a>\n<link rel=stylesheet href=b>\n<link rel=stylesheet href=c>\n<link rel=stylesheet href=d>",
+            options => options.LoadResources(resources => resources.AskResolver(resolver)).Limit(limits => limits.CapResourceLength(6).CapTotalResourceLength(10)));
+
+        var own = fails ? PdfDiagnosticCode.ResourceFailed : PdfDiagnosticCode.LimitResourceLength;
+        rendered.Result.Report.Findings.Select(finding => finding.Code).Should()
+            .Equal(own, PdfDiagnosticCode.LimitResourceTotalLength, PdfDiagnosticCode.LimitResourceTotalLength, PdfDiagnosticCode.LimitResourceTotalLength);
+        next.Should().Be(4);
+    }
+
     [Fact]
     public async Task A_stream_that_lies_about_its_length_is_read_to_its_end()
     {
@@ -465,6 +486,15 @@ public sealed class ResourceLoadingTests : IDisposable
             Tokens.Add(cancellationToken);
             return new(base.Read(buffer.Span));
         }
+    }
+
+    /// <summary>A stream that does not say its length, and fails once it has given some bytes.</summary>
+    private sealed class CutStream(int length) : MemoryStream(new byte[length])
+    {
+        public override bool CanSeek => false;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            base.Read(buffer.Span) is > 0 and var read ? new(read) : throw new IOException();
     }
 
     private sealed class BrokenStream(Exception exception) : MemoryStream(Encoding.UTF8.GetBytes("p{"))

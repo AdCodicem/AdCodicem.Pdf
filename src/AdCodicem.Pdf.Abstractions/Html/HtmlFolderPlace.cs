@@ -7,11 +7,10 @@ public sealed record HtmlFolderPlace : HtmlResourcePlace
     /// <summary>Allows the files under <paramref name="path"/>.</summary>
     /// <param name="path">The folder.</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty, or has the character U+0000.</exception>
     public HtmlFolderPlace(string path)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        Path = path;
+        Path = HtmlPath.Checked(path);
     }
 
     /// <summary>Gets the folder's path, as it was given.</summary>

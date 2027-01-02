@@ -1298,7 +1298,7 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
   writes in the folder, Linux is asked where the open file is; on Windows and macOS the links are followed a second time, which a link put there and taken away in between escapes. What is opened must be a regular file, but a pipe in
   the folder is waited for, past a cancellation: what is in the folder is the application's.
 - **An assembly gives the resources whose names start with the prefix alone** (`EmbeddedPlace`).
-- **Resources are bounded** by `PdfRenderLimits.MaxResourceCount`, those refused counted, `MaxResourceLength` and `MaxTotalResourceLength`, and not in time yet (M12.5): a stream is read one byte past what is left, whatever length it says (`BoundedRead`). A `data:`
+- **Resources are bounded** by `PdfRenderLimits.MaxResourceCount`, those refused counted, `MaxResourceLength` and `MaxTotalResourceLength`, and not in time yet (M12.5): a stream is read one byte past what is left, whatever length it says, and what is read counts in the total though it is then left out or fails (`BoundedRead`). A `data:`
   address is decoded in the length it has, and bounded with what names it (`DataDecoder`).
 - **What is read is bounded** by `PdfRenderLimits.MaxDocumentLength`, for a document or each of its sections: a text is cut, and a stream read no further (`DocumentReader`, `CappedStream`).
 - **What is made of it is bounded** by `PdfRenderLimits.MaxNodes`, since the length is no bound: HTML has the elements left open copied in each block after them, with their attributes, so that 60 KB ask for two
@@ -1311,7 +1311,7 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
   (`FontValues.LargestSize`).
 - **Pages are bounded** by `PdfRenderLimits.MaxPages`, checked before a page is laid out (`Paginator`): what comes after is left out and reported. A document in sections stops being read there.
 - **The findings kept are bounded** by `PdfRenderOptions.FindingCapacity`; those past it are counted by code, so that a document cannot hide a limit it reached behind what it is full of (`RenderFindings`). None quotes the document, but for the address of a
-  resource, in printable ASCII and cut at 127 characters (`AddressQuote`), and at most the code points its fonts lack (`ScriptFinder`). Why a file could not be opened is not said, since the system's message has the server's path.
+  resource, in printable ASCII and cut at 127 characters, followed in the name of a place by a few digits of its hash, which tell it from another that starts the same (`AddressQuote`), and at most the code points its fonts lack (`ScriptFinder`). Why a file could not be opened is not said, since the system's message has the server's path.
 - **Cancellation is seen** once for each page and each box (`RenderOperation`, `BlockLayout`), and as what is on a page is drawn (`FragmentPainter`).
 - **A calculation that waits for its box has 1,024 steps at most** (`MathExpression.MostWaiting`): each box works it out several times, and one as long as a stylesheet may be took a minute for 20,000 boxes.
 - **Boxes are as many and as deep as elements allow**: a few for each node, and twice as deep as elements and one more, so that the bounds above are theirs. They are made and drawn without recursion (`BoxBuilder`, `FragmentPainter`), and laid

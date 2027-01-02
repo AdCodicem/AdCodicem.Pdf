@@ -959,7 +959,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A resource of an HTML document takes them past <see cref="Html.PdfRenderLimits.MaxTotalResourceLength"/> together: it is left out whole, and a shorter one
-    /// after it may fit. Warning, once for each, where it is first named.
+    /// after it may fit, unless what gave it did not say its length: it was then read up to the limit. Warning, once for each, where it is first named.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitResourceTotalLength = Known(PdfDiagnosticCodes.LimitResourceTotalLength);

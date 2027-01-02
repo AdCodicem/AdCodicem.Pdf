@@ -110,6 +110,67 @@ public sealed class FolderPlaceTests : IDisposable
         (await TextOf(await AskAsync("current/site.css", new FolderPlace(_folder.PathOf("alias"))))).Should().Be("2");
     }
 
+    /// <summary>Windows takes the steps of a link by their text, and the other systems from where the links before them lead.</summary>
+    [Fact]
+    public async Task A_link_that_goes_up_through_another_leads_where_the_system_has_it_lead()
+    {
+        _folder.Write("templates/rel/v2/site.css", "2");
+        _folder.Write("templates/rel/real.css", "beside v2");
+        Directory.CreateSymbolicLink(_folder.PathOf("templates/current"), Path.Combine("rel", "v2"));
+        File.CreateSymbolicLink(_folder.PathOf("templates/link.css"), Path.Combine("current", ".", "..", ".", "real.css"));
+
+        var before = await AskAsync("link.css");
+        _folder.Write("templates/real.css", "beside current");
+        var after = await TextOf(await AskAsync("link.css"));
+
+        if (OperatingSystem.IsWindows())
+        {
+            before.Value.Should().BeOfType<HtmlResourceMissing>();
+            after.Should().Be("beside current");
+        }
+        else
+        {
+            (await TextOf(before)).Should().Be("beside v2");
+            after.Should().Be("beside v2");
+        }
+
+        File.ReadAllText(_folder.PathOf("templates/link.css")).Should().Be(after);
+    }
+
+    /// <summary>Windows reads the steps by their text, and finds the file.</summary>
+    [Theory]
+    [InlineData("site.css/.")]
+    [InlineData("site.css/")]
+    [InlineData("site.css/../site.css")]
+    [InlineData("gone/../site.css")]
+    [InlineData("other.css/")]
+    public async Task A_link_that_goes_through_what_is_no_folder_leads_nowhere(string target)
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows takes the steps of a link by their text.");
+        _folder.Write("templates/site.css", "1");
+        File.CreateSymbolicLink(_folder.PathOf("templates/other.css"), "site.css");
+        File.CreateSymbolicLink(_folder.PathOf("templates/link.css"), target);
+
+        var reading = () => File.ReadAllText(_folder.PathOf("templates/link.css"));
+
+        reading.Should().Throw<IOException>();
+        (await AskAsync("link.css")).Value.Should().BeOfType<HtmlResourceMissing>();
+    }
+
+    [Fact]
+    public async Task A_link_that_goes_up_past_the_root_stays_there()
+    {
+        File.CreateSymbolicLink(_folder.PathOf("templates/up.css"), Path.Combine([.. Enumerable.Repeat("..", 60), "nothing.css"]));
+
+        (await AskAsync("up.css")).Value.Should().BeOfType<HtmlResourceRefused>().Which.Reason.Should().Match("*link leads out*");
+
+        _folder.Write("templates/site.css", "1");
+        var full = _folder.PathOf("templates/site.css");
+        File.CreateSymbolicLink(_folder.PathOf("templates/down.css"), Path.Combine([.. Enumerable.Repeat("..", 60), full[Path.GetPathRoot(full)!.Length..]]));
+
+        (await TextOf(await AskAsync("down.css"))).Should().Be("1");
+    }
+
     [Fact]
     public async Task The_file_opened_is_the_one_the_links_lead_to()
     {

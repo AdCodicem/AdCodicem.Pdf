@@ -35,6 +35,7 @@ public class HtmlContractTests
         Refuses<ArgumentNullException>(() => HtmlSource.FromText(null!), "html");
         Refuses<ArgumentNullException>(() => HtmlSource.FromFile(null!), "path");
         Refuses<ArgumentException>(() => HtmlSource.FromFile(string.Empty), "path");
+        Refuses<ArgumentException>(() => HtmlSource.FromFile("a\0b"), "path");
         Refuses<ArgumentNullException>(() => HtmlSource.FromStream(null!), "openStream");
         Refuses<ArgumentNullException>(() => HtmlSource.FromSections(null!, [string.Empty]), "head");
         Refuses<ArgumentNullException>(() => HtmlSource.FromSections(string.Empty, (IEnumerable<string>)null!), "sections");
@@ -57,6 +58,8 @@ public class HtmlContractTests
     {
         HtmlStylesheet.FromText("p {}").Css.Should().Be("p {}");
         HtmlStylesheet.FromFile("a.css").Path.Should().Be("a.css");
+        Refuses<ArgumentException>(() => HtmlStylesheet.FromFile("a\0.css"), "path");
+        Refuses<ArgumentException>(() => HtmlResourceOptions.CreateBuilder().AllowFolder("a\0"), "path");
         Refuses<ArgumentNullException>(() => HtmlStylesheet.FromText(null!), "css");
         Refuses<ArgumentException>(() => HtmlStylesheet.FromFile(string.Empty), "path");
     }
