@@ -50,10 +50,18 @@ public class DeclaredLevelTests
     /// <summary>A value that is seen, of the properties most of whose values are not, and a rule in place of a sample that is not.</summary>
     private static readonly Dictionary<string, string> Seen = new()
     {
-        ["min-height"] = "300px", ["max-height"] = "5px", ["content"] = "'x'", ["font-feature-settings"] = "'liga' 0, 'kern' 0", ["font-variant-numeric"] = "oldstyle-nums diagonal-fractions",
-        ["font-variant-ligatures"] = "none", ["hyphenate-character"] = "'='",
-        [":blank"] = "@page :blank { size: A4 }", ["a name"] = "@page chapter { margin: 80px }",
-        ["counter-reset"] = "zeta 5", ["counter-increment"] = "zeta", ["counter-set"] = "zeta 5",
+        ["min-height"] = "300px",
+        ["max-height"] = "5px",
+        ["content"] = "'x'",
+        ["font-feature-settings"] = "'liga' 0, 'kern' 0",
+        ["font-variant-numeric"] = "oldstyle-nums diagonal-fractions",
+        ["font-variant-ligatures"] = "none",
+        ["hyphenate-character"] = "'='",
+        [":blank"] = "@page :blank { size: A4 }",
+        ["a name"] = "@page chapter { margin: 80px }",
+        ["counter-reset"] = "zeta 5",
+        ["counter-increment"] = "zeta",
+        ["counter-set"] = "zeta 5",
     };
 
     private static readonly Lazy<Task<Rendered>> Plain = new(() => Render(_ => { }));

@@ -134,6 +134,22 @@ public class HostileCssTests
         cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(8), "of {0}", name);
     }
 
+    /// <summary>Blocks that each take no room, where looking for the best place a page may end at could go through those before, or around, once for each.</summary>
+    [Theory]
+    [InlineData("<div style=position:absolute;height:0></div>", 1)]
+    [InlineData("<div></div>", 500)]
+    public async Task Many_blocks_that_take_no_room_are_gone_through_once(string block, int depth)
+    {
+        using var cost = RenderCost.Start();
+        var html = $"<!DOCTYPE html><body>{Repeat("<div>", depth)}<div>start</div>{Repeat(block, 100_000)}{Repeat("</div>", depth)}<p>end";
+
+        var result = await new PdfRenderer().RenderAsync(HtmlSource.FromText(html), Stream.Null, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.PageCount.Should().Be(1);
+        TestContext.Current.SendDiagnosticMessage($"{block}: {cost.Time.TotalMilliseconds:F0} ms");
+        cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(8));
+    }
+
     /// <summary>Fifteen rules for each of a million elements, in proportion: a fiftieth of both the elements and the steps there are by default.</summary>
     [Theory]
     [InlineData("<p class=a>")]
