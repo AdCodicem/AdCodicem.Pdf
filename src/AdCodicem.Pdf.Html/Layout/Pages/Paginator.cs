@@ -172,11 +172,11 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
         }
     }
 
-    private void TellIfLate(Box box, int number)
+    private void TellIfLate(FixedBox box, int number)
     {
         if (number > 1)
         {
-            report.TellLate(box, number);
+            report.TellLate(box.Location, number);
         }
     }
 

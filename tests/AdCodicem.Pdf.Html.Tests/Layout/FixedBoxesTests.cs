@@ -125,7 +125,7 @@ public class FixedBoxesTests
 
     private static PageSheet SheetOf(double width) => new(width, 100, default, default, default, PdfPageRotation.None);
 
-    private IReadOnlyList<FixedPart> On(int started, PageSheet? sheet = null) => _boxes.On(sheet ?? Sheet, isRightToLeft: false, started, _blocks, _first.Add);
+    private IReadOnlyList<FixedPart> On(int started, PageSheet? sheet = null) => _boxes.On(sheet ?? Sheet, isRightToLeft: false, started, _blocks, box => _first.Add(box.Box));
 
     private static IReadOnlyList<FixedBox> FixedOf(int count)
     {

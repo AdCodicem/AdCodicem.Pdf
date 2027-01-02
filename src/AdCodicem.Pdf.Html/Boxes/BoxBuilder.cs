@@ -30,6 +30,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
     private Box? _root;
 
+    /// <summary>Whether what is built is a section.</summary>
+    private bool _isSection;
+
     /// <summary>What the sections of the body come to, where it is given in some; null for a document that is whole.</summary>
     private SectionBlocks? _sections;
 
@@ -132,6 +135,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     internal void BuildSection(IElement root, IElement body, SectionBlocks sections)
     {
         _fixed.Clear();
+        _isSection = true;
         var around = Around(root, outer: null);
         var level = around is null ? null : Around(body, around);
 
@@ -374,12 +378,21 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     {
         if (around is not null && (around.Outside is not null || box.Placing != BoxPlacing.InFlow))
         {
-            Place(box, around.Block, isInLine, fixedBefore, around.StackingLevel);
-            Assign(around, given);
+            Place(box, box.Source.Element, around.Block, isInLine, fixedBefore, around.StackingLevel);
+
+            if (around.Outside is null && box.Placing == BoxPlacing.Float && !around.Block.Lines.IsInFlow)
+            {
+                // A float goes to the page of what comes after it.
+                around.Block.Waiting.AddRange(given);
+            }
+            else
+            {
+                Assign(around, given);
+            }
         }
         else if (around is not null && isInLine)
         {
-            Place(box, around.Block, isInLine, fixedBefore, around.StackingLevel);
+            Place(box, box.Source.Element, around.Block, isInLine, fixedBefore, around.StackingLevel);
 
             foreach (var assignment in given)
             {
@@ -389,7 +402,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         else
         {
             box.AssignBefore(given);
-            Place(box, around?.Block, isInLine, fixedBefore, around?.StackingLevel);
+            Place(box, box.Source.Element, around?.Block, isInLine, fixedBefore, around?.StackingLevel);
         }
     }
     /// <summary>Gives how a box is placed: the root is in the flow of the page, and nothing floats in what has no flow (CSS Flexible Box Layout, section 3).</summary>
@@ -400,7 +413,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         : BoxPlacing.InFlow;
 
     /// <summary>Puts a box in the block it is in, in its lines or after what comes before. One that is fixed goes in none, and before those within it.</summary>
-    private void Place(Box box, BlockLevel? around, bool isInLine, int fixedBefore, double? stacking)
+    private void Place(Box box, IElement element, BlockLevel? around, bool isInLine, int fixedBefore, double? stacking)
     {
         if (around is null)
         {
@@ -408,7 +421,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
         else if (box.Style.Box.Position is KeywordValue { Keyword: Keyword.Fixed })
         {
-            _fixed.Insert(fixedBefore, new FixedBox(box, stacking ?? StackingOrder.LevelOf(box.Style)));
+            _fixed.Insert(fixedBefore, new FixedBox(box, stacking ?? StackingOrder.LevelOf(box.Style), generated.Locate(element)));
         }
         else if (box.Placing != BoxPlacing.InFlow)
         {
@@ -628,6 +641,13 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
 
         var source = level.Source with { Part = part };
+
+        if (_isSection && style.Box.Position is KeywordValue { Keyword: Keyword.Fixed })
+        {
+            // It stays once the section is let go, and would hold all that is in the element.
+            source = source with { Element = (IElement)element.Clone(deep: false) };
+        }
+
         var language = (level.Outer ?? level).Source.Language;
         var lines = level.Block.Lines;
         var depth = level.Inside;
@@ -659,7 +679,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 var content = ContentOf(own, style, DecoratedStyle.In(style, level.Decorated));
                 _spare.Push(own);
                 var isClipped = Overflows(style);
-                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown), Placing = PlacingOf(style, level.Block), Order = ++Order }, level.Block, IsInLine(style.Box.Display), _fixed.Count, level.StackingLevel);
+                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown), Placing = PlacingOf(style, level.Block), Order = ++Order }, element, level.Block, IsInLine(style.Box.Display), _fixed.Count, level.StackingLevel);
                 break;
         }
     }

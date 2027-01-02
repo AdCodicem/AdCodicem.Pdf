@@ -41,11 +41,11 @@ internal sealed class FixedBoxes
     /// <param name="blocks">What lays them out.</param>
     /// <param name="onFirst">Told of each that no page before had.</param>
     /// <returns>The boxes, in their order.</returns>
-    internal IReadOnlyList<FixedPart> On(PageSheet sheet, bool isRightToLeft, int started, BlockLayout blocks, Action<Box> onFirst)
+    internal IReadOnlyList<FixedPart> On(PageSheet sheet, bool isRightToLeft, int started, BlockLayout blocks, Action<FixedBox> onFirst)
     {
         for (; _shown < _boxes.Count && (_boxes[_shown].After == 0 || _boxes[_shown].After < started); _shown++)
         {
-            onFirst(_boxes[_shown].Fixed.Box);
+            onFirst(_boxes[_shown].Fixed);
         }
 
         if (_shown == 0)
