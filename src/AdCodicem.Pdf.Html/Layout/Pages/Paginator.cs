@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Rendering;
 using AdCodicem.Pdf.Html.Style;
 using AngleSharp.Dom;
@@ -25,7 +26,8 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
     /// <returns>Its pages.</returns>
     internal IEnumerable<LaidOutPage> Paginate(Box root)
     {
-        var course = new Course();
+        using var stack = new StackThread();
+        var course = new Course(stack);
 
         while (TryLayOutNext(root, course, sections: null, out var page))
         {
@@ -44,7 +46,8 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
     /// </remarks>
     internal async ValueTask PaginateAsync(Box root, SectionBlocks sections, Func<ValueTask> readNext, Func<LaidOutPage, ValueTask> write)
     {
-        var course = new Course();
+        using var stack = new StackThread();
+        var course = new Course(stack);
 
         for (var more = 1; ;)
         {
@@ -116,7 +119,7 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
         else
         {
             var run = new PageRun(number, course.IsForced, isRightToLeft);
-            var (content, next) = blocks.LayOutPage(root, LayoutUnit.Of(sheet.Content.Width), LayoutUnit.Longer(LayoutUnit.Of(sheet.Content.Height), LayoutUnit.Pixel), run, from);
+            var (content, next) = blocks.LayOutPage(root, LayoutUnit.Of(sheet.Content.Width), LayoutUnit.Longer(LayoutUnit.Of(sheet.Content.Height), LayoutUnit.Pixel), run, from, course.Stack);
 
             if (sections?.IsShort == true)
             {
@@ -128,7 +131,12 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
                 report.Tell(end, number);
             }
 
-            next?.LetGo();
+            if (next is not null)
+            {
+                next.LetGo();
+                sheets.LetGoBefore(SourceAt(root, next));
+            }
+
             page = new LaidOutPage(traits, sheet, content);
             (course.Next, course.Turn, course.IsForced, course.IsOver) = (next, run.Turn, run.Turn >= BreakValue.Page, !run.IsOver);
         }
@@ -164,9 +172,10 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
 
             var start = from is { Box: var around, Place: NextLine line } && around == box ? line.Place.Text : 0;
 
-            foreach (var item in content.Items)
+            // From the item the line starts in, where its lines are known: a text may have as many as a document, and each page asks.
+            for (var index = content.Lines is { } lines ? lines.ItemAt(lines.Find(start)) : 0; index < content.Items.Count; index++)
             {
-                switch (item)
+                switch (content.Items[index])
                 {
                     case InlineText text when text.Start + text.Length > start:
                         return text.Source.Element;
@@ -264,8 +273,11 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
     }
 
     /// <summary>Where the pages have come to. It holds nothing of them.</summary>
-    private sealed class Course
+    private sealed class Course(StackThread stack)
     {
+        /// <summary>Gets where each is laid out.</summary>
+        internal StackThread Stack => stack;
+
         /// <summary>Gets or sets how many there are.</summary>
         internal int Number { get; set; }
 

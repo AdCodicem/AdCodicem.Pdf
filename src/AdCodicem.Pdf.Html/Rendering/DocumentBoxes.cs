@@ -113,6 +113,9 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     /// <inheritdoc/>
     public PageSheet Of(PageTraits page, IElement first) => PlaceOf(first).Pages!.Of(page);
 
+    /// <inheritdoc/>
+    public void LetGoBefore(IElement first) => ReadElements.LetGoBefore(first);
+
     private Place PlaceOf(IElement element) =>
         element.Owner is { } document && _places.TryGetValue(document, out var place) ? place : throw new InvalidOperationException("An element is of a part that was read.");
 

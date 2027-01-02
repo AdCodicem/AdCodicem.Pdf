@@ -50,6 +50,16 @@ The stylesheets of the head hold for every section, and are loaded once: put the
 section has hold for it alone, and cost more than their own length, since the rules of the head are read again with them: give a section a
 stylesheet only where its elements cannot do with classes of the head's.
 
+Which to give depends on how long the document is:
+
+| The document | Give | What is held |
+|---|---|---|
+| Up to some hundred pages | A text, a file or a stream | The elements read, all of them before the first page is written: about 25 KB for each page of a report of text. They are let go as the pages with them are written |
+| Longer, or as long as its data | Sections | A section at a time: a report of 1,000 pages holds no more on its last page than on its tenth |
+
+A section is read alone. Selectors see what is in it, and not the sections around it: `p:last-child` of what is right in the body is true at the end of each section, and `h1 + p` is not where a section starts with the `p`. Each such
+selector is reported as [`css.streamed-selector-approximated`](../reference/diagnostics.md#codes-a-render-reports); an element around what a section has, or a class, says the same without a doubt.
+
 Encode what you put in a template, as here: it is HTML like any other, and what a person typed can hold markup.
 
 ## Let it load what the document names

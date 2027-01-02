@@ -1314,7 +1314,7 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
 - **Cancellation is seen** once for each page and each box (`RenderOperation`, `BlockLayout`), and as what is on a page is drawn (`FragmentPainter`).
 - **A calculation that waits for its box has 1,024 steps at most** (`MathExpression.MostWaiting`): each box works it out several times, and one as long as a stylesheet may be took a minute for 20,000 boxes.
 - **Boxes are as many and as deep as elements allow**: a few for each node, and twice as deep as elements and one more, so that the bounds above are theirs. They are made and drawn without recursion (`BoxBuilder`, `FragmentPainter`), and laid
-  out with one, on one thread of its own for a layout, whatever stack the caller has left (`BlockLayout`, `OwnStack`): to start one where a stack ends would start as many as there are boxes side by side there. That comes back where
+  out with one, on one thread of its own for a render, whatever stack the caller has left (`BlockLayout`, `StackThread`): to start one for each page took a third of the time of a document of 100,000, and to start one where a stack ends would start as many as there are boxes side by side there. That comes back where
   `PdfRenderLimits.MaxBoxDepth` is raised to some 20,000 levels, 40 times what it is.
 - **The inline boxes that a block cuts are not copied** for what comes after it: a chain of them is shared, since 500 of them can be cut as many times as the document has blocks (`InlineLevel`).
 - **A box that fits its content is measured eight times at most**, whatever asks for it: each level would double the cost otherwise, or have all that is in it measured once more (`Box.Sizes`, `MeasuredContent.MostTimes`).
@@ -1331,11 +1331,13 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
   gone back to, and the lines after it that `widows` has counted are those of one page at most, however many it asks for (`BlockLayout`). What a page lays out is laid out again on the next at most four times over, however
   many blocks that are to stay whole are one in the other (`PageRun`); the marker of a list item is made once, and the first block in another looked for once. But each page makes again the blocks it is in, `PdfRenderLimits.MaxBoxDepth` at most.
 - **The waves along a text have eight arcs for each of its characters at most, all together** and but for one each (`DecorationPainter`): thinner ones than a page shows, or the hundreds elements within each other give one text, would be written in millions. Each line along a text, and each border around what goes on for pages, is still drawn: the output grows as the depth of a document times its texts or its pages (#1565).
+- **The elements of the pages written are let go** (`ReadElements`), and their boxes (`BlockChildren`): what comes before the first element of the next page is taken out of the document, from the 256 elements around it at most, and not from one that has more
+  than 16,384 nodes, where each taken out would move all those after it. A document with more rows than that in one table is held until its end.
 - **Lengths are 32 bits that stop at their ends** (`LayoutUnit`): none wraps round, whatever a stylesheet asks for.
 
-Open until M12.2 closes: a word is held whole while it is measured, and one of 32 million characters takes 2.8 GB and 8 seconds; and a box that no page has room for is gone through on each page it takes, for what of it is there.
+Open until M12.2 closes: a word is held whole while it is measured, and one of 32 million characters takes 1.8 GB and 8 seconds; and a box that no page has room for is gone through on each page it takes, for what of it is there.
 
-`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these, and for the resources `HtmlResourceAddressTests`, `AddressResolverTests`, `FolderPlaceTests`, `DataDecoderTests` and `ResourceLoadingTests`; for the boxes `BoxBuilderTests`, `GeneratedContentTests`, `CounterTests`, `CounterStylesTests`, `LayoutUnitTests`, `BlockLayoutTests`, `PaginatorTests`, `PagePropertyTests`, `PageMarginContentsTests`, `FragmentPainterTests`, `RenderedPageTests` and `HostileCssTests`.
+`DocumentLimitTests`, `PdfRendererTests`, `HtmlSourceTests` and `ScriptTests` hold these, and for the resources `HtmlResourceAddressTests`, `AddressResolverTests`, `FolderPlaceTests`, `DataDecoderTests` and `ResourceLoadingTests`; for the boxes `BoxBuilderTests`, `GeneratedContentTests`, `CounterTests`, `CounterStylesTests`, `LayoutUnitTests`, `BlockLayoutTests`, `PaginatorTests`, `PagePropertyTests`, `PageMarginContentsTests`, `FragmentPainterTests`, `RenderedPageTests`, `StackThreadTests`, `ReadElementsTests`, `ReleasedDocumentTests`, `CorpusHtmlTests` and `HostileCssTests`.
 
 ### Shaping
 

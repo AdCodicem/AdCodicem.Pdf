@@ -42,11 +42,12 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
     /// <param name="height">Its height, one pixel at least: each page then has something more of the document, or a margin less than the one before.</param>
     /// <param name="page">The page, which has where it ends once this returns.</param>
     /// <param name="from">Where the page before stopped; null for the first.</param>
+    /// <param name="stack">Where it is laid out, which the pages have in common.</param>
     /// <returns>
     /// What is on the page, from the left and the top of that area; null where the margin above the document takes it all. And where the next goes on from; null where
     /// the document starts on it, or, if the page is not over, where this is the last.
     /// </returns>
-    internal (PlacedFragment? Root, BreakToken? Next) LayOutPage(Box root, LayoutUnit width, LayoutUnit height, PageRun page, BreakToken? from)
+    internal (PlacedFragment? Root, BreakToken? Next) LayOutPage(Box root, LayoutUnit width, LayoutUnit height, PageRun page, BreakToken? from, StackThread stack)
     {
         if (from is null && page.IsForced && new BoxSizing(root, width, height).Margins.Top >= height)
         {
@@ -56,7 +57,8 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
         }
 
         var frame = BlockFrame.OfRoot(root, page, height, from);
-        var result = LayOutOnOwnStack(frame, new ContainingBlock(width, height, IsRightToLeft: false), fits: false);
+        var around = new ContainingBlock(width, height, IsRightToLeft: false);
+        var result = stack.Call(() => LayOutHere(frame, around, fits: false));
 
         return page.IsOver
             ? BlockFrame.Break(page.End ?? throw new InvalidOperationException("A page that is over ends somewhere."))

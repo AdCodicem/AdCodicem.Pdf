@@ -39,10 +39,10 @@ internal sealed record Rendered(byte[] Bytes, PdfRenderResult Result)
         return Encoding.Latin1.GetString(((PdfStream)document.Pages[(PdfPageIndex)page].Dictionary.Get(PdfName.Contents)!).Decode().Span);
     }
 
-    /// <summary>The size of the page, as the document says it.</summary>
-    public PdfRectangle MediaBox()
+    /// <summary>The size of a page, as the document says it.</summary>
+    public PdfRectangle MediaBox(int page = 0)
     {
         using var document = new PdfReader().Open(Bytes);
-        return document.Pages[(PdfPageIndex)0].MediaBox;
+        return document.Pages[(PdfPageIndex)page].MediaBox;
     }
 }

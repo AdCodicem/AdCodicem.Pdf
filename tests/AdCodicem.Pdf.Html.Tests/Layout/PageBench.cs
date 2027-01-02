@@ -29,6 +29,10 @@ internal sealed class PageBench(PlainLines? lines = null, PdfRenderOptions? opti
 
     public PageSheet Of(PageTraits page, IElement first) => new(WidthOf(page) + (2 * MarginOf(page)), HeightOf(page) + (2 * MarginOf(page)), new EdgeLengths(MarginOf(page), MarginOf(page), MarginOf(page), MarginOf(page)), default, default, PdfPageRotation.None);
 
+    public void LetGoBefore(IElement first)
+    {
+    }
+
     internal IEnumerable<LaidOutPage> Paginate(Box root, CancellationToken cancellationToken = default)
     {
         static HtmlLocation Locate(IElement element) => new(element.Id is { Length: > 0 } id ? id : element.LocalName, 1, 1);

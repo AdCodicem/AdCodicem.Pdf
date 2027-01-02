@@ -7,6 +7,9 @@ namespace AdCodicem.Pdf.Content;
 /// <summary>How a text looks: its font, its size, its color and its spacing. Immutable, and safe to share.</summary>
 public sealed record PdfTextStyle
 {
+    /// <summary>One for all: a document has a style for each of its texts. Before <see cref="Default"/>, which has it.</summary>
+    private static readonly PdfFamilyTextFont UsualFont = PdfTextFont.OfFamily(PdfFontFamily.SansSerif);
+
     /// <summary>Gets the style of a text given none: sans-serif, regular, 12 points, black.</summary>
     public static PdfTextStyle Default { get; } = new();
 
@@ -23,7 +26,7 @@ public sealed record PdfTextStyle
             ArgumentNullException.ThrowIfNull(value, nameof(Font));
             field = value;
         }
-    } = PdfTextFont.OfFamily(PdfFontFamily.SansSerif);
+    } = UsualFont;
 
     /// <summary>Gets the size of the letters, in points; 12 by default.</summary>
     /// <exception cref="ArgumentException">The value is its type's default, which is no length.</exception>
