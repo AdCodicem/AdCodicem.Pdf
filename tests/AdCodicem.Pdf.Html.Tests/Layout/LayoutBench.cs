@@ -21,6 +21,8 @@ internal sealed class LayoutBench : IBoxStyles
     private readonly Dictionary<(IElement, CssPseudoElement), string> _sheets = [];
     private readonly Dictionary<IElement, string> _languages = [];
     private readonly StyleBench _styles = new();
+    private readonly Dictionary<IElement, int> _places = [];
+    private ElementTree? _directed;
     private readonly RenderFindings _limits = new(100);
     private readonly LimitGuard _guard;
     private CounterStyles _counters = new([]);
@@ -44,6 +46,12 @@ internal sealed class LayoutBench : IBoxStyles
     {
         _root = root;
         ReadSheets(root.Owner!);
+        _directed = ElementTree.Read(root.Owner!, new CssNames());
+
+        foreach (var (place, element) in root.Owner!.All.Index())
+        {
+            _places[element] = place;
+        }
 
         var builder = new BoxBuilder(this, new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1)), Cancellation);
         var box = builder.Build(root);
@@ -139,7 +147,7 @@ internal sealed class LayoutBench : IBoxStyles
         _counters = new CounterStyles(CounterStyles.Read(all, known: 0, Findings, TestContext.Current.CancellationToken));
     }
 
-    public ComputedStyle StyleOf(IElement element, ComputedStyle? parent) => _styles.Resolve($"{UsualOf(element)}; {_sheets.GetValueOrDefault((element, CssPseudoElement.None))}; {element.GetAttribute("style")}", parent);
+    public ComputedStyle StyleOf(IElement element, ComputedStyle? parent) => _styles.Resolve($"{UsualOf(element)}; {DirectionOf(element)}; {_sheets.GetValueOrDefault((element, CssPseudoElement.None))}; {element.GetAttribute("style")}", parent);
 
     public ComputedStyle? StyleOf(IElement element, CssPseudoElement part, ComputedStyle own)
     {
@@ -173,8 +181,8 @@ internal sealed class LayoutBench : IBoxStyles
         "html" => "display: block; line-height: 1.25",
         "body" => "display: block; margin: 8px",
         "blockquote" => "display: block; margin: 1em 40px",
-        "ol" => $"display: block; margin: {MarginOf(element)} 0; padding-left: 40px; list-style-type: {TypeOf(element)}; counter-reset: list-item {NumberIn(element, "start", 1) - 1}",
-        "ul" => $"display: block; margin: {MarginOf(element)} 0; padding-left: 40px; list-style-type: {DepthOf(element) switch { 0 => "disc", 1 => "circle", _ => "square" }}; counter-reset: list-item",
+        "ol" => $"display: block; margin: {MarginOf(element)} 0; padding-inline-start: 40px; list-style-type: {TypeOf(element)}; counter-reset: list-item {NumberIn(element, "start", 1) - 1}",
+        "ul" => $"display: block; margin: {MarginOf(element)} 0; padding-inline-start: 40px; list-style-type: {DepthOf(element) switch { 0 => "disc", 1 => "circle", _ => "square" }}; counter-reset: list-item",
         "table" => "display: table",
         "img" => "display: inline-block",
         "title" or "meta" or "link" => "display: none",
@@ -185,6 +193,19 @@ internal sealed class LayoutBench : IBoxStyles
         "head" or "script" or "style" => "display: none",
         _ => "",
     };
+
+    /// <summary>Gives what it has of its own for the direction an element says its text has.</summary>
+    private string DirectionOf(IElement element)
+    {
+        if (!element.HasAttribute("dir") && element.LocalName is not ("bdi" or "bdo"))
+        {
+            return string.Empty;
+        }
+
+        var kind = element.LocalName == "bdo" ? "isolate-override" : element.LocalName == "pre" && element.GetAttribute("dir") == "auto" ? "plaintext" : "isolate";
+
+        return $"unicode-bidi: {kind}; direction: {(_directed!.Directions.IsRightToLeft(_places[element]) ? "rtl" : "ltr")}";
+    }
 
     private static int DepthOf(IElement list) => list.Ancestors<IElement>().Count(one => one.LocalName is "ul" or "ol");
 

@@ -68,6 +68,6 @@ internal sealed class PageMarginContents(IBoxStyles styles, CounterStyles counte
             Generated.Write(style, root, root.Language, 0, _lines);
         }
 
-        return _lines.Finish(style, DecoratedStyle.In(style, outer: null), isFirst: true);
+        return _lines.Finish(style, DecoratedStyle.In(style, outer: null), style.Box.UnicodeBidi, isFirst: true);
     }
 }

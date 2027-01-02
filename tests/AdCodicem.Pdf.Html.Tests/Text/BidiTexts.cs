@@ -11,16 +11,9 @@ internal static class BidiTexts
         var levels = new byte[text.Length];
         BidiLevels.Resolve(text, direction, levels, out var paragraph).Should().Be(text.Length);
         using var line = new BidiLine();
-        var order = new List<int>();
+        levels.AsSpan(BidiLine.EndOfText(text)).Fill(paragraph);
 
-        foreach (var run in line.Order(text, levels, paragraph))
-        {
-            levels.AsSpan(run.Start, run.Length).Fill(run.Level);
-            var places = Enumerable.Range(run.Start, run.Length);
-            order.AddRange(run.IsRightToLeft ? places.Reverse() : places);
-        }
-
-        return (paragraph, levels, [.. order]);
+        return (paragraph, levels, line.Order(levels).ToArray());
     }
 
     /// <summary>Reverses what is at each level or above, from the highest to the lowest odd one, as L2 is written.</summary>

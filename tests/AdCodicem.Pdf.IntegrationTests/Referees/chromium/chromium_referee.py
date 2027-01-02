@@ -18,9 +18,13 @@ layout <pages.json>       the pages are texts of HTML; the answer is for each of
                           a line, in order: {"name": its id or its tag, "box": [left, top, width, height]}. Lines are 1.25 times as high as
                           the font is large, and end where the text says, where the page does not say otherwise
 
+print <pages.json>        the pages are texts of HTML; the answer is for each of them what Chromium prints of it, in base64, on the paper its own @page rule
+                          asks for, once the fonts it holds are read
+
 Nothing is fetched: every request is aborted, and the scripts of a page do not run.
 """
 
+import base64
 import json
 import sys
 
@@ -158,9 +162,23 @@ def layout(browser, pages):
     return answers
 
 
+def print_pages(browser, pages):
+    context = browser.new_context(java_script_enabled=False, offline=True)
+    context.route("**/*", lambda route: route.abort())
+    page = context.new_page()
+    answers = []
+
+    for html in pages:
+        page.set_content(html)
+        page.evaluate("() => document.fonts.ready.then(() => null)")
+        answers.append(base64.b64encode(page.pdf(prefer_css_page_size=True, print_background=True)).decode("ascii"))
+
+    return answers
+
+
 def main():
     command, path = sys.argv[1:]
-    actions = {"select": select, "compute": compute, "cascade": cascade, "layout": layout}
+    actions = {"select": select, "compute": compute, "cascade": cascade, "layout": layout, "print": print_pages}
 
     with open(path, encoding="utf-8") as file:
         questions = json.load(file)

@@ -1,6 +1,7 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Html.Tests.Style;
 using AdCodicem.Pdf.Html.Text;
 
 namespace AdCodicem.Pdf.Html.Tests.Text;
@@ -127,6 +128,20 @@ public sealed class TextShaperTests
         parted.Should().HaveCount(2);
         ShapingBench.Ids(parted[1]).Concat(ShapingBench.Ids(parted[0])).Should().Equal(whole);
         ShapingBench.Ids(alone[0]).Should().NotEqual(ShapingBench.Ids(parted[0]));
+    }
+
+    /// <summary>What a text goes on with is not known where a part of it is shaped, and is where that is cut.</summary>
+    [Fact]
+    public void A_part_that_is_cut_joins_what_comes_after_it()
+    {
+        using var bench = new ShapingBench();
+        var runs = new List<TextRun>();
+        var text = new string('\u0628', 4);
+        byte[] levels = [1, 1, 1, 1];
+        var whole = ShapingBench.Ids(ShapingBench.Shape(text, Arabic, isRightToLeft: true)[0]);
+        bench.Shaper.Shape(text.AsMemory(), levels, [new TextPart(3, new StyleBench().Resolve(Arabic), "")], runs, TestContext.Current.CancellationToken);
+
+        ShapingBench.Ids(bench.Shaper.Cut(text, runs[0], 1, 3)).Should().Equal(whole[1..3]);
     }
 
     [Fact]

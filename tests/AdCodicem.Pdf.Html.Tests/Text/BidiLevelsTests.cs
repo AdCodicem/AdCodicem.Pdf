@@ -186,7 +186,8 @@ public class BidiLevelsTests
         foreach (var direction in Enum.GetValues<BidiDirection>())
         {
             BidiLevels.Resolve(text, direction, levels, out var paragraph).Should().Be(text.Length);
-            line.Order(text, levels, paragraph);
+            levels.AsSpan(BidiLine.EndOfText(text)).Fill(paragraph);
+            line.Order(levels);
         }
 
         (ThreadCpuTime.Used - used).Should().BeLessThan(TimeSpan.FromSeconds(10));

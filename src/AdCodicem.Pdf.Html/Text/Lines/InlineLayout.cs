@@ -66,7 +66,8 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
         // What is known of the text is kept from page to page, and let go with its last line.
         var text = content.Lines ??= new LineText(content);
         var context = new LaidOutLines(text, around, boxes, Fonts, _shaper, cancellationToken);
-        var (finder, builder) = (new LineFinder(context), new LineBuilder(context));
+        var finder = new LineFinder(context);
+        using var builder = new LineBuilder(context);
         var (style, width) = (content.Style, around.Width.Pixels);
         var clamp = style.Decoration.LineClamp is NumberValue { Number: var most } ? (int)Math.Min(most, int.MaxValue) : int.MaxValue;
         var place = from.Text > content.Text.Length ? default(int?) : text.Find(from.Text);
@@ -87,19 +88,31 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
             number++;
             hyphens = end.Kind == LineBreakKind.Hyphen ? hyphens + 1 : 0;
             var next = end.IsLast ? default(int?) : end.Place;
+            var isRightToLeft = text.IsRightToLeftAt(start);
             IReadOnlyList<TextRun> ellipsis = [];
 
             if (number == clamp && next is { } after && finder.Find(after, width, 0) is not null)
             {
-                (next, ellipsis) = (null, WriteEllipsis(Ellipsis, style));
+                (next, ellipsis) = (null, WriteEllipsis(Ellipsis, style, isRightToLeft));
             }
             else if (!LineFinder.Fits(end.Width, width) && style.Box.OverflowX != Keyword.Visible)
             {
-                ellipsis = WriteEllipsis(style.Decoration.TextOverflow is ListValue { Items: [_, var last, ..] } ? last : style.Decoration.TextOverflow, style);
+                ellipsis = WriteEllipsis(style.Decoration.TextOverflow is ListValue { Items: [_, var last, ..] } ? last : style.Decoration.TextOverflow, style, isRightToLeft);
             }
 
-            end = ellipsis.Count == 0 ? end : Shorten(finder, text, start, end, width, indent, LineFonts.WidthOf(ellipsis));
-            var line = builder.Build(start, end, indent, ellipsis, new InlinePlace(next is { } place2 ? text.PlaceOf(place2) : content.Text.Length + 1, number, hyphens));
+            var shown = default(double?);
+
+            if (ellipsis.Count > 0 && text.IsTurned)
+            {
+                // What has no room is known once the line is in the order it is drawn in: it may be the first letters of a text.
+                (shown, end) = (width - LineFonts.WidthOf(ellipsis), end with { Kind = LineBreakKind.Emergency, Width = Math.Min(end.Width, width) });
+            }
+            else if (ellipsis.Count > 0)
+            {
+                end = Shorten(finder, text, start, end, width, indent, LineFonts.WidthOf(ellipsis));
+            }
+
+            var line = builder.Build(start, end, indent, ellipsis, shown, new InlinePlace(next is { } place2 ? text.PlaceOf(place2) : content.Text.Length + 1, number, hyphens));
             Tell();
             place = next;
 
@@ -112,7 +125,10 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
                 content.Lines = null;
             }
 
-            yield return new PlacedLine(LeftOf(style, around, indent, taken, end.Kind == LineBreakKind.Forced), top, line);
+            var left = LeftOf(style, around, indent, taken, end.Kind == LineBreakKind.Forced, isRightToLeft);
+
+            // What is not counted goes out at the end of the line.
+            yield return new PlacedLine(isRightToLeft ? left + taken - line.Width : left, top, line);
 
             top += line.Height;
         }
@@ -211,11 +227,10 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
     }
 
     /// <summary>Gives where the text of a line starts, from the left of its block (CSS Text 3, section 7.1).</summary>
-    private static LayoutUnit LeftOf(ComputedStyle style, in ContainingBlock around, double indent, LayoutUnit width, bool isEnded)
+    private static LayoutUnit LeftOf(ComputedStyle style, in ContainingBlock around, double indent, LayoutUnit width, bool isEnded, bool isRightToLeft)
     {
         var text = style.Text;
         var align = isEnded && text.TextAlignLast != Keyword.Auto ? text.TextAlignLast : text.TextAlign;
-        var isRightToLeft = style.IsRightToLeft;
         var before = LayoutUnit.Of(indent);
         var room = around.Width - before - width;
 
@@ -235,14 +250,14 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
 
     private static string NameOf(PdfFontFace face) => face.PostScriptName ?? "without a name";
 
-    private IReadOnlyList<TextRun> WriteEllipsis(StyleValue value, ComputedStyle style) => value switch
+    private IReadOnlyList<TextRun> WriteEllipsis(StyleValue value, ComputedStyle style, bool isRightToLeft) => value switch
     {
-        KeywordValue { Keyword: Keyword.Ellipsis } => WriteEllipsis(Ellipsis, style),
-        StringValue { Text: var text } => WriteEllipsis(text.Length <= LineFonts.LongestMark ? text : Ellipsis, style),
+        KeywordValue { Keyword: Keyword.Ellipsis } => WriteEllipsis(Ellipsis, style, isRightToLeft),
+        StringValue { Text: var text } => WriteEllipsis(text.Length <= LineFonts.LongestMark ? text : Ellipsis, style, isRightToLeft),
         _ => [],
     };
 
-    private IReadOnlyList<TextRun> WriteEllipsis(string text, ComputedStyle style) => Fonts.Write(text, text == Ellipsis ? "..." : text, style, string.Empty);
+    private IReadOnlyList<TextRun> WriteEllipsis(string text, ComputedStyle style, bool isRightToLeft) => Fonts.Write(text, text == Ellipsis ? "..." : text, style, string.Empty, isRightToLeft);
 
     /// <summary>Says which fonts could not be used whole, each once.</summary>
     private void Tell()

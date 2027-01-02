@@ -17,11 +17,17 @@ internal sealed record OpenBox(OpenBox? Outer, InlineBox? Box, ComputedStyle Sty
     /// <summary>Gets how many boxes it is in, and it: 0 for the line.</summary>
     public int Depth { get; } = Outer is null ? 0 : Outer.Depth + 1;
 
-    /// <summary>Gets what it takes of the line before its content, with those it is in.</summary>
-    public double Before { get; } = (Outer?.Before ?? 0) + Edges.Before;
+    /// <summary>Gets what it takes of the line on the left of its content, with those it is in.</summary>
+    public double Left { get; } = (Outer?.Left ?? 0) + Edges.Left;
+
+    /// <summary>Gets what it takes on the right, with those it is in.</summary>
+    public double Right { get; } = (Outer?.Right ?? 0) + Edges.Right;
+
+    /// <summary>Gets what it takes before its content as that is read, with those it is in, each as its own is.</summary>
+    public double Start { get; } = (Outer?.Start ?? 0) + Edges.StartOf(Style.IsRightToLeft);
 
     /// <summary>Gets what it takes after, with those it is in.</summary>
-    public double After { get; } = (Outer?.After ?? 0) + Edges.After;
+    public double End { get; } = (Outer?.End ?? 0) + Edges.EndOf(Style.IsRightToLeft);
 
     /// <summary>Gets whether it is put at the top or the bottom of the line.</summary>
     public bool IsWithLine { get; } = Outer is not null && VerticalAlignment.IsWithLine(Style);

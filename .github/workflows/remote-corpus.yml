@@ -44,7 +44,7 @@ jobs:
       # Every class of PythonRefereeCollection, as in ci.yml's integration job: IntegrationShardTests holds both lists to it.
       PYTHON_CLASSES: >-
         *.AttachmentRefereeTests *.ChangeSetRefereeTests *.ClassificationRefereeTests *.CorpusAnnotationTests *.CorpusContentTests *.CorpusFlatteningTests *.CorpusFontTests *.CorpusLinkTests
-        *.CorpusOverlayTests
+        *.CorpusOverlayTests *.CorpusTextLayoutTests
         *.DestinationRefereeTests *.EmbeddedFontRefereeTests *.FontSubsetRefereeTests *.FormMergeRefereeTests *.FreeTypeRefereeTests *.GeneratedLanguagePikepdfRefereeTests
         *.GeneratedMetadataPikepdfRefereeTests
         *.InheritedPageRefereeTests *.OutputVersionRefereeTests *.MuPdfRenderRefereeTests *.PageEditRefereeTests *.PageGeometryRefereeTests *.PikepdfContentRefereeTests

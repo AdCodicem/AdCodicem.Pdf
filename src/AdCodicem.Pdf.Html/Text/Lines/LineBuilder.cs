@@ -6,20 +6,25 @@ namespace AdCodicem.Pdf.Html.Text.Lines;
 
 /// <summary>Makes a line of what is between its start and its end: what is on it is put side by side, then up and down (CSS 2.2, section 10.8), then given its boxes.</summary>
 /// <param name="context">The text, and what is in it.</param>
-internal sealed class LineBuilder(LaidOutLines context)
+internal sealed class LineBuilder(LaidOutLines context) : IDisposable
 {
     /// <summary>What is on the line, each after the box it is in; the line itself first.</summary>
     private readonly List<LineNode> _nodes = [];
 
     private readonly List<InlineBox> _opened = [];
     private readonly OpenLevels _levels = new();
+    private readonly LineTurner? _turner = context.Text.IsTurned ? new LineTurner(context) : null;
 
     /// <summary>The box what comes next is in, and where it is.</summary>
     private int _current;
     private double _across;
 
-    /// <summary>Where the boxes that go over the whole of the line end.</summary>
-    private double _wholeRight;
+    /// <summary>Where the boxes that go over the whole of the line start and end.</summary>
+    private (double Left, double Right) _wholeAcross;
+
+    /// <summary>The level of the paragraph, and where the white space at the end of the line starts, which has it too.</summary>
+    private byte _level;
+    private int _textEnd;
 
     /// <summary>The last run that an end of the line was in: several texts may share it.</summary>
     private (TextRun Whole, TextRun Part)? _cut;
@@ -29,11 +34,14 @@ internal sealed class LineBuilder(LaidOutLines context)
     /// <param name="end">Where it ends.</param>
     /// <param name="indent">Where its text starts, in CSS pixels.</param>
     /// <param name="ellipsis">What is written at its end, in place of what is not shown; empty for nothing.</param>
+    /// <param name="room">How far what is shown goes from the start of the line, the indent in, where the line is not shortened yet for what is written at its end; null otherwise.</param>
     /// <param name="next">Where the line after it starts, as the document has it.</param>
     /// <returns>The line, from the left of its text.</returns>
-    public LineFragment Build(int start, LineEnd end, double indent, IReadOnlyList<TextRun> ellipsis, InlinePlace next)
+    public LineFragment Build(int start, LineEnd end, double indent, IReadOnlyList<TextRun> ellipsis, double? room, InlinePlace next)
     {
         var text = context.Text;
+        _level = text.IsRightToLeftAt(start) ? (byte)1 : (byte)0;
+        _textEnd = _turner is null ? end.Shown : start + BidiLine.EndOfText(text.Text.AsSpan(start, end.Shown - start));
         text.StartAt(start);
         context.ShapeTo(Math.Max(end.Shown - 1, start));
         _nodes.Clear();
@@ -64,16 +72,18 @@ internal sealed class LineBuilder(LaidOutLines context)
             {
                 case InlineStart { Box: var box }:
                     var edges = context.EdgesOf(box);
-                    Open(box, box.Style, LineContext.IsCloned(box) ? edges : edges.WithoutRight());
+                    _turner?.Separate(_nodes.Count, text.BoundAt(item));
+                    Open(box, box.Style, LineContext.IsCloned(box) ? edges : box.Style.IsRightToLeft ? edges.WithoutLeft() : edges.WithoutRight());
                     break;
 
                 case InlineEnd { Box: var box }:
                     Close(context.EdgesOf(box));
+                    _turner?.Separate(_nodes.Count, text.BoundAt(item));
                     break;
 
                 case InlineAtomic { Box: var box } when at < end.Shown:
                     var atomic = context.AtomicAt(item);
-                    Add(new AtomicNode(_current, atomic, box.Style), atomic.Width);
+                    Add(new AtomicNode(_current, atomic, box.Style) { Level = text.LevelAt(at) }, atomic.Width);
                     break;
 
                 case InlineAtomic:
@@ -84,7 +94,8 @@ internal sealed class LineBuilder(LaidOutLines context)
 
                     if (end.Kind == LineBreakKind.Hyphen && text.EndOf(item) >= end.Place)
                     {
-                        Add(context.Fonts.HyphenOf(style, source.Language), source);
+                        var level = text.LevelAt(end.Place - 1);
+                        Add(context.Fonts.HyphenOf(style, source.Language, (level & 1) != 0), source, level);
                     }
 
                     break;
@@ -97,18 +108,21 @@ internal sealed class LineBuilder(LaidOutLines context)
         }
 
         // What is written at the end of the line is in none of its boxes.
-        _across += whole is null ? 0 : context.OpenOf(whole).After;
-        (_current, _wholeRight) = (0, _across);
+        _across += whole is null ? 0 : context.OpenOf(whole).End;
+        (_current, _wholeAcross) = (0, (indent, _across));
 
         if (ellipsis.Count > 0)
         {
-            Add(ellipsis, SourceAt(Math.Min(item, items.Count - 1)));
+            Add(ellipsis, SourceAt(Math.Min(item, items.Count - 1)), _level);
         }
 
         _nodes[0].Right = _across;
 
-        return Finish(indent, next);
+        return Finish(indent, room, ellipsis.Count, next);
     }
+
+    /// <inheritdoc/>
+    public void Dispose() => _turner?.Dispose();
 
     /// <summary>Gives whether an item is after the line: a box that ends where the line does ends on it.</summary>
     private bool IsPast(int item, in LineEnd end)
@@ -168,12 +182,12 @@ internal sealed class LineBuilder(LaidOutLines context)
         _current = _nodes.Count;
         _nodes.Add(new BoxNode(0, open.Box, open.Style, open.Font, open.Edges, open.Decorations)
         {
-            Left = indent + open.Before - open.Edges.Before + open.Edges.MarginLeft.Pixels,
+            Left = indent + open.Left - open.Edges.Left + open.Edges.MarginLeft.Pixels,
             Ascent = open.Ascent,
             Descent = open.Descent,
             Open = open,
         });
-        _across = indent + open.Before;
+        _across = indent + open.Start;
     }
 
     private void Open(InlineBox box, ComputedStyle style, in InlineEdges edges)
@@ -185,7 +199,7 @@ internal sealed class LineBuilder(LaidOutLines context)
         (node.Ascent, node.Descent) = VerticalAlignment.HeightsOf(style, font);
         _current = _nodes.Count;
         _nodes.Add(node);
-        _across += edges.Before;
+        _across += edges.StartOf(style.IsRightToLeft);
     }
 
     /// <summary>Ends the innermost box open.</summary>
@@ -193,18 +207,13 @@ internal sealed class LineBuilder(LaidOutLines context)
     private void Close(in InlineEdges edges)
     {
         var node = (BoxNode)_nodes[_current];
-        node.Edges = node.Edges with
-        {
-            Border = node.Edges.Border with { Right = edges.Border.Right },
-            Padding = node.Edges.Padding with { Right = edges.Padding.Right },
-            MarginRight = edges.MarginRight,
-        };
+        node.Edges = node.Style.IsRightToLeft ? node.Edges.WithLeftOf(edges) : node.Edges.WithRightOf(edges);
         Leave(node);
     }
 
     private void Leave(BoxNode node)
     {
-        _across += node.Edges.After;
+        _across += node.Edges.EndOf(node.Style.IsRightToLeft);
         node.Right = _across - node.Edges.MarginRight.Pixels;
         _current = node.Parent;
     }
@@ -216,11 +225,13 @@ internal sealed class LineBuilder(LaidOutLines context)
         _across += width;
     }
 
-    private void Add(IReadOnlyList<TextRun> runs, BoxSource source)
+    /// <summary>Adds a text that the lines write, which is not parted by the order of what is beside it.</summary>
+    private void Add(IReadOnlyList<TextRun> runs, BoxSource source, byte level)
     {
         for (var index = 0; index < runs.Count; index++)
         {
-            Add(new TextNode(_current, runs[index], source), runs[index].Width);
+            var run = runs[(level & 1) == 0 ? index : runs.Count - 1 - index];
+            Add(new TextNode(_current, run, source) { Level = level }, run.Width);
         }
     }
 
@@ -255,13 +266,19 @@ internal sealed class LineBuilder(LaidOutLines context)
             // What one glyph draws is of the text it starts in, whole.
             var (first, last) = (run.Start + run.Shaped.NextCluster(from - run.Start), run.Start + run.Shaped.NextCluster(Math.Min(to, run.End) - run.Start));
 
+            // The white space at the end is at the level of the paragraph, and on its own where that is another.
+            if (first < _textEnd && _textEnd < last && run.Level != _level)
+            {
+                last = run.Start + run.Shaped.NextCluster(_textEnd - run.Start);
+            }
+
             if (last > first)
             {
                 var part = first == run.Start && last == run.End ? run : run with { Start = first, Length = last - first, Shaped = run.Shaped.Slice(first - run.Start, last - first) };
-                Add(new TextNode(_current, part, source), part.Width);
+                Add(new TextNode(_current, part, source) { Level = first >= _textEnd ? _level : run.Level, IsOfText = true }, part.Width);
             }
 
-            from = run.End;
+            from = last;
         }
     }
 
@@ -271,7 +288,7 @@ internal sealed class LineBuilder(LaidOutLines context)
 
         if (context.Fonts.Write(" ", " ", style, string.Empty) is [var space, ..])
         {
-            Add(new TextNode(_current, space with { Start = place }, source), width);
+            Add(new TextNode(_current, space with { Start = place }, source) { Level = _level }, width);
         }
     }
 
@@ -291,7 +308,7 @@ internal sealed class LineBuilder(LaidOutLines context)
     }
 
     /// <summary>Puts what is on the line up and down, and makes its boxes.</summary>
-    private LineFragment Finish(double indent, InlinePlace next)
+    private LineFragment Finish(double indent, double? room, int marks, InlinePlace next)
     {
         var line = (BoxNode)_nodes[0];
         var whole = _nodes.Count > 1 && _nodes[1] is BoxNode { Open: { } open } ? open : null;
@@ -319,8 +336,6 @@ internal sealed class LineBuilder(LaidOutLines context)
             heights = new OpenHeights(whole, ((BoxNode)_nodes[1]).Ascent, ((BoxNode)_nodes[1]).Descent, line.Ascent, line.Descent);
         }
 
-        var children = new List<PlacedFragment>?[_nodes.Count];
-
         for (var index = whole is null ? 1 : 2; index < _nodes.Count; index++)
         {
             var node = _nodes[index];
@@ -332,10 +347,26 @@ internal sealed class LineBuilder(LaidOutLines context)
             }
         }
 
-        for (var index = _nodes.Count - 1; index > (whole is null ? 0 : 1); index--)
+        var around = whole is null ? 0 : 1;
+
+        if (_turner is not null)
         {
-            var parent = (BoxNode)_nodes[_nodes[index].Parent];
-            (children[_nodes[index].Parent] ??= []).Add(Place(_nodes[index], parent, children[index], line, indent, heights));
+            _turner.Turn(_nodes, indent, _level == 1, room, marks);
+
+            // What is written at the end is before them all where the line ends on the left.
+            around = whole is null ? 0 : _nodes.FindIndex(static node => node is BoxNode { Open: not null, Box: not null });
+            _wholeAcross = around > 0 && _nodes[around] is BoxNode { Open: { } inner } box ? (box.Left + box.Edges.Left - box.Edges.MarginLeft.Pixels - inner.Left, box.Right - box.Edges.Right + box.Edges.MarginRight.Pixels + inner.Right) : default;
+        }
+
+        var children = new List<PlacedFragment>?[_nodes.Count];
+
+        for (var index = _nodes.Count - 1; index > 0; index--)
+        {
+            if (index != around)
+            {
+                var parent = (BoxNode)_nodes[_nodes[index].Parent];
+                (children[_nodes[index].Parent] ??= []).Add(Place(_nodes[index], parent, children[index], line, indent, heights));
+            }
         }
 
         var (width, height) = (Wide(indent, line.Right), LayoutUnit.Of(line.Ascent + line.Descent));
@@ -346,9 +377,9 @@ internal sealed class LineBuilder(LaidOutLines context)
             return new LineFragment(width, height, after, LayoutUnit.Of(line.Ascent), next);
         }
 
-        var inside = InOrder(children[1]);
+        var inside = InOrder(children[around]);
 
-        return new LineFragment(width, height, new OpenFragments(heights, indent, _wholeRight, inside, after), LayoutUnit.Of(line.Ascent), next, ReachOf(whole!.Depth, height, inside, after));
+        return new LineFragment(width, height, new OpenFragments(heights, indent, _wholeAcross.Left, _wholeAcross.Right, inside, after), LayoutUnit.Of(line.Ascent), next, ReachOf(whole!.Depth, height, inside, after));
     }
 
     /// <summary>Gives how far up and down a line goes with all that is on it, those of the boxes over the whole of it that are not made in.</summary>

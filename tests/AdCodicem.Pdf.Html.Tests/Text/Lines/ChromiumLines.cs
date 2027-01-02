@@ -21,7 +21,7 @@ internal static class ChromiumLines
             {
                 answers.Add((line[3..], []));
             }
-            else if (isOf && !line.StartsWith("# ", StringComparison.Ordinal))
+            else if (isOf && !line.StartsWith("# Chromium ", StringComparison.Ordinal))
             {
                 answers[^1].Item2.Add(line);
             }
