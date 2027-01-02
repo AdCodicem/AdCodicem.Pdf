@@ -640,10 +640,7 @@ public sealed class HostileFontShapingTests
             using var face = isMeasured ? new ShapedFace(fonts.Faces[0], source.Open(fonts.Faces[0]), ShapingLimit.Default) : null;
             using var bench = new ShapingBench(fonts);
 
-            using (var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
-            {
-                file.SetLength(file.Length - 100);
-            }
+            var isWhole = !TryCut(path, whole.Length - 100, isUsed: isMeasured);
 
             var shape = () =>
             {
@@ -656,6 +653,13 @@ public sealed class HostileFontShapingTests
                     face.Shape(buffer, new ShapeQuery("office", 0, 6) { Settings = new ShapeSettings(fonts.Faces[0], FontFeatures.None, 1, "", false) });
                 }
             };
+
+            if (isWhole)
+            {
+                shape.Should().NotThrow();
+
+                return;
+            }
 
             shape.Should().Throw<PdfFontFormatException>();
             shape.Should().Throw<PdfFontFormatException>("the table was not taken for one the font lacks");
@@ -709,12 +713,15 @@ public sealed class HostileFontShapingTests
 
             var opened = ((AdCodicem.Pdf.Fonts.Embedding.IFontProgramSource)fonts).Open(fonts.Faces[0]);
 
-            using (var file = new FileStream(paths[0], FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+            if (TryCut(paths[0], 2000, isUsed: true))
             {
-                file.SetLength(2000);
+                opened.Invoking(program => ShapedFace.Of(fonts.Faces[0], program, ShapingLimit.Default)).Should().Throw<PdfFontFormatException>();
+            }
+            else
+            {
+                ShapedFace.Of(fonts.Faces[0], opened, ShapingLimit.Default).Dispose();
             }
 
-            opened.Invoking(program => ShapedFace.Of(fonts.Faces[0], program, ShapingLimit.Default)).Should().Throw<PdfFontFormatException>();
             IsHeld(paths[0]).Should().BeFalse();
         }
         finally
@@ -749,13 +756,16 @@ public sealed class HostileFontShapingTests
             using var bench = new ShapingBench(fonts);
             bench.Shape(false, ("a", "font-family: 'Noto Sans'; font-kerning: none", ""));
 
-            using (var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
-            {
-                file.SetLength(2000);
-            }
-
+            var isCut = TryCut(path, 2000, isUsed: true);
             using var late = new ShapingBench(fonts);
             var shape = () => late.Shape(false, ("office", Style, ""));
+
+            if (!isCut)
+            {
+                shape.Should().NotThrow();
+
+                return;
+            }
 
             shape.Should().Throw<PdfFontFormatException>();
             shape.Should().Throw<PdfFontFormatException>("the table was not taken for one the font lacks");
@@ -764,6 +774,27 @@ public sealed class HostileFontShapingTests
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary>Cuts the file of a font: Windows refuses it for one that is open to be read, which stays whole.</summary>
+    private static bool TryCut(string path, int length, bool isUsed)
+    {
+        var cut = () =>
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+            file.SetLength(length);
+        };
+
+        if (isUsed && OperatingSystem.IsWindows())
+        {
+            cut.Should().Throw<IOException>();
+
+            return false;
+        }
+
+        cut();
+
+        return true;
     }
 
     [Fact]

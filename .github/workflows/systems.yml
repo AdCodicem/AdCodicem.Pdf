@@ -1,0 +1,52 @@
+name: Systems
+
+# The suite of the HTML engine on Windows and on macOS, which no job of ci.yml runs: what confines a document to the
+# folder an application allows follows links, compares paths and takes drives for what each system has them be (#1621).
+# Apart from ci.yml, and never in its `gate`: a pull request meets it only where it changes that code.
+on:
+  schedule:
+    # Every night, after the remote corpus.
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - src/AdCodicem.Pdf.Html/Resources/**
+      - tests/AdCodicem.Pdf.Html.Tests/Resources/FolderPlace*
+      - .github/workflows/systems.yml
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  html:
+    name: HTML engine (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      # What one system finds says nothing of the other.
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Without what measures time, whose bounds are those of the runners of ci.yml.
+      - name: Unit tests of the HTML engine
+        run: dotnet test --project tests/AdCodicem.Pdf.Html.Tests/AdCodicem.Pdf.Html.Tests.csproj -c Release -- --filter-not-trait "Category=timing" --show-slowest-tests 20
