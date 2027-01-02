@@ -1,6 +1,7 @@
 namespace AdCodicem.Pdf.Html;
 
 /// <summary>The files under a folder: a case of <see cref="HtmlResourcePlace"/>.</summary>
+/// <remarks>What is in the folder is trusted to be read: a named pipe put there is waited for, and a cancellation does not end that wait.</remarks>
 public sealed record HtmlFolderPlace : HtmlResourcePlace
 {
     /// <summary>Allows the files under <paramref name="path"/>.</summary>

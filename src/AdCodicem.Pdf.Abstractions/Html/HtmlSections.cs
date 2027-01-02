@@ -16,6 +16,8 @@ public sealed record HtmlSections : HtmlSource
     /// </summary>
     /// <remarks>
     /// Its stylesheets hold for every section, and are loaded once. Those of a section hold for it alone, after them: the rules of both are read for it.
+    /// Start it with <c>&lt;!doctype html&gt;</c>: without one the document is in quirks mode, as in a browser, where the text of a table does not take the size of
+    /// the text around it.
     /// </remarks>
     public string Head { get; }
 

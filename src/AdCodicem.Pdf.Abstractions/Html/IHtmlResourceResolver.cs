@@ -3,7 +3,7 @@ namespace AdCodicem.Pdf.Html;
 /// <summary>Gives the resources of documents from wherever an application keeps them: a database, a cache, a store of its own.</summary>
 /// <remarks>
 /// A place like the others, asked in its turn (<see cref="HtmlResourceOptionsBuilder.AskResolver"/>). One instance serves every render of the renderer it is
-/// given to, on any number of threads.
+/// given to, on any number of threads. A render waits for its answer however long it takes: bound the time in it.
 /// </remarks>
 public interface IHtmlResourceResolver
 {

@@ -16,6 +16,6 @@ public sealed record HtmlStream : HtmlSource
     /// <summary>Gets what opens the document, called once for each time it is laid out.</summary>
     public Func<Stream> Open { get; }
 
-    /// <summary>Gets the encoding the document is read in, whatever it says of itself but in a byte order mark; null for the one it says, found as browsers do.</summary>
+    /// <summary>Gets the encoding the document is read in, whatever it says of itself but in a byte order mark; null for the one it says, found as browsers do, and UTF-8 where it says none.</summary>
     public Encoding? Encoding { get; }
 }
