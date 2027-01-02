@@ -116,6 +116,15 @@
       "semanticCommitType": "test"
     },
     {
+      "description": "WeasyPrint as a referee and as a producer of the corpus is one version, and its packages are installed without resolving dependencies, so they move as one set: test(deps).",
+      "matchFileNames": [
+        "tests/AdCodicem.Pdf.IntegrationTests/Referees/weasyprint/requirements.txt",
+        "tests/corpus/build/requirements-weasyprint.txt"
+      ],
+      "groupName": "WeasyPrint packages",
+      "semanticCommitType": "test"
+    },
+    {
       "description": "Playwright drives the browsers of the image of its own version, so the Chromium referee's image and its Python packages, installed without resolving dependencies, move as one: test(deps), which releases nothing.",
       "matchFileNames": [
         "tests/AdCodicem.Pdf.IntegrationTests/Referees/chromium/requirements.txt",

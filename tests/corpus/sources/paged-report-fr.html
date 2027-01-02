@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Audit de la chaîne documentaire — rapport paginé</title>
+<style>
+  /* The report, for an engine of paged media (CSS Paged Media 3, CSS GCPM 3): what no browser does is here on purpose. */
+  @page {
+    size: A4; margin: 28mm 20mm 24mm;
+    @top-left { content: string(chapitre, first-except); font-size: 8.5pt; color: #555; }
+    @top-right { content: element(bandeau); }
+    @bottom-left { content: string(rubrique, start) " – " string(rubrique, last); font-size: 8pt; color: #555; }
+    @bottom-right { content: "page " counter(page) " sur " counter(pages); font-size: 8.5pt; }
+  }
+  @page :first { @top-left { content: none; } @bottom-left { content: none; } }
+  @page :blank { @top-left { content: none; } @top-center { content: "page laissée blanche"; font-size: 8.5pt; color: #555; } @top-right { content: none; } @bottom-left { content: none; } }
+  @page sommaire { @top-left { content: none; } @bottom-left { content: none; } }
+  @page annexe {
+    size: A4 landscape; margin: 24mm 20mm 20mm;
+    @top-left { content: string(chapitre); font-size: 8.5pt; color: #555; }
+    @bottom-left { content: none; }
+  }
+  @page :nth(1 of annexe) { border-top: 2pt solid #1f3864; @top-center { content: "début d’annexe"; font-size: 8.5pt; color: #1f3864; } }
+
+  body { font-family: "Noto Sans"; font-size: 11pt; line-height: 1.6; color: #161616; margin: 0; }
+  h1 { font-size: 22pt; color: #1f3864; margin: 60mm 0 4mm; }
+  .subtitle { font-size: 11pt; color: #555; }
+  .bandeau { position: running(bandeau); font-size: 8.5pt; color: #1f3864; text-align: right; }
+  .bandeau em { color: #555; }
+  nav { page: sommaire; }
+  nav ol { list-style: none; margin: 0; padding: 0; }
+  nav li { margin: 2mm 0; }
+  nav a { color: #1f3864; text-decoration: none; }
+  nav a::after { content: leader(dotted) target-counter(attr(href), page); }
+  .chapitre { break-before: page; counter-increment: chapitre; counter-reset: rubrique; }
+  .droite { break-before: right; }
+  h2 { font-size: 16pt; color: #1f3864; margin: 0 0 5mm; break-after: avoid; }
+  .chapitre h2 { string-set: chapitre counter(chapitre) ". " content(text); }
+  .chapitre h2::before { content: counter(chapitre) "."; margin-right: 2mm; }
+  h3 { font-size: 12pt; color: #1f3864; margin: 7mm 0 2mm; break-after: avoid; counter-increment: rubrique; string-set: rubrique content(before) " " content(text); }
+  h3::before { content: counter(chapitre) "." counter(rubrique); margin-right: 2mm; }
+  p { margin: 0 0 3mm; orphans: 2; widows: 2; }
+  .annexe { page: annexe; break-before: page; }
+  .annexe h2 { string-set: chapitre content(before) " " content(text); }
+  .annexe h2::before { content: "Annexe " attr(data-lettre) " –"; margin-right: 2mm; }
+  table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+  th { background: #eef1f7; text-align: left; font-weight: normal; padding: 2mm; border-bottom: 1.5px solid #1f3864; }
+  td { padding: 2mm; border-bottom: 1px solid #e5e5e5; }
+  td.num, th.num { text-align: right; }
+</style>
+</head>
+<body>
+<div class="bandeau">Établissement public <em>Codicem</em></div>
+<h1>Audit de la chaîne documentaire</h1>
+<div class="subtitle">Rapport de synthèse, édition paginée — février 2026</div>
+
+<nav>
+  <h2>Sommaire</h2>
+  <ol>
+    <li><a href="#perimetre">Périmètre de la mission</a></li>
+    <li><a href="#methode">Méthode</a></li>
+    <li><a href="#constats">Constats</a></li>
+    <li><a href="#recommandations">Recommandations</a></li>
+    <li><a href="#trajectoire">Trajectoire proposée</a></li>
+    <li><a href="#mesures">Annexe A – Tableau des mesures</a></li>
+    <li><a href="#lecture">Annexe B – Note de lecture</a></li>
+  </ol>
+</nav>
+
+<section class="chapitre">
+  <h2 id="perimetre">Périmètre de la mission</h2>
+  <h3>Objet</h3>
+  <p>Le présent rapport rend compte de l'audit technique conduit entre le 6 janvier et le 4 février 2026 sur la plateforme de gestion documentaire de l'établissement. L'analyse a porté sur l'architecture applicative, la tenue en charge, la conformité réglementaire des documents produits et la maîtrise des coûts d'exploitation.</p>
+  <p>La commande porte sur quatre questions : la chaîne répond-elle aux volumes prévus, les documents produits sont-ils conformes aux obligations en vigueur, leur conservation est-elle assurée pour la durée réglementaire, et le coût de l’ensemble est-il proportionné au service rendu ?</p>
+  <p>Les applications métier qui alimentent la chaîne ont été observées à leur seule frontière. Leur code n’a pas été examiné, non plus que les procédures internes des directions qui les emploient.</p>
+  <h3>Environnements examinés</h3>
+  <p>Trois environnements ont été examinés : la production, la préproduction et l'environnement de recette. Les mesures présentées dans ce document ont toutes été relevées sur la production, aux heures ouvrées, sur une période glissante de vingt jours.</p>
+  <p>La préproduction reçoit chaque nuit une copie anonymisée des données de la veille. Elle a servi à rejouer les pointes de charge sans risque pour le service, et à vérifier que les écarts relevés en production se reproduisent à l’identique.</p>
+  <h3>Documents concernés</h3>
+  <p>Sept familles de documents sont produites : les factures, les avis d’échéance, les contrats, les attestations, les relevés annuels, les rapports internes et les courriers simples. Les factures représentent à elles seules les deux tiers du volume.</p>
+  <p>Les contrats et les attestations engagent l’établissement : ils sont signés électroniquement après leur production, puis versés au coffre-fort numérique. Toute modification ultérieure, même invisible à l’œil, en rompt la valeur probante.</p>
+  <h3>Calendrier</h3>
+  <p>Les entretiens ont eu lieu du 6 au 16 janvier, les mesures du 12 au 30 janvier, et la restitution orale le 4 février. Un point d’étape hebdomadaire a réuni l’équipe d’audit et la direction des systèmes d’information.</p>
+</section>
+
+<section class="chapitre">
+  <h2 id="methode">Méthode</h2>
+  <h3>Sources</h3>
+  <p>L'audit s'appuie sur trois sources : l'instrumentation applicative existante, une campagne de mesures dédiée, et des entretiens avec les équipes d'exploitation et de développement.</p>
+  <p>L’instrumentation existante enregistre la durée de chaque appel, mais ni la mémoire consommée ni le nombre de pages produites. Une sonde a donc été ajoutée pour la durée de la mission ; elle a été retirée depuis.</p>
+  <p>Les entretiens ont porté sur les incidents des douze derniers mois. Chacun a été rapproché du journal d’exploitation, afin de distinguer ce qui relève de la chaîne documentaire de ce qui relève de son hébergement.</p>
+  <h3>Seuils</h3>
+  <p>Les seuils retenus sont ceux du contrat de service en vigueur. Lorsqu'un écart est constaté, il est qualifié selon sa gravité, son antériorité et le coût estimé de sa correction.</p>
+  <p>Un écart est dit mineur lorsqu’il reste sous dix pour cent du seuil, majeur au-delà, et critique lorsqu’il touche une obligation légale, quelle que soit son ampleur.</p>
+  <h3>Limites</h3>
+  <p>Les mesures portent sur vingt jours ouvrés d’un mois de janvier, où l’activité est inférieure d’un quart à celle de décembre. Les pointes ont été extrapolées à partir des journaux du trimestre précédent.</p>
+  <p>Aucune mesure n’a pu être faite sur les postes des usagers. Le temps d’affichage des documents, qui dépend de leur taille et de leur lecteur, n’est donc pas connu.</p>
+</section>
+
+<section class="chapitre droite">
+  <h2 id="constats">Constats</h2>
+  <h3>Génération documentaire</h3>
+  <p>La chaîne de génération repose aujourd'hui sur un navigateur sans interface, piloté par un service dédié. Cette approche garantit une fidélité visuelle excellente mais consomme entre 180 et 320 Mo de mémoire vive par instance, pour une durée moyenne de génération de 1,9 seconde par document.</p>
+  <p>Aux volumes constatés — 42 000 documents par mois, avec des pointes à 4 100 documents par heure en fin de trimestre — cette consommation impose un dimensionnement dont le coût annuel dépasse largement celui du reste de la plateforme.</p>
+  <p>Les documents produits ne sont pas balisés. L'arbre de structure logique est absent, ce qui les rend inexploitables par un lecteur d'écran et non conformes aux obligations d'accessibilité applicables aux organismes publics.</p>
+  <h3>Mise en page</h3>
+  <p>Les modèles sont écrits en HTML et stylés par des feuilles communes. Leur pagination est laissée au navigateur : les titres se trouvent parfois seuls en bas de page, et les tableaux longs perdent leur en-tête d’une page à l’autre.</p>
+  <p>Les en-têtes et les pieds de page sont dessinés par un second outil, qui reprend le document terminé et y ajoute un numéro. Il ignore le titre du chapitre en cours : les lecteurs d’un rapport de cent pages ne savent pas où ils se trouvent sans revenir au sommaire.</p>
+  <p>Les renvois internes sont saisis à la main. Sur douze rapports examinés, neuf comportent au moins un numéro de page faux dans leur sommaire, le plus souvent à la suite d’un ajout tardif.</p>
+  <h3>Archivage</h3>
+  <p>Les documents destinés à l'archivage ne déclarent pas de niveau de conformité PDF/A. Les polices sont embarquées de façon inconstante : sur un échantillon de 500 documents, 37 comportent au moins une police non embarquée, ce qui compromet leur lisibilité à long terme.</p>
+  <p>Les métadonnées XMP sont absentes ou incohérentes avec le dictionnaire d'informations dans 12 % des cas examinés.</p>
+  <h3>Accessibilité</h3>
+  <p>Un lecteur d’écran restitue les documents actuels comme une suite de mots sans titres, sans listes et sans tableaux. Les usagers concernés doivent demander une version de substitution, établie à la main sous dix jours ouvrés.</p>
+  <p>La déclaration d’accessibilité publiée sur le site de l’établissement mentionne cette non-conformité depuis trois ans. Elle annonce une correction dont aucun projet ne porte aujourd’hui la charge.</p>
+  <h3>Exploitation</h3>
+  <p>Le service de génération redémarre en moyenne quatre fois par semaine, à la suite d’un dépassement de mémoire. Les documents en cours sont alors perdus, et l’application appelante les redemande sans limite de nombre.</p>
+  <p>L’équipe d’exploitation a mis en place une surveillance qui lui permet d’intervenir avant la saturation. Cette vigilance repose sur deux personnes, et n’est pas assurée la nuit ni le week-end.</p>
+</section>
+
+<section class="chapitre">
+  <h2 id="recommandations">Recommandations</h2>
+  <h3>Moteur</h3>
+  <p>Remplacer la chaîne de génération par un moteur managé, dont la consommation suit la complexité de la page et non la taille du document, et qui produise nativement une structure balisée.</p>
+  <p>Le moteur retenu devra composer lui-même les en-têtes, les pieds de page, les sommaires et les renvois. Aucun outil ne devra reprendre un document terminé pour y écrire, sous peine d’en rompre le balisage ou la signature.</p>
+  <h3>Conformité</h3>
+  <p>Imposer la conformité PDF/A-3 pour tout document destiné à l'archivage, et contrôler cette conformité par un validateur automatisé intégré à la chaîne de publication.</p>
+  <h3>Suivi</h3>
+  <p>Instrumenter la production pour suivre, document par document, le temps de génération, la mémoire consommée et le niveau de conformité obtenu.</p>
+</section>
+
+<section class="chapitre droite">
+  <h2 id="trajectoire">Trajectoire proposée</h2>
+  <h3>Phases</h3>
+  <p>La bascule peut être conduite en trois phases sur neuf mois, sans interruption de service, en faisant coexister les deux chaînes le temps de la comparaison documentaire.</p>
+  <p>La première phase porte sur les factures, dont le modèle est le plus simple et le volume le plus élevé. La deuxième couvre les contrats et les attestations, avec leur signature. La troisième achève la bascule par les rapports, dont la mise en page est la plus exigeante.</p>
+  <h3>Retour sur investissement</h3>
+  <p>Le retour sur investissement est atteint au douzième mois selon l'hypothèse basse, au huitième selon l'hypothèse haute.</p>
+</section>
+
+<section class="annexe">
+  <div class="bandeau">Établissement public <em>Codicem</em> — annexes</div>
+  <h2 id="mesures" data-lettre="A">Tableau des mesures</h2>
+  <p>Les valeurs observées sont des médianes sur vingt jours ouvrés. La colonne « projeté » correspond à l'estimation obtenue après bascule vers un moteur managé.</p>
+  <table>
+    <thead>
+      <tr><th>Indicateur</th><th class="num">Observé</th><th class="num">Seuil</th><th class="num">Projeté</th><th>Verdict</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Génération d'une facture</td><td class="num">1,9 s</td><td class="num">2,0 s</td><td class="num">820 ms</td><td>Écart au seuil</td></tr>
+      <tr><td>Génération d'un rapport de 40 pages</td><td class="num">14,2 s</td><td class="num">8,0 s</td><td class="num">3,1 s</td><td>Non conforme</td></tr>
+      <tr><td>Mémoire par instance</td><td class="num">312 Mo</td><td class="num">256 Mo</td><td class="num">48 Mo</td><td>Non conforme</td></tr>
+      <tr><td>Documents par heure et par cœur</td><td class="num">310</td><td class="num">600</td><td class="num">1 450</td><td>Non conforme</td></tr>
+      <tr><td>Taux d'échec de génération</td><td class="num">0,42 %</td><td class="num">0,10 %</td><td class="num">0,01 %</td><td>Non conforme</td></tr>
+      <tr><td>Documents balisés</td><td class="num">0 %</td><td class="num">100 %</td><td class="num">100 %</td><td>Non conforme</td></tr>
+      <tr><td>Documents conformes PDF/A</td><td class="num">0 %</td><td class="num">100 %</td><td class="num">100 %</td><td>Non conforme</td></tr>
+      <tr><td>Polices intégralement embarquées</td><td class="num">92,6 %</td><td class="num">100 %</td><td class="num">100 %</td><td>Écart au seuil</td></tr>
+      <tr><td>Taille moyenne d'une facture</td><td class="num">241 Ko</td><td class="num">150 Ko</td><td class="num">88 Ko</td><td>Écart au seuil</td></tr>
+      <tr><td>Délai de démarrage à froid</td><td class="num">3,4 s</td><td class="num">1,0 s</td><td class="num">40 ms</td><td>Non conforme</td></tr>
+      <tr><td>Coût mensuel d'infrastructure</td><td class="num">4 180 €</td><td class="num">2 000 €</td><td class="num">610 €</td><td>Non conforme</td></tr>
+      <tr><td>Incidents liés à la génération (12 mois)</td><td class="num">23</td><td class="num">4</td><td class="num">—</td><td>Non conforme</td></tr>
+    </tbody>
+  </table>
+  <p>Le second tableau donne les volumes des vingt-quatre mois qui ont précédé la mission, tels que le journal d’exploitation les a enregistrés.</p>
+  <table>
+    <thead>
+      <tr><th>Mois</th><th class="num">Documents produits</th><th class="num">Pointe horaire</th><th class="num">Mémoire médiane</th><th class="num">Redémarrages</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>janvier 2024</td><td class="num">31 000</td><td class="num">528</td><td class="num">180 Mo</td><td class="num">0</td></tr>
+      <tr><td>février 2024</td><td class="num">32 733</td><td class="num">555</td><td class="num">217 Mo</td><td class="num">7</td></tr>
+      <tr><td>mars 2024</td><td class="num">38 666</td><td class="num">657</td><td class="num">254 Mo</td><td class="num">14</td></tr>
+      <tr><td>avril 2024</td><td class="num">36 199</td><td class="num">615</td><td class="num">291 Mo</td><td class="num">21</td></tr>
+      <tr><td>mai 2024</td><td class="num">37 932</td><td class="num">645</td><td class="num">198 Mo</td><td class="num">5</td></tr>
+      <tr><td>juin 2024</td><td class="num">43 865</td><td class="num">747</td><td class="num">235 Mo</td><td class="num">12</td></tr>
+      <tr><td>juillet 2024</td><td class="num">32 398</td><td class="num">552</td><td class="num">272 Mo</td><td class="num">19</td></tr>
+      <tr><td>août 2024</td><td class="num">34 131</td><td class="num">579</td><td class="num">309 Mo</td><td class="num">3</td></tr>
+      <tr><td>septembre 2024</td><td class="num">40 064</td><td class="num">681</td><td class="num">216 Mo</td><td class="num">10</td></tr>
+      <tr><td>octobre 2024</td><td class="num">37 597</td><td class="num">639</td><td class="num">253 Mo</td><td class="num">17</td></tr>
+      <tr><td>novembre 2024</td><td class="num">39 330</td><td class="num">669</td><td class="num">290 Mo</td><td class="num">1</td></tr>
+      <tr><td>décembre 2024</td><td class="num">36 263</td><td class="num">618</td><td class="num">197 Mo</td><td class="num">8</td></tr>
+      <tr><td>janvier 2025</td><td class="num">33 796</td><td class="num">576</td><td class="num">234 Mo</td><td class="num">15</td></tr>
+      <tr><td>février 2025</td><td class="num">35 529</td><td class="num">603</td><td class="num">271 Mo</td><td class="num">22</td></tr>
+      <tr><td>mars 2025</td><td class="num">41 462</td><td class="num">705</td><td class="num">308 Mo</td><td class="num">6</td></tr>
+      <tr><td>avril 2025</td><td class="num">38 995</td><td class="num">663</td><td class="num">215 Mo</td><td class="num">13</td></tr>
+      <tr><td>mai 2025</td><td class="num">31 728</td><td class="num">540</td><td class="num">252 Mo</td><td class="num">20</td></tr>
+      <tr><td>juin 2025</td><td class="num">37 661</td><td class="num">639</td><td class="num">289 Mo</td><td class="num">4</td></tr>
+      <tr><td>juillet 2025</td><td class="num">35 194</td><td class="num">597</td><td class="num">196 Mo</td><td class="num">11</td></tr>
+      <tr><td>août 2025</td><td class="num">36 927</td><td class="num">627</td><td class="num">233 Mo</td><td class="num">18</td></tr>
+      <tr><td>septembre 2025</td><td class="num">42 860</td><td class="num">729</td><td class="num">270 Mo</td><td class="num">2</td></tr>
+      <tr><td>octobre 2025</td><td class="num">31 393</td><td class="num">534</td><td class="num">307 Mo</td><td class="num">9</td></tr>
+      <tr><td>novembre 2025</td><td class="num">33 126</td><td class="num">564</td><td class="num">214 Mo</td><td class="num">16</td></tr>
+      <tr><td>décembre 2025</td><td class="num">39 059</td><td class="num">663</td><td class="num">251 Mo</td><td class="num">0</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="annexe">
+  <h2 id="lecture" data-lettre="B">Note de lecture</h2>
+  <p>Les mesures de mémoire correspondent à l'empreinte résidente maximale observée sur la durée de génération d'un document, instance de navigateur comprise. Elles ne tiennent pas compte de la mémoire consommée par le service d'orchestration.</p>
+  <p>Les temps de génération incluent la mise en page et l'écriture du fichier, mais excluent la récupération des données métier, dont la variabilité relève d'un autre périmètre.</p>
+  <p>Le taux de conformité PDF/A a été établi à l'aide d'un validateur indépendant, sur un échantillon aléatoire de cinq cents documents tirés de la production sur trois mois.</p>
+  <p>Le coût d'infrastructure retenu est le coût facturé, hors amortissement des licences et hors temps d'exploitation humain, dont l'estimation figure au chapitre six.</p>
+</section>
+</body>
+</html>
