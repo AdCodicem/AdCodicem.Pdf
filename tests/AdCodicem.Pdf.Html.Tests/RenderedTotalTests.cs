@@ -298,6 +298,21 @@ public class RenderedTotalTests
         FormsOf(rendered).Distinct().Should().ContainSingle();
     }
 
+    /// <summary>What is out of the flow says it as what is in it does: in the text by more passes, in the margins by none. What is positioned is drawn after the text, a float before.</summary>
+    [Theory]
+    [InlineData("<p>One<b style='float: right'></b><p>Two", 3, "3One", "Two", "Three")]
+    [InlineData("<p>One<b style='position: absolute; left: 0; top: 0'></b><p>Two", 3, "One3", "Two", "Three")]
+    [InlineData("<b style='position: fixed; left: 0; top: 0'></b><p>One<p>Two", 3, "One3", "Two3", "Three3")]
+    [InlineData("<div style='position: running(head)'>Page <b style='float: left'></b></div><style>@page { @top-left { content: element(head) } }</style><p>One<p>Two", 1, "3PageOne", "3PageTwo", "3PageThree")]
+    public async Task What_is_out_of_the_flow_says_it_too(string body, int passes, params string[] expected)
+    {
+        var rendered = await Rendered.Of($"{Start}<style>b::before {{ content: counter(pages) }}</style>{body}<p>Three");
+
+        rendered.Result.LayoutPasses.Should().Be(passes);
+        rendered.Result.Report.IsEmpty.Should().BeTrue();
+        Enumerable.Range(0, rendered.Result.PageCount).Select(page => string.Concat(rendered.Lines(page))).Should().Equal(expected);
+    }
+
     [Fact]
     public async Task A_document_that_shows_nothing_has_one_page()
     {
