@@ -14,6 +14,7 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
     private readonly List<InlineBox> _opened = [];
     private readonly OpenLevels _levels = new();
     private readonly LineTurner? _turner = context.Text.IsTurned ? new LineTurner(context) : null;
+    private readonly LineJustifier _justifier = new(context.Text);
 
     /// <summary>The box what comes next is in, and where it is.</summary>
     private int _current;
@@ -26,6 +27,9 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
     private byte _level;
     private int _textEnd;
 
+    /// <summary>Where the line may be spread from: after its last tab.</summary>
+    private int _spreadFrom;
+
     /// <summary>The last run that an end of the line was in: several texts may share it.</summary>
     private (TextRun Whole, TextRun Part)? _cut;
 
@@ -35,13 +39,16 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
     /// <param name="indent">Where its text starts, in CSS pixels.</param>
     /// <param name="ellipsis">What is written at its end, in place of what is not shown; empty for nothing.</param>
     /// <param name="room">How far what is shown goes from the start of the line, the indent in, where the line is not shortened yet for what is written at its end; null otherwise.</param>
+    /// <param name="fill">How far the line goes from the left where it is justified, the indent in; null where it is not.</param>
     /// <param name="next">Where the line after it starts, as the document has it.</param>
     /// <returns>The line, from the left of its text.</returns>
-    public LineFragment Build(int start, LineEnd end, double indent, IReadOnlyList<TextRun> ellipsis, double? room, InlinePlace next)
+    public LineFragment Build(int start, LineEnd end, double indent, IReadOnlyList<TextRun> ellipsis, double? room, double? fill, InlinePlace next)
     {
         var text = context.Text;
         _level = text.IsRightToLeftAt(start) ? (byte)1 : (byte)0;
-        _textEnd = _turner is null ? end.Shown : start + BidiLine.EndOfText(text.Text.AsSpan(start, end.Shown - start));
+        var shown = text.Text.AsSpan(start, end.Shown - start);
+        _textEnd = start + BidiLine.EndOfText(shown);
+        _spreadFrom = start + shown.LastIndexOf('\t') + 1;
         text.StartAt(start);
         context.ShapeTo(Math.Max(end.Shown - 1, start));
         _nodes.Clear();
@@ -83,7 +90,7 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
 
                 case InlineAtomic { Box: var box } when at < end.Shown:
                     var atomic = context.AtomicAt(item);
-                    Add(new AtomicNode(_current, atomic, box.Style) { Level = text.LevelAt(at) }, atomic.Width);
+                    Add(new AtomicNode(_current, atomic, box.Style, at) { Level = text.LevelAt(at) }, atomic.Width);
                     break;
 
                 case InlineAtomic:
@@ -118,7 +125,7 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
 
         _nodes[0].Right = _across;
 
-        return Finish(indent, room, ellipsis.Count, next);
+        return Finish(indent, room, ellipsis.Count, fill, next);
     }
 
     /// <inheritdoc/>
@@ -308,7 +315,7 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
     }
 
     /// <summary>Puts what is on the line up and down, and makes its boxes.</summary>
-    private LineFragment Finish(double indent, double? room, int marks, InlinePlace next)
+    private LineFragment Finish(double indent, double? room, int marks, double? fill, InlinePlace next)
     {
         var line = (BoxNode)_nodes[0];
         var whole = _nodes.Count > 1 && _nodes[1] is BoxNode { Open: { } open } ? open : null;
@@ -356,6 +363,13 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
             // What is written at the end is before them all where the line ends on the left.
             around = whole is null ? 0 : _nodes.FindIndex(static node => node is BoxNode { Open: not null, Box: not null });
             _wholeAcross = around > 0 && _nodes[around] is BoxNode { Open: { } inner } box ? (box.Left + box.Edges.Left - box.Edges.MarginLeft.Pixels - inner.Left, box.Right - box.Edges.Right + box.Edges.MarginRight.Pixels + inner.Right) : default;
+        }
+
+        if (fill is { } far && far > line.Right)
+        {
+            var (left, right) = around > 0 ? (_nodes[around].Left, _nodes[around].Right) : default;
+            _justifier.Spread(_nodes, _spreadFrom, _textEnd, far - line.Right);
+            _wholeAcross = around > 0 ? (_wholeAcross.Left + _nodes[around].Left - left, _wholeAcross.Right + _nodes[around].Right - right) : _wholeAcross;
         }
 
         var children = new List<PlacedFragment>?[_nodes.Count];

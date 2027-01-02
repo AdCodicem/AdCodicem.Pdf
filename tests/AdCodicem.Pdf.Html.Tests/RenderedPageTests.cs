@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
+using AdCodicem.Pdf.Html.Tests.Text.Lines;
 
 namespace AdCodicem.Pdf.Html.Tests;
 
@@ -20,6 +21,42 @@ public partial class RenderedPageTests
 
         rendered.Result.Report.IsEmpty.Should().BeTrue();
         OperatorsOfTheLine(rendered.Content()).Should().Be(expected);
+    }
+
+    /// <summary>The hyphen a line adds reads as a soft one, which is no part of the word.</summary>
+    [Fact]
+    public async Task A_word_is_cut_by_the_hyphenator_of_the_options()
+    {
+        var rendered = await Rendered.Of($"{NoMargins}<p lang=en style='hyphens: auto; width: 60px'>hyphenation", options => options.HyphenateWith(new ListedHyphenator("en", "hy-phen-ation")));
+
+        rendered.Lines().Should().Equal("hy\u00AD", "phen\u00AD", "ation");
+        rendered.Result.Report.IsEmpty.Should().BeTrue();
+    }
+
+    /// <summary>A language is said to have no hyphenator once, and a renderer told to hyphenate nothing has none to miss.</summary>
+    [Fact]
+    public async Task A_word_that_no_hyphenator_cuts_stays_whole_and_is_reported_but_where_none_is_wanted()
+    {
+        const string Document = $"{NoMargins}<p lang=en style='hyphens: auto; width: 60px'>hyphenation hyphenation";
+
+        var (missed, unwanted) = (await Rendered.Of(Document), await Rendered.Of(Document, options => options.HyphenateNothing()));
+
+        missed.Lines().Should().Equal("hyphenation", "hyphenation");
+        missed.Result.Report.Findings.Select(finding => finding.Code).Should().Equal(PdfDiagnosticCode.TextHyphenationUnavailable);
+        unwanted.Lines().Should().Equal("hyphenation", "hyphenation");
+        unwanted.Result.Report.IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_line_of_a_justified_text_ends_where_its_block_does()
+    {
+        const string Words = "one two three four five six";
+
+        // The last line but one, which is as wide as the block once it is filled: its last word moves, and its first does not.
+        var (plain, filled) = (await Rendered.Of($"{NoMargins}<p style='width: 200px'>{Words}"), await Rendered.Of($"{NoMargins}<p style='width: 200px; text-align: justify'>{Words}"));
+
+        filled.Lines().Should().Equal(plain.Lines());
+        filled.Content().Should().NotBe(plain.Content());
     }
 
     [Theory]

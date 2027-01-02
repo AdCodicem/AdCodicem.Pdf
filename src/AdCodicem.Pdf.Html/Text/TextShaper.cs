@@ -32,7 +32,7 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
 
     private readonly ShapeCache _cache = cache ?? new ShapeCache();
     private readonly ShapingBuffer _buffer = new();
-    private readonly Dictionary<StyleGroup, TextFont> _styles = [];
+    private readonly Dictionary<(StyleGroup Font, bool IsSpread), TextFont> _styles = [];
     private readonly Dictionary<PdfFamilyTextFont, FontResolver> _resolvers = [];
     private readonly Dictionary<PdfFontFace, ShapedFace> _faces = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<PdfFontFace> _unsound = new(ReferenceEqualityComparer.Instance);
@@ -160,7 +160,8 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
     /// <summary>Gives the font of a style.</summary>
     private TextFont FontOf(ComputedStyle style)
     {
-        var group = style[StyleGroupId.Font];
+        // Letters that a line is to spread are not in one glyph, no more than those set apart (CSS Text 4, section 7.5.1, leaves it to us).
+        var group = (style[StyleGroupId.Font], style.Text is { TextJustify: Keyword.InterCharacter } and ({ TextAlign: Keyword.Justify } or { TextAlignLast: Keyword.Justify }));
 
         if (!_styles.TryGetValue(group, out var font))
         {
@@ -169,7 +170,7 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
                 _styles.Clear();
             }
 
-            _styles.Add(group, font = TextFont.Of(style.Font));
+            _styles.Add(group, font = TextFont.Of(style.Font, group.Item2));
         }
 
         return font;

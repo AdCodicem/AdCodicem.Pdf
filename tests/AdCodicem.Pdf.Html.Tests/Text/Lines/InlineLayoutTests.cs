@@ -145,11 +145,11 @@ public sealed class InlineLayoutTests
         using var bench = new LineBench();
         using var shaper = new TextShaper(ShapingBench.Fonts, ShapingLimit.Default, new ShapeCache());
         var text = new LineText(ContentOf($"<div style=\"white-space: pre\">{string.Concat(Enumerable.Repeat(new string('x', 3_000) + "\n", 50))}</div>"));
-        var finder = new LineFinder(new MeasuredLines(text, null, isLeast: false, bench.Boxes, new LineFonts(ShapingBench.Fonts, shaper), shaper, TestContext.Current.CancellationToken));
+        var finder = new LineFinder(new MeasuredLines(text, null, isLeast: false, bench.Boxes, new LineFonts(ShapingBench.Fonts, shaper), shaper, new WordHyphens(null, new Rendering.RenderFindings(1)), TestContext.Current.CancellationToken));
 
         for (int? place = 0; place is { } start;)
         {
-            var end = finder.Find(start, double.PositiveInfinity, 0)!.Value;
+            var end = finder.Find(start, double.PositiveInfinity, 0, mayHyphenate: true)!.Value;
             text.Runs.Sum(static run => run.Length).Should().BeInRange(1, 4 * TextShaper.MostShaped);
             place = end.IsLast ? null : end.Place;
         }

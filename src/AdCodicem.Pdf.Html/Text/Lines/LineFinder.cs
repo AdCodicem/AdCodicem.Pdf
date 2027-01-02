@@ -1,5 +1,6 @@
 using AdCodicem.Pdf.Html.Boxes;
 using AdCodicem.Pdf.Html.Layout;
+using AdCodicem.Pdf.Html.Style;
 
 namespace AdCodicem.Pdf.Html.Text.Lines;
 
@@ -21,6 +22,9 @@ internal sealed class LineFinder(LineContext context)
 
     /// <summary>How many places with no room for their hyphen are passed for the rest of a word to fit: letters that take no room would have each line read them all. No word has room for so many.</summary>
     private const int MostTight = 16;
+
+    /// <summary>How many characters with no place for a line to end at are gone back over for a word to cut: more are no words, and would be gone over again on each line.</summary>
+    private const int MostSeen = 2 * WordHyphens.LongestWord;
 
     private double _available;
     private int _start;
@@ -50,6 +54,19 @@ internal sealed class LineFinder(LineContext context)
     private int _tights;
     private LineEnd? _found;
 
+    /// <summary>How far the line goes after each character since the last place it may end at, what the boxes open there add in, where a word may have to be cut: no more of them than two words have.</summary>
+    private readonly double[] _seen = new double[MostSeen];
+    private int _seenFrom;
+    private int _seenCount;
+
+    /// <summary>The word looked for last, and the hyphen: each line of a long word asks for the same.</summary>
+    private (int Start, int End, bool IsWord) _word;
+    private (ComputedStyle? Style, string Language, double Width) _hyphen = (null, string.Empty, 0);
+
+    /// <summary>Whether the line may end with a hyphen, and whether that may be where no character says so.</summary>
+    private bool _mayHyphenate;
+    private bool _mayCut;
+
     /// <summary>A place the line may end at, until it is known what ends with it.</summary>
     private (int Place, LineBreakKind Kind, int Item)? _pending;
 
@@ -63,23 +80,25 @@ internal sealed class LineFinder(LineContext context)
     /// <param name="start">Where it starts.</param>
     /// <param name="available">How wide it may be.</param>
     /// <param name="indent">What is before its text, which is in that width.</param>
+    /// <param name="mayHyphenate">Whether it may end with a hyphen.</param>
     /// <returns>Where it ends; null where no line is left.</returns>
-    public LineEnd? Find(int start, double available, double indent) => Find(start, available, indent, FindMode.Line);
+    public LineEnd? Find(int start, double available, double indent, bool mayHyphenate) => Find(start, available, indent, mayHyphenate, FindMode.Line);
 
     /// <summary>Finds the end of the shortest line there can be.</summary>
     /// <param name="start">Where it starts.</param>
     /// <param name="indent">What is before its text.</param>
+    /// <param name="mayHyphenate">Whether it may end with a hyphen.</param>
     /// <returns>Where it ends; null where no line is left.</returns>
-    public LineEnd? FindLeast(int start, double indent) => Find(start, double.NegativeInfinity, indent, FindMode.Least);
+    public LineEnd? FindLeast(int start, double indent, bool mayHyphenate) => Find(start, double.NegativeInfinity, indent, mayHyphenate, FindMode.Least);
 
     /// <summary>Finds how much of a line there is room for where the rest is not shown: as many characters as fit, which may be none.</summary>
     /// <param name="start">Where the line starts.</param>
     /// <param name="available">How wide that may be.</param>
     /// <param name="indent">What is before its text, which is in that width.</param>
     /// <returns>Where what is shown ends.</returns>
-    public int Clip(int start, double available, double indent) => Find(start, available, indent, FindMode.Clip) is { } end ? end.Shown : start;
+    public int Clip(int start, double available, double indent) => Find(start, available, indent, mayHyphenate: false, FindMode.Clip) is { } end ? end.Shown : start;
 
-    private LineEnd? Find(int start, double available, double indent, FindMode mode)
+    private LineEnd? Find(int start, double available, double indent, bool mayHyphenate, FindMode mode)
     {
         var text = context.Text;
         var items = text.Content.Items;
@@ -87,6 +106,8 @@ internal sealed class LineFinder(LineContext context)
         (_across, _hung, _cloned, _shown, _head) = (indent, 0, 0, start, 0);
         (_tails, _tights) = (0, 0);
         (_last, _emergency, _tight, _found, _pending) = (null, null, null, null, null);
+        (_mayHyphenate, _mayCut) = (mayHyphenate, mayHyphenate && text.IsHyphenated);
+        (_seenFrom, _seenCount) = (start, 0);
         text.StartAt(start);
         var (item, isEmpty) = (text.ItemAt(start), true);
 
@@ -117,6 +138,13 @@ internal sealed class LineFinder(LineContext context)
                     _across += edges.EndOf(box.Style.IsRightToLeft);
                     _cloned -= LineContext.IsCloned(box) ? edges.EndOf(box.Style.IsRightToLeft) : 0;
                     isEmpty &= edges == default;
+
+                    // A box that ends after a character ends on its line.
+                    if (_seenCount is > 0 and <= MostSeen)
+                    {
+                        _seen[_seenCount - 1] = _across + _cloned;
+                    }
+
                     break;
 
                 case InlineAtomic:
@@ -124,6 +152,7 @@ internal sealed class LineFinder(LineContext context)
                     var place = text.Starts[item];
                     _across += context.WidthOf(item);
                     (_hung, _shown) = (0, place + 1);
+                    See();
                     Offer(place, item);
                     break;
 
@@ -184,6 +213,7 @@ internal sealed class LineFinder(LineContext context)
                 (_hung, _shown) = (0, place + 1);
             }
 
+            See();
             Offer(place, item);
         }
 
@@ -212,17 +242,34 @@ internal sealed class LineFinder(LineContext context)
         _across += _head;
     }
 
+    /// <summary>Keeps how far the line goes after a character, for a word to be cut there.</summary>
+    private void See()
+    {
+        if (_mayCut && _seenCount++ is var index && index < MostSeen)
+        {
+            _seen[index] = _across + _cloned;
+        }
+    }
+
     /// <summary>Takes a place for one the line may end at, where it may.</summary>
     private void Offer(int place, int item)
     {
         var marks = context.Text.Marks[place];
         var kind = (LineBreakKind)(marks & LineMarks.Break);
 
+        if (kind == LineBreakKind.Hyphen && !_mayHyphenate)
+        {
+            // It is a place between two letters as any other.
+            marks = LineText.Ask((LineMarks)LineBreakKind.Emergency, context.TextAt(item).Style);
+            kind = (LineBreakKind)(marks & LineMarks.Break);
+        }
+
         if (kind == LineBreakKind.Emergency && _mode == FindMode.Least && (marks & LineMarks.IsAnywhere) == 0)
         {
             kind = LineBreakKind.None;
         }
-        else if (_mode == FindMode.Clip)
+
+        if (_mode == FindMode.Clip)
         {
             kind = kind == LineBreakKind.Forced ? kind : (marks & LineMarks.ClusterEnd) != 0 ? LineBreakKind.Emergency : LineBreakKind.None;
         }
@@ -256,7 +303,7 @@ internal sealed class LineFinder(LineContext context)
         if (kind == LineBreakKind.Hyphen)
         {
             var (style, language) = context.TextAt(item);
-            hyphen = LineFonts.WidthOf(context.Fonts.HyphenOf(style, language));
+            hyphen = HyphenOf(style, language);
             width += hyphen;
         }
 
@@ -281,7 +328,7 @@ internal sealed class LineFinder(LineContext context)
 
         if (kind == LineBreakKind.Forced || !fits)
         {
-            var earlier = fits ? null : _last ?? _emergency ?? _tight;
+            var earlier = fits ? null : (_mayCut ? Cut(place, item) : null) ?? _last ?? _emergency ?? _tight;
             _found = earlier ?? (_mode == FindMode.Clip && !fits ? end with { Shown = _start } : end with { IsLast = item == context.Text.Content.Items.Count });
         }
         else if (kind == LineBreakKind.Emergency)
@@ -291,9 +338,116 @@ internal sealed class LineFinder(LineContext context)
         else
         {
             _last = end;
+            (_seenFrom, _seenCount) = (place, 0);
         }
 
         return _found is not null;
+    }
+
+    /// <summary>Cuts a word of those after the last place the line may end at, as late as there is room for; the first of them, as early as it can be, where the shortest line is looked for.</summary>
+    /// <param name="place">The place the line does not fit at.</param>
+    /// <param name="item">What is before it.</param>
+    /// <returns>Where the line ends; null where no word is cut.</returns>
+    private LineEnd? Cut(int place, int item)
+    {
+        var text = context.Text;
+        var least = default(LineEnd?);
+        item = Math.Min(item, text.Starts.Length - 1);
+
+        for (var at = place - 1; at >= _seenFrom && _seenCount <= MostSeen; at--)
+        {
+            var (start, end, isWord) = WordAt(at);
+
+            if (!isWord)
+            {
+                at = start;
+                continue;
+            }
+
+            item = TextBefore(at, item);
+            var places = context.Hyphens.PlacesIn(text.Text.AsSpan(start, end - start), context.TextAt(item).Language);
+
+            // Those past the end of the line are none of its own: a long word has many, on each of its lines.
+            var past = places.BinarySearch(place - start);
+            places = places[..(past < 0 ? ~past : past)];
+
+            for (var index = 0; index < places.Length; index++)
+            {
+                var inWord = places[_mode == FindMode.Least ? index : places.Length - 1 - index];
+                var cut = start + inWord;
+
+                if (cut > _seenFrom && cut < place && (text.Marks[cut - 1] & LineMarks.Hyphenates) != 0 && CutAt(cut, TextBefore(cut - 1, item), inWord) is { } found)
+                {
+                    if (_mode != FindMode.Least)
+                    {
+                        return found;
+                    }
+
+                    least = found;
+                    break;
+                }
+            }
+
+            at = start;
+        }
+
+        return least;
+    }
+
+    /// <summary>Gives the word a character is in, as <see cref="WordHyphens.TryFind"/> does: all the characters of what it finds have the same answer, those of a word too long included.</summary>
+    private (int Start, int End, bool IsWord) WordAt(int at)
+    {
+        if (at < _word.Start || at >= _word.End)
+        {
+            var isWord = WordHyphens.TryFind(context.Text.Text, at, out var start, out var end);
+            _word = (start, end, isWord);
+        }
+
+        return _word;
+    }
+
+    /// <summary>Gives how wide the hyphen of a word is.</summary>
+    private double HyphenOf(ComputedStyle style, string language)
+    {
+        if (!ReferenceEquals(_hyphen.Style, style) || _hyphen.Language != language)
+        {
+            _hyphen = (style, language, LineFonts.WidthOf(context.Fonts.HyphenOf(style, language)));
+        }
+
+        return _hyphen.Width;
+    }
+
+    /// <summary>Gives the text a character is in, which is before something or is it.</summary>
+    private int TextBefore(int place, int item)
+    {
+        while (context.Text.Starts[item] > place || context.Text.Content.Items[item] is InlineStart or InlineEnd)
+        {
+            item--;
+        }
+
+        return item;
+    }
+
+    /// <summary>Ends the line within a word; gives null where its style does not let it be cut there, or there is no room.</summary>
+    private LineEnd? CutAt(int place, int item, int cut)
+    {
+        var (style, language) = context.TextAt(item);
+        var width = _seen[place - _seenFrom - 1] + HyphenOf(style, language);
+        var isAbout = _mode == FindMode.Least || Math.Abs(width - _available) < context.Style.Font.FontSize;
+
+        // A long word has many places past the end of the line: most are seen to be before anything else is asked.
+        if ((!isAbout && !Fits(width, _available)) || !context.Hyphens.HasEnough(cut, style))
+        {
+            return null;
+        }
+
+        // As where a line ends at a character that says so.
+        if (isAbout)
+        {
+            width += TailOf(place);
+        }
+
+        return _mode == FindMode.Least || Fits(width, _available) ? new LineEnd(place, place, LineBreakKind.Hyphen, width) : null;
     }
 
     /// <summary>Gives what the last letters of a line, shaped as those of one, take more than where they are in the text.</summary>

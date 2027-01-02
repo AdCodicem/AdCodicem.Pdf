@@ -9,7 +9,7 @@ description: Turn an HTML text, file or stream into a PDF, render a long documen
 
 The engine is being built, and its previews follow it. Today it lays out a document as **blocks and lines**, on the pages its `@page` rules ask for: margins, borders, background colors, lists, counters, generated
 text, and the text itself with what stylesheets say of it. Floats, positioned elements, tables, flexible boxes, grids and columns are laid out as blocks, one under the other, and
-[reported](../reference/diagnostics.md#codes-the-pagination-reports). Images, links, and the headers and footers of `@page` are **not drawn yet**, the number of a page is left blank, and justified text is not justified.
+[reported](../reference/diagnostics.md#codes-the-pagination-reports). Images, links, and the headers and footers of `@page` are **not drawn yet**, and the number of a page is left blank.
 The [roadmap](/project/roadmap) says what comes when, and [CSS support](../reference/css-support.md) what of CSS is read and what is applied.
 
 :::
@@ -94,8 +94,8 @@ foreach (var finding in result.Report.Findings)
 }
 ```
 
-The report says what of the document was left out, and where: today the scripts, the resources that do not come, the CSS that does not read or [is not supported](../reference/css-support.md), what is past a limit, the layouts it does not have, the pages that could not end where the document asks, and the characters no font has. The images, the links and the margin boxes it does not draw yet, what is in the fields of a form (`<input>`), borders drawn `solid` whatever their style,
-and words it does not hyphenate, are **not reported**: an empty report does not say that the PDF looks as the document asks. [Diagnostics](../reference/diagnostics.md#codes-a-render-reports) lists the codes;
+The report says what of the document was left out, and where: today the scripts, the resources that do not come, the CSS that does not read or [is not supported](../reference/css-support.md), what is past a limit, the layouts it does not have, the pages that could not end where the document asks, and the characters no font has. The images, the links and the margin boxes it does not draw yet, what is in the fields of a form (`<input>`) and borders drawn `solid` whatever their style
+are **not reported**: an empty report does not say that the PDF looks as the document asks. [Diagnostics](../reference/diagnostics.md#codes-a-render-reports) lists the codes;
 `result.Report.ToJson()` gives the report as JSON, with how many findings it did not keep. `result.PageCount` is how many pages the PDF has.
 
 A report keeps the first 1,000 findings, or as many as `KeepFindings` says; `Contains` and `Count` answer for the others too, so a limit reached is never hidden.

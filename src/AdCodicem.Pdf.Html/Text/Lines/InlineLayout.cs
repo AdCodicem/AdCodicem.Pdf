@@ -4,16 +4,18 @@ using AdCodicem.Pdf.Html.Boxes;
 using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Rendering;
 using AdCodicem.Pdf.Html.Style;
+using AdCodicem.Pdf.Hyphenation;
 
 namespace AdCodicem.Pdf.Html.Text.Lines;
 
 /// <summary>Puts the texts of a document in lines, as CSS Text, CSS Inline and CSS Overflow have it.</summary>
 /// <param name="fonts">The fonts.</param>
+/// <param name="hyphenator">What cuts the words of a text that asks for it; null where the options name none.</param>
 /// <param name="guard">What says a limit is reached.</param>
 /// <param name="findings">Where a font that cannot be used whole is said to be one.</param>
 /// <param name="cache">The glyphs of the texts already shaped; null for a cache of its own.</param>
 /// <param name="cancellationToken">What stops it.</param>
-internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, RenderFindings findings, ShapeCache? cache, CancellationToken cancellationToken) : IInlineLayout, IDisposable
+internal sealed class InlineLayout(PdfFontRegistry fonts, IPdfHyphenator? hyphenator, LimitGuard guard, RenderFindings findings, ShapeCache? cache, CancellationToken cancellationToken) : IInlineLayout, IDisposable
 {
     /// <summary>How many lines are made as long as each other at most (CSS Text 4, section 6.3.2, leaves it to us): a heading has less, and a paragraph is not to be measured over and over.</summary>
     internal const int MostBalanced = 10;
@@ -22,6 +24,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
 
     private readonly TextShaper _shaper = new(fonts, new ShapingLimit(guard.Limits.MaxShapingStepsPerCharacter), cache);
     private readonly HashSet<(PdfFontFace Face, PdfDiagnosticCode Code)> _told = [];
+    private readonly WordHyphens _hyphens = new(hyphenator, findings);
     private LineFonts? _lineFonts;
 
     /// <summary>Gets what the lines need of the fonts.</summary>
@@ -39,19 +42,20 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
 
         LayoutUnit Widest(bool isLeast)
         {
-            var finder = new LineFinder(new MeasuredLines(text, height, isLeast, boxes, Fonts, _shaper, cancellationToken));
-            var widest = 0d;
+            var finder = new LineFinder(new MeasuredLines(text, height, isLeast, boxes, Fonts, _shaper, _hyphens, cancellationToken));
+            var (widest, hyphens) = (0d, 0);
 
             for (int? place = 0; place is { } start;)
             {
                 var indent = IndentOf(text, start, isFirst: start == 0 && content.IsFirst, width: null);
 
-                if ((isLeast ? finder.FindLeast(start, indent) : finder.Find(start, double.PositiveInfinity, indent)) is not { } end)
+                if ((isLeast ? finder.FindLeast(start, indent, MayHyphenate(content.Style, hyphens)) : finder.Find(start, double.PositiveInfinity, indent, mayHyphenate: false)) is not { } end)
                 {
                     break;
                 }
 
                 widest = Math.Max(widest, end.Width);
+                hyphens = end.Kind == LineBreakKind.Hyphen ? hyphens + 1 : 0;
                 place = end.IsLast ? null : end.Place;
             }
 
@@ -65,7 +69,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
     {
         // What is known of the text is kept from page to page, and let go with its last line.
         var text = content.Lines ??= new LineText(content);
-        var context = new LaidOutLines(text, around, boxes, Fonts, _shaper, cancellationToken);
+        var context = new LaidOutLines(text, around, boxes, Fonts, _shaper, _hyphens, cancellationToken);
         var finder = new LineFinder(context);
         using var builder = new LineBuilder(context);
         var (style, width) = (content.Style, around.Width.Pixels);
@@ -80,7 +84,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
             wraps ??= style.Text.TextWrapStyle == Keyword.Balance ? Balance(finder, text, around.Width, width) : width;
             var indent = IndentOf(text, start, isFirst: number == 0 && content.IsFirst, around.Width);
 
-            if (finder.Find(start, wraps.Value, indent) is not { } end)
+            if (finder.Find(start, wraps.Value, indent, MayHyphenate(style, hyphens)) is not { } end)
             {
                 break;
             }
@@ -90,14 +94,22 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
             var next = end.IsLast ? default(int?) : end.Place;
             var isRightToLeft = text.IsRightToLeftAt(start);
             IReadOnlyList<TextRun> ellipsis = [];
+            var align = AlignmentOf(style, end.Kind == LineBreakKind.Forced);
+            var fill = align == Keyword.Justify ? width : default(double?);
 
-            if (number == clamp && next is { } after && finder.Find(after, width, 0) is not null)
+            if (number == clamp && next is { } after && finder.Find(after, width, 0, mayHyphenate: false) is not null)
             {
                 (next, ellipsis) = (null, WriteEllipsis(Ellipsis, style, isRightToLeft));
             }
             else if (!LineFinder.Fits(end.Width, width) && style.Box.OverflowX != Keyword.Visible)
             {
                 ellipsis = WriteEllipsis(style.Decoration.TextOverflow is ListValue { Items: [_, var last, ..] } ? last : style.Decoration.TextOverflow, style, isRightToLeft);
+            }
+
+            if (ellipsis.Count > 0 && align == Keyword.Justify && !LineFinder.Fits(end.Width, width))
+            {
+                // What is left of a line that had too much on it is where it was.
+                (align, fill) = (Keyword.Start, null);
             }
 
             var shown = default(double?);
@@ -112,7 +124,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
                 end = Shorten(finder, text, start, end, width, indent, LineFonts.WidthOf(ellipsis));
             }
 
-            var line = builder.Build(start, end, indent, ellipsis, shown, new InlinePlace(next is { } place2 ? text.PlaceOf(place2) : content.Text.Length + 1, number, hyphens));
+            var line = builder.Build(start, end, indent, ellipsis, shown, fill, new InlinePlace(next is { } place2 ? text.PlaceOf(place2) : content.Text.Length + 1, number, hyphens));
             Tell();
             place = next;
 
@@ -125,7 +137,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
                 content.Lines = null;
             }
 
-            var left = LeftOf(style, around, indent, taken, end.Kind == LineBreakKind.Forced, isRightToLeft);
+            var left = LeftOf(align, style, around, indent, taken, isRightToLeft);
 
             // What is not counted goes out at the end of the line.
             yield return new PlacedLine(isRightToLeft ? left + taken - line.Width : left, top, line);
@@ -188,11 +200,12 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
         // Null where they are more than are balanced, or one is longer than there is room for: it would be so at any width under that.
         int? Count(double available)
         {
-            var (lines, place) = (0, 0);
+            var (lines, place, hyphens) = (0, 0, 0);
 
-            while (finder.Find(place, available, IndentOf(text, place, isFirst: lines == 0 && text.Content.IsFirst, around)) is { } end)
+            while (finder.Find(place, available, IndentOf(text, place, isFirst: lines == 0 && text.Content.IsFirst, around), MayHyphenate(text.Content.Style, hyphens)) is { } end)
             {
                 lines++;
+                hyphens = end.Kind == LineBreakKind.Hyphen ? hyphens + 1 : 0;
 
                 if (lines > MostBalanced || (!LineFinder.Fits(end.Width, available) && available < width))
                 {
@@ -226,11 +239,23 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
         return new LineEnd(shown, shown, LineBreakKind.Emergency, Math.Min(end.Width, width));
     }
 
-    /// <summary>Gives where the text of a line starts, from the left of its block (CSS Text 3, section 7.1).</summary>
-    private static LayoutUnit LeftOf(ComputedStyle style, in ContainingBlock around, double indent, LayoutUnit width, bool isEnded, bool isRightToLeft)
+    /// <summary>Gives whether one more line may end with a hyphen (CSS Text 4, section 6.3.5).</summary>
+    private static bool MayHyphenate(ComputedStyle style, int hyphens) => style.Text.HyphenateLimitLines is not NumberValue { Number: var most } || hyphens < most;
+
+    /// <summary>Gives how a line is aligned (CSS Text 4, sections 7.1 and 7.4): one that is ended, or is the last, is not justified unless the style says so of it.</summary>
+    private static Keyword AlignmentOf(ComputedStyle style, bool isEnded) => (isEnded, style.Text.TextAlign, style.Text.TextAlignLast) switch
     {
-        var text = style.Text;
-        var align = isEnded && text.TextAlignLast != Keyword.Auto ? text.TextAlignLast : text.TextAlign;
+        (true, Keyword.Justify, Keyword.Auto) => Keyword.Start,
+        (true, var all, Keyword.Auto) => all,
+        (true, _, var last) => last,
+        (false, var all, _) => all,
+    };
+
+    /// <summary>Gives where the text of a line starts, from the left of its block.</summary>
+    private static LayoutUnit LeftOf(Keyword align, ComputedStyle style, in ContainingBlock around, double indent, LayoutUnit width, bool isRightToLeft)
+    {
+        // What nothing on it could spread is as the last line (CSS Text 4, section 7.5.3).
+        align = align == Keyword.Justify ? (style.Text.TextAlignLast == Keyword.Justify ? Keyword.Center : AlignmentOf(style, isEnded: true)) : align;
         var before = LayoutUnit.Of(indent);
         var room = around.Width - before - width;
 

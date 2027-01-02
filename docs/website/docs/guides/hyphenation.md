@@ -10,7 +10,7 @@ description: Find where the words of a language may be cut at the end of a line,
 
 :::warning In progress
 
-The [HTML engine](html-to-pdf.md) takes a hyphenator and **does not use it yet**: `hyphens: auto` comes with the line breaking of M12. Until then, call it from your own code.
+The [HTML engine](html-to-pdf.md) cuts the words of a document with it, where the document asks for `hyphens: auto` and says its language: [give it to the renderer](#register-the-hyphenator). Your own code may call it too.
 
 :::
 

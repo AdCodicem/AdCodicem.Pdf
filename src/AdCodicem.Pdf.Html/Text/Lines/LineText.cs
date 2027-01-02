@@ -81,6 +81,9 @@ internal sealed class LineText
     /// <summary>Gets whether something in it is read from right to left: what is on a line is then not drawn in the order it is read.</summary>
     public bool IsTurned => _turns is not null;
 
+    /// <summary>Gets whether a style of it has words cut where no character of them says so.</summary>
+    public bool IsHyphenated { get; private set; }
+
     /// <summary>Gets the glyphs of the part the lines are at, in the order the text is read.</summary>
     public List<TextRun> Runs { get; } = [];
 
@@ -314,7 +317,7 @@ internal sealed class LineText
         ShapingLanguage.Of(language) is ['z', 'h', ..] or "ja");
 
     /// <summary>Gives what a line may do at a place, as the style of the innermost box around both sides of it has it.</summary>
-    private static LineMarks Ask(LineMarks marks, ComputedStyle style)
+    internal static LineMarks Ask(LineMarks marks, ComputedStyle style)
     {
         var text = style.Text;
         var kind = (LineBreakKind)(marks & LineMarks.Break);
@@ -333,6 +336,11 @@ internal sealed class LineText
         if (kind != LineBreakKind.Emergency)
         {
             return marks;
+        }
+
+        if (text.Hyphens == Keyword.Auto)
+        {
+            (marks, others) = (marks | LineMarks.Hyphenates, others | LineMarks.Hyphenates);
         }
 
         return text.OverflowWrap == Keyword.Anywhere || text.WordBreak == Keyword.BreakWord ? marks | LineMarks.IsAnywhere
@@ -471,6 +479,8 @@ internal sealed class LineText
 
         for (var at = 1; at < Marks.Length; at++)
         {
+            IsHyphenated |= (Marks[at - 1] & LineMarks.Hyphenates) != 0;
+
             // A space that would be lost, or go out of the line, never starts one; nor does a soft hyphen, which shows nothing there.
             if (((Marks[at] & (LineMarks.Lost | LineMarks.Hangs)) != 0 || Text[at] == SoftHyphen) && !IsEnd(Text[at - 1]))
             {

@@ -11,9 +11,10 @@ namespace AdCodicem.Pdf.Html.Text.Lines;
 /// <param name="boxes">What lays out the boxes.</param>
 /// <param name="fonts">The fonts.</param>
 /// <param name="shaper">What makes the glyphs.</param>
+/// <param name="hyphens">What cuts words.</param>
 /// <param name="cancellationToken">What stops it.</param>
-internal sealed class LaidOutLines(LineText text, ContainingBlock around, BlockLayout boxes, LineFonts fonts, TextShaper shaper, CancellationToken cancellationToken)
-    : LineContext(text, around.Width, fonts, shaper, cancellationToken)
+internal sealed class LaidOutLines(LineText text, ContainingBlock around, BlockLayout boxes, LineFonts fonts, TextShaper shaper, WordHyphens hyphens, CancellationToken cancellationToken)
+    : LineContext(text, around.Width, fonts, shaper, hyphens, cancellationToken)
 {
     private readonly Dictionary<int, LineAtomic> _atomics = new(SeededComparer.Instance);
 

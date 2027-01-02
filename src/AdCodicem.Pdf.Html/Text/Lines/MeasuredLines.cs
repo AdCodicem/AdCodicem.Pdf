@@ -10,9 +10,10 @@ namespace AdCodicem.Pdf.Html.Text.Lines;
 /// <param name="boxes">What measures the boxes.</param>
 /// <param name="fonts">The fonts.</param>
 /// <param name="shaper">What makes the glyphs.</param>
+/// <param name="hyphens">What cuts words.</param>
 /// <param name="cancellationToken">What stops it.</param>
-internal sealed class MeasuredLines(LineText text, LayoutUnit? height, bool isLeast, BlockLayout boxes, LineFonts fonts, TextShaper shaper, CancellationToken cancellationToken)
-    : LineContext(text, width: null, fonts, shaper, cancellationToken)
+internal sealed class MeasuredLines(LineText text, LayoutUnit? height, bool isLeast, BlockLayout boxes, LineFonts fonts, TextShaper shaper, WordHyphens hyphens, CancellationToken cancellationToken)
+    : LineContext(text, width: null, fonts, shaper, hyphens, cancellationToken)
 {
     /// <inheritdoc/>
     public override double WidthOf(int item)

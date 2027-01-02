@@ -7,6 +7,7 @@ using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Rendering;
 using AdCodicem.Pdf.Html.Style;
 using AdCodicem.Pdf.Html.Text.Lines;
+using AdCodicem.Pdf.Hyphenation;
 using AngleSharp.Html.Parser;
 using BenchmarkDotNet.Attributes;
 
@@ -20,6 +21,7 @@ public class LineBenchmarks
     private InlineLayout _lines = null!;
     private BlockLayout _boxes = null!;
     private InlineContent _paragraph = null!;
+    private InlineContent _justified = null!;
 
     /// <summary>Gets or sets how long the paragraph is: as most are, and one that goes on for a hundred pages.</summary>
     [Params(1_000, 300_000)]
@@ -35,11 +37,22 @@ public class LineBenchmarks
         var fonts = new PdfFontRegistry(static fonts => fonts.AddLiberationFonts());
         var findings = new RenderFindings(0);
         var guard = new LimitGuard(PdfRenderOptions.Default, findings);
-        _lines = new InlineLayout(fonts, guard, findings, cache: null, CancellationToken.None);
+        _lines = new InlineLayout(fonts, new PdfHyphenator(), guard, findings, cache: null, CancellationToken.None);
         _boxes = new BlockLayout(_lines, CancellationToken.None);
-        var style = new StyleResolver(new StyleEnvironment(guard, SilentCssReport.Instance), new RegisteredFontMeasures(fonts), 800, 1000).Resolve([], parent: null);
-        var source = new BoxSource(new HtmlParser().ParseDocument(string.Empty).DocumentElement, "fr");
-        _paragraph = new InlineContent(style, SampleTexts.Repeat(Language, Length), [new InlineText(0, Length, style, source)], around: null);
+        var resolver = new StyleResolver(new StyleEnvironment(guard, SilentCssReport.Instance), new RegisteredFontMeasures(fonts), 800, 1000);
+        var source = new BoxSource(new HtmlParser().ParseDocument(string.Empty).DocumentElement, Language == "French" ? "fr" : "he");
+        _paragraph = ParagraphOf(string.Empty);
+        _justified = ParagraphOf("text-align: justify; hyphens: auto");
+
+        InlineContent ParagraphOf(string declarations)
+        {
+            using var tree = CssParser.ParseDeclarations(declarations, new CssSource("style"), SilentCssReport.Instance);
+            var read = new List<StyleDeclaration>();
+            new DeclarationReader(SilentCssReport.Instance).Read(tree, tree.Roots, read);
+            var style = resolver.Resolve([.. read.Select(static one => new CascadedDeclaration(one, new CascadeLevel(CascadeOrigin.Author, 1)))], parent: null);
+
+            return new InlineContent(style, SampleTexts.Repeat(Language, Length), [new InlineText(0, Length, style, source)], around: null);
+        }
     }
 
     [GlobalCleanup]
@@ -48,11 +61,18 @@ public class LineBenchmarks
     /// <summary>Puts it in lines of about ninety characters, each let go once it is made.</summary>
     /// <returns>How many lines it takes.</returns>
     [Benchmark(Baseline = true)]
-    public int LayOut()
+    public int LayOut() => LayOut(_paragraph);
+
+    /// <summary>Puts it in the same lines, filled, and its words cut at their end where its language is known.</summary>
+    /// <returns>How many lines it takes.</returns>
+    [Benchmark]
+    public int Justify() => LayOut(_justified);
+
+    private int LayOut(InlineContent paragraph)
     {
         var count = 0;
 
-        foreach (var _ in _lines.LayOut(_paragraph, default, new ContainingBlock(LayoutUnit.Of(680), null), _boxes))
+        foreach (var _ in _lines.LayOut(paragraph, default, new ContainingBlock(LayoutUnit.Of(680), null), _boxes))
         {
             count++;
         }
