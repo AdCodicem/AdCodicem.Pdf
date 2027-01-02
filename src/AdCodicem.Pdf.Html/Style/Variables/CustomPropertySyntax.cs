@@ -6,7 +6,8 @@ namespace AdCodicem.Pdf.Html.Style;
 internal static class CustomPropertySyntax
 {
     /// <summary>The most alternatives a syntax has: a value is read as each in turn, for every element. There are but fifteen types to name, a few words with them,
-    /// and no value that more than a few of them read to its end.</summary>
+    /// and no value that more than a few of them read to its end. A syntax of more is valid all the same: no stylesheet known has one, and what is said of the rule names the
+    /// number.</summary>
     private const int MostComponents = 64;
 
     private static readonly Dictionary<string, GrammarNode> Types = new(StringComparer.Ordinal)

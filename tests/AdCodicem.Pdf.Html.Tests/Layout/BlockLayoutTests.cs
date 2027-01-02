@@ -30,6 +30,16 @@ public class BlockLayoutTests
     public void A_height_that_is_not_that_of_the_content_keeps_the_last_margin_in(string style, string expected) =>
         LayoutBench.Say($"<div id=a style='{style}'><p id=b style='margin: 40px 0 70px'>x</p></div><p id=c>y</p>").Should().Be(expected);
 
+    /// <summary>A place is a count of 64ths of a pixel, cut and not rounded: three thirds of a width, worked out or not, fit in it.</summary>
+    [Theory]
+    [InlineData("10.03px", "10.02")]
+    [InlineData("calc(10.03px)", "10.02")]
+    [InlineData("calc(100px / 3)", "33.33")]
+    [InlineData("calc(100% / 3)", "266.66")]
+    [InlineData("33.33333333%", "266.66")]
+    public void What_is_worked_out_has_the_place_of_what_is_written(string width, string expected) =>
+        LayoutBench.Say($"<div id=a style='width: {width}'></div>").Should().Be($"a 0 0 {expected} 0");
+
     [Theory]
     [InlineData("width: 50%", 400, 20)]
     [InlineData("width: 50%; padding: 10px; border: 1px solid", 422, 42)]

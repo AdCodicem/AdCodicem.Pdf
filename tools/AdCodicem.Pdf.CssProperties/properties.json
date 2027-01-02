@@ -42,7 +42,7 @@
     "blend-mode": "normal | multiply | screen | overlay | darken | lighten | color-dodge | color-burn | hard-light | soft-light | difference | exclusion | hue | saturation | color | luminosity",
     "transform-function": "matrix( <number> , <number> , <number> , <number> , <number> , <number> ) | translate( <length-percentage> [ , <length-percentage> ]? ) | translateX( <length-percentage> ) | translateY( <length-percentage> ) | scale( <number-percentage> [ , <number-percentage> ]? ) | scaleX( <number-percentage> ) | scaleY( <number-percentage> ) | rotate( [ <angle> | <zero> ] ) | skew( [ <angle> | <zero> ] [ , [ <angle> | <zero> ] ]? ) | skewX( [ <angle> | <zero> ] ) | skewY( [ <angle> | <zero> ] )",
     "number-percentage": "<number> | <percentage>",
-    "basic-shape": "inset( <length-percentage>{1,4} [ round <'border-radius'> ]? ) | circle( <shape-radius>? [ at <position> ]? ) | ellipse( [ <shape-radius>{2} ]? [ at <position> ]? ) | polygon( [ [ nonzero | evenodd ] , ]? [ <length-percentage> <length-percentage> ]# ) | path( [ [ nonzero | evenodd ] , ]? <string> )",
+    "basic-shape": "inset( <length-percentage>{1,4} [ round <'border-radius'> ]? ) | circle( <shape-radius>? [ at <position> ]? ) | ellipse( [ <shape-radius>{2} ]? [ at <position> ]? ) | polygon( [ [ nonzero | evenodd ] , ]? [ <length-percentage> <length-percentage> ]# ) | path( [ [ nonzero | evenodd ] , ]? <path-data> )",
     "shape-radius": "<length-percentage [0,∞]> | closest-side | farthest-side",
     "clip-side": "<length> | auto",
     "baseline-position": "[ first | last ]? && baseline",

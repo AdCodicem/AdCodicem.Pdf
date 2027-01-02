@@ -101,11 +101,6 @@ internal sealed class MathExpression : IEquatable<MathExpression>
         return new MathExpression([.. steps], deepest);
     }
 
-    /// <summary>Brings a length to a multiple of 1/64 of a pixel, the unit of the layout.</summary>
-    /// <param name="pixels">The length, in CSS pixels.</param>
-    /// <returns>The nearest multiple.</returns>
-    internal static double RoundPixels(double pixels) => Math.Floor((pixels * 64) + 0.5) / 64;
-
     /// <summary>Works out an expression that depends on no font nor on the page.</summary>
     /// <param name="whole">What a share is of, in the unit of the result.</param>
     /// <returns>Its result, zero where it is not a number.</returns>
@@ -221,7 +216,7 @@ internal sealed class MathExpression : IEquatable<MathExpression>
             NumericKind.Number => new NumberValue(Finite(result)),
             NumericKind.Integer => new NumberValue(Math.Clamp(Math.Floor(result + 0.5), int.MinValue, int.MaxValue)),
             NumericKind.Percentage => new PercentageValue(Finite(result)),
-            NumericKind.Length or NumericKind.LengthPercentage => LengthValue.Of(RoundPixels(result)),
+            NumericKind.Length or NumericKind.LengthPercentage => LengthValue.Of(result),
             NumericKind.Angle => new AngleValue(Finite(result)),
             NumericKind.Time => new TimeValue(Finite(result)),
             NumericKind.Resolution => new ResolutionValue(Finite(result)),

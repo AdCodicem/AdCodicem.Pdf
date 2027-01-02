@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Style;
 using AdCodicem.Pdf.Tests;
@@ -8,8 +9,8 @@ using FsCheck.Fluent;
 
 namespace AdCodicem.Pdf.Html.Tests.Style;
 
-/// <summary>The math functions of CSS Values 4, section 10. The answers of the tables are Chromium's, but for <c>round()</c> to the layout unit, which is ours.</summary>
-public class MathFunctionTests
+/// <summary>The math functions of CSS Values 4, section 10. The answers of the tables are Chromium's, in the six figures it writes.</summary>
+public partial class MathFunctionTests
 {
     [Theory]
     [InlineData("calc(1px + 2em)", "33px")]
@@ -59,12 +60,12 @@ public class MathFunctionTests
     [InlineData("calc(exp(0) * 1px)", "1px")]
     [InlineData("abs(-5px)", "5px")]
     [InlineData("calc(sign(5px) * 1px)", "1px")]
-    [InlineData("calc(pi * 1px)", "3.140625px")]
-    [InlineData("calc(PI * 1px)", "3.140625px")]
+    [InlineData("calc(pi * 1px)", "3.14159px")]
+    [InlineData("calc(PI * 1px)", "3.14159px")]
     [InlineData("calc(50% + 50%)", "100%")]
     [InlineData("calc(100% - 10px)", "calc(100% + -10px)")]
     [InlineData("min(10px, 5%)", "min(10px, 5%)")]
-    public void A_length_is_worked_out(string value, string expected) => StyleBench.Compute($"width: {value}", "width").Should().Be(expected);
+    public void A_length_is_worked_out(string value, string expected) => Compute($"width: {value}", "width").Should().Be(expected);
 
     [Theory]
     [InlineData("round(to-zero, -19px, 10px)", "-10px")]
@@ -76,6 +77,16 @@ public class MathFunctionTests
     [InlineData("calc(sign(-5px) * 1px)", "-1px")]
     [InlineData("calc(1px + -2px)", "-1px")]
     public void A_margin_may_be_negative(string value, string expected) => StyleBench.Compute($"margin-left: {value}", "margin-left").Should().Be(expected);
+
+    /// <summary>What a calculation gives is not brought to the unit of the layout: it is what the same length written plainly is.</summary>
+    [Theory]
+    [InlineData("letter-spacing", "0.02px")]
+    [InlineData("stroke-width", "0.001px")]
+    [InlineData("width", "10.01px")]
+    [InlineData("font-size", "10.01px")]
+    [InlineData("margin-left", "-0.3px")]
+    public void A_calculation_of_a_length_is_that_length(string property, string length) => StyleBench.Compute($"{property}: calc({length})", property).Should().Be(length);
+
 
     [Theory]
     [InlineData("calc()")]
@@ -149,10 +160,10 @@ public class MathFunctionTests
     [InlineData("font-stretch: calc(-50% * sign(1em))", "font-width", "0")]
     [InlineData("line-height: calc(1 + 0.5)", "line-height", "1.5")]
     [InlineData("line-height: calc(50% + 1px)", "line-height", "9px")]
-    [InlineData("font-size: calc(1em + 10%)", "font-size", "17.59375px")]
-    [InlineData("width: calc(1px / 3)", "width", "0.328125px")]
+    [InlineData("font-size: calc(1em + 10%)", "font-size", "17.6px")]
+    [InlineData("width: calc(1px / 3)", "width", "0.333333px")]
     public void A_result_is_brought_in_the_range_of_its_property(string declaration, string property, string expected) =>
-        StyleBench.Compute(declaration, property).Should().Be(expected);
+        Compute(declaration, property).Should().Be(expected);
 
     [Theory]
     [InlineData("1in", "96px")]
@@ -396,7 +407,7 @@ public class MathFunctionTests
     [InlineData("calc(1px * cos(180deg * sign(1em)))", "0px")]
     [InlineData("calc(1px * tan(45deg * sign(1em)))", "1px")]
     public void A_function_of_what_depends_on_the_font_is_worked_out_with_it(string value, string expected) =>
-        StyleBench.Compute($"width: {value}", "width").Should().Be(expected);
+        Compute($"width: {value}", "width").Should().Be(expected);
 
     [Theory]
     [InlineData("calc(1px + 1s + 1px)")]
@@ -441,4 +452,10 @@ public class MathFunctionTests
         expression.Equals((object)MathExpression.Of(MathNode.Of(3, unit))).Should().BeFalse();
         expression.Equals((object)expected).Should().BeFalse();
     }
+
+    private static string Compute(string declarations, string property) =>
+        Figures.Replace(StyleBench.Compute(declarations, property), number => double.Parse(number.Value, CultureInfo.InvariantCulture).ToString("G6", CultureInfo.InvariantCulture));
+
+    [GeneratedRegex(@"\d+\.\d+")]
+    private static partial Regex Figures { get; }
 }

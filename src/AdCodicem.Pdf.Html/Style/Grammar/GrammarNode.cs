@@ -87,6 +87,7 @@ internal sealed class TypeNode(ValueType type, double min, double max, string[] 
         ValueType.Zero => reader.ReadZeroAngle(),
         ValueType.String => reader.ReadString(),
         ValueType.OpentypeTag => reader.ReadTag(),
+        ValueType.PathData => reader.ReadPathData(),
         ValueType.Url => reader.ReadUrl(),
         ValueType.Color => reader.ReadColor(),
         ValueType.CustomIdent => reader.ReadIdent(excluded),

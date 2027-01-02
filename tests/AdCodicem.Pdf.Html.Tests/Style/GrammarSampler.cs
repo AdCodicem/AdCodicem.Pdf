@@ -245,6 +245,7 @@ internal sealed class GrammarSampler(Random random, bool hasFontUnits = true)
             "flex" => Number("fr"),
             "zero" => "0",
             "string" => Pick("\"a b\"", "'\\\"'", "\"\""),
+            "path-data" => Pick("\"M0 0L1 1Z\"", "'m.5-1 2,3'"),
             "opentype-tag" => Pick("\"liga\"", "'ss 1'"),
             "url" => Pick("url(a.png)", "url(\"b c.png\")"),
             "color" => Pick("red", "#123", "#12345678", "rgb(1, 2, 3)", "rgb(1 2 3 / 40%)", "hsl(120deg, 50%, 50%)", "transparent", "currentcolor", "RebeccaPurple"),

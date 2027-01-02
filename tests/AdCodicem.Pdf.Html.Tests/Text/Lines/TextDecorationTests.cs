@@ -20,7 +20,7 @@ public sealed class TextDecorationTests
     [InlineData("text-decoration: underline 0", "Underline Solid rgb(0, 0, 0) 1 0")]
     [InlineData("text-decoration: underline 25%", "Underline Solid rgb(0, 0, 0) 2 4")]
     [InlineData("text-decoration: underline 1%", "Underline Solid rgb(0, 0, 0) 1 1")]
-    [InlineData("text-decoration: underline calc(10% + 1px)", "Underline Solid rgb(0, 0, 0) 2 2.59")]
+    [InlineData("text-decoration: underline calc(10% + 1px)", "Underline Solid rgb(0, 0, 0) 2 2.6")]
     [InlineData("text-decoration: underline from-font", "Underline Solid rgb(0, 0, 0) 1 0.78")]
     [InlineData("text-decoration: underline; text-underline-offset: 5px", "Underline Solid rgb(0, 0, 0) 5 1.6")]
     [InlineData("text-decoration: underline; text-underline-offset: 50%", "Underline Solid rgb(0, 0, 0) 8 1.6")]

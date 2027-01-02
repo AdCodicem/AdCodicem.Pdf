@@ -1,0 +1,67 @@
+using AdCodicem.Pdf.Html.Style;
+
+namespace AdCodicem.Pdf.Html.Tests.Style;
+
+public class PathDataTests
+{
+    [Theory]
+    [InlineData("M0 0")]
+    [InlineData(" \t\r\nm 0 , 0 \n")]
+    [InlineData("M0 0 1 1,2 2")]
+    [InlineData("M1-1")]
+    [InlineData("M1.5.5")]
+    [InlineData("M1. .1")]
+    [InlineData("M+1e+2-1E-2 1e3,1")]
+    [InlineData("M0 0zZ m1 1")]
+    [InlineData("M0 0zL1 1")]
+    [InlineData("M0 0H1 2V-3h1v1")]
+    [InlineData("M0 0L1 1l2,2T3 3t4 4")]
+    [InlineData("M0 0C1 1 2 2 3 3c1 1 2 2 3 3 4 4 5 5 6 6")]
+    [InlineData("M0 0S1 1 2 2s1,1,2,2Q1 1 2 2q1-1-2-2")]
+    [InlineData("M0 0A1 1 -5 0 1 2 2a1,1,0,0,1,2,2 1 1 0 012 2")]
+    public void The_data_of_a_path_is_taken(string text) => PathData.IsValid(text).Should().BeTrue();
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("foo")]
+    [InlineData("M")]
+    [InlineData("M0")]
+    [InlineData("L1 1")]
+    [InlineData("z")]
+    [InlineData("M,0 0")]
+    [InlineData("M0 0,")]
+    [InlineData("M0 0,L1 1")]
+    [InlineData("M0,,0")]
+    [InlineData("M0 0 1")]
+    [InlineData("M0 0z1")]
+    [InlineData("M0 0z,M1 1")]
+    [InlineData("M0 0L1")]
+    [InlineData("M0 0H")]
+    [InlineData("M0 0Q1 1 2")]
+    [InlineData("M0 0S1 1 2")]
+    [InlineData("M0 0C1 1 2 2 3 3 4 4")]
+    [InlineData("M0 0A1 1 0 2 1 2 2")]
+    [InlineData("M0 0A1 1 0 0 2 2 2")]
+    [InlineData("M0 0A-1 1 0 0 1 2 2")]
+    [InlineData("M0 0A1 -1 0 0 1 2 2")]
+    [InlineData("M0 0A1 1 0 +0 1 2 2")]
+    [InlineData("M0 0A1 1 0 0")]
+    [InlineData("M--1 0")]
+    [InlineData("M. 0")]
+    [InlineData("M- 0")]
+    [InlineData("M1e 0")]
+    [InlineData("M1e+ 0")]
+    [InlineData("M0 0x")]
+    [InlineData("M0 0 L1 1 2")]
+    [InlineData("M0\f0")]
+    [InlineData("M0\u00A00")]
+    [InlineData("M\u0660 0")]
+    public void What_is_no_data_of_a_path_is_not(string text) => PathData.IsValid(text).Should().BeFalse();
+
+    [Theory]
+    [InlineData("clip-path: path(\"foo\")", 0)]
+    [InlineData("clip-path: path(evenodd, \"\")", 0)]
+    [InlineData("clip-path: path(evenodd, \"M0 0L1 1Z\")", 1)]
+    public void A_path_that_is_none_leaves_what_is_declared_before_it(string declaration, int expected) => new StyleBench().Read(declaration).Should().HaveCount(expected);
+}

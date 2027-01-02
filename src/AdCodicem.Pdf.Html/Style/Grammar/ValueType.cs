@@ -39,6 +39,9 @@ internal enum ValueType
     /// <summary><c>&lt;opentype-tag&gt;</c>: a string of four visible characters of ASCII, or spaces.</summary>
     OpentypeTag,
 
+    /// <summary><c>&lt;path-data&gt;</c>: a string that is the data of a path of SVG (<see cref="PathData"/>).</summary>
+    PathData,
+
     /// <summary><c>&lt;url&gt;</c>.</summary>
     Url,
 

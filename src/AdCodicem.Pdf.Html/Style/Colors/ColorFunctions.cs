@@ -114,11 +114,12 @@ internal static class ColorFunctions
             alpha = Math.Clamp(alpha, 0, 1);
         }
 
-        // What a unit of a font went into is no color: a color is settled before the fonts are.
+        // What a unit of a font went into is no color: a color is settled before the fonts are. Browsers keep to 100 % a saturation written with commas, as CSS
+        // Color 3 did.
         if (isHsl)
         {
             return TryMeasure(first, 360, out var hue) && TryMeasure(second, 100, out var saturation) && TryMeasure(third, 100, out var lightness)
-                ? FromHsl(hue, Math.Clamp(saturation, 0, 100) / 100, Math.Clamp(lightness, 0, 100) / 100, alpha)
+                ? FromHsl(hue, Math.Clamp(saturation, 0, hasCommas ? 100 : double.MaxValue) / 100, Math.Clamp(lightness, 0, 100) / 100, alpha)
                 : null;
         }
 

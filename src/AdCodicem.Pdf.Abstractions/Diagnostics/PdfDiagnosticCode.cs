@@ -1420,7 +1420,7 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A stylesheet has an at-rule this version does not apply, such as <c>@container</c> or <c>@scope</c>, or an <c>@property</c> that lacks a descriptor or has one
-    /// that is not valid: it is left out, with the rules it has. So is an <c>@counter-style</c> that does not say what it writes numbers with. Warning, at the line
+    /// that is not valid, or whose syntax has more than 64 alternatives: it is left out, with the rules it has. So is an <c>@counter-style</c> that does not say what it writes numbers with. Warning, at the line
     /// and the column it starts at.
     /// </summary>
     [KnownValue]

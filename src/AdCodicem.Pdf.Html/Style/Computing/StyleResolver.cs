@@ -613,8 +613,10 @@ internal sealed class StyleResolver
             LegacyOf(from) ?? (StyleValue)Keywords.ValueOf(Keyword.Normal),
         PropertyId.BorderTopWidth or PropertyId.BorderRightWidth or PropertyId.BorderBottomWidth or PropertyId.BorderLeftWidth or PropertyId.OutlineWidth
             or PropertyId.ColumnRuleWidth => LineWidthOf(value),
-        PropertyId.Opacity or PropertyId.FillOpacity or PropertyId.StrokeOpacity or PropertyId.StopOpacity => ValueForms.Of(property, value.Compute(_lengths)),
-        _ => value.Compute(_lengths),
+        _ when value.IsComputed => value,
+
+        // What a calculation comes to may be written in several forms too.
+        _ => ValueForms.Of(property, value.Compute(_lengths)),
     };
 
     /// <summary>Gives the alignment <c>justify-items</c> hands down, where it is one that does (CSS Box Alignment 3, section 7.1).</summary>

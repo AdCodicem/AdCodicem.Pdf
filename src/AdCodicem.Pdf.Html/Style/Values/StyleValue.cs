@@ -469,8 +469,8 @@ internal sealed record MathValue(MathExpression Expression, NumericKind Kind, do
 
     /// <summary>Gives the length there is once the share is of something, for a computed value.</summary>
     /// <param name="whole">What a share is of, in CSS pixels.</param>
-    /// <returns>The length, in CSS pixels, a multiple of 1/64.</returns>
-    internal double PixelsOf(double whole) => MathExpression.RoundPixels(Math.Clamp(Expression.Evaluate(whole), Math.Max(Min, -MaxPixels), Math.Min(Max, MaxPixels)));
+    /// <returns>The length, in CSS pixels.</returns>
+    internal double PixelsOf(double whole) => Math.Clamp(Expression.Evaluate(whole), Math.Max(Min, -MaxPixels), Math.Min(Max, MaxPixels));
 }
 
 /// <summary>Names between brackets, of the lines of a grid.</summary>

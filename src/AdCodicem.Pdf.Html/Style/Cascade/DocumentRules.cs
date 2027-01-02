@@ -9,7 +9,7 @@ namespace AdCodicem.Pdf.Html.Style;
 /// </summary>
 internal sealed class DocumentRules
 {
-    private const string UnreadableProperty = "An @property was dropped: its name, its syntax, whether it inherits or its initial value is missing or not valid.";
+    private const string UnreadableProperty = "An @property was dropped: its name, its syntax, whether it inherits or its initial value is missing or not valid, or its syntax has more than 64 alternatives.";
 
     private readonly ICssReport _report;
     private readonly StyleRuleTable[] _own;

@@ -308,6 +308,10 @@ internal sealed class ValueReader
     internal bool ReadTag() =>
         Kind == CssTokenKind.String && _tokens.ValueOf(_tokens[_position]) is { Length: 4 } tag && !tag.AsSpan().ContainsAnyExceptInRange(' ', '~') && ReadString();
 
+    /// <summary>Reads the data of a path, a string (CSS Shapes 1, section 3.1).</summary>
+    /// <returns>Whether it is what comes.</returns>
+    internal bool ReadPathData() => Kind == CssTokenKind.String && PathData.IsValid(_tokens.ValueOf(_tokens[_position])) && ReadString();
+
     /// <summary>Reads an address, quoted or not (CSS Values 4, section 4.5).</summary>
     /// <returns>Whether it is what comes.</returns>
     internal bool ReadUrl()
