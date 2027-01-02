@@ -63,6 +63,24 @@ public class HostileFloatTests
         blocks.LaidOut.Should().BeLessThan(20_000 * 10);
     }
 
+    /// <summary>A row that has no room, and one that is not to be cut, is laid out again on the page it goes to, and no more.</summary>
+    [Theory]
+    [InlineData("<div style='margin: 8px'>", "<div style='float: left; width: 42px; height: 30px'>x</div>")]
+    [InlineData("<div>", "<div style='float: left; width: 42px; height: 30px; break-inside: avoid'>x</div>")]
+    [InlineData("<div>", "<div style='float: left; width: 42px; height: 90px'>x</div>")]
+    [InlineData("<div>y", "<i style='float: left; width: 42px; height: 30px'>x</i>")]
+    [InlineData("<div style='position: relative'>", "<div style='position: absolute; bottom: 0'>x</div><div style='height: 50px'></div>")]
+    [InlineData("<div style='position: relative; left: 1px'>", "<div style='position: relative'><div style='float: left; width: 9px; height: 150px'>x<b style='position: absolute'>y</b></div></div>")]
+    public void Many_over_pages_are_each_laid_out_a_few_times(string open, string one)
+    {
+        const int Count = 4_000;
+        var bench = new PageBench();
+
+        bench.PagesOf(open + string.Concat(Enumerable.Repeat(one, Count)) + "</div>").Should().HaveCountGreaterThan(50);
+
+        bench.Lines.LaidOut.Should().BeInRange(Count, Count * 5);
+    }
+
     [Fact]
     public void What_is_thousands_of_pages_down_is_on_its_page_alone()
     {
