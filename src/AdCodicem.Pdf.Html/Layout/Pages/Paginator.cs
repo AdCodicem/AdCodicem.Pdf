@@ -54,7 +54,6 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
             {
                 more = 1;
                 await write(page).ConfigureAwait(false);
-                page = null;
             }
             else if (!sections.IsShort)
             {

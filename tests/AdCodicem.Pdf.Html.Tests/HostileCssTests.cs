@@ -150,6 +150,19 @@ public class HostileCssTests
         cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(8));
     }
 
+    /// <summary>Sections that take no room are all on one page, which is laid out again as they are read: twice as many each time.</summary>
+    [Fact]
+    public async Task Many_sections_on_one_page_are_laid_out_a_few_times()
+    {
+        using var cost = RenderCost.Start();
+
+        var result = await new PdfRenderer().RenderAsync(HtmlSource.FromSections("<!DOCTYPE html><p>a", Enumerable.Repeat("<div></div>", 10_000)), Stream.Null, cancellationToken: TestContext.Current.CancellationToken);
+
+        result.PageCount.Should().Be(1);
+        TestContext.Current.SendDiagnosticMessage($"many sections: {cost.Time.TotalMilliseconds:F0} ms");
+        cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(8));
+    }
+
     /// <summary>Fifteen rules for each of a million elements, in proportion: a fiftieth of both the elements and the steps there are by default.</summary>
     [Theory]
     [InlineData("<p class=a>")]

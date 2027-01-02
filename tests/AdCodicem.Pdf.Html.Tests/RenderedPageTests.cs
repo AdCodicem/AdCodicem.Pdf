@@ -165,6 +165,30 @@ public partial class RenderedPageTests
         rendered.AllLines().Should().HaveCountGreaterThan(31).And.Equal((await Rendered.Of(head + string.Concat(sections))).AllLines());
     }
 
+    [Theory]
+    [InlineData("text-decoration: underline 0px red")]
+    [InlineData("text-decoration: underline 4px red; font-size: 0")]
+    public async Task A_line_that_has_no_thickness_or_no_length_is_not_drawn(string style) =>
+        (await Rendered.Of($"{NoMargins}<p style='{style}'>Text")).Content().Should().NotContain("1 0 0 RG");
+
+    /// <summary>The width is found before the second section is read, and is not that of the first alone.</summary>
+    [Fact]
+    public async Task A_body_that_fits_its_content_fits_that_of_every_section()
+    {
+        var (head, sections) = ($"{NoMargins}<style>body {{ width: fit-content; border: 4px solid blue }}</style>", new[] { "<p>a</p>", "<p>longer</p>", "<p>longer than all before</p>" });
+
+        (await Rendered.Of(HtmlSource.FromSections(head, sections))).Content().Should().Be((await Rendered.Of(head + string.Concat(sections))).Content());
+    }
+
+    /// <summary>The head shows nothing, and the page its rules give where nothing is known of the sections is none of the document.</summary>
+    [Fact]
+    public async Task What_is_wrong_with_a_page_that_is_not_made_is_not_reported()
+    {
+        var head = "<!DOCTYPE html><style>@page { size: 100px; margin: 90px } @page wide { size: 400px; margin: 0 } p { page: wide }</style>";
+
+        (await Rendered.Of(HtmlSource.FromSections(head, ["<p>a</p>"]))).Result.Report.IsEmpty.Should().BeTrue();
+    }
+
     [Fact]
     public async Task Only_the_first_line_of_the_body_is_indented()
     {
