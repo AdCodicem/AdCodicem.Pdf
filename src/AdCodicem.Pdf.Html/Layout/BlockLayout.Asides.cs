@@ -426,8 +426,13 @@ internal sealed partial class BlockLayout
         next.Margins = room is { IsNarrowed: true, Width: var width } && width >= sizing.Edges.Across ? Beside(sizing.Margins, room, frame.ContentLeft, around.Width) : null;
     }
 
-    private static BoxEdges Beside(in BoxEdges margins, in FloatRoom room, LayoutUnit left, LayoutUnit width) =>
-        margins with { Left = LayoutUnit.Longer(margins.Left, room.Left - left), Right = LayoutUnit.Longer(margins.Right, left + width - room.Left - room.Width) };
+    private static BoxEdges Beside(in BoxEdges margins, in FloatRoom room, LayoutUnit left, LayoutUnit width)
+    {
+        var (start, end) = (room.Left - left, left + width - room.Left - room.Width);
+
+        // A side where no float is keeps its margin, be it less than nothing.
+        return margins with { Left = start > LayoutUnit.Zero ? LayoutUnit.Longer(margins.Left, start) : margins.Left, Right = end > LayoutUnit.Zero ? LayoutUnit.Longer(margins.Right, end) : margins.Right };
+    }
 
     /// <summary>Lays out an absolutely positioned box, and gives it its place.</summary>
     /// <param name="absolute">The box, from the left and the top of some point.</param>

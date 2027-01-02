@@ -71,6 +71,11 @@ internal sealed class LayoutBench : IBoxStyles
         if (Build(root) is { } box)
         {
             Gather(LayOut(box), 0, 0, places);
+
+            foreach (var one in Fixed)
+            {
+                Gather(new BlockLayout(new PlainLines(), CancellationToken.None).LayOutFixed(one, Page), 0, 0, places);
+            }
         }
 
         var order = root.Owner!.All.Index().ToDictionary(element => element.Item, element => element.Index);
@@ -131,7 +136,7 @@ internal sealed class LayoutBench : IBoxStyles
         _counters = new CounterStyles(CounterStyles.Read(all, known: 0, Findings, TestContext.Current.CancellationToken));
     }
 
-    public ComputedStyle StyleOf(IElement element, ComputedStyle? parent) => _styles.Resolve($"{UsualOf(element)}; {_sheets.GetValueOrDefault((element, CssPseudoElement.None))}; {element.GetAttribute("style")}", parent);
+    public ComputedStyle StyleOf(IElement element, ComputedStyle? parent) => _styles.Resolve($"{UsualOf(element)}; {DirectionOf(element)}; {_sheets.GetValueOrDefault((element, CssPseudoElement.None))}; {element.GetAttribute("style")}", parent);
 
     public ComputedStyle? StyleOf(IElement element, CssPseudoElement part, ComputedStyle own)
     {
@@ -177,6 +182,8 @@ internal sealed class LayoutBench : IBoxStyles
         "head" or "script" or "style" => "display: none",
         _ => "",
     };
+
+    private static string DirectionOf(IElement element) => element.GetAttribute("dir") is ("rtl" or "ltr") and var direction ? $"direction: {direction}" : "";
 
     private static int DepthOf(IElement list) => list.Ancestors<IElement>().Count(one => one.LocalName is "ul" or "ol");
 

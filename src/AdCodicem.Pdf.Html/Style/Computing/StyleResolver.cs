@@ -52,6 +52,7 @@ internal sealed class StyleResolver
 
     private readonly StyleValue[] _values = new StyleValue[PropertyTable.LonghandCount];
     private bool _isRightToLeft;
+    private bool _wouldBeInLine;
     private FontSizeOrigin _sizeOrigin = KeywordOrigin.Medium;
 
     /// <summary>Makes a resolver.</summary>
@@ -109,7 +110,7 @@ internal sealed class StyleResolver
             groups[index] = ResolveGroup((StyleGroupId)index, declarations, from, properties, isRoot: parent is null);
         }
 
-        return new ComputedStyle(groups, properties, _sizeOrigin, parent);
+        return new ComputedStyle(groups, properties, _sizeOrigin, parent) { WouldBeInLine = _wouldBeInLine };
     }
 
     private ComputedStyle CreateInitial()
@@ -240,6 +241,7 @@ internal sealed class StyleResolver
 
         // What logical properties stand for depends on the element's own direction.
         _isRightToLeft = Specify(PropertyId.Direction, declarations, from, properties, out _) is KeywordValue { Keyword: Keyword.Rtl };
+        _wouldBeInLine = false;
         var all = -1;
 
         for (var index = declarations.Length - 1; index >= 0; index--)
@@ -681,7 +683,9 @@ internal sealed class StyleResolver
 
         if (isBlock || _values[(int)PropertyId.Float] is not KeywordValue { Keyword: Keyword.None or Keyword.Footnote })
         {
-            _values[(int)PropertyId.Display] = Keywords.ValueOf(BlockOf(((KeywordValue)_values[(int)PropertyId.Display]).Keyword));
+            var display = ((KeywordValue)_values[(int)PropertyId.Display]).Keyword;
+            _wouldBeInLine = BlockOf(display) != display;
+            _values[(int)PropertyId.Display] = Keywords.ValueOf(BlockOf(display));
         }
 
         var (x, y) = (((KeywordValue)_values[(int)PropertyId.OverflowX]).Keyword, ((KeywordValue)_values[(int)PropertyId.OverflowY]).Keyword);

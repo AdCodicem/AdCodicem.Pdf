@@ -91,14 +91,9 @@ internal sealed class FloatSpace
         _left.StartAt(_top);
         _right.StartAt(_top);
 
-        if (isRight)
-        {
-            _right.Add(top + height, LayoutUnit.Zero - left);
-        }
-        else
-        {
-            _left.Add(top + height, left + width);
-        }
+        // One that takes no room across leaves it all to what is beside, as browsers have it: it is only there for what is to be under it.
+        var edge = width <= LayoutUnit.Zero ? LayoutUnit.Min : isRight ? LayoutUnit.Zero - left : left + width;
+        (isRight ? _right : _left).Add(top + height, edge);
     }
 
     /// <summary>Gives where the floats that something is to be under end.</summary>

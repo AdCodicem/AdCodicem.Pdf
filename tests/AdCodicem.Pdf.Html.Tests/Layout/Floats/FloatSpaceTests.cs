@@ -82,7 +82,7 @@ public class FloatSpaceTests
 
     private static (int Left, int Right, bool IsNarrowed) RoomIn(List<(int Left, int Top, int Right, int Bottom, bool IsRight)> floats, int top, int bottom)
     {
-        var there = floats.Where(one => one.Bottom > top && (one.Top < bottom || one.Top <= top) && one.Bottom > one.Top).ToList();
+        var there = floats.Where(one => one.Bottom > top && (one.Top < bottom || one.Top <= top) && one.Bottom > one.Top && one.Right > one.Left).ToList();
         var left = there.Where(one => !one.IsRight).Select(one => one.Right).Append(0).Max();
         var right = there.Where(one => one.IsRight).Select(one => one.Left).Append(Width).Min();
 
