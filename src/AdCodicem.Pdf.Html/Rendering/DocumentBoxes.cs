@@ -157,8 +157,6 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
 
         for (var index = 0; index < tree.Count; index++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             while (around.TryPeek(out var last) && tree[last].End <= index)
             {
                 around.Pop();

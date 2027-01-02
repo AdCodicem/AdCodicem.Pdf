@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Html.Tests.Resources;
@@ -82,10 +83,9 @@ public class HeldMemoryTests
     [Fact]
     public async Task The_stylesheets_of_a_document_are_let_go_before_its_pages_are_written()
     {
-        // Before the text is made, which would count as held until then.
         var before = GC.GetTotalMemory(forceFullCollection: true);
         using var folder = new TemplateFolder();
-        folder.Write("templates/site.css", $"/*{new string('x', 7_000_000)}*/ p {{ top: 0 }}");
+        WriteSheet();
         var renderer = new PdfRenderer(options => options.LoadResources(resources => resources.AllowFolder(folder.Allowed)));
         long held = 0;
         var progress = new Watch(report => held = held == 0 && report.Stage == PdfProgressStage.Writing ? GC.GetTotalMemory(forceFullCollection: true) : held);
@@ -94,6 +94,10 @@ public class HeldMemoryTests
 
         held.Should().BePositive();
         (held - before).Should().BeLessThan(14_000_000);
+
+        // On its own: the text would be held by the frame of the test, where the render goes all the way without a wait.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        void WriteSheet() => folder.Write("templates/site.css", $"/*{new string('x', 7_000_000)}*/ p {{ top: 0 }}");
     }
 
     private sealed class Watch(Action<PdfProgress> report) : IProgress<PdfProgress>
