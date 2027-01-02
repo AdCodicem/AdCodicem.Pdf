@@ -423,7 +423,7 @@ The milestone is closed, so nothing here blocks: these widen what the reader is 
 
 | Need | Why | Nearest in the corpus today | Source | Priority |
 |---|---|---|---|---|
-| A paged-media edition of the report (running header with the section title, 'page X sur Y', table of contents with target-counter() and dotted leader(), a named landscape annex, page groups, a break-before: right chapter) with WeasyPrint's rendering | Chromium implements no GCPM, so the three reference sources exercise none of M12.2's paged media or M12.6's cross-references; WeasyPrint is the independent paged-media engine a container can run | tests/corpus/sources/report-fr.html and documents/report/chromium-report-fr.pdf (linked TOC without page numbers, no running content) | Generate here | 1 |
+| A paged-media edition of the report (running header with the section title, 'page X sur Y', table of contents with target-counter() and dotted leader(), a named landscape annex, page groups, a break-before: right chapter) with WeasyPrint's rendering | Chromium implements no GCPM, so the three reference sources exercise none of M12.2's paged media or M12.6's cross-references; WeasyPrint is the independent paged-media engine a container can run | Done by M12: documents/report/weasyprint-paged-report-fr.pdf and chromium-paged-report-fr.pdf, from tests/corpus/sources/paged-report-fr.html | Generate here | 1 |
 
 ### M12.2
 

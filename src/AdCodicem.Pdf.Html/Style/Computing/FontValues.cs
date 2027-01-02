@@ -60,7 +60,7 @@ internal static class FontValues
     };
 
     /// <summary>Gives a weight.</summary>
-    /// <param name="value">The value of <c>font-weight</c>.</param>
+    /// <param name="value">The value of <c>font-weight</c>, whose units are resolved.</param>
     /// <param name="from">The parent's style; null where there is none.</param>
     /// <returns>The weight, a number.</returns>
     internal static StyleValue WeightOf(StyleValue value, ComputedStyle? from)
@@ -82,7 +82,7 @@ internal static class FontValues
     }
 
     /// <summary>Gives a width.</summary>
-    /// <param name="value">The value of <c>font-width</c>.</param>
+    /// <param name="value">The value of <c>font-width</c>, whose units are resolved.</param>
     /// <returns>The width, a number of hundredths of the normal one.</returns>
     internal static StyleValue WidthOf(StyleValue value) => value switch
     {

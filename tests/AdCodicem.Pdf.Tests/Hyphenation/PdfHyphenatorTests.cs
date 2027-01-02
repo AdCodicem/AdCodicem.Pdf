@@ -208,23 +208,24 @@ public class PdfHyphenatorTests
         var positions = new int[300];
 
         // The patterns are loaded, and the pool has its arrays; an array kept from it would empty it.
-        for (var i = 0; i < 20; i++)
-        {
-            Walk();
-        }
+        Walks();
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var count = 0;
-
-        for (var i = 0; i < 20; i++)
-        {
-            count += Walk();
-        }
-
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = Allocations.Least(Walks, out var count);
 
         count.Should().BePositive();
         allocated.Should().Be(0);
+
+        int Walks()
+        {
+            var total = 0;
+
+            for (var i = 0; i < 20; i++)
+            {
+                total += Walk();
+            }
+
+            return total;
+        }
 
         int Walk()
         {

@@ -24,6 +24,7 @@ internal sealed class LayoutBench : IBoxStyles
     private readonly RenderFindings _limits = new(100);
     private readonly LimitGuard _guard;
     private CounterStyles _counters = new([]);
+    private IElement? _root;
 
     internal LayoutBench(PdfRenderOptions? options = null) => _guard = new LimitGuard(options ?? PdfRenderOptions.Default, _limits);
 
@@ -41,6 +42,7 @@ internal sealed class LayoutBench : IBoxStyles
 
     internal Box? Build(IElement root)
     {
+        _root = root;
         ReadSheets(root.Owner!);
 
         var builder = new BoxBuilder(this, new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1)), Cancellation);
@@ -52,6 +54,12 @@ internal sealed class LayoutBench : IBoxStyles
 
     /// <summary>Gets the boxes that stay at one place of each page, of the last document.</summary>
     internal IReadOnlyList<Box> Fixed { get; private set; } = [];
+
+    /// <summary>Gives what finds the content of the margins of the last document.</summary>
+    internal PageMarginContents MarginContents() => new(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1), new BoxSource(_root!, LanguageOf(_root!)));
+
+    /// <summary>Gives a style of no element, as that of a page or of a box of its margins.</summary>
+    internal ComputedStyle StyleOf(string declarations, ComputedStyle? parent = null) => _styles.Resolve(declarations, parent);
 
     /// <summary>Gives the box of a body, in that of its document.</summary>
     internal BlockBox BodyOf(string body) => (BlockBox)((BlockChildren)((BlockBox)Build(Parse(Start + body))!).Content.Value!).Single();
@@ -128,7 +136,7 @@ internal sealed class LayoutBench : IBoxStyles
         }
 
         all.Layers.Rank();
-        _counters = new CounterStyles(CounterStyles.Read(all, Findings));
+        _counters = new CounterStyles(CounterStyles.Read(all, known: 0, Findings, TestContext.Current.CancellationToken));
     }
 
     public ComputedStyle StyleOf(IElement element, ComputedStyle? parent) => _styles.Resolve($"{UsualOf(element)}; {_sheets.GetValueOrDefault((element, CssPseudoElement.None))}; {element.GetAttribute("style")}", parent);

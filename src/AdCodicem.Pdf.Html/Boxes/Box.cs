@@ -8,6 +8,9 @@ namespace AdCodicem.Pdf.Html.Boxes;
 /// <param name="source">What it is of.</param>
 internal closed class Box(ComputedStyle style, BoxSource source)
 {
+    private List<PageAssignment>? _starts;
+    private List<PageAssignment>? _ends;
+
     /// <summary>Gets its style.</summary>
     internal ComputedStyle Style { get; } = style;
 
@@ -19,6 +22,26 @@ internal closed class Box(ComputedStyle style, BoxSource source)
     /// content asks for those of all that is in it, and is asked again by the one around: with what it is asked for each time, the cost would double at each level.
     /// </summary>
     internal MeasuredContent? Sizes { get; set; }
+
+    /// <summary>Gets what the margins of the pages are given where it starts: by its element, by what comes first in it and is out of the flow, and by what has no box of its own and starts with it.</summary>
+    internal IReadOnlyList<PageAssignment> Starts => _starts ?? [];
+
+    /// <summary>Gets what the margins of the pages are given where it ends, by what comes after it and is out of the flow.</summary>
+    internal IReadOnlyList<PageAssignment> Ends => _ends ?? [];
+
+    /// <summary>Gives something to the margins of the pages where it starts, before what it gives there already.</summary>
+    /// <param name="assignments">What is given.</param>
+    internal void AssignBefore(IReadOnlyList<PageAssignment> assignments)
+    {
+        if (assignments.Count > 0)
+        {
+            (_starts ??= []).InsertRange(0, assignments);
+        }
+    }
+
+    /// <summary>Gives something to the margins of the pages where it ends.</summary>
+    /// <param name="assignment">What is given.</param>
+    internal void AssignAfter(PageAssignment assignment) => (_ends ??= []).Add(assignment);
 }
 
 /// <summary>The widths of a content, and the height they were found for.</summary>

@@ -83,6 +83,9 @@ old file behind, to delete by hand; its entry goes once the file is gone.
 **Rebuilding the acceptance text of M08 only** — `python3 tests/corpus/build/build_corpus.py --typography` — needs Chromium,
 LibreOffice, qpdf, Pango and the packages of both requirements files, and replaces its three entries.
 
+**Rebuilding the paged report of M12 only** — `python3 tests/corpus/build/build_corpus.py --paged-media` — needs Chromium, qpdf, Pango and
+the packages of `requirements.txt` and `requirements-weasyprint.txt`, and replaces its two entries.
+
 **Rebuilding the letterhead of M09 only** — `python3 tests/corpus/build/build_corpus.py --letterhead` — needs Chromium, qpdf and
 the packages of `requirements.txt`, and replaces its entry.
 

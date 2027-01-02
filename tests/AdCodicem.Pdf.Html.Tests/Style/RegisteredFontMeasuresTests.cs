@@ -50,6 +50,7 @@ public class RegisteredFontMeasuresTests
     [InlineData("font-style: oblique 10deg", "Italic")]
     [InlineData("font-style: oblique 0deg", "Regular")]
     [InlineData("font-weight: 700; font-style: italic; font-width: 0%", "Bold Italic")]
+    [InlineData("font-weight: clamp(400, calc(100vw / 1px), 900); font-width: calc(infinity * 1% * sign(1em))", "Bold")]
     public void A_face_is_asked_for_as_the_style_says(string declarations, string expected)
     {
         var font = RegisteredFontMeasures.ToTextFont(new StyleBench().Resolve($"font-family: serif; {declarations}").Font);
@@ -106,6 +107,16 @@ public class RegisteredFontMeasuresTests
 
         (ratios != FontRatios.Assumed).Should().Be(isMeasured);
         measures.RatiosOf(font, new CssSteps(1_000, SilentCssReport.Instance)).Should().NotBe(FontRatios.Assumed, "what was assumed is not kept");
+    }
+
+    /// <summary>The families past those asked for cost nothing: 64 and the font itself take 2,080 steps, and twice 1,050 are enough for them.</summary>
+    [Fact]
+    public void Families_that_are_not_asked_for_take_no_steps()
+    {
+        var measures = new RegisteredFontMeasures(Fonts);
+        var font = new StyleBench().Resolve($"font-family: serif{string.Concat(Enumerable.Range(0, 500).Select(index => $", a{index}"))}").Font;
+
+        measures.RatiosOf(font, new CssSteps(1_050, SilentCssReport.Instance)).Should().NotBe(FontRatios.Assumed);
     }
 
     [Fact]

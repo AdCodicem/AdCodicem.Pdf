@@ -49,6 +49,23 @@ public class RenderedStyleTests
         Sizes(rendered).Should().Equal(60, 15, 30);
     }
 
+    /// <summary>The rules of pages are read with the others, and once for all the sections: what is not known in them is said where it is.</summary>
+    [Fact]
+    public async Task What_a_page_rule_has_that_is_not_known_is_reported_once()
+    {
+        const string Head = $"{Doctype}<style>@page {{ size: A6; margin: 1cm; @top-left {{ foo: 1 }} @footnote {{ margin: 0 }} }}</style>";
+        var document = await Rendered.Of($"{Head}a");
+        var sections = await Rendered.Of(HtmlSource.FromSections(Head, ["a", "<style>@page { bar: 1 }</style>b"]));
+
+        document.Result.Report.Findings.Select(finding => (finding.Code, finding.Count)).Should().Equal(
+            (PdfDiagnosticCode.CssValueUnsupported, 1), (PdfDiagnosticCode.CssPropertyUnsupported, 1), (PdfDiagnosticCode.CssAtRuleUnsupported, 1));
+        sections.Result.Report.Findings.Select(finding => (finding.Code, finding.Count)).Should().Equal(
+            (PdfDiagnosticCode.CssValueUnsupported, 1),
+            (PdfDiagnosticCode.CssPropertyUnsupported, 1),
+            (PdfDiagnosticCode.CssAtRuleUnsupported, 1),
+            (PdfDiagnosticCode.CssPropertyUnsupported, 1));
+    }
+
     [Fact]
     public async Task The_rules_of_the_options_and_of_the_head_hold_for_every_section_and_those_of_a_section_for_it_alone()
     {
@@ -79,10 +96,10 @@ public class RenderedStyleTests
     [Fact]
     public async Task What_the_head_has_that_is_not_supported_is_told_once_whatever_the_sections_have()
     {
-        const string Css = "p { nonsense: 1 } a:nonsense { top: 0 } @property --a { } b { c:nonsense { top: 0 } }";
+        const string Css = "p { nonsense: 1 } a:nonsense { top: 0 } @property --a { } @counter-style a { } b { c:nonsense { top: 0 } }";
         var source = HtmlSource.FromSections(
             $"{Doctype}<style>{Css}</style><body style='nonsense: 2'>",
-            ["<p>a", "<style>i { nonsense: 3 } i:nonsense { top: 0 } @property --b { }</style><p>b", "<p style='nonsense: 2'>c"]);
+            ["<p>a", "<style>i { nonsense: 3 } i:nonsense { top: 0 } @property --b { } @counter-style b { }</style><p>b", "<p style='nonsense: 2'>c"]);
 
         var findings = (await Rendered.Of(source)).Result.Report.Findings;
 
@@ -92,10 +109,12 @@ public class RenderedStyleTests
             ("head", PdfDiagnosticCode.CssPropertyUnsupported),
             ("head", PdfDiagnosticCode.CssSelectorUnsupported),
             ("head", PdfDiagnosticCode.CssAtRuleUnsupported),
+            ("head", PdfDiagnosticCode.CssAtRuleUnsupported),
             ("head", PdfDiagnosticCode.CssSelectorUnsupported),
             ("head", PdfDiagnosticCode.CssPropertyUnsupported),
             ("section 2", PdfDiagnosticCode.CssPropertyUnsupported),
             ("section 2", PdfDiagnosticCode.CssSelectorUnsupported),
+            ("section 2", PdfDiagnosticCode.CssAtRuleUnsupported),
             ("section 2", PdfDiagnosticCode.CssAtRuleUnsupported),
         });
     }

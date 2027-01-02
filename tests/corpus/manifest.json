@@ -5233,6 +5233,79 @@
       }
     },
     {
+      "file": "documents/report/weasyprint-paged-report-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The report with running headers, a table of contents with page numbers, blank pages and landscape annexes",
+      "useCase": "report",
+      "producer": "WeasyPrint 70.0",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "object-streams",
+        "xref-stream",
+        "internal-links",
+        "mixed-orientation",
+        "repeated-table-headers",
+        "type0-subset",
+        "running-headers",
+        "page-groups",
+        "blank-pages",
+        "leaders"
+      ],
+      "expect": {
+        "pages": 15,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Audit de la chaîne documentaire",
+          "Trajectoire proposée",
+          "Redémarrages",
+          "page laissée blanche",
+          "début d’annexe",
+          "Établissement public Codicem — annexes",
+          "2.3 Limites – 3.3 Archivage"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "annotations": {
+          "Link": 21
+        }
+      }
+    },
+    {
+      "file": "documents/report/chromium-paged-report-fr.pdf",
+      "builtBy": "build_corpus.py",
+      "title": "The same source through a browser, which has the named pages and the margin boxes alone",
+      "useCase": "report",
+      "producer": "Google Chrome for Testing 159.0.8154.112",
+      "origin": "generated",
+      "license": "MIT (our own source)",
+      "features": [
+        "xref-table",
+        "internal-links",
+        "mixed-orientation",
+        "repeated-table-headers",
+        "type0-subset"
+      ],
+      "expect": {
+        "pages": 13,
+        "clean": true,
+        "indexRebuilt": false,
+        "requiredDiagnostics": [],
+        "textContains": [
+          "Audit de la chaîne documentaire",
+          "Trajectoire proposée",
+          "Redémarrages"
+        ],
+        "refereeCheckSucceeds": true,
+        "revisions": 1,
+        "annotations": {
+          "Link": 7
+        }
+      }
+    },
+    {
       "file": "vendor/verapdf/pdfa1b-annotations-pass.pdf",
       "title": "veraPDF test suite: 6.5.3 Annotation dictionaries, valid PDF/A-1b",
       "useCase": "archival",

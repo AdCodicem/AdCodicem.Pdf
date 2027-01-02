@@ -16,9 +16,6 @@ namespace AdCodicem.Pdf.Html.Boxes;
 /// <param name="cancellationToken">Checked as the document is walked.</param>
 internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, CancellationToken cancellationToken)
 {
-    /// <summary>The nodes walked between two checks of the token.</summary>
-    private const int NodesPerCheck = 4096;
-
     private readonly Stack<Level> _levels = [];
 
     /// <summary>What gathers lines, used again once the block it was for has ended.</summary>
@@ -26,8 +23,12 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
     private readonly List<Box> _fixed = [];
 
+    private readonly ElementText _text = new();
+
+    /// <summary>How much of the document is read: characters, and one for each node.</summary>
+    private long _read;
+
     private Box? _root;
-    private int _walked;
 
     /// <summary>
     /// Gets the boxes that stay at one place of each page (<c>position: fixed</c>), in the order of the document. They are in no flow: a page before the element
@@ -46,22 +47,25 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         while (_levels.TryPeek(out var level))
         {
-            if (++_walked % NodesPerCheck == 0)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-            }
+            // At each, for a stylesheet can have the style of one take long.
+            cancellationToken.ThrowIfCancellationRequested();
 
             if (level.Next == level.Nodes.Length)
             {
                 AddPart(level, CssPseudoElement.After);
+                Complete(level);
                 Close(_levels.Pop());
                 generated.Leave(level.Outer?.Inside ?? 0);
                 continue;
             }
 
+            _read++;
+
             switch (level.Nodes[level.Next++])
             {
                 case IText text:
+                    _read += text.Data.Length;
+                    _text.Add(text.Data);
                     level.Block.Lines.Add(text.Data, level.Style, level.Source);
                     break;
                 case IElement element:
@@ -81,6 +85,8 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         if (style.Box.Display == Keyword.None)
         {
+            AddHidden(source, style, around);
+
             return;
         }
 
@@ -92,16 +98,30 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         if (around is not null && element.NamespaceUri == NamespaceNames.HtmlUri && element.LocalName is "br" or "wbr")
         {
+            Assign(around, StringsOfEmpty(source, style, around));
             AddBreak(around.Block.Lines, style, source);
+            _text.Add(element.LocalName == "br" ? " " : []);
             return;
         }
+
+        var running = around is null ? null : RunningNameOf(style);
 
         if (IsReplaced(element))
         {
             // One that is asked to have no box of its own has nothing else to show (CSS Display 3, section 2.5).
             if (style.Box.Display != Keyword.Contents)
             {
-                Place(new ReplacedBox(style, source), around?.Block, isInLine: IsInLine(style.Box.Display), _fixed.Count);
+                var box = new ReplacedBox(style, source);
+                var strings = around is null ? [] : StringsOfEmpty(source, style, around);
+
+                if (running is not null)
+                {
+                    Assign(around!, [.. RunningOf(running, box, length: 1), .. strings]);
+                }
+                else
+                {
+                    Place(box, around, IsInLine(style.Box.Display), _fixed.Count, strings);
+                }
             }
 
             return;
@@ -111,11 +131,16 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         Level level = style.Box.Display switch
         {
             Keyword.Contents => new ContentsLevel(source, style, around!),
-            Keyword.Inline => new InlineBoxLevel(source, style, around!),
-            _ => new BlockLevel(source, style, KindOf(style, around?.Style, isClipped), isClipped, IsInLine(style.Box.Display), around, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder())
+            Keyword.Inline when running is null => new InlineBoxLevel(source, style, around!),
+            _ => new BlockLevel(source, style, running is null ? KindOf(style, around?.Style, isClipped) : BlockKind.Root, isClipped, IsInLine(style.Box.Display), around, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder())
             {
                 FixedBefore = _fixed.Count,
                 IsHeightKnown = BoxSizing.HasHeight(style, around?.Block.IsHeightKnown ?? true),
+                RunningName = running,
+                Before = _read + generated.Added,
+
+                // What is in a line is on one page with it.
+                Outside = around?.Outside ?? (around is not null && (running is not null || IsFixed(style) || IsInLine(style.Box.Display)) ? [] : null),
             },
         };
 
@@ -126,9 +151,25 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         _levels.Push(level);
 
-        if (level is BlockLevel block)
+        if (style.Content.StringSet is not KeywordValue)
         {
-            block.Marker = MarkerOf(style, source, CssPseudoElement.Marker, level.Inside, block.Lines);
+            level.Strings = new StringsUnderWay(generated.StringsOf(style, source, level.Inside), _text.Start());
+
+            if (level is ContentsLevel { Outside: null, Block: { Lines.IsEmpty: true } block })
+            {
+                block.Waiting.AddRange(level.Strings.Strings);
+            }
+            else
+            {
+                Assign(level, level.Strings.Strings);
+            }
+        }
+
+        if (level is BlockLevel own)
+        {
+            generated.Copy = level.Strings?.PartsOf(CssPseudoElement.Marker);
+            own.Marker = MarkerOf(style, source, CssPseudoElement.Marker, level.Inside, own.Lines);
+            generated.Copy = null;
         }
 
         AddPart(level, CssPseudoElement.Before);
@@ -146,8 +187,48 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             case BlockLevel block:
                 var content = Finish(block);
                 _spare.Push(block.Lines);
-                Place(new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker) { IsHeightGiven = BoxSizing.GivesHeight(block.Style, block.Outer?.Block.IsHeightKnown ?? true) }, block.Outer?.Block, block.IsInLine, block.FixedBefore);
+                var box = new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker)
+                {
+                    IsHeightGiven = BoxSizing.GivesHeight(block.Style, block.Outer?.Block.IsHeightKnown ?? true),
+                };
+
+                // What is set in a box that is in no flow, or in a line, is set where the box is, or would be.
+                IReadOnlyList<PageAssignment> given = block.Outside is { } outside && outside != block.Outer?.Outside ? outside : block.Starts;
+
+                if (block.RunningName is { } name)
+                {
+                    Assign(block.Outer!, [.. RunningOf(name, box, _read + generated.Added - block.Before), .. given]);
+                }
+                else
+                {
+                    Place(box, block.Outer, block.IsInLine, block.FixedBefore, given);
+                }
+
                 break;
+        }
+    }
+
+    /// <summary>Puts a box where it goes, with what it gives to the margins of the pages: on the page that has it, wherever that is at last.</summary>
+    private void Place(Box box, Level? around, bool isInLine, int fixedBefore, IReadOnlyList<PageAssignment> given)
+    {
+        if (around is not null && (around.Outside is not null || IsFixed(box.Style)))
+        {
+            Place(box, around.Block, isInLine, fixedBefore);
+            Assign(around, given);
+        }
+        else if (around is not null && isInLine)
+        {
+            Place(box, around.Block, isInLine, fixedBefore);
+
+            foreach (var assignment in given)
+            {
+                around.Block.Lines.AssignWithBox(assignment);
+            }
+        }
+        else
+        {
+            box.AssignBefore(given);
+            Place(box, around?.Block, isInLine, fixedBefore);
         }
     }
 
@@ -158,7 +239,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             _root = box;
         }
-        else if (box.Style.Box.Position is KeywordValue { Keyword: Keyword.Fixed })
+        else if (IsFixed(box.Style))
         {
             _fixed.Insert(fixedBefore, box);
         }
@@ -169,6 +250,8 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         else
         {
             EndLines(around);
+            box.AssignBefore(around.Waiting);
+            around.Waiting.Clear();
             around.Boxes.Add(box);
         }
     }
@@ -178,6 +261,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     {
         if (!block.Lines.IsEmpty)
         {
+            AssignToLines(block);
             block.AnonymousStyle ??= styles.AnonymousIn(block.Style);
             block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, isFirst: block.Boxes.Count == 0)));
         }
@@ -187,17 +271,138 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     {
         if (block.Boxes.Count == 0)
         {
+            if (block.Lines.IsEmpty)
+            {
+                block.Starts.AddRange(block.Waiting);
+            }
+            else
+            {
+                AssignToLines(block);
+            }
+
             return ContentOf(block.Lines, block.Style, block.Decorated);
         }
 
         EndLines(block);
+        block.Waiting.ForEach(block.Boxes[^1].AssignAfter);
 
         return new BlockChildren(block.Boxes);
     }
 
+    /// <summary>Gives a running element, where there is room for its name: each is looked for by it.</summary>
+    private RunningElement[] RunningOf(string name, Box box, long length) => generated.TakeName(name, box.Source.Element) ? [new RunningElement(name, box, length)] : [];
+
+    private static void AssignToLines(BlockLevel block)
+    {
+        block.Lines.AssignBefore(block.Waiting);
+        block.Waiting.Clear();
+    }
+
     private static BlockContent ContentOf(InlineContentBuilder lines, ComputedStyle style, DecoratedStyle? decorated) => lines.IsEmpty ? new BlockChildren([]) : lines.Finish(style, decorated, isFirst: true);
 
+    /// <summary>
+    /// Gives something to the margins of the pages where the document has come to: along the lines of a block, after the last block in it, or where it starts. So no
+    /// page ends for it, and what comes first in a block goes with it to the next page. Where something waits for the next box or line, it waits after that.
+    /// </summary>
+    private static void Assign(Level level, PageAssignment assignment)
+    {
+        var block = level.Block;
+
+        if (level.Outside is { } outside)
+        {
+            outside.Add(assignment);
+        }
+        else if (!block.Lines.IsEmpty)
+        {
+            block.Lines.Assign(assignment);
+        }
+        else if (block.Waiting.Count > 0)
+        {
+            block.Waiting.Add(assignment);
+        }
+        else if (block.Boxes is [.., var last])
+        {
+            last.AssignAfter(assignment);
+        }
+        else
+        {
+            block.Starts.Add(assignment);
+        }
+    }
+
+    private static void Assign(Level level, IReadOnlyList<PageAssignment> assignments)
+    {
+        foreach (var assignment in assignments)
+        {
+            Assign(level, assignment);
+        }
+    }
+
+    /// <summary>Gives the strings of an element that holds nothing.</summary>
+    private List<NamedString> StringsOfEmpty(BoxSource source, ComputedStyle style, Level around)
+    {
+        var strings = generated.StringsOf(style, source, around.Inside);
+        generated.Complete(strings, (0, static () => string.Empty), [], source.Element);
+
+        return strings;
+    }
+
+    /// <summary>
+    /// Sets the strings of an element that is not displayed, where its box would be (CSS GCPM 3, section 1.1.1), and of those in a <c>head</c>: a title, or what a
+    /// <c>meta</c> says.
+    /// </summary>
+    private void AddHidden(BoxSource source, ComputedStyle style, Level? around)
+    {
+        if (around is null)
+        {
+            return;
+        }
+
+        var element = source.Element;
+
+        if (style.Content.StringSet is not KeywordValue)
+        {
+            var strings = generated.StringsOf(style, source, around.Inside);
+            var start = _text.Start();
+            _text.AddAll(element);
+            generated.Complete(strings, (_text.LengthFrom(start), () => _text.From(start)), [], element);
+            _text.EndHidden(start);
+
+            Assign(around, strings);
+        }
+
+        if (element.LocalName != "head" || element.NamespaceUri != NamespaceNames.HtmlUri)
+        {
+            return;
+        }
+
+        foreach (var node in element.ChildNodes)
+        {
+            if (node is IElement { LocalName: not "head" } inside)
+            {
+                var own = new BoxSource(inside, styles.LanguageOf(inside));
+                AddHidden(own, styles.StyleOf(inside, style), around);
+            }
+        }
+    }
+
+    private void Complete(Level level)
+    {
+        if (level.Strings is { } under)
+        {
+            generated.Complete(under.Strings, (_text.LengthFrom(under.Start), () => _text.From(under.Start)), under.Parts, level.Source.Element);
+            _text.End();
+        }
+    }
+
     private void AddPart(Level level, CssPseudoElement part)
+    {
+        generated.Copy = level.Strings?.PartsOf(part);
+        WritePart(level, part);
+        generated.Copy = null;
+    }
+
+    private void WritePart(Level level, CssPseudoElement part)
     {
         var element = level.Source.Element;
 
@@ -317,6 +522,11 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
     }
 
+    private static string? RunningNameOf(ComputedStyle style) =>
+        style.Box.Display != Keyword.Contents && style.Box.Position is FunctionValue { Name: Keyword.Running, Arguments: IdentValue { Name: var name } } ? name : null;
+
+    private static bool IsFixed(ComputedStyle style) => style.Box.Position is KeywordValue { Keyword: Keyword.Fixed };
+
     private static bool IsReplaced(IElement element) => element.NamespaceUri == NamespaceNames.SvgUri || (element.NamespaceUri == NamespaceNames.HtmlUri && element.LocalName is "img" or "video");
 
     private static bool IsInLine(Keyword display) => display is Keyword.Inline or Keyword.InlineBlock or Keyword.InlineTable or Keyword.InlineFlex or Keyword.InlineGrid;
@@ -343,6 +553,18 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         ? BlockKind.Root
         : BlockKind.Flow;
 
+    /// <summary>The strings an element under way sets.</summary>
+    /// <param name="Strings">The strings.</param>
+    /// <param name="Start">Where its text starts.</param>
+    private sealed record StringsUnderWay(List<NamedString> Strings, int Start)
+    {
+        /// <summary>Gets the text of its parts.</summary>
+        public Dictionary<CssPseudoElement, List<StringPart>> Parts { get; } = [];
+
+        /// <summary>Gives what receives the text of a part.</summary>
+        public List<StringPart> PartsOf(CssPseudoElement part) => Parts[part] = [];
+    }
+
     /// <summary>An element under way.</summary>
     /// <param name="source">The element.</param>
     /// <param name="style">Its style.</param>
@@ -365,6 +587,12 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         /// <summary>Gets the styles whose lines are drawn along the text in it, its own first; null for none. What is out of the flow, or in a line as a character is, has none of those around it.</summary>
         public DecoratedStyle? Decorated { get; } = DecoratedStyle.In(style, outer?.Decorated);
+
+        /// <summary>Gets what the margins of the pages are given in the outermost box around that is in no flow, or in a line, or in the element where it is that box; null where there is none.</summary>
+        public List<PageAssignment>? Outside { get; init; } = outer?.Outside;
+
+        /// <summary>Gets or sets the strings it sets; null where it sets none.</summary>
+        public StringsUnderWay? Strings { get; set; }
 
         /// <summary>Gets or sets the place of the node that comes next.</summary>
         public int Next { get; set; }
@@ -405,6 +633,18 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         public InlineContentBuilder Lines { get; } = lines;
 
         public List<Box> Boxes { get; } = [];
+
+        /// <summary>Gets what the margins of the pages are given where it starts.</summary>
+        public List<PageAssignment> Starts { get; } = [];
+
+        /// <summary>Gets what an element with no box of its own gives to them, and what comes after it and is out of the flow, until the next box or the next line is there.</summary>
+        public List<PageAssignment> Waiting { get; } = [];
+
+        /// <summary>Gets the name the margins ask for it by, where it is in them; null where it is not.</summary>
+        public string? RunningName { get; init; }
+
+        /// <summary>Gets how much there was in the document before it.</summary>
+        public long Before { get; init; }
 
         /// <summary>Gets or sets the marker beside it, where it is a list item that has one there.</summary>
         public BlockBox? Marker { get; set; }

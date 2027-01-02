@@ -74,7 +74,9 @@ internal readonly record struct FirstLine(LayoutUnit Top, LayoutUnit Baseline)
 /// <param name="padding">Its padding.</param>
 /// <param name="children">What is in it, the marker of a list item first where it is beside it.</param>
 /// <param name="firstLine">Where its first line is, from its top; null where it has no line.</param>
-internal sealed class BoxFragment(Box box, LayoutUnit width, LayoutUnit height, BoxEdges border, BoxEdges padding, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine)
+/// <param name="hasStart">Whether no page before has a part of it.</param>
+/// <param name="hasEnd">Whether no page after has one.</param>
+internal sealed class BoxFragment(Box box, LayoutUnit width, LayoutUnit height, BoxEdges border, BoxEdges padding, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine, bool hasStart, bool hasEnd)
     : Fragment(width, height, children, firstLine, box is BlockBox { IsClipped: true } && box.Style.Box.OverflowY != Keyword.Visible)
 {
     /// <summary>Gets the box.</summary>
@@ -85,6 +87,12 @@ internal sealed class BoxFragment(Box box, LayoutUnit width, LayoutUnit height, 
 
     /// <summary>Gets its padding.</summary>
     internal BoxEdges Padding { get; } = padding;
+
+    /// <summary>Gets whether no page before has a part of it.</summary>
+    internal bool HasStart { get; } = hasStart;
+
+    /// <summary>Gets whether no page after has a part of it.</summary>
+    internal bool HasEnd { get; } = hasEnd;
 }
 
 /// <summary>A line.</summary>
@@ -119,6 +127,18 @@ internal sealed class LineFragment(LayoutUnit width, LayoutUnit height, IReadOnl
 internal sealed class CutFragment(Fragment whole, LayoutUnit from, LayoutUnit height)
     : Fragment(whole.Width, height, [new PlacedFragment(LayoutUnit.Zero, LayoutUnit.Zero - from, whole)], LineIn(whole, from, height), isClosed: true)
 {
+    /// <summary>Gets the thing that is cut.</summary>
+    internal Fragment Whole { get; } = whole;
+
+    /// <summary>Gets how much of it is above.</summary>
+    internal LayoutUnit From { get; } = from;
+
+    /// <summary>Gets whether its start shows.</summary>
+    internal bool HasStart { get; } = from == LayoutUnit.Zero;
+
+    /// <summary>Gets whether its end shows.</summary>
+    internal bool HasEnd { get; } = from + height >= whole.Height;
+
     /// <summary>Gives the first line, on the one page that has where its letters stand: what of it shows there.</summary>
     /// <param name="whole">The thing that is cut.</param>
     /// <param name="from">How much of it is above.</param>

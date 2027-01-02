@@ -36,6 +36,9 @@ internal sealed class BlockFrame
     /// <summary>The name of its pages.</summary>
     private readonly string _page;
 
+    /// <summary>What <see cref="PageRun.Shift"/> was before it: what is in it moves nothing above.</summary>
+    private readonly LayoutUnit _shiftAbove;
+
     private BoxSizing _sizing;
     private LayoutUnit _width;
     private LayoutUnit _left;
@@ -49,8 +52,8 @@ internal sealed class BlockFrame
     private LayoutUnit _clonedAfter;
     private readonly LayoutUnit _repeatedAfter;
 
-    /// <summary>Whether the place before the block, or before those that start where it does, is taken note of.</summary>
-    private bool _hasArrived;
+    /// <summary>The first of the blocks that start where it does, once the place before them is taken note of; null until then.</summary>
+    private BlockFrame? _toldBefore;
 
     /// <summary>What is asked of the place between two blocks that others, which are out of the flow, are between; null where none is.</summary>
     private BreakValue? _askedAhead;
@@ -58,6 +61,7 @@ internal sealed class BlockFrame
     private BlockFrame(Box box, PageRun? page, BlockFrame? parent, in BlockFlow around, int index, BreakToken? from, LayoutUnit at, MarginStrut above, bool isCut, LayoutUnit end)
     {
         (Box, Page, _parent, _around, _index, _from, _at, _above, _end) = (box, page, parent, around, index, from, at, above, end);
+        _shiftAbove = page?.Shift ?? LayoutUnit.Zero;
         _repeated = parent is null ? LayoutUnit.Zero : parent._repeated + parent._clonedTop;
         _repeatedAfter = parent is null ? LayoutUnit.Zero : parent._repeatedAfter + parent._clonedAfter;
         _isCut = from is null ? isCut : page is { IsForced: false };
@@ -196,7 +200,8 @@ internal sealed class BlockFrame
 
         if (top + above > _end - _clonedBottom)
         {
-            if (_end > top)
+            // One that goes on may start under the end of a page lower than the one before: the page ends in it.
+            if (_end > top || _from is not null)
             {
                 _clonedBottom = LayoutUnit.Zero;
                 Offer(flow, Place ?? new NoMore(given ?? edges.Down, Last: null), BreakRank.Edge);
@@ -261,6 +266,7 @@ internal sealed class BlockFrame
         var top = TopOf(default);
 
         var left = whole.Fragment.Height - shown;
+        var shiftAbove = Page!.Shift;
 
         // No line stands on what is under the end of it all, as the baseline of a line lower than its letters is.
         if (CutFragment.LineIn(whole.Fragment, shown, left) is { } line)
@@ -272,7 +278,13 @@ internal sealed class BlockFrame
 
         if (left > room)
         {
-            OfferCut(flow, whole, shown, room, rest.Then, rest.FirstPage);
+            if (room <= LayoutUnit.Zero)
+            {
+                // Nothing of it is here for a marker to move: the page has the padding above it, of which the next has less.
+                Page.Shift = shiftAbove;
+            }
+
+            OfferCut(flow, whole, shown, LayoutUnit.Longer(room, LayoutUnit.Zero), rest.Then, rest.FirstPage);
             Page!.Stop();
 
             return false;
@@ -431,6 +443,12 @@ internal sealed class BlockFrame
     {
         var before = flow;
 
+        if (Page is not null && _from is null)
+        {
+            // Before its marker moves anything: what is above it is not moved.
+            Arrive(TopOf(flow.Before));
+        }
+
         if (Page is not null && Marker?.FirstLine is { Baseline: var rise })
         {
             // A marker with no line to stand on has one of its own, which those of the list items around stand on.
@@ -469,13 +487,8 @@ internal sealed class BlockFrame
             // With no height it has room wherever the margins put it: they come to an end where the page does.
             if (height > LayoutUnit.Zero && _clonedTop + height > room)
             {
-                if (_from is null)
-                {
-                    Arrive(top);
-                }
-
                 // Were there no room but for the markers that move it down, the page ends here all the same: they are on it, and not on the next.
-                if (top < _end || page.HasContent)
+                if (top < _end || page.HasContent || _from is not null)
                 {
                     // Between what it holds and its end, where there is something between them, is a place like others: class C of section 4.1.
                     var isGap = (height > taken || left > edge) && room - _clonedBottom > Edges.Top + flow.End;
@@ -492,11 +505,6 @@ internal sealed class BlockFrame
                 return default;
             }
 
-            if (_from is null)
-            {
-                Arrive(top);
-            }
-
             page.HasContent |= height > LayoutUnit.Zero;
         }
 
@@ -507,7 +515,7 @@ internal sealed class BlockFrame
         var line = Box is BlockBox { IsClipped: true } && flow.FirstLine is { Baseline: var baseline } && baseline > height ? null : flow.FirstLine;
 
         return new BlockResult(
-            new BoxFragment(Box, _width, _clonedTop + height, border, padding, flow.Children, line),
+            new BoxFragment(Box, _width, _clonedTop + height, border, padding, flow.Children, line, hasStart: _from is null, hasEnd: true),
             _left,
             above,
             isOpenBelow && _given is null && height == taken ? after.With(flow.After) : after,
@@ -580,7 +588,7 @@ internal sealed class BlockFrame
             (border, padding) = (border with { Bottom = _sizing.Border.Bottom }, padding with { Bottom = _sizing.Padding.Bottom });
         }
 
-        var fragment = new BoxFragment(Box, _width, _clonedTop + shown + _clonedBottom, border, padding, flow.Children, flow.FirstLine);
+        var fragment = new BoxFragment(Box, _width, _clonedTop + shown + _clonedBottom, border, padding, flow.Children, flow.FirstLine, hasStart: _from is null, hasEnd: false);
         place = place is NoMore rest ? rest with { Height = rest.Height - shown } : place;
         LetGoBefore(place);
 
@@ -673,24 +681,36 @@ internal sealed class BlockFrame
     {
         if (!Page!.HasContent && top > _repeated)
         {
-            // The first block in another starts where that one does, which its margins move too: the page ends before them all.
+            // The first block in another starts where that one does, which its margins move too: the page ends before them all. Where those around were told already,
+            // it is of the same place, offered anew for what was in them since: blocks deep in one another would each go through all of those around.
             var first = this;
-
-            _hasArrived = true;
 
             while (first is { _parent: { _from: null, _parent: not null } around } && around.HasNothingIn(first._around) && (first._around.IsOpen || around.TopOf(first._around.Before) == top))
             {
-                if (around._hasArrived)
-                {
-                    // It was told already: blocks deep in one another would each tell it for all of those around.
-                    return;
-                }
+                first = around._toldBefore ?? around;
 
-                first = around;
-                first._hasArrived = true;
+                if (around._toldBefore is not null)
+                {
+                    break;
+                }
             }
 
-            first._parent?.Offer(first._around, new NextChild(first._index), BreakRank.Edge);
+            for (var frame = this; frame != first; frame = frame._parent!)
+            {
+                if (frame._toldBefore == first)
+                {
+                    break;
+                }
+
+                frame._toldBefore = first;
+            }
+
+            first._toldBefore = first;
+
+            if (first._parent is { } holder)
+            {
+                Page.Offer(new BreakPoint(holder, first._around, new NextChild(first._index), first._shiftAbove, BreakRank.Edge));
+            }
         }
     }
 

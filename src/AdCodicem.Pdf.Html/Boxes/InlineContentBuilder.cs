@@ -17,6 +17,7 @@ internal sealed class InlineContentBuilder
 
     private readonly StringBuilder _text = new();
     private List<InlineItem> _items = [];
+    private List<InlineMark> _marks = [];
     private InlineLevel? _around;
 
     /// <summary>The boxes open here.</summary>
@@ -40,7 +41,7 @@ internal sealed class InlineContentBuilder
     private List<int> _wraps = [];
 
     /// <summary>Gets whether nothing was gathered: what there was is white space that is lost.</summary>
-    internal bool IsEmpty => _items.Count == 0;
+    internal bool IsEmpty => _items.Count == 0 && _marks.Count == 0;
 
     /// <summary>Starts an inline box.</summary>
     /// <param name="box">The box.</param>
@@ -73,6 +74,23 @@ internal sealed class InlineContentBuilder
         Add(new InlineAtomic(_text.Length, box));
         _text.Append(InlineContent.Object);
         (_isSpaced, _isFeed) = (false, false);
+    }
+
+    /// <summary>Gives something to the margins of the pages from here on.</summary>
+    /// <param name="assignment">What is given.</param>
+    internal void Assign(PageAssignment assignment) => _marks.Add(new InlineMark(_text.Length, assignment));
+
+    /// <summary>Gives something to the margins of the pages with the box that was added last: on the page that has it.</summary>
+    /// <param name="assignment">What is given.</param>
+    internal void AssignWithBox(PageAssignment assignment) => _marks.Add(new InlineMark(_text.Length - 1, assignment));
+
+    /// <summary>Gives something to the margins of the pages where the text starts.</summary>
+    /// <param name="assignments">What is given.</param>
+    internal void AssignBefore(IReadOnlyList<PageAssignment> assignments)
+    {
+        // Made first: a list moves all it has for each of those it is given one after the other.
+        InlineMark[] marks = [.. assignments.Select(static assignment => new InlineMark(0, assignment))];
+        _marks.InsertRange(0, marks);
     }
 
     /// <summary>Ends the line.</summary>
@@ -126,8 +144,9 @@ internal sealed class InlineContentBuilder
     /// <returns>The content.</returns>
     internal InlineContent Finish(ComputedStyle style, DecoratedStyle? decorated, bool isFirst)
     {
-        var content = new InlineContent(style, _text.ToString(), _items, _around) { Wraps = _wraps, Decorated = decorated, IsFirst = isFirst };
+        var content = new InlineContent(style, _text.ToString(), _items, _around) { Wraps = _wraps, Decorated = decorated, IsFirst = isFirst, Marks = _marks.Count == 0 ? [] : _marks };
         _text.Clear();
+        _marks = _marks.Count == 0 ? _marks : [];
         (_items, _wraps, _isSpaced, _isFeed, _kept) = ([], [], true, false, 0);
 
         return content;
@@ -206,6 +225,12 @@ internal sealed class InlineContentBuilder
         if (_wraps.Count > 0 && _wraps[^1] > length)
         {
             _wraps.RemoveAt(_wraps.Count - 1);
+        }
+
+        // What came after the space stays before what comes next.
+        for (var index = _marks.Count - 1; index >= 0 && _marks[index].Start > length; index--)
+        {
+            _marks[index] = _marks[index] with { Start = length };
         }
 
         if (_items.Count > _lastText && _items[_lastText] is InlineText last && last.Start + last.Length > length)

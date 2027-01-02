@@ -234,7 +234,7 @@ public class BoxBuilderTests
     [Fact]
     public void A_build_that_is_cancelled_stops()
     {
-        var html = LayoutBench.Parse(LayoutBench.Start + new StringBuilder().Insert(0, "<p>a", 5_000));
+        var html = LayoutBench.Parse(LayoutBench.Start + "<p>a");
 
         FluentActions.Invoking(() => new LayoutBench { Cancellation = new CancellationToken(canceled: true) }.Build(html)).Should().Throw<OperationCanceledException>();
     }

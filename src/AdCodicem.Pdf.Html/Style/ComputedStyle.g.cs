@@ -34,6 +34,9 @@ internal enum StyleGroupId
     /// <summary>Breaks, pages, columns and footnotes.</summary>
     Page,
 
+    /// <summary>The sheet of a page, which <c>@page</c> alone sets.</summary>
+    Sheet,
+
     /// <summary>Flexible boxes, grids and alignment.</summary>
     Flex,
 
@@ -51,7 +54,7 @@ internal enum StyleGroupId
 internal sealed partial class ComputedStyle
 {
     /// <summary>How many groups there are.</summary>
-    internal const int GroupCount = 13;
+    internal const int GroupCount = 14;
 
     /// <summary>Gets the group of the font of the text, which is inherited.</summary>
     internal FontGroup Font => new(_groups[(int)StyleGroupId.Font]);
@@ -79,6 +82,9 @@ internal sealed partial class ComputedStyle
 
     /// <summary>Gets the group of breaks, pages, columns and footnotes.</summary>
     internal PageGroup Page => new(_groups[(int)StyleGroupId.Page]);
+
+    /// <summary>Gets the group of the sheet of a page, which <c>@page</c> alone sets.</summary>
+    internal SheetGroup Sheet => new(_groups[(int)StyleGroupId.Sheet]);
 
     /// <summary>Gets the group of flexible boxes, grids and alignment.</summary>
     internal FlexGroup Flex => new(_groups[(int)StyleGroupId.Flex]);
@@ -574,6 +580,23 @@ internal readonly struct PageGroup(StyleGroup group)
 
     /// <summary>Gets <c>column-rule-color</c>, which is a color or <c>currentcolor</c>.</summary>
     internal StyleValue ColumnRuleColor => group[12];
+}
+
+/// <summary>The sheet of a page, which <c>@page</c> alone sets.</summary>
+/// <param name="group">The values.</param>
+internal readonly struct SheetGroup(StyleGroup group)
+{
+    /// <summary>Gets <c>size</c>.</summary>
+    internal StyleValue Size => group[0];
+
+    /// <summary>Gets <c>page-orientation</c>.</summary>
+    internal Keyword PageOrientation => group.KeywordAt(1);
+
+    /// <summary>Gets <c>marks</c>.</summary>
+    internal StyleValue Marks => group[2];
+
+    /// <summary>Gets <c>bleed</c>.</summary>
+    internal StyleValue Bleed => group[3];
 }
 
 /// <summary>Flexible boxes, grids and alignment.</summary>

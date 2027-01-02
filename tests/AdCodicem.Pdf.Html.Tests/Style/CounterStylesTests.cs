@@ -301,7 +301,11 @@ public class CounterStylesTests
         clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5));
     }
 
-    private static CounterStyles Of(string css, CssFindings? findings = null)
+    [Fact]
+    public void Rules_are_read_no_further_once_the_render_is_canceled() =>
+        FluentActions.Invoking(() => Of("@counter-style a { symbols: a }", cancellationToken: new CancellationToken(canceled: true))).Should().Throw<OperationCanceledException>();
+
+    private static CounterStyles Of(string css, CssFindings? findings = null, CancellationToken? cancellationToken = null)
     {
         using var rules = new CssRuleSet(new CssLayers());
         var tree = CssParser.ParseStylesheet(css, new CssSource("a.css"), SilentCssReport.Instance);
@@ -309,7 +313,7 @@ public class CounterStylesTests
         new CssRuleReader(tree, CssRules.Conditions, rules.Layers.None, rules, SilentCssReport.Instance).ReadOn(TestContext.Current.CancellationToken).Should().BeNull();
         rules.Layers.Rank();
 
-        return new CounterStyles(CounterStyles.Read(rules, findings ?? new CssFindings()));
+        return new CounterStyles(CounterStyles.Read(rules, known: 0, findings ?? new CssFindings(), cancellationToken ?? TestContext.Current.CancellationToken));
     }
 
     private static string Write(string css, string name, string values)

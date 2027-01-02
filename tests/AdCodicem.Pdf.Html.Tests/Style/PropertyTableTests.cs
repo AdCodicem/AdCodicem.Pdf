@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
 using AdCodicem.Pdf.CssProperties;
 using AdCodicem.Pdf.Html.Css;
@@ -32,7 +33,7 @@ public partial class PropertyTableTests
     public void A_property_takes_every_value_of_its_grammar_and_reads_back_what_it_writes(string name)
     {
         var property = PropertyTable.Find(name)!;
-        var bench = new StyleBench();
+        var bench = new StyleBench(isOfPage: property is LonghandProperty { Group: StyleGroupId.Sheet });
 
         Prop.ForAll(
             Gen.Choose(int.MinValue, int.MaxValue).ToArbitrary(),
@@ -73,7 +74,9 @@ public partial class PropertyTableTests
 
                 foreach (var (id, _) in values)
                 {
-                    style[PropertyTable.GrammarOf(id).Id].IsComputed.Should().BeTrue("{0} is computed from {1}", name, text);
+                    var longhand = PropertyTable.GrammarOf(id);
+                    style[longhand.Id].IsComputed.Should().BeTrue("{0} is computed from {1}", name, text);
+                    ((Action)(() => ReadTyped(style, longhand))).Should().NotThrow("{0} is read from {1}", name, text);
                 }
             }).Check(Campaign.Properties.WithMaxTest(Math.Max(40, Campaign.Properties.MaxTest / 5)));
 
@@ -84,6 +87,14 @@ public partial class PropertyTableTests
         "([^"\\]|\\.)*"|'([^'\\]|\\.)*'
         """)]
     private static partial Regex Text { get; }
+
+    /// <summary>Reads a property as the layout does, in the type the table gives it: a number, a length, a keyword.</summary>
+    private static void ReadTyped(ComputedStyle style, LonghandProperty property)
+    {
+        const BindingFlags Internal = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DoNotWrapExceptions;
+        var group = typeof(ComputedStyle).GetProperty(property.Group.ToString(), Internal)!.GetValue(style, Internal, null, null, null)!;
+        group.GetType().GetProperty(property.Id.ToString(), Internal)!.GetValue(group, Internal, null, null, null).Should().NotBeNull();
+    }
 
     private static List<(PropertyId Property, DeclaredValue Value)>? Read(PropertyDefinition property, string text)
     {

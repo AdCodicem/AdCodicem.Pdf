@@ -130,6 +130,7 @@ internal static class PdfDiagnosticCodes
     internal const string CssCustomPropertyCycle = "css.custom-property-cycle";
     internal const string LayoutBreakRuleRelaxed = "layout.break-rule-relaxed";
     internal const string LayoutMonolithicOverflow = "layout.monolithic-overflow";
+    internal const string LayoutPageAdjusted = "layout.page-adjusted";
     internal const string ResourceRefused = "resource.refused";
     internal const string ResourceNotFound = "resource.not-found";
     internal const string ResourceFailed = "resource.failed";

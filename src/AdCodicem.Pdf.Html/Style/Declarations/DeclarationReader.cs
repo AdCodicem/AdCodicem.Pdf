@@ -6,7 +6,8 @@ namespace AdCodicem.Pdf.Html.Style;
 /// <summary>Reads the declarations of a rule, or of a <c>style</c> attribute, for the cascade.</summary>
 /// <param name="report">Receives what the declared level does not have.</param>
 /// <param name="isQuirky">Whether the document is in quirks mode.</param>
-internal sealed class DeclarationReader(ICssReport report, bool isQuirky = false)
+/// <param name="isOfPage">Whether the declarations are those of a page, which alone has a sheet: <c>size</c> is no property of an element, nor of a margin box.</param>
+internal sealed class DeclarationReader(ICssReport report, bool isQuirky = false, bool isOfPage = false)
 {
     private const string UnknownProperty = "A declaration was ignored: its property is not supported.";
     private const string InvalidValue = "A declaration was ignored: its property does not support its value.";
@@ -69,7 +70,8 @@ internal sealed class DeclarationReader(ICssReport report, bool isQuirky = false
             return ReadCustom(tree, node, into);
         }
 
-        if (!tree.Tokens.TryDecode(name, stackalloc char[CssTokenList.NameLength], out var text) || PropertyTable.Find(text) is not { } property)
+        if (!tree.Tokens.TryDecode(name, stackalloc char[CssTokenList.NameLength], out var text) || PropertyTable.Find(text) is not { } property
+            || (property is LonghandProperty { Group: StyleGroupId.Sheet } && !isOfPage))
         {
             return DeclarationOutcome.UnknownProperty;
         }

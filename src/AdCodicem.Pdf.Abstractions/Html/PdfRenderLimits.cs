@@ -110,6 +110,7 @@ public sealed record PdfRenderLimits
     /// takes an eighth of one or more, and looking for a text in a long attribute more, by their lengths. A rule that matches takes one more, and a style that no
     /// other element has takes its own: an eighth or more for each rule and declaration it is made from, more for a variable, for what <c>revert</c> passes over, and for a font to measure.
     /// At <see cref="int.MaxValue"/> it bounds nothing.
+    /// The <c>@page</c> rules asked of the pages are counted apart, and may take as many: past it, a page and those that follow have none.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxSelectorMatchingSteps

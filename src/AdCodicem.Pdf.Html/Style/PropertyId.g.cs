@@ -445,6 +445,18 @@ internal enum PropertyId : ushort
     /// <summary><c>column-rule-color</c>.</summary>
     ColumnRuleColor,
 
+    /// <summary><c>size</c>.</summary>
+    Size,
+
+    /// <summary><c>page-orientation</c>.</summary>
+    PageOrientation,
+
+    /// <summary><c>marks</c>.</summary>
+    Marks,
+
+    /// <summary><c>bleed</c>.</summary>
+    Bleed,
+
     /// <summary><c>flex-direction</c>.</summary>
     FlexDirection,
 

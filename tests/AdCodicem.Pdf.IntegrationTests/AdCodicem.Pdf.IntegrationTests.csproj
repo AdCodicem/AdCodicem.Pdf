@@ -54,7 +54,7 @@
 
   <!-- What lays out a document, lines aside, which they share as well. -->
   <ItemGroup>
-    <Compile Include="../AdCodicem.Pdf.Html.Tests/Layout/LayoutBench.cs;../AdCodicem.Pdf.Html.Tests/Layout/PlainLines.cs;../AdCodicem.Pdf.Html.Tests/WebPlatformTests.cs" LinkBase="Layout" />
+    <Compile Include="../AdCodicem.Pdf.Html.Tests/Layout/LayoutBench.cs;../AdCodicem.Pdf.Html.Tests/Layout/PlainLines.cs;../AdCodicem.Pdf.Html.Tests/Layout/PageBench.cs;../AdCodicem.Pdf.Html.Tests/Layout/MarginBench.cs;../AdCodicem.Pdf.Html.Tests/Boxes/BoxTree.cs;../AdCodicem.Pdf.Html.Tests/WebPlatformTests.cs" LinkBase="Layout" />
   </ItemGroup>
 
 </Project>

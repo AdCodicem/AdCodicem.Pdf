@@ -36,9 +36,10 @@ internal sealed class DocumentBench
             Read(style.TextContent, "document", sheets);
         }
 
+        Rules = new DocumentRules(Tree.Names, Tree.IsQuirky, sheets, PdfRenderLimits.Default.MaxSelectorDepth, Values.Findings, TestContext.Current.CancellationToken);
         Styles = new DocumentStyles(
             Tree,
-            new DocumentRules(Tree.Names, Tree.IsQuirky, sheets, PdfRenderLimits.Default.MaxSelectorDepth, Values.Findings, TestContext.Current.CancellationToken),
+            Rules,
             new StyleAttributes(Tree.IsQuirky, Values.Findings),
             index => new CssSource($"element {index}"),
             "document",
@@ -54,6 +55,8 @@ internal sealed class DocumentBench
     }
 
     internal ElementTree Tree { get; }
+
+    internal DocumentRules Rules { get; }
 
     internal DocumentStyles Styles { get; }
 

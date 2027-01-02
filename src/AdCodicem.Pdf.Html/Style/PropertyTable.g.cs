@@ -8,7 +8,7 @@ namespace AdCodicem.Pdf.Html.Style;
 internal static partial class PropertyTable
 {
     /// <summary>How many properties a computed style has: those of <see cref="PropertyId"/> before it.</summary>
-    internal const int LonghandCount = 208;
+    internal const int LonghandCount = 212;
 
     /// <summary>The properties of <see cref="PropertyId"/>, in its order.</summary>
     private static readonly PropertyDefinition[] Definitions =
@@ -159,6 +159,10 @@ internal static partial class PropertyTable
         new LonghandProperty("column-rule-width", PropertyId.ColumnRuleWidth, "<line-width>", "medium", IsInherited: false, StyleGroupId.Page, 10, PropertyStatus.Partial, "M12.7"),
         new LonghandProperty("column-rule-style", PropertyId.ColumnRuleStyle, "<line-style>", "none", IsInherited: false, StyleGroupId.Page, 11, PropertyStatus.Partial, "M12.7"),
         new LonghandProperty("column-rule-color", PropertyId.ColumnRuleColor, "<color>", "currentcolor", IsInherited: false, StyleGroupId.Page, 12, PropertyStatus.Partial, "M12.7"),
+        new LonghandProperty("size", PropertyId.Size, "<length [0,∞]>{1,2} | auto | [ <page-size> || [ portrait | landscape ] ]", "auto", IsInherited: false, StyleGroupId.Sheet, 0, PropertyStatus.Supported, "M12.2"),
+        new LonghandProperty("page-orientation", PropertyId.PageOrientation, "upright | rotate-left | rotate-right", "upright", IsInherited: false, StyleGroupId.Sheet, 1, PropertyStatus.Supported, "M12.2"),
+        new LonghandProperty("marks", PropertyId.Marks, "none", "none", IsInherited: false, StyleGroupId.Sheet, 2, PropertyStatus.Partial, "M29"),
+        new LonghandProperty("bleed", PropertyId.Bleed, "auto", "auto", IsInherited: false, StyleGroupId.Sheet, 3, PropertyStatus.Partial, "M29"),
         new LonghandProperty("flex-direction", PropertyId.FlexDirection, "row | row-reverse | column | column-reverse", "row", IsInherited: false, StyleGroupId.Flex, 0, PropertyStatus.Supported, "M12.4"),
         new LonghandProperty("flex-wrap", PropertyId.FlexWrap, "nowrap | wrap | wrap-reverse", "nowrap", IsInherited: false, StyleGroupId.Flex, 1, PropertyStatus.Partial, "M12.4"),
         new LonghandProperty("flex-grow", PropertyId.FlexGrow, "<number [0,∞]>", "0", IsInherited: false, StyleGroupId.Flex, 2, PropertyStatus.Supported, "M12.4"),
@@ -453,6 +457,7 @@ internal static partial class PropertyTable
         ("absolute-size", "xx-small | x-small | small | medium | large | x-large | xx-large | xxx-large"),
         ("relative-size", "larger | smaller"),
         ("generic-family", "serif | sans-serif | monospace | cursive | fantasy | system-ui | ui-serif | ui-sans-serif | ui-monospace | ui-rounded | math"),
+        ("page-size", "A5 | A4 | A3 | B5 | B4 | JIS-B5 | JIS-B4 | letter | legal | ledger"),
         ("line-width", "<length [0,∞]> | thin | medium | thick"),
         ("line-style", "none | hidden | dotted | dashed | solid | double | groove | ridge | inset | outset"),
         ("box-size", "<length-percentage [0,∞]> | min-content | max-content | fit-content | fit-content( <length-percentage [0,∞]> )"),
