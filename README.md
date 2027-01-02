@@ -118,7 +118,7 @@ planned, in the order `docs/roadmap.md` gives.
 | `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf`: `info`, `validate`, `repair`, `pages`, `stamp`, `bates`, `barcode`, `normalize`, `impose`, `merge`, `collate`, `images`, `qrbill`, `outline`, `split`, `unpack`, `attachments` and `fonts` | Published as previews since M06 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | Published as previews, from M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes: QR Code, Data Matrix, PDF417, Code 128, EAN, UPC, GS1 data in three of them, the SEPA credit transfer and the Swiss QR-bill so far | Published as previews, from M10 |
-| `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF: the text of a document, without its styles, so far | Published as previews, from M12 |
+| `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF: the blocks and the text of a document, without images or tables, so far | Published as previews, from M12 |
 | `AdCodicem.Pdf.Hyphenation` | Where words may be cut at the end of a line, by TeX's patterns: French, American and British English, German, Spanish, Italian and Dutch, and any other language whose patterns are given | Published as previews, from M12 |
 | `AdCodicem.Pdf.AspNetCore` | Dependency-injection and `IResult` integration | Planned, M12 |
 | `AdCodicem.Pdf.FacturX` | Factur-X and ZUGFeRD | Planned, M14 |

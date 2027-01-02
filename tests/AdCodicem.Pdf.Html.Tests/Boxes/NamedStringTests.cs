@@ -130,5 +130,5 @@ public sealed class NamedStringTests
     }
 
     private GeneratedContent Generated(PdfRenderOptions options) =>
-        new(_bench, new CounterStyles([]), new LimitGuard(options, new RenderFindings(10)), _ => new HtmlLocation("test", 1, 1));
+        new(_bench, new CounterStyles([]), new LimitGuard(options, new RenderFindings(10)), _ => new HtmlLocation("test", 1, 1), new CounterScopes());
 }

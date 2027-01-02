@@ -112,7 +112,7 @@ satellite brings the PDF/A and PDF/UA profiles.
 | `AdCodicem.Pdf.Tool` | The command-line tool, `adpdf` | Published since M06: Native AOT for Linux x64 (glibc and musl), Windows x64 and macOS Arm64, framework-dependent elsewhere; its executables are attached to every release since #1036 |
 | `AdCodicem.Pdf.Fonts` | The OFL font set — Liberation Sans, Serif and Mono | Published, from M08 |
 | `AdCodicem.Pdf.Barcodes` | Vector barcodes and payment codes | Published, from M10: [QR Code, Data Matrix, PDF417, Code 128, EAN, UPC, GS1 data in three of them, the SEPA credit transfer and the Swiss QR-bill](reference/barcodes.md) so far |
-| `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | Published, from M12: [the text of a document](guides/html-to-pdf.md), without its styles, so far |
+| `AdCodicem.Pdf.Html` | HTML parsing, CSS engine, layout, painting to PDF | Published, from M12: [the blocks and the text of a document](guides/html-to-pdf.md), without images or tables, so far |
 | `AdCodicem.Pdf.Hyphenation` | Where words may be cut at the end of a line, by TeX's patterns | Published, from M12: [seven languages, and any other whose patterns you give](guides/hyphenation.md); the HTML engine does not use it yet |
 | `AdCodicem.Pdf.AspNetCore` | Dependency-injection and `IResult` integration | Planned, M12 |
 | `AdCodicem.Pdf.FacturX` | Factur-X and ZUGFeRD | Planned, M14 |

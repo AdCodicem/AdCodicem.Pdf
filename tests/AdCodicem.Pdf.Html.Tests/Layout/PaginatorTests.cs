@@ -148,6 +148,28 @@ public sealed class PaginatorTests
             fragments.SelectMany(fragment => fragment is CutFragment cut ? [cut] : CutsOf(fragment.Children.Select(child => child.Fragment)));
     }
 
+    /// <summary>A page that is lower than the one before ends where it has to, and none is left with nothing.</summary>
+    [Fact]
+    public void A_page_lower_than_the_one_before_ends_where_it_is_full()
+    {
+        Say("x<br>y<div id=a style='padding-top: 10px'>x<br>y<div id=b style='overflow: hidden; height: 5px'>", findings: 0).Should().Be(" | a 0 10 | a 0 45, b 40 5");
+        Say(Item("a", 260) + "<div id=b style='padding-top: 10px'>" + Item("c", 95, "margin-top: -10px") + "<div id=d></div>", findings: 1)
+            .Should().Be("a 0 50, b 82.5 0, c 82.5 0, d 82.5 0 | a 0 10, b 0 10, c 10 0 | a 0 50, b 0 50, c 0 50 | a 0 10, b 0 10, c 0 10 | a 0 35, b 0 35, c 0 35");
+        Say(Item("a", 30) + "<div id=b style='padding-top: 10px; box-decoration-break: clone'><div id=c style='display: flow-root'>" + Item("d", 600, "margin-top: 10px") + Item("e", 95, "margin-top: -10px"), findings: 1)
+            .Should().StartWith("a 0 50, b 0 50, c 10 40 | a 0 10, b 0 10, c 0 10, d 0 10, e 252.5 0 | ");
+        Say(Item("a", 30) + "</div>" + Item("b", 260, "padding-top: 10px; box-decoration-break: clone") + Item("c", 600, "margin-top: -10px; height: 130px") + Item("d", 260, "height: 0; margin-top: 10px"), findings: 0)
+            .Should().StartWith("a 0 30 | b 0 10 | b 0 50, c 10 40, d 180 0 | ");
+
+        static string Say(string body, int findings)
+        {
+            var bench = new PageBench { HeightOf = page => page.Number % 2 == 1 ? 50 : 10 };
+            var pages = bench.SayAll(body);
+            bench.Findings.Should().HaveCount(findings);
+
+            return pages;
+        }
+    }
+
     /// <summary>Padding that takes the whole of a page, above what is left of a line that a marker moves, is on one page and not on all.</summary>
     [Theory]
     [InlineData(600, "margin-top: -120px; padding-top: 100px", 100, 16)]
@@ -480,7 +502,7 @@ public sealed class PaginatorTests
         var bench = new PageBench(options: PdfRenderOptions.CreateBuilder().Limit(limits => limits.CapPages(1)).Build());
 
         bench.Paginate(new LayoutBench().Build(LayoutBench.Parse("<html style='margin-top: 200px'>x"))!, TestContext.Current.CancellationToken).Should().ContainSingle().Which.Root.Should().BeNull();
-        bench.Findings.Should().ContainSingle().Which.Location!.Source.Should().Be("html");
+        bench.Findings.Should().ContainSingle().Which.Location!.Source.Should().Be("body");
     }
 
     [Fact]

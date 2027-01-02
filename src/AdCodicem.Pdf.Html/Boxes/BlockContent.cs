@@ -16,11 +16,19 @@ internal sealed class BlockChildren(IEnumerable<Box> boxes) : IEnumerable<Box>
 {
     private bool _isFirstKnown;
 
-    /// <summary>Gets the first that is in the flow; null where there is none. It alone is kept: each page may ask for it, however many come before.</summary>
+    /// <summary>
+    /// Gets the first that is in the flow; null where there is none. It alone is kept: each page may ask for it, however many come before. That of a body given in
+    /// sections is not, for it would keep the whole of its section: only the first page asks for it, which has it near.
+    /// </summary>
     internal Box? FirstInFlow
     {
         get
         {
+            if (boxes is SectionBlocks)
+            {
+                return boxes.FirstOrDefault(BoxOpening.Applies);
+            }
+
             if (!_isFirstKnown)
             {
                 (field, _isFirstKnown) = (boxes.FirstOrDefault(BoxOpening.Applies), true);
@@ -29,6 +37,10 @@ internal sealed class BlockChildren(IEnumerable<Box> boxes) : IEnumerable<Box>
             return field;
         }
     }
+
+    /// <summary>Lets go of the blocks before one, where they are made as they are read.</summary>
+    /// <param name="index">How many they are.</param>
+    internal void LetGoBefore(int index) => (boxes as SectionBlocks)?.LetGoBefore(index);
 
     /// <inheritdoc/>
     public IEnumerator<Box> GetEnumerator() => boxes.GetEnumerator();

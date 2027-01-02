@@ -2,11 +2,14 @@ using System.Globalization;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
+using AdCodicem.Pdf.Html.Boxes;
 using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Layout;
+using AdCodicem.Pdf.Html.Paint;
 using AdCodicem.Pdf.Html.Parsing;
 using AdCodicem.Pdf.Html.Resources;
 using AdCodicem.Pdf.Html.Style;
+using AdCodicem.Pdf.Html.Text.Lines;
 using AdCodicem.Pdf.IO;
 using AngleSharp.Dom;
 
@@ -24,17 +27,19 @@ internal sealed class RenderOperation : IDisposable
     private readonly ResourceLoader _resources;
     private readonly StylesheetReader _stylesheets;
     private readonly CssFindingReport _report;
-    private readonly StylePage _page;
 
     /// <summary>The stylesheets of the options, then those of the document or of the head of its sections.</summary>
     private readonly CssRuleSet _sheets = new(new CssLayers());
 
-    /// <summary>The rules of <see cref="_sheets"/>, which hold for each section, and what reads the attributes of them all. Null until these are read.</summary>
-    private (DocumentRules Rules, StyleAttributes Attributes)? _common;
+    /// <summary>The rules of <see cref="_sheets"/>, which hold for each section. Null until these are read.</summary>
+    private DocumentRules? _common;
     private OperationMonitor _monitor;
 
     /// <summary>Where the document's addresses start, which is said once: by the document, or by the head of one given in sections. Null until that is read.</summary>
     private ResourceAddress? _start;
+
+    /// <summary>How many pages were written.</summary>
+    private int _pages;
 
     public RenderOperation(PdfRenderOptions options, PdfFontRegistry fonts, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
     {
@@ -44,10 +49,6 @@ internal sealed class RenderOperation : IDisposable
         _resources = new ResourceLoader(options.Resources, _guard, _findings);
         _stylesheets = new StylesheetReader(_resources, _guard, _findings, new CssConditions(new CssMediaQueries(CssMedia.Of(options)), new DeclaredCssSupport(_guard.Limits.MaxSelectorDepth)));
         _report = new CssFindingReport(_findings, _guard);
-        _page = new StylePage(
-            new RegisteredFontMeasures(fonts),
-            (options.PageSize.Width - options.Margins.Left - options.Margins.Right) * CssMedia.PixelsPerPoint,
-            (options.PageSize.Height - options.Margins.Top - options.Margins.Bottom) * CssMedia.PixelsPerPoint);
         _monitor = new OperationMonitor(progress, cancellationToken);
     }
 
@@ -56,8 +57,7 @@ internal sealed class RenderOperation : IDisposable
     /// <param name="output">Where the PDF is written.</param>
     public async ValueTask<PdfRenderResult> RunAsync(HtmlSource source, Stream output)
     {
-        using var document = new PdfGenerator(_options.Generation, _fonts).Begin(output);
-        var pages = new PageFlow(document, _options, _cancellationToken);
+        using var document = (GeneratedDocument)new PdfGenerator(_options.Generation, _fonts).Begin(output);
         _monitor.Start(PdfProgressStage.LayingOut, -1);
 
         await ReadStylesheetsAsync(_sheets).ConfigureAwait(false);
@@ -68,20 +68,12 @@ internal sealed class RenderOperation : IDisposable
 
         await using (parts.ConfigureAwait(false))
         {
-            // A part is held by nothing here, where the variable of a foreach would keep it while the next is read.
-            while (await parts.MoveNextAsync().ConfigureAwait(false) && await LayOutNextAsync(parts, pages, source is HtmlSections).ConfigureAwait(false))
-            {
-            }
+            await LayOutAsync(parts, document, source is HtmlSections).ConfigureAwait(false);
         }
 
-        if (pages.Count == 0)
-        {
-            await pages.AddAsync().ConfigureAwait(false);
-        }
-
-        _monitor.End(pages.Count);
+        _monitor.End(_pages);
         _findings.Record(await document.FinishAsync(_progress, _cancellationToken).ConfigureAwait(false));
-        return new PdfRenderResult(pages.Count, layoutPasses: 1, _resources.Uses, _findings.ToReport());
+        return new PdfRenderResult(_pages, layoutPasses: 1, _resources.Uses, _findings.ToReport());
     }
 
     /// <inheritdoc/>
@@ -147,12 +139,12 @@ internal sealed class RenderOperation : IDisposable
     {
         var styles = StyleElements.Of(part.Nodes);
 
-        if (_common is not { Rules: var common })
+        if (_common is not { } common)
         {
             await ReadStylesheetsAsync(part, styles, _sheets).ConfigureAwait(false);
             var isQuirky = part.Document.CompatMode == "BackCompat";
             common = new DocumentRules(new CssNames(), isQuirky, _sheets, _guard.Limits.MaxSelectorDepth, _report, _cancellationToken);
-            _common = (common, new StyleAttributes(isQuirky, _report));
+            _common = common;
 
             if (hasSections)
             {
@@ -178,96 +170,75 @@ internal sealed class RenderOperation : IDisposable
         return rules;
     }
 
-    /// <summary>Gives the walk through a part of the document, which styles its elements as it comes to them.</summary>
-    private ContentWalk WalkThrough(DocumentPart part, DocumentRules rules)
+    /// <summary>Lays out the document, and writes each page once it is.</summary>
+    private async ValueTask LayOutAsync(IAsyncEnumerator<DocumentPart> parts, GeneratedDocument document, bool hasSections)
     {
-        var tree = ElementTree.Read(part.Document, rules.Names);
-        var styles = new DocumentStyles(tree, rules, _common!.Value.Attributes, Locate, part.Source, new StyleEnvironment(_guard, _report), _page);
-        return new ContentWalk(part, tree, styles);
+        // Held by nothing once the last page is laid out.
+        var boxes = new DocumentBoxes(_options, new RegisteredFontMeasures(_fonts), _guard, _findings, _report, _cancellationToken);
 
-        CssSource Locate(int element)
+        // A source gives one part at least.
+        await parts.MoveNextAsync().ConfigureAwait(false);
+        var root = await ReadFirstAsync(boxes, parts, hasSections).ConfigureAwait(false);
+
+        if (root is null)
         {
-            var source = tree[element].Source;
-            var location = part.LocationOf(source);
-            return new CssSource(location.Source, location.Line, location.Column + (part.HasPlace(source) ? StyleElements.LengthBeforeStyle(source) : 0));
+            // Nothing shows, and what is wrong in it is told all the same.
+            while (!boxes.Sections.IsComplete)
+            {
+                await ReadNextAsync(boxes, parts).ConfigureAwait(false);
+            }
+
+            await WriteAsync(document, boxes.BlankPage, backdrop: null).ConfigureAwait(false);
+            return;
         }
+
+        using var lines = new InlineLayout(_fonts, _guard, _findings, cache: null, _cancellationToken);
+        var paginator = new Paginator(new BlockLayout(lines, _cancellationToken), boxes, new BreakReport(_findings, boxes.Locate), _guard, boxes.Locate);
+        await paginator.PaginateAsync(root, boxes.Sections, () => ReadNextAsync(boxes, parts), page => WriteAsync(document, page, FragmentPainter.BackdropOf(root))).ConfigureAwait(false);
     }
 
-    /// <summary>Lays out the part of the document its reader is at, which no caller sees.</summary>
-    /// <returns>Whether there was room for it all, under <see cref="PdfRenderLimits.MaxPages"/>.</returns>
-    private async ValueTask<bool> LayOutNextAsync(IAsyncEnumerator<DocumentPart> parts, PageFlow pages, bool hasSections)
+    private async ValueTask<Box?> ReadFirstAsync(DocumentBoxes boxes, IAsyncEnumerator<DocumentPart> parts, bool hasSections)
     {
         var part = parts.Current;
         var rules = await ReadRulesAsync(part, hasSections).ConfigureAwait(false);
-
-        // Its own, since it holds nodes.
-        var lines = new LineFlow(pages, _fonts, _options);
-        var walk = WalkThrough(part, rules);
-        var (reported, isTooDeep) = (pages.Count, false);
-
-        while (walk.MoveNext())
-        {
-            // At each, for a stylesheet can have the style of one take as long as a page.
-            _monitor.Check();
-
-            if (walk is { Current: IElement element, IsEnd: false })
-            {
-                if (ScriptFinder.Find(element) is { } script)
-                {
-                    _findings.Record(PdfDiagnosticSeverity.Information, PdfDiagnosticCode.HtmlScriptIgnored, script, part.LocationOf(element));
-                }
-
-                if (!isTooDeep && part.Depth + walk.Depth > _options.Limits.MaxBoxDepth)
-                {
-                    isTooDeep = true;
-                    ReportDepth(part.LocationOf(element));
-                }
-            }
-
-            if (walk.IsShown && !await lines.AddAsync(walk).ConfigureAwait(false))
-            {
-                RefusePages(part, lines);
-                return false;
-            }
-
-            if (pages.Count > reported)
-            {
-                reported = pages.Count;
-                _monitor.Advance(reported);
-            }
-        }
-
-        // What follows a part starts a line of its own: a section is a block.
-        if (!await lines.EndLineAsync().ConfigureAwait(false))
-        {
-            RefusePages(part, lines);
-            return false;
-        }
-
+        var root = boxes.AddDocument(part, rules, hasSections);
         rules.EndPart();
-        return true;
+
+        return root;
     }
 
-    /// <summary>Reports the pages left out, from the line that was to be on the first of them.</summary>
-    private void RefusePages(DocumentPart part, LineFlow lines)
+    private async ValueTask ReadNextAsync(DocumentBoxes boxes, IAsyncEnumerator<DocumentPart> parts)
     {
-        var limit = _options.Limits.MaxPages;
-        _guard.Report(
-            PdfDiagnosticCode.LimitPages,
-            nameof(PdfRenderLimits.MaxPages),
-            limit,
-            string.Create(CultureInfo.InvariantCulture, $"The document has more than {limit} pages: what comes after is left out."),
-            part.LocationOf(lines.LineStart!));
+        _monitor.Check();
+
+        if (!await parts.MoveNextAsync().ConfigureAwait(false))
+        {
+            boxes.EndSections();
+            return;
+        }
+
+        // By the reader alone, which lets go of it as it reads the next.
+        var part = parts.Current;
+        var rules = await ReadRulesAsync(part, hasSections: true).ConfigureAwait(false);
+        boxes.AddSection(part, rules);
+        rules.EndPart();
     }
 
-    private void ReportDepth(HtmlLocation location)
+    private async ValueTask WriteAsync(GeneratedDocument document, LaidOutPage page, Box? backdrop)
     {
-        var limit = _options.Limits.MaxBoxDepth;
-        _guard.Report(
-            PdfDiagnosticCode.LimitBoxDepth,
-            nameof(PdfRenderLimits.MaxBoxDepth),
-            limit,
-            string.Create(CultureInfo.InvariantCulture, $"Elements are nested more than {limit} deep: those deeper are laid out side by side."),
-            location);
+        var (sheet, content) = (page.Sheet, page.Sheet.Content);
+        var canvas = await document.AddPageAsync(new PdfPageSize(PointsOf(sheet.Width), PointsOf(sheet.Height)), sheet.Rotation, _cancellationToken).ConfigureAwait(false);
+        var painter = new FragmentPainter(canvas, content.Left / CssMedia.PixelsPerPoint, (sheet.Height - content.Top) / CssMedia.PixelsPerPoint, backdrop, _cancellationToken);
+        painter.PaintBackdrop(content.Width, content.Height);
+
+        if (page.Root is { } root)
+        {
+            painter.Paint(root);
+        }
+
+        _monitor.Advance(++_pages);
+
+        // A size is as near as can be to what it was before it was in pixels: the least and the greatest are allowed.
+        static double PointsOf(double pixels) => Math.Clamp(Math.Round(pixels / CssMedia.PixelsPerPoint, 9), PdfPageSize.Least, PdfPageSize.Greatest);
     }
 }

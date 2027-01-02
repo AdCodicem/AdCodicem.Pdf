@@ -42,5 +42,6 @@ internal sealed class ChildReader(BlockChildren children)
     {
         _read.RemoveRange(0, index - _gone);
         _gone = index;
+        children.LetGoBefore(index);
     }
 }

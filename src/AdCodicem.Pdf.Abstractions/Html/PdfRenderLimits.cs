@@ -36,7 +36,10 @@ public sealed record PdfRenderLimits
     /// Gets how long a document may be, or each of its sections where it is given in sections: in characters for a text, in bytes for a file or a stream;
     /// 32 Mi (33,554,432) by default. What comes after is not read, and <see cref="Diagnostics.PdfDiagnosticCode.LimitDocumentLength"/> reported.
     /// </summary>
-    /// <remarks>A document is held whole while it is laid out, and weighs many times its text then.</remarks>
+    /// <remarks>
+    /// The text its stylesheets add is counted as well, apart and in characters, with the counters they ask for: what goes past as many, for the document or for each of its sections, is left out, and reported too.
+    /// A document is held whole while it is laid out, and weighs many times its text then.
+    /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxDocumentLength
     {

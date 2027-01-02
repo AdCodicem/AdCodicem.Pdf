@@ -1,0 +1,120 @@
+using System.Collections;
+using System.Diagnostics.CodeAnalysis;
+
+namespace AdCodicem.Pdf.Html.Boxes;
+
+/// <summary>The blocks of a body that is given in sections, one section after the other: they are added as the layout comes to them, and let go once they are laid out.</summary>
+/// <remarks>Whoever reads them learns from <see cref="IsShort"/> that it came to the end of what there is, and not to that of the body: what it made of it is to be made again.</remarks>
+internal sealed class SectionBlocks : IEnumerable<Box>
+{
+    private readonly List<Box> _held = [];
+
+    /// <summary>What sections without a block give to the margins of the pages, until there is a block.</summary>
+    private readonly List<PageAssignment> _waiting = [];
+
+    /// <summary>How many were let go.</summary>
+    private int _gone;
+
+    /// <summary>The boxes they are in, whose widths are theirs.</summary>
+    private readonly List<Box> _holders = [];
+
+    /// <summary>Gets whether no section comes after those there are.</summary>
+    internal bool IsComplete { get; private set; }
+
+    /// <summary>Gets whether a reader came to the end of those there are, where more may come.</summary>
+    internal bool IsShort { get; private set; }
+
+    /// <summary>Adds blocks after those there are.</summary>
+    /// <param name="boxes">The blocks.</param>
+    /// <param name="before">What is given to the margins of the pages where the first is, or the first of those that come next.</param>
+    internal void Add(IReadOnlyList<Box> boxes, IReadOnlyList<PageAssignment> before)
+    {
+        _waiting.AddRange(before);
+
+        if (boxes is [var first, ..])
+        {
+            first.AssignBefore(_waiting);
+            _waiting.Clear();
+        }
+
+        _held.AddRange(boxes);
+
+        // Widths that were found without them.
+        _holders.ForEach(static holder => holder.Sizes = null);
+    }
+
+    /// <summary>Says what box they are in, or what box that one is in.</summary>
+    /// <param name="box">The box.</param>
+    internal void AddHolder(Box box) => _holders.Add(box);
+
+    /// <summary>Says that no section comes any more.</summary>
+    internal void Complete()
+    {
+        IsComplete = true;
+
+        if (_held is [.., var last])
+        {
+            _waiting.ForEach(last.AssignAfter);
+        }
+    }
+
+    /// <summary>Forgets that a reader came to the end.</summary>
+    internal void ReadAgain() => IsShort = false;
+
+    /// <summary>Lets go of the blocks before one.</summary>
+    /// <param name="index">How many they are.</param>
+    internal void LetGoBefore(int index)
+    {
+        _held.RemoveRange(0, index - _gone);
+        _gone = index;
+    }
+
+    /// <inheritdoc/>
+    public IEnumerator<Box> GetEnumerator() => new Reader(this);
+
+    /// <inheritdoc/>
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+    private bool TryRead(int index, [NotNullWhen(true)] out Box? box)
+    {
+        if (index - _gone < _held.Count)
+        {
+            box = _held[index - _gone];
+
+            return true;
+        }
+
+        IsShort |= !IsComplete;
+        box = null;
+
+        return false;
+    }
+
+    /// <summary>Reads the blocks from the first that is held. Where it came to the end, it goes on once there are more.</summary>
+    private sealed class Reader(SectionBlocks blocks) : IEnumerator<Box>
+    {
+        private int _next = blocks._gone;
+
+        public Box Current { get; private set; } = null!;
+
+        object IEnumerator.Current => Current;
+
+        public bool MoveNext()
+        {
+            if (!blocks.TryRead(_next, out var box))
+            {
+                return false;
+            }
+
+            (Current, _next) = (box, _next + 1);
+
+            return true;
+        }
+
+        public void Reset() => throw new NotSupportedException();
+
+        public void Dispose()
+        {
+        }
+    }
+}
