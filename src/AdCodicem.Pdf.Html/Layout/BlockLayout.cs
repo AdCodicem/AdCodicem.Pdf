@@ -75,6 +75,12 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
         return (new PlacedFragment(margins.Left, margins.Top, fragment), fragment.Width + margins.Across, fragment.Height + margins.Down);
     }
 
+    /// <summary>Lays out a box by itself, as wide as what is around it.</summary>
+    /// <param name="box">The box, whose margins are none.</param>
+    /// <param name="around">What is around it.</param>
+    /// <returns>The box.</returns>
+    internal Fragment LayOutAlone(Box box, in ContainingBlock around) => LayOut(BlockFrame.Alone(box), around, fits: false).Fragment;
+
     /// <summary>Gives the widths a box takes in what is around it, its margins in, that depend on no width there (CSS Sizing 3, section 5).</summary>
     /// <param name="box">The box.</param>
     /// <param name="height">The height of the block it is in, which shares of a height are of; null where it is not known.</param>

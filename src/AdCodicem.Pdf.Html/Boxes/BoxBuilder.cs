@@ -116,7 +116,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
                 if (running is not null)
                 {
-                    Assign(around!, [.. RunningOf(running, box, length: 1), .. strings]);
+                    Assign(around!, [.. RunningOf(running, box, length: 1, hasPageCounters: false), .. strings]);
                 }
                 else
                 {
@@ -138,6 +138,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 IsHeightKnown = BoxSizing.HasHeight(style, around?.Block.IsHeightKnown ?? true),
                 RunningName = running,
                 Before = _read + generated.Added,
+                CountersBefore = generated.PageCounters,
 
                 // What is in a line is on one page with it.
                 Outside = around?.Outside ?? (around is not null && (running is not null || IsFixed(style) || IsInLine(style.Box.Display)) ? [] : null),
@@ -197,7 +198,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
                 if (block.RunningName is { } name)
                 {
-                    Assign(block.Outer!, [.. RunningOf(name, box, _read + generated.Added - block.Before), .. given]);
+                    Assign(block.Outer!, [.. RunningOf(name, box, _read + generated.Added - block.Before, generated.PageCounters > block.CountersBefore), .. given]);
                 }
                 else
                 {
@@ -290,7 +291,8 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     }
 
     /// <summary>Gives a running element, where there is room for its name: each is looked for by it.</summary>
-    private RunningElement[] RunningOf(string name, Box box, long length) => generated.TakeName(name, box.Source.Element) ? [new RunningElement(name, box, length)] : [];
+    private RunningElement[] RunningOf(string name, Box box, long length, bool hasPageCounters) =>
+        generated.TakeName(name, box.Source.Element) ? [new RunningElement(name, box, length, hasPageCounters)] : [];
 
     private static void AssignToLines(BlockLevel block)
     {
@@ -645,6 +647,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         /// <summary>Gets how much there was in the document before it.</summary>
         public long Before { get; init; }
+
+        /// <summary>Gets how many counters of the pages there were before it.</summary>
+        public int CountersBefore { get; init; }
 
         /// <summary>Gets or sets the marker beside it, where it is a list item that has one there.</summary>
         public BlockBox? Marker { get; set; }

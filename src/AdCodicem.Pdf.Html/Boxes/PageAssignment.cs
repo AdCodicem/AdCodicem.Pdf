@@ -10,7 +10,8 @@ internal closed record PageAssignment(string Name);
 /// <param name="Name">The name of <c>running()</c>.</param>
 /// <param name="Box">The element.</param>
 /// <param name="Length">How much there is in it, which each page it is on has again: characters, and one for each node.</param>
-internal sealed record RunningElement(string Name, Box Box, long Length) : PageAssignment(Name);
+/// <param name="HasPageCounters">Whether a counter of the pages is in it, so that it is another on each.</param>
+internal sealed record RunningElement(string Name, Box Box, long Length, bool HasPageCounters) : PageAssignment(Name);
 
 /// <summary>A text set by <c>string-set</c> (section 1.1).</summary>
 /// <param name="Name">Its name.</param>

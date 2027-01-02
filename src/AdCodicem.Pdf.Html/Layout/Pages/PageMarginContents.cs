@@ -20,6 +20,7 @@ internal sealed class PageMarginContents(IBoxStyles styles, CounterStyles counte
 {
     private readonly RunningContent _running = new();
     private readonly InlineContentBuilder _lines = new();
+    private PageCounters? _pageCounters;
     private GeneratedContent? _generated;
 
     private GeneratedContent Generated => _generated ??= new GeneratedContent(styles, counters, guard, locate) { Running = _running };
@@ -45,11 +46,7 @@ internal sealed class PageMarginContents(IBoxStyles styles, CounterStyles counte
         return contents;
     }
 
-    /// <summary>Gives the text of a counter of the page asked for last, for the running elements in its margins.</summary>
-    /// <param name="counter">The counter, which is not that of all pages.</param>
-    /// <returns>The text.</returns>
-    /// <exception cref="PdfLimitExceededException">A limit is reached, and the options ask for an exception.</exception>
-    internal string TextOf(FunctionValue counter) => Generated.TextOfPage(counter, root.Element);
+    private string TextOf(FunctionValue counter) => Generated.TextOfPage(counter, root.Element);
 
     private PageMarginContent Of(ComputedStyle style)
     {
@@ -60,7 +57,7 @@ internal sealed class PageMarginContents(IBoxStyles styles, CounterStyles counte
         {
             if (Generated.TakeName(GeneratedContent.NameIn(asked), root.Element) && _running.ElementOf(asked) is { } element && Generated.TakeAgain(element.Length, element.Box.Source.Element))
             {
-                return element.Box;
+                return element.HasPageCounters ? (_pageCounters ??= new PageCounters(TextOf)).In(element.Box) : element.Box;
             }
         }
         else

@@ -34,14 +34,14 @@ internal sealed class MarginBench(PdfRenderOptions? options = null)
 
             yield return string.Join("; ", margins.Of(page.Root, context, styles).Select(content => content switch
             {
-                InlineContent lines => Write(lines, margins),
-                Box box => $"<{Write(box, margins)}>",
+                InlineContent lines => Write(lines),
+                Box box => $"<{Write(box)}>",
                 null => throw new InvalidOperationException(),
             }));
         }
     }
 
-    private static string Write(InlineContent lines, PageMarginContents margins)
+    private static string Write(InlineContent lines)
     {
         var said = new StringBuilder(lines.Text);
 
@@ -49,16 +49,16 @@ internal sealed class MarginBench(PdfRenderOptions? options = null)
         {
             said.Remove(atomic.Start, 1).Insert(
                 atomic.Start,
-                atomic.Box is PageCounterBox { Counter: var counter } ? GeneratedContent.IsOfAllPages(counter) ? "N" : margins.TextOf(counter) : BoxTree.Write(atomic.Box));
+                atomic.Box is PageCounterBox { Counter: var counter } ? GeneratedContent.IsOfAllPages(counter) ? "N" : throw new InvalidOperationException("A counter of the page is left.") : BoxTree.Write(atomic.Box));
         }
 
         return said.ToString();
     }
 
-    private static string Write(Box box, PageMarginContents margins) => box switch
+    private static string Write(Box box) => box switch
     {
-        BlockBox { Content: InlineContent lines } => Write(lines, margins),
-        BlockBox { Content: BlockChildren children } => string.Join('/', children.Select(child => Write(child, margins))),
+        BlockBox { Content: InlineContent lines } => Write(lines),
+        BlockBox { Content: BlockChildren children } => string.Join('/', children.Select(child => Write(child))),
         _ => BoxTree.Write(box),
     };
 }
