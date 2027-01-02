@@ -110,9 +110,18 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     /// <summary>Gives the boxes a block has so far to what it holds, which has more once the sections are read.</summary>
     private void GiveTo(SectionBlocks blocks, BlockLevel block)
     {
+        // What of the block is under way comes after the sections, where there were any.
+        block.IsStarted |= !blocks.IsEmpty;
         EndLines(block);
         GiveWaiting(block);
         block.IsStarted |= block.Boxes.Count > 0;
+
+        // The body, or the lines it is in.
+        if (blocks == _around && block.Boxes is [.., BlockBox last])
+        {
+            _sections!.AddHolder(last);
+        }
+
         blocks.Add(block.Boxes, []);
         block.Boxes.Clear();
     }

@@ -155,6 +155,8 @@ public partial class RenderedPageTests
     [InlineData("html { counter-reset: c } p { counter-increment: c } html::after { content: 'Parts: ' counter(c); display: block }")]
     [InlineData("html { counter-reset: c } p::before { content: counter(c) '. '; counter-increment: c } html::after { content: 'End'; counter-increment: c 10; display: block }")]
     [InlineData("html { counter-reset: c } p { counter-increment: c } body { counter-reset: d } body::after { content: counter(c) ' parts' } html::after { content: 'End ' counter(c) }")]
+    [InlineData("html { counter-reset: c 7 } body { counter-reset: c 1 } html::after { content: counters(c, '.'); display: block }")]
+    [InlineData("body::after { content: 'End'; counter-reset: c 5 } html::after { content: counter(c); display: block }")]
     [InlineData("body { display: contents; counter-reset: c } p { counter-increment: c } body::after { content: counter(c) ' parts'; display: block } html::after { content: 'End' }")]
     public async Task What_comes_after_the_sections_is_as_in_the_document_given_whole(string css)
     {
@@ -165,6 +167,31 @@ public partial class RenderedPageTests
         rendered.AllLines().Should().HaveCountGreaterThan(31).And.Equal((await Rendered.Of(head + string.Concat(sections))).AllLines());
     }
 
+    [Fact]
+    public async Task A_render_that_is_cancelled_reads_no_section_after()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var read = 0;
+
+        IEnumerable<string> Sections()
+        {
+            for (; read < 1_000; read++)
+            {
+                if (read == 10)
+                {
+                    cancellation.Cancel();
+                }
+
+                yield return string.Empty;
+            }
+        }
+
+        var render = () => new PdfRenderer().RenderAsync(HtmlSource.FromSections("<p>a", Sections()), Stream.Null, cancellationToken: cancellation.Token).AsTask();
+
+        await render.Should().ThrowAsync<OperationCanceledException>();
+        read.Should().Be(10);
+    }
+
     [Theory]
     [InlineData("text-decoration: underline 0px red")]
     [InlineData("text-decoration: underline 4px red; font-size: 0")]
@@ -172,10 +199,12 @@ public partial class RenderedPageTests
         (await Rendered.Of($"{NoMargins}<p style='{style}'>Text")).Content().Should().NotContain("1 0 0 RG");
 
     /// <summary>The width is found before the second section is read, and is not that of the first alone.</summary>
-    [Fact]
-    public async Task A_body_that_fits_its_content_fits_that_of_every_section()
+    [Theory]
+    [InlineData("body { width: fit-content; border: 4px solid blue }")]
+    [InlineData("html { width: fit-content; border: 4px solid blue } body { display: inline-block }")]
+    public async Task What_fits_its_content_fits_that_of_every_section(string css)
     {
-        var (head, sections) = ($"{NoMargins}<style>body {{ width: fit-content; border: 4px solid blue }}</style>", new[] { "<p>a</p>", "<p>longer</p>", "<p>longer than all before</p>" });
+        var (head, sections) = ($"{NoMargins}<style>{css}</style>", new[] { "<p>a</p>", "<p>longer</p>", "<p>longer than all before</p>" });
 
         (await Rendered.Of(HtmlSource.FromSections(head, sections))).Content().Should().Be((await Rendered.Of(head + string.Concat(sections))).Content());
     }
@@ -187,6 +216,14 @@ public partial class RenderedPageTests
         var head = "<!DOCTYPE html><style>@page { size: 100px; margin: 90px } @page wide { size: 400px; margin: 0 } p { page: wide }</style>";
 
         (await Rendered.Of(HtmlSource.FromSections(head, ["<p>a</p>"]))).Result.Report.IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task What_comes_after_sections_is_not_the_first_line_of_a_body_whose_head_is_empty()
+    {
+        var rendered = await Rendered.Of(HtmlSource.FromSections($"{NoMargins}<style>body {{ text-indent: 100px }} body::after {{ content: 'End' }}</style>", ["<p style='text-indent: 0'>Two</p>"]));
+
+        rendered.Shown().GroupBy(text => text.Y).Select(line => line.Min(text => text.X)).Should().Equal(0, 0);
     }
 
     [Fact]
