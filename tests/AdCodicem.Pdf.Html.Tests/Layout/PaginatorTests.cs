@@ -41,7 +41,7 @@ public sealed class PaginatorTests
     [InlineData("<div id=a>x</div><div id=b><div id=c><div id=d style='break-before: page'>x</div></div></div>", "a 0 20 | b 0 20, c 0 20, d 0 20")]
     [InlineData("<div id=a><div id=b style='break-after: page'>x</div></div><div id=c>x</div>", "a 0 20, b 0 20 | c 0 20")]
     [InlineData("<div id=a style='break-after: page'>x</div>", "a 0 20")]
-    [InlineData("<div id=a>x</div><div id=b style='position: absolute; break-before: page'>x</div><div id=c>x</div>", "a 0 20, b 20 20, c 40 20")]
+    [InlineData("<div id=a>x</div><div id=b style='position: absolute; break-before: page'>x</div><div id=c>x</div>", "a 0 20, c 20 20, b 20 20")]
     [InlineData("<div id=a style='break-after: page'>x</div><div id=b style='position: absolute'>x</div><div id=c>x</div>", "a 0 20, b 20 20 | c 0 20")]
     public void A_page_ends_where_it_is_asked_to(string body, string pages) => PageBench.Say(body).Should().Be(pages);
 
@@ -376,7 +376,7 @@ public sealed class PaginatorTests
         var bench = new PageBench();
 
         var around = new BlockBox(new LayoutBench().Build(LayoutBench.Parse(string.Empty))!.Style, root.Source, BlockKind.Flow, new BlockChildren(Blocks()));
-        bench.Paginate(new BlockBox(root.Style, root.Source, root.Kind, new BlockChildren([around])), TestContext.Current.CancellationToken).Should().HaveCountGreaterThan(50);
+        bench.Paginate(new BlockBox(root.Style, root.Source, root.Kind, new BlockChildren([around])), cancellationToken: TestContext.Current.CancellationToken).Should().HaveCount(50);
 
         read.Should().BeLessThanOrEqualTo(300);
 
@@ -504,7 +504,7 @@ public sealed class PaginatorTests
     {
         var bench = new PageBench(options: PdfRenderOptions.CreateBuilder().Limit(limits => limits.CapPages(1)).Build());
 
-        bench.Paginate(new LayoutBench().Build(LayoutBench.Parse("<html style='margin-top: 200px'>x"))!, TestContext.Current.CancellationToken).Should().ContainSingle().Which.Root.Should().BeNull();
+        bench.Paginate(new LayoutBench().Build(LayoutBench.Parse("<html style='margin-top: 200px'>x"))!, cancellationToken: TestContext.Current.CancellationToken).Should().ContainSingle().Which.Root.Should().BeNull();
         bench.Findings.Should().ContainSingle().Which.Location!.Source.Should().Be("body");
     }
 
@@ -548,7 +548,7 @@ public sealed class PaginatorTests
 
         FluentActions.Invoking(() =>
         {
-            foreach (var page in new PageBench().Paginate(root, source.Token))
+            foreach (var page in new PageBench().Paginate(root, cancellationToken: source.Token))
             {
                 page.Traits.Number.Should().BeLessThan(60);
                 source.Cancel();
@@ -564,7 +564,7 @@ public sealed class PaginatorTests
         var root = new LayoutBench(PdfRenderOptions.CreateBuilder().Limit(limits => limits.CapBoxDepth(Depth * 2)).Build())
             .Build(LayoutBench.Parse("<body style='margin: 0; padding-top: 10px'>" + new StringBuilder().Insert(0, "<div>", Depth) + "<p id=a style='height: 250px'></p>"))!;
 
-        var pages = new PageBench().Paginate(root, TestContext.Current.CancellationToken).Select(page => PageBench.Say(page)).ToList();
+        var pages = new PageBench().Paginate(root, cancellationToken: TestContext.Current.CancellationToken).Select(page => PageBench.Say(page)).ToList();
 
         pages.Should().Equal("a 26 74", "a 0 100", "a 0 76");
     }
@@ -575,7 +575,7 @@ public sealed class PaginatorTests
     {
         var root = new LayoutBench().Build(LayoutBench.Parse("<body style='direction: rtl'>x"))!;
 
-        new PageBench().Paginate(root, TestContext.Current.CancellationToken).Single().Traits.Side.Should().Be(PageSide.Left);
+        new PageBench().Paginate(root, cancellationToken: TestContext.Current.CancellationToken).Single().Traits.Side.Should().Be(PageSide.Left);
     }
 
     /// <summary>Boxes are made when a page comes to them, and let go with it, as what was laid out on it is.</summary>
@@ -586,7 +586,7 @@ public sealed class PaginatorTests
         List<WeakReference> boxes = [], parts = [];
         var count = 0;
 
-        foreach (var page in new PageBench().Paginate(new BlockBox(model.Style, model.Source, BlockKind.Root, new BlockChildren(Made())), TestContext.Current.CancellationToken))
+        foreach (var page in new PageBench().Paginate(new BlockBox(model.Style, model.Source, BlockKind.Root, new BlockChildren(Made())), cancellationToken: TestContext.Current.CancellationToken))
         {
             parts.Add(new WeakReference(page.Root!.Value.Fragment));
 
@@ -624,7 +624,7 @@ public sealed class PaginatorTests
         var guard = new LimitGuard(PdfRenderOptions.Default, new RenderFindings(0));
         static HtmlLocation Locate(IElement element) => new(element.LocalName, 1, 1);
 
-        var pages = new Paginator(new BlockLayout(lines.Lines, CancellationToken.None), bench, new BreakReport(new RenderFindings(0), Locate), guard, Locate).Paginate(box).Count();
+        var pages = new Paginator(new BlockLayout(lines.Lines, CancellationToken.None), bench, new BreakReport(new RenderFindings(0), Locate), guard, Locate, new FixedBoxes()).Paginate(box).Count();
 
         pages.Should().BeGreaterThan(Lines / 10);
         (items.Read / items.Count).Should().BeLessThan(50);

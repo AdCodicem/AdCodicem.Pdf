@@ -29,6 +29,12 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     private readonly CounterScopes _counters = new();
     private PlainBlocks? _plain;
 
+    /// <summary>The document the sections are in, which is held as long as they come; null before it is read.</summary>
+    private IDocument? _headDocument;
+
+    /// <summary>How many boxes were made.</summary>
+    private int _order;
+
     /// <summary>Whether a part read has children of the body.</summary>
     private bool _hasBodyChildren;
 
@@ -40,6 +46,9 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     /// <summary>Gets the blocks of the sections. It is complete where the document is given whole.</summary>
     internal SectionBlocks Sections { get; } = new();
 
+    /// <summary>Gets the boxes that are at one place of each page.</summary>
+    internal FixedBoxes Fixed { get; } = new();
+
     /// <summary>Gets the one page of a document that shows nothing.</summary>
     internal LaidOutPage BlankPage
     {
@@ -49,7 +58,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
 
             _pages.Add(traits, _first!.Pages);
 
-            return new LaidOutPage(traits, _first.Pages.Of(traits), Root: null);
+            return new LaidOutPage(traits, _first.Pages.Of(traits), Root: null, []);
         }
     }
 
@@ -69,8 +78,11 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var builder = BuilderFor(part, tree, rules, attributes, area, environment);
         var place = new Place { Part = part };
         _places.Add(part.Document, place);
+        _headDocument = hasSections ? part.Document : null;
         var root = tree[0].Source;
         var box = hasSections ? builder.BuildHead(root, Sections) : builder.Build(root);
+        _order = builder.Order;
+        Fixed.Add(builder.Fixed, after: 0);
         place.Pages = new DocumentPages(rules.Pages, environment, fonts, options, tree.IsQuirky, builder.RootStyle!);
         _first = new Opening(rules, attributes, area, place.Pages, StylesOfNone(part, rules, attributes, area), new BoxSource(root, tree.Names[tree[0].Language]));
 
@@ -107,12 +119,28 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         // Its body is let go of with its boxes, and not with its document, which an element that runs from it holds.
         var place = new Place { Part = part with { Body = null } };
         _places.Add(part.Document, place);
+        var before = Sections.Count;
         builder.BuildSection(tree[0].Source, body, Sections, part.HasPlace);
         place.Pages = ReferenceEquals(rules, common) ? _first.Pages : new DocumentPages(rules.Pages, environment, fonts, options, tree.IsQuirky, builder.RootStyle!);
+        _order = builder.Order;
+        Fixed.Add(builder.Fixed, after: before);
+
+        foreach (var box in builder.Fixed)
+        {
+            // Every page from here on has it: out of its section, it holds nothing of that one.
+            _headDocument!.AdoptNode(box.Box.Source.Element);
+        }
     }
 
     /// <summary>Ends the document, once its last section was added.</summary>
-    internal void EndSections() => _head!.EndSections();
+    internal void EndSections()
+    {
+        var builder = _head!;
+        var count = builder.Fixed.Count;
+        builder.Order = _order;
+        builder.EndSections();
+        Fixed.Add([.. builder.Fixed.Skip(count)], after: Sections.Count);
+    }
 
     /// <summary>Gives where an element is.</summary>
     /// <param name="element">The element.</param>
@@ -152,7 +180,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var styles = new DocumentBoxStyles(tree, StylesFor(part, tree, rules, attributes, area, environment));
         var generated = new GeneratedContent(styles, new CounterStyles(rules.CounterStyles), guard, Locate, _counters) { Total = total, Findings = findings };
 
-        return new BoxBuilder(styles, generated, cancellationToken) { KeepsFixedInFlow = true, PlainBlocks = _plain ??= new PlainBlocks(findings, Locate) };
+        return new BoxBuilder(styles, generated, cancellationToken) { Order = _order, PlainBlocks = _plain ??= new PlainBlocks(findings, Locate) };
     }
 
     /// <summary>Gives the styles of what has no element, in the margins of the pages: those of the document know all its elements, and are let go before its pages are written.</summary>

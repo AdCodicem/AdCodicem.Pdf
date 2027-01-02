@@ -57,7 +57,7 @@ public class PaginationBenchmarks
     {
         var root = BlockOf(Enumerable.Range(0, Pages * 4).Select(_ => BlockOf([BlockOf([ParagraphOf()])])));
 
-        return new Paginator(new BlockLayout(new EvenLines(), CancellationToken.None), new EvenSheets(), new BreakReport(new RenderFindings(0), Locate), new LimitGuard(PdfRenderOptions.Default, new RenderFindings(0)), Locate).Paginate(root);
+        return new Paginator(new BlockLayout(new EvenLines(), CancellationToken.None), new EvenSheets(), new BreakReport(new RenderFindings(0), Locate), new LimitGuard(PdfRenderOptions.Default, new RenderFindings(0)), Locate, new FixedBoxes()).Paginate(root);
 
         static HtmlLocation Locate(IElement element) => new("benchmark", 1, 1);
     }
@@ -70,7 +70,7 @@ public class PaginationBenchmarks
     {
         public IntrinsicSizes Measure(InlineContent content, LayoutUnit? height, BlockLayout boxes) => default;
 
-        public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, BlockLayout boxes)
+        public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, ILineSpace space, BlockLayout boxes)
         {
             var height = LayoutUnit.Of(20);
             var top = LayoutUnit.Zero;

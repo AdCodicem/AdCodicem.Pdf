@@ -41,6 +41,11 @@ internal sealed class BlockChildren(IEnumerable<Box> boxes) : IEnumerable<Box>
         }
     }
 
+    /// <summary>Gives whether they are those of a body given in sections.</summary>
+    /// <param name="sections">What the sections come to.</param>
+    /// <returns>Whether they are.</returns>
+    internal bool AreOf(SectionBlocks sections) => ReferenceEquals(boxes, sections);
+
     /// <summary>Lets go of the blocks before one, which no one reads again.</summary>
     /// <param name="index">How many they are.</param>
     /// <param name="isMeasured">Whether what they are in is as wide as they are: it may be measured again, for which those of a document given whole are kept.</param>

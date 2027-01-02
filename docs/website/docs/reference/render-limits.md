@@ -11,7 +11,7 @@ and set where no ordinary document comes near.
 | Limit | Default | What it bounds | When it is reached | Code |
 |---|---|---|---|---|
 | `MaxDocumentLength` | 33,554,432 | The length of a document, or of each of its sections: characters of a text, bytes of a file or a stream; and what its stylesheets add to it, text and counters | What comes after is not read, or not added | `limit.document-length` |
-| `MaxNodes` | 1,000,000 | The elements and attributes of a document, or of each of its sections, [those HTML adds](#elements-html-adds) counted; and, apart, its comments | What comes after is not read | `limit.nodes` |
+| `MaxNodes` | 1,000,000 | The elements and attributes of a document, or of each of its sections, [those HTML adds](#elements-html-adds) counted; apart, its comments; and, apart, those that are out of the flow, counted again for each page they go on to | What comes after is not read, or what is left of those is left out | `limit.nodes` |
 | `MaxBoxDepth` | 512 | How deep elements are nested, `html` being the first level and `body` the second | The elements too deep are laid out side by side, under the last allowed | `limit.box-depth` |
 | `MaxPages` | 100,000 | The pages of a document | What comes after the last page is left out | `limit.pages` |
 | `MaxLayoutPasses` | 4 | How many times a document is laid out, where its text says [how many pages there are](paged-media.md#the-number-of-pages-in-the-text) | The text stays as it is, which may be wrong | `layout.forward-reference-unsettled` |

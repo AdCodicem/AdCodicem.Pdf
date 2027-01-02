@@ -17,6 +17,12 @@ internal closed class Box(ComputedStyle style, BoxSource source)
     /// <summary>Gets what it is of.</summary>
     internal BoxSource Source { get; } = source;
 
+    /// <summary>Gets how it is placed in what is around it: one in a flex container is no float, whatever its style says.</summary>
+    internal BoxPlacing Placing { get; init; }
+
+    /// <summary>Gets where it starts among the boxes of the document: of two that overlap, the one that comes after is drawn over the other. One of no element has that of what it holds.</summary>
+    internal int Order { get; init; }
+
     /// <summary>
     /// Gets or sets the widths of its content that depend on no width around it, null until they are asked for. They are kept since each box that fits its
     /// content asks for those of all that is in it, and is asked again by the one around: with what it is asked for each time, the cost would double at each level.

@@ -51,6 +51,10 @@ public sealed class PageMarginContentsTests
     [InlineData("<div>x</div><section style='display: contents; string-set: s \"A\"'></section>", ",A,A,")]
     [InlineData("<section style='display: contents; string-set: s \"A\"'><i style='display: none; string-set: s \"B\"'></i><div>x</div></section>", "A,A,B,")]
     [InlineData("<div style='position: fixed'><img alt=A style='string-set: s attr(alt)'></div><div>x</div>", "A,A,A,")]
+    [InlineData("<div style='height: 90px'></div><div style='float: left'><b style='string-set: s \"A\"'>x</b></div><div>x</div>", ",,, | A,A,A,")]
+    [InlineData("<div>x</div><div style='float: left; string-set: s \"A\"'>x</div><div style='break-before: page'>x</div>", ",,, | A,A,A,")]
+    [InlineData("<div style='white-space: pre'>1\n2\n3\n4\n5\n<i style='float: left; string-set: s \"A\"'>x</i>6</div>", ",,, | A,A,A,")]
+    [InlineData("<div><i style='float: left; string-set: s \"A\"'>x</i></div><div style='break-before: page'>x</div>", "A,A,A, | A,A,A,A")]
     public void An_element_gives_its_string_on_the_page_it_is_on(string body, string pages) => MarginBench.Say(body, Four).Should().Be(pages);
 
     /// <summary>The text, the parts beside it, attributes, counters and strings (section 1.1.1).</summary>
@@ -89,7 +93,7 @@ public sealed class PageMarginContentsTests
         var bench = new LayoutBench();
         var root = bench.Build(LayoutBench.Parse("<!doctype html><html><head><title style='string-set: s content()'>The title</title><meta content=me style='string-set: t attr(content)'></head><body>x"))!;
         var margins = bench.MarginContents();
-        var page = new PageBench().Paginate(root, TestContext.Current.CancellationToken).Single();
+        var page = new PageBench().Paginate(root, cancellationToken: TestContext.Current.CancellationToken).Single();
         var content = margins.Of(page.Root, bench.StyleOf(""), [new(default, bench.StyleOf("content: string(s) ', ' string(t)"))]).Single();
 
         ((InlineContent)content.Value!).Text.Should().Be("The title, me");

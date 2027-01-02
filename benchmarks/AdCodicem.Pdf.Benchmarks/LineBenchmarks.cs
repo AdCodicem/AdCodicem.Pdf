@@ -19,6 +19,7 @@ namespace AdCodicem.Pdf.Benchmarks;
 public class LineBenchmarks
 {
     private InlineLayout _lines = null!;
+    private readonly NoFloats _room = new(680);
     private BlockLayout _boxes = null!;
     private InlineContent _paragraph = null!;
     private InlineContent _justified = null!;
@@ -72,7 +73,7 @@ public class LineBenchmarks
     {
         var count = 0;
 
-        foreach (var _ in _lines.LayOut(paragraph, default, new ContainingBlock(LayoutUnit.Of(680), null), _boxes))
+        foreach (var _ in _lines.LayOut(paragraph, default, new ContainingBlock(LayoutUnit.Of(680), null), _room, _boxes))
         {
             count++;
         }

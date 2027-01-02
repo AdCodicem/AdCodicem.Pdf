@@ -65,10 +65,10 @@ internal readonly record struct BoxOpening(BreakValue Break, string? Page)
     /// <returns>Whether it is.</returns>
     internal static bool IsWhole(Box box) => box is not BlockBox { IsHeightGiven: false } and not BlockBox { IsClipped: false } && (box is not BlockBox || box.Style.Box.OverflowY != Keyword.Visible);
 
-    /// <summary>Gives whether what is said of breaks and of pages is said of a box: it is not of one that is out of the flow.</summary>
+    /// <summary>Gives whether what is said of breaks and of pages is said of a box: it is not of one that is out of the flow, a float as in browsers.</summary>
     /// <param name="box">The box.</param>
     /// <returns>Whether it is.</returns>
-    internal static bool Applies(Box box) => box.Style.Box.Position is not KeywordValue { Keyword: Keyword.Absolute or Keyword.Fixed };
+    internal static bool Applies(Box box) => box.Placing == BoxPlacing.InFlow;
 }
 
 /// <summary>What a block asks of the place under it, for itself and for the last blocks in it, and the name of the page it ends on.</summary>

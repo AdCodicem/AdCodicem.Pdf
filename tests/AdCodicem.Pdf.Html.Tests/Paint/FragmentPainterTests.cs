@@ -117,6 +117,27 @@ public class FragmentPainterTests
         }
     }
 
+    /// <summary>One more time, to find what is positioned.</summary>
+    [Theory]
+    [InlineData(681, false)]
+    [InlineData(682, true)]
+    public void A_drawing_stops_as_it_looks_for_what_is_positioned(int blocks, bool stops)
+    {
+        var placed = LayoutBench.LayOut(new LayoutBench().Build(LayoutBench.Parse(LayoutBench.Start + new StringBuilder().Insert(0, "<div><div style='position: relative'></div></div>", blocks)))!);
+        var isStopped = false;
+
+        try
+        {
+            Draw(placed, new CancellationToken(canceled: true));
+        }
+        catch (OperationCanceledException)
+        {
+            isStopped = true;
+        }
+
+        isStopped.Should().Be(stops);
+    }
+
     [Fact]
     public void A_drawing_of_many_lines_along_a_few_texts_stops_too()
     {

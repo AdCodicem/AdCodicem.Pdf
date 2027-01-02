@@ -53,7 +53,7 @@ public sealed class ReleasedDocumentTests
     {
         var words = Enumerable.Range(0, 3_000).Select(static number => number % 7 == 0 ? $"<b>{number}</b>" : $"{number}").ToList();
 
-        var rendered = await Rendered.Of($"<div style='float: left'><pre style='white-space: pre'>{string.Join('\n', words)}</pre></div><p>end</p>");
+        var rendered = await Rendered.Of($"<div style='float: left'><pre style='white-space: pre'>{string.Join('\n', words)}</pre></div><p style='clear: both'>end</p>");
 
         rendered.AllLines().Should().Equal([.. Enumerable.Range(0, 3_000).Select(static number => $"{number}"), "end"]);
     }

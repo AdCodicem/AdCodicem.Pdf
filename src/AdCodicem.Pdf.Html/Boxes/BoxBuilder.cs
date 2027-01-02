@@ -24,7 +24,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     /// <summary>What gathers lines, used again once the block it was for has ended.</summary>
     private readonly Stack<InlineContentBuilder> _spare = [];
 
-    private readonly List<Box> _fixed = [];
+    private readonly List<FixedBox> _fixed = [];
 
     private readonly ElementText _text = new();
 
@@ -35,6 +35,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     private long _read;
 
     private Box? _root;
+
+    /// <summary>Whether what is built is a section.</summary>
+    private bool _isSection;
 
     /// <summary>What the sections of the body come to, where it is given in some; null for a document that is whole.</summary>
     private SectionBlocks? _sections;
@@ -55,10 +58,10 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     /// Gets the boxes that stay at one place of each page (<c>position: fixed</c>), in the order of the document. They are in no flow: a page before the element
     /// shows them as one after it does (CSS 2.2, section 9.6.1), so they are known before any page is laid out.
     /// </summary>
-    internal IReadOnlyList<Box> Fixed => _fixed;
+    internal IReadOnlyList<FixedBox> Fixed => _fixed;
 
-    /// <summary>Gets whether a fixed box is a block where it is in the document, for who does not put <see cref="Fixed"/> on the pages.</summary>
-    internal bool KeepsFixedInFlow { get; init; }
+    /// <summary>Gets or sets how many boxes were made, those of what comes before in the document included: whoever makes them section after section has them go on.</summary>
+    internal int Order { get; set; }
 
     /// <summary>Gets what is told of what is laid out as a block and asks for something else; null where nobody is.</summary>
     internal PlainBlocks? PlainBlocks { get; init; }
@@ -118,11 +121,11 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     private void GiveTo(SectionBlocks blocks, BlockLevel block)
     {
         // What of the block is under way comes after the sections, where there were any.
-        block.IsStarted |= !blocks.IsEmpty;
+        block.HasFlow |= !blocks.IsEmpty;
         EndLines(block);
 
         // The body, or the lines it is in.
-        if (blocks == _around && block.Boxes is [.., BlockBox last])
+        if (blocks == _around && LastInFlow(block) is BlockBox last)
         {
             _sections!.AddHolder(last);
         }
@@ -140,6 +143,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     internal void BuildSection(IElement root, IElement body, SectionBlocks sections, Func<IElement, bool> hasPlace)
     {
         _fixed.Clear();
+        _isSection = true;
         var around = Around(root, outer: null);
         var level = around is null ? null : Around(body, around);
 
@@ -148,7 +152,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             return;
         }
 
-        level.IsStarted = !sections.IsEmpty;
+        level.HasFlow = !sections.IsEmpty;
 
         for (level.Next = 0; level.Next < level.Nodes.Length;)
         {
@@ -264,7 +268,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             // One that is asked to have no box of its own has nothing else to show (CSS Display 3, section 2.5).
             if (style.Box.Display != Keyword.Contents)
             {
-                var box = new ReplacedBox(style, source);
+                var box = new ReplacedBox(style, source) { Placing = PlacingOf(style, around?.Block), Order = ++Order };
                 var strings = around is null ? [] : StringsOfEmpty(source, style, around);
 
                 if (running is not null)
@@ -288,6 +292,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             _ => new BlockLevel(source, style, running is null ? KindOf(style, around?.Style, isClipped) : BlockKind.Root, isClipped, IsInLine(style.Box.Display), around, _spare.TryPop(out var lines) ? lines : new InlineContentBuilder())
             {
                 FixedBefore = _fixed.Count,
+                Order = ++Order,
                 IsHeightKnown = BoxSizing.HasHeight(style, around?.Block.IsHeightKnown ?? true),
                 RunningName = running,
                 IsInRunning = generated.IsInRunning,
@@ -295,13 +300,13 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 CountersBefore = generated.PageCounters,
 
                 // What is in a line is on one page with it.
-                Outside = around?.Outside ?? (around is not null && (running is not null || IsFixed(style) || IsInLine(style.Box.Display)) ? [] : null),
+                Outside = around?.Outside ?? (around is not null && (running is not null || PlacingOf(style, around.Block) != BoxPlacing.InFlow || IsInLine(style.Box.Display)) ? [] : null),
             },
         };
 
         if (level is InlineBoxLevel)
         {
-            level.Block.Lines.Start(new InlineBox(style, source));
+            level.Block.Lines.Start(new InlineBox(style, source) { Order = ++Order });
         }
 
         _levels.Push(level);
@@ -321,7 +326,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             level.Strings = new StringsUnderWay(generated.StringsOf(style, source, level.Inside), _text.Start());
 
-            if (level is ContentsLevel { Outside: null, Block: { Lines.IsEmpty: true } block })
+            if (level is ContentsLevel { Outside: null, Block: { Lines.IsInFlow: false } block })
             {
                 block.Waiting.AddRange(level.Strings.Strings);
             }
@@ -361,6 +366,8 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 var box = new BlockBox(block.Style, block.Source, block.Kind, content, block.IsClipped, block.Marker)
                 {
                     IsHeightGiven = BoxSizing.GivesHeight(block.Style, block.Outer?.Block.IsHeightKnown ?? true),
+                    Placing = PlacingOf(block.Style, block.Outer?.Block),
+                    Order = block.Order,
                 };
 
                 // What is set in a box that is in no flow, or in a line, is set where the box is, or would be.
@@ -388,14 +395,23 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     /// <summary>Puts a box where it goes, with what it gives to the margins of the pages: on the page that has it, wherever that is at last.</summary>
     private void Place(Box box, Level? around, bool isInLine, int fixedBefore, IReadOnlyList<PageAssignment> given)
     {
-        if (around is not null && (around.Outside is not null || IsFixed(box.Style)))
+        if (around is not null && (around.Outside is not null || box.Placing != BoxPlacing.InFlow))
         {
-            Place(box, around.Block, isInLine, fixedBefore);
-            Assign(around, given);
+            Place(box, box.Source.Element, around.Block, isInLine, fixedBefore, around.StackingLevel);
+
+            if (around.Outside is null && box.Placing == BoxPlacing.Float && !around.Block.Lines.IsInFlow)
+            {
+                // A float goes to the page of what comes after it.
+                around.Block.Waiting.AddRange(given);
+            }
+            else
+            {
+                Assign(around, given);
+            }
         }
         else if (around is not null && isInLine)
         {
-            Place(box, around.Block, isInLine, fixedBefore);
+            Place(box, box.Source.Element, around.Block, isInLine, fixedBefore, around.StackingLevel);
 
             foreach (var assignment in given)
             {
@@ -405,20 +421,30 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         else
         {
             box.AssignBefore(given);
-            Place(box, around?.Block, isInLine, fixedBefore);
+            Place(box, box.Source.Element, around?.Block, isInLine, fixedBefore, around?.StackingLevel);
         }
     }
+    /// <summary>Gives how a box is placed: the root is in the flow of the page, and nothing floats in what has no flow (CSS Flexible Box Layout, section 3).</summary>
+    private static BoxPlacing PlacingOf(ComputedStyle style, BlockLevel? around) =>
+        around is null ? BoxPlacing.InFlow
+        : style.Box.Position is KeywordValue { Keyword: Keyword.Absolute or Keyword.Fixed } ? BoxPlacing.Absolute
+        : style.Box.Float is Keyword.Left or Keyword.Right or Keyword.InlineStart or Keyword.InlineEnd && !around.Style.HasBlockChildren ? BoxPlacing.Float
+        : BoxPlacing.InFlow;
 
     /// <summary>Puts a box in the block it is in, in its lines or after what comes before. One that is fixed goes in none, and before those within it.</summary>
-    private void Place(Box box, BlockLevel? around, bool isInLine, int fixedBefore)
+    private void Place(Box box, IElement element, BlockLevel? around, bool isInLine, int fixedBefore, double? stacking)
     {
         if (around is null)
         {
             _root = box;
         }
-        else if (IsFixed(box.Style))
+        else if (box.Style.Box.Position is KeywordValue { Keyword: Keyword.Fixed })
         {
-            _fixed.Insert(fixedBefore, box);
+            _fixed.Insert(fixedBefore, new FixedBox(box, stacking ?? StackingOrder.LevelOf(box.Style), generated.Locate(element)));
+        }
+        else if (box.Placing != BoxPlacing.InFlow)
+        {
+            around.Lines.AddAside(box);
         }
         else if (isInLine)
         {
@@ -430,17 +456,23 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             box.AssignBefore(around.Waiting);
             around.Waiting.Clear();
             around.Boxes.Add(box);
+            around.HasFlow = true;
         }
     }
 
-    /// <summary>Puts the lines before a block, or after the last, in a block of their own.</summary>
+    /// <summary>Puts the lines before a block, or after the last, in a block of their own. Boxes out of the flow that no line is with are among the blocks.</summary>
     private void EndLines(BlockLevel block)
     {
-        if (!block.Lines.IsEmpty)
+        if (block.Lines.IsAside)
+        {
+            block.Boxes.AddRange(block.Lines.TakeAsides());
+        }
+        else if (!block.Lines.IsEmpty)
         {
             AssignToLines(block);
             block.AnonymousStyle ??= styles.AnonymousIn(block.Style);
-            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, block.Style.Box.UnicodeBidi, isFirst: !block.IsStarted && block.Boxes.Count == 0)));
+            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, block.Style.Box.UnicodeBidi, isFirst: !block.HasFlow)) { Order = Order });
+            block.HasFlow = true;
         }
     }
 
@@ -454,9 +486,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             return new BlockChildren(blocks);
         }
 
-        if (block.Boxes.Count == 0)
+        if (block.Boxes.Count == 0 && !block.Lines.IsAside)
         {
-            if (block.Lines.IsEmpty)
+            if (!block.Lines.IsInFlow)
             {
                 GiveWaiting(block);
             }
@@ -474,10 +506,24 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         return new BlockChildren(block.Boxes.ToArray());
     }
 
+    /// <summary>Gives the last box that is in the flow of a block: the margins of the pages are given nothing by one that is not, which goes on any page.</summary>
+    private static Box? LastInFlow(BlockLevel block)
+    {
+        for (var index = block.Boxes.Count - 1; index >= 0; index--)
+        {
+            if (block.Boxes[index].Placing == BoxPlacing.InFlow)
+            {
+                return block.Boxes[index];
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Gives what waited for a box that did not come to the last one, or to the block where it has none.</summary>
     private static void GiveWaiting(BlockLevel block)
     {
-        if (block.Boxes is [.., var last])
+        if (LastInFlow(block) is { } last)
         {
             block.Waiting.ForEach(last.AssignAfter);
         }
@@ -525,7 +571,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             outside.Add(assignment);
         }
-        else if (!block.Lines.IsEmpty)
+        else if (block.Lines.IsInFlow)
         {
             block.Lines.Assign(assignment);
         }
@@ -622,6 +668,13 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         }
 
         var source = level.Source with { Part = part };
+
+        if (_isSection && style.Box.Position is KeywordValue { Keyword: Keyword.Fixed })
+        {
+            // It stays once the section is let go, and would hold all that is in the element.
+            source = source with { Element = (IElement)element.Clone(deep: false) };
+        }
+
         var language = (level.Outer ?? level).Source.Language;
         var lines = level.Block.Lines;
         var depth = level.Inside;
@@ -629,7 +682,6 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         if (style.Box.Display != Keyword.Contents)
         {
             generated.Count(style, element, depth);
-            PlainBlocks?.TellPart(style, element);
         }
 
         switch (style.Box.Display)
@@ -639,7 +691,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 break;
 
             case Keyword.Inline:
-                lines.Start(new InlineBox(style, source));
+                lines.Start(new InlineBox(style, source) { Order = ++Order });
                 generated.Write(style, source, language, depth, lines);
                 lines.End();
                 break;
@@ -654,7 +706,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 var content = ContentOf(own, style, DecoratedStyle.In(style, level.Decorated));
                 _spare.Push(own);
                 var isClipped = Overflows(style);
-                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown) }, level.Block, IsInLine(style.Box.Display), _fixed.Count);
+                Place(new BlockBox(style, source, KindOf(style, level.Style, isClipped), content, isClipped, marker) { IsHeightGiven = BoxSizing.GivesHeight(style, level.Block.IsHeightKnown), Placing = PlacingOf(style, level.Block), Order = ++Order }, element, level.Block, IsInLine(style.Box.Display), _fixed.Count, level.StackingLevel);
                 break;
         }
     }
@@ -689,7 +741,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
         if (isInside)
         {
-            own.Start(new InlineBox(style, source));
+            own.Start(new InlineBox(style, source) { Order = ++Order });
         }
 
         if (isOwn)
@@ -735,8 +787,6 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
 
     private static string? RunningNameOf(ComputedStyle style) =>
         style.Box.Display != Keyword.Contents && style.Box.Position is FunctionValue { Name: Keyword.Running, Arguments: IdentValue { Name: var name } } ? name : null;
-
-    private bool IsFixed(ComputedStyle style) => !KeepsFixedInFlow && style.Box.Position is KeywordValue { Keyword: Keyword.Fixed };
 
     /// <summary>Gives whether an element holds nothing that is shown: a page of its own, a sound, an equation.</summary>
     private static bool IsLeftOut(IElement element) =>
@@ -809,6 +859,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         /// <summary>Gets or sets the strings it sets; null where it sets none.</summary>
         public StringsUnderWay? Strings { get; set; }
 
+        /// <summary>Gets the <c>z-index</c> of the outermost box, from it, that has the levels of what is in it to itself; null where there is none.</summary>
+        public double? StackingLevel { get; } = outer?.StackingLevel ?? (StackingOrder.IsPositioned(style) && StackingOrder.IsContext(style) ? StackingOrder.LevelOf(style) : null);
+
         /// <summary>Gets or sets the place of the node that comes next.</summary>
         public int Next { get; set; }
 
@@ -841,6 +894,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         /// <summary>Gets whether it is in a line of the block around it.</summary>
         public bool IsInLine { get; } = isInLine;
 
+        /// <summary>Gets where it starts among the boxes.</summary>
+        public int Order { get; init; }
+
         /// <summary>Gets how many fixed boxes come before it in the document.</summary>
         public int FixedBefore { get; init; }
 
@@ -867,8 +923,8 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         /// <summary>Gets how many counters of the pages there were before it.</summary>
         public int CountersBefore { get; init; }
 
-        /// <summary>Gets or sets whether boxes come before those it has here, which are in it all the same.</summary>
-        public bool IsStarted { get; set; }
+        /// <summary>Gets or sets whether one in the flow is in it: one of them, or one that came before those it has here.</summary>
+        public bool HasFlow { get; set; }
 
         /// <summary>Gets or sets the marker beside it, where it is a list item that has one there.</summary>
         public BlockBox? Marker { get; set; }
