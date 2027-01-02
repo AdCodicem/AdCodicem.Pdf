@@ -19,17 +19,20 @@ internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<
     /// <summary>The boxes they are in, whose widths are theirs.</summary>
     private readonly List<Box> _holders = [];
 
-    /// <summary>The last that was added, whose end is on no page before the sections end; null before the first.</summary>
+    /// <summary>The last in the flow that was added, whose end is on no page before the sections end; null before the first.</summary>
     private Box? _last;
 
     /// <summary>Gets whether no section comes after those there are.</summary>
     internal bool IsComplete { get => inside?.IsComplete ?? field; private set; }
 
     /// <summary>Gets whether there was none so far.</summary>
-    internal bool IsEmpty => _gone + _held.Count == 0;
+    internal bool IsEmpty => Count == 0;
 
     /// <summary>Gets whether a reader came to the end of those there are, where more may come.</summary>
     internal bool IsShort { get; private set; }
+
+    /// <summary>Gets how many blocks there are, those that were let go included.</summary>
+    internal int Count => _gone + _held.Count;
 
     /// <summary>Adds blocks after those there are.</summary>
     /// <param name="boxes">The blocks.</param>
@@ -39,11 +42,11 @@ internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<
     {
         _waiting.AddRange(before);
 
-        if (boxes is [var first, ..])
+        if (boxes.FirstOrDefault(static box => box.Placing == BoxPlacing.InFlow) is { } first)
         {
             first.AssignBefore(_waiting);
             _waiting.Clear();
-            _last = boxes[^1];
+            _last = boxes.Last(static box => box.Placing == BoxPlacing.InFlow);
         }
 
         _waiting.AddRange(after);

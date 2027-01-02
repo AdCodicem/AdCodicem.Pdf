@@ -94,6 +94,7 @@ internal sealed class PageFrames(Func<PageTraits, DocumentPages> pagesOf, PageMa
             padding,
             [new PlacedFragment(border.Left + padding.Left, border.Top + padding.Top + above, inside)],
             firstLine: null,
+            asides: [],
             hasStart: true,
             hasEnd: true);
 

@@ -26,7 +26,8 @@ it. The two signatures are in a flexible box, which is laid out as blocks until 
 
 Two pages where Chromium makes one. Its colors, its frames, its margins and its sizes are those of the stylesheet, and the texts that no table nor flexible box holds are where Chromium has them. What differs
 is what is laid out as blocks until the engine has it, each reported once: the head and the two parties, in flexible boxes, are one under the other; each cell of the two tables is a block as wide
-as its table, aligned as the stylesheet says, with its line under it, which is why there is a second page; and the footer, whose position is fixed, comes at the end of the text rather than at the foot of the page.
+as its table, aligned as the stylesheet says, with its line under it, which is why there is a second page. The footer, whose position is fixed, is at the foot of both pages, 8 CSS pixels to the left of
+where Chromium has it: its style does not say how far from the left it is, which [#1573](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1573) is for.
 
 ## report-fr
 

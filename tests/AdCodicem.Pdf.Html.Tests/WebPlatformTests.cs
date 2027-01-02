@@ -8,8 +8,8 @@ internal static partial class WebPlatformTests
 {
     private static readonly string Suite = Path.Combine(Corpus.Root, "sources", "third-party", "web-platform-tests");
 
-    /// <summary>Gives each document whose reference is there with it, and the reference.</summary>
-    internal static IEnumerable<(string Name, string Html, string Reference)> Pairs() => All().Where(one => one.Reference is not null && !IsPaged(one.Name)).Select(one => (one.Name, one.Html, one.Reference!));
+    /// <summary>Gives each document whose reference is there with it, and the reference. One of floats or of positions is compared with what is drawn, not said, there.</summary>
+    internal static IEnumerable<(string Name, string Html, string Reference)> Pairs() => All().Where(one => one.Reference is not null && !IsPaged(one.Name) && !IsPlaced(one.Name)).Select(one => (one.Name, one.Html, one.Reference!));
 
     /// <summary>Gives each document that is laid out on pages, or on columns, with the page it is compared with.</summary>
     internal static IEnumerable<(string Name, string Html, string Reference)> Paged() => All().Where(one => one.Reference is not null && IsPaged(one.Name)).Select(one => (one.Name, one.Html, one.Reference!));
@@ -24,6 +24,8 @@ internal static partial class WebPlatformTests
     }
 
     private static bool IsPaged(string name) => name.Split(Path.DirectorySeparatorChar) is [_, "css-break" or "css-page" or "reference", ..] or [_, _, "pagination", ..];
+
+    private static bool IsPlaced(string name) => name.Split(Path.DirectorySeparatorChar) is [_, _, "abspos" or "floats" or "floats-clear" or "positioning" or "zindex" or "zorder", ..];
 
     private static IEnumerable<(string Name, string Html, string? Reference, bool IsShared)> All()
     {

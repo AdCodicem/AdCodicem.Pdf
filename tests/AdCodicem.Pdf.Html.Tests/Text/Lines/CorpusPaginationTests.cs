@@ -26,7 +26,7 @@ public sealed class CorpusPaginationTests
 
         foreach (var box in boxes.Fixed)
         {
-            Gather(box, paragraphs);
+            Gather(box.Box, paragraphs);
         }
 
         var expected = ChromiumLines.Read("chromium-lines.txt", source);

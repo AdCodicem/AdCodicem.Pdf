@@ -32,8 +32,15 @@ internal sealed class PlainLines : IInlineLayout
         {
             var (width, word) = (LayoutUnit.Zero, LayoutUnit.Zero);
 
-            foreach (var (letter, size, box) in line)
+            foreach (var (letter, size, box, aside) in line)
             {
+                if (aside is not null)
+                {
+                    var own = aside is InlineAside { Box: { Placing: BoxPlacing.Float } side } ? boxes.ContributionOf(side, height) : default;
+                    (least, width) = (LayoutUnit.Longer(least, own.Least), width + own.Most);
+                    continue;
+                }
+
                 var sizes = box is null ? new IntrinsicSizes(size, size) : boxes.ContributionOf(box, height);
                 width += sizes.Most;
 
@@ -56,14 +63,35 @@ internal sealed class PlainLines : IInlineLayout
         return new IntrinsicSizes(least, most);
     }
 
-    public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, BlockLayout boxes)
+    public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, ILineSpace space, BlockLayout boxes)
     {
         var top = LayoutUnit.Zero;
 
         foreach (var line in LinesOf(content).Skip(from.Lines))
         {
+            foreach (var one in line)
+            {
+                top = one.Aside is InlineClear { Sides: var sides } ? space.Clear(sides, top) : top;
+            }
+
+            if (line.All(one => one.Aside is not null))
+            {
+                // No line is made of it.
+                foreach (var one in line)
+                {
+                    if (one.Aside is InlineAside aside)
+                    {
+                        space.Place(aside, top, LayoutUnit.Zero);
+                    }
+                }
+
+                continue;
+            }
+
             List<PlacedFragment> inside = [];
-            var left = LayoutUnit.Zero;
+            List<(char, LayoutUnit)> letters = [];
+            List<(InlineAside Aside, LayoutUnit Left)> under = [];
+            var (left, beside) = (LayoutUnit.Zero, LayoutUnit.Zero);
             var height = LayoutUnit.Of(content.Style.Font.LineHeight switch
             {
                 LengthValue given => given.Pixels,
@@ -72,55 +100,83 @@ internal sealed class PlainLines : IInlineLayout
             });
 
             var baseline = LayoutUnit.Of((height.Pixels / 2) + (content.Style.Font.FontSize * 0.3375));
+            var room = space.Find(top, LayoutUnit.Zero);
 
-            List<(char, LayoutUnit)> letters = [];
-
-            foreach (var (letter, size, box) in line)
+            foreach (var (letter, size, box, item) in line)
             {
                 var width = size;
 
-                if (box is not null)
+                if (item is InlineAside aside)
+                {
+                    var taken = space.WidthOf(aside);
+
+                    if (under.Count > 0 || (aside.Box.Placing == BoxPlacing.Float && room.IsNarrowed | beside + left > LayoutUnit.Zero && left + beside + taken > room.Width))
+                    {
+                        under.Add((aside, left));
+                    }
+                    else
+                    {
+                        beside += taken;
+                        space.Place(aside, top, left);
+                    }
+                }
+                else if (box is not null)
                 {
                     (var fragment, width, var high) = boxes.LayOutInLine(box, around);
                     inside.Add(fragment with { Left = fragment.Left + left });
                     height = LayoutUnit.Longer(height, high);
                 }
-
-                if (box is null)
+                else if (letter != '\n')
                 {
                     letters.Add((letter, left));
                 }
 
-                left += width;
+                left += item is null ? width : LayoutUnit.Zero;
+            }
+
+            room = space.Find(top, height);
+
+            while (!room.Has(left) && room.Until is { } next)
+            {
+                (top, room) = (next, space.Find(next, height));
             }
 
             LaidOut++;
-            from = new InlinePlace(from.Text + line.Count + 1, from.Lines + 1, Hyphens: 0);
+            from = new InlinePlace(from.Text + line.Count(one => one.Aside is null && one.Letter != '\n') + 1, from.Lines + 1, Hyphens: 0);
 
-            var made = new LineFragment(around.Width, height, inside, baseline, from);
+            var made = new LineFragment(room.IsNarrowed ? room.Width : around.Width, height, inside, baseline, from);
 
             if (KeepsLetters)
             {
                 Letters.Add(made, letters);
             }
 
-            yield return new PlacedLine(LayoutUnit.Zero, top, made);
+            foreach (var (aside, at) in under)
+            {
+                space.Place(aside, top + height, at);
+            }
+
+            yield return new PlacedLine(room.Left, top, made);
 
             top += height;
         }
     }
 
-    /// <summary>Gives what each line has: letters and boxes. A content with neither has no line.</summary>
-    private static List<List<(char Letter, LayoutUnit Width, Box? Box)>> LinesOf(InlineContent content)
+    /// <summary>Gives what each line has: letters and boxes, and what is out of the flow among them. A content with neither letters nor boxes has no line.</summary>
+    private static List<List<(char Letter, LayoutUnit Width, Box? Box, InlineItem? Aside)>> LinesOf(InlineContent content)
     {
-        List<List<(char, LayoutUnit, Box?)>> lines = [];
-        List<(char, LayoutUnit, Box?)>? line = null;
+        List<List<(char, LayoutUnit, Box?, InlineItem?)>> lines = [];
+        List<(char, LayoutUnit, Box?, InlineItem?)>? line = null;
 
         foreach (var item in content.Items)
         {
             if (item is InlineAtomic atomic)
             {
-                Current().Add((InlineContent.Object, LayoutUnit.Zero, atomic.Box));
+                Current().Add((InlineContent.Object, LayoutUnit.Zero, atomic.Box, null));
+            }
+            else if (item is InlineAside or InlineClear)
+            {
+                Current().Add((InlineContent.Object, LayoutUnit.Zero, null, item));
             }
             else if (item is InlineText text)
             {
@@ -130,19 +186,32 @@ internal sealed class PlainLines : IInlineLayout
 
                     if (letter == '\n')
                     {
+                        // One that the text ends is a line, be there nothing in it.
+                        current.Add((letter, LayoutUnit.Zero, null, null));
                         line = null;
                     }
                     else
                     {
-                        current.Add((letter, LayoutUnit.Of(text.Style.Font.FontSize), null));
+                        current.Add((letter, LayoutUnit.Of(text.Style.Font.FontSize), null, null));
                     }
                 }
             }
         }
 
+        foreach (var one in lines)
+        {
+            // The space a line ends with takes no room (CSS Text 3, section 4.1.2).
+            var last = one.FindLastIndex(static letter => letter is not ('\n', _, _, _) && letter.Item4 is null);
+
+            if (last >= 0 && one[last] is (' ', _, null, _) && content.Style.Text.WhiteSpaceCollapse == Keyword.Collapse)
+            {
+                one[last] = (' ', LayoutUnit.Zero, null, null);
+            }
+        }
+
         return lines;
 
-        List<(char, LayoutUnit, Box?)> Current()
+        List<(char, LayoutUnit, Box?, InlineItem?)> Current()
         {
             if (line is null)
             {

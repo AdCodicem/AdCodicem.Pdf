@@ -19,8 +19,11 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="report">What is told where pages end against what is asked.</param>
 /// <param name="guard">The limits.</param>
 /// <param name="locate">Gives where an element is.</param>
-internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakReport report, LimitGuard guard, Func<IElement, HtmlLocation> locate)
+/// <param name="fixedBoxes">What is at the same place of each page.</param>
+internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakReport report, LimitGuard guard, Func<IElement, HtmlLocation> locate, FixedBoxes fixedBoxes)
 {
+    private bool _isOverAgain;
+
     /// <summary>Lays out a document.</summary>
     /// <param name="root">Its box.</param>
     /// <returns>Its pages.</returns>
@@ -95,7 +98,7 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
                 nameof(PdfRenderLimits.MaxPages),
                 guard.Limits.MaxPages,
                 string.Create(CultureInfo.InvariantCulture, $"The document has more than {guard.Limits.MaxPages} pages: what comes after is left out."),
-                locate(SourceAt(root, from)));
+                locate(course.Last is null ? SourceAt(root, from) : root.Source.Element));
 
             return false;
         }
@@ -103,8 +106,10 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
         var isRightToLeft = course.IsRightToLeft ?? IsRightToLeft(root);
         var side = course.Side ?? FirstSideOf(root, isRightToLeft);
         var isBlank = (course.Turn, side) is (BreakValue.Left, PageSide.Right) or (BreakValue.Right, PageSide.Left);
-        var traits = TraitsOf(root, from, number, side, isBlank);
-        var sheet = sections?.IsShort == true ? null : sheets.Of(traits, BoxAt(root, from).Source.Element);
+
+        // Past the end of the document, pages only have what its last ones leave of what is out of the flow.
+        var traits = course.Last is { } last ? After(last, side) : TraitsOf(root, from, number, side, isBlank);
+        var sheet = sections?.IsShort == true ? null : sheets.Of(traits, course.Last is null ? BoxAt(root, from).Source.Element : root.Source.Element);
 
         if (sheet is null)
         {
@@ -113,18 +118,23 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
 
         if (isBlank)
         {
-            page = new LaidOutPage(traits, sheet, Root: null);
+            page = new LaidOutPage(traits, sheet, Root: null, FixedOn(from));
             course.Turn = BreakValue.Auto;
         }
         else
         {
-            var run = new PageRun(number, course.IsForced, isRightToLeft);
-            var (content, next) = blocks.LayOutPage(root, LayoutUnit.Of(sheet.Content.Width), LayoutUnit.Longer(LayoutUnit.Of(sheet.Content.Height), LayoutUnit.Pixel), run, from, course.Stack);
+            var run = new PageRun(number, course.IsForced, isRightToLeft, LayoutUnit.Longer(LayoutUnit.Of(sheet.Content.Height), LayoutUnit.Pixel));
+            var (content, next) = course.Last is null ? blocks.LayOutPage(root, LayoutUnit.Of(sheet.Content.Width), run, from, course.Stack) : default;
 
             if (sections?.IsShort == true)
             {
+                // Before anything is taken of what the pages above left: the page is made again.
                 return false;
             }
+
+            content = blocks.AddRests(course.Rests.TakeOf(run.Height), root, content, run);
+            course.Rests.EndPage(content, run);
+            ReportAgain();
 
             if (run is { IsOver: true, End: { } end })
             {
@@ -137,13 +147,45 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
                 sheets.LetGoBefore(SourceAt(root, next));
             }
 
-            page = new LaidOutPage(traits, sheet, content);
-            (course.Next, course.Turn, course.IsForced, course.IsOver) = (next, run.Turn, run.Turn >= BreakValue.Page, !run.IsOver);
+            page = new LaidOutPage(traits, sheet, content, FixedOn(run.IsOver ? next : null, isOver: !run.IsOver));
+            (course.Next, course.Turn, course.IsForced, course.Last) = (next, run.Turn, run.Turn >= BreakValue.Page, run.IsOver ? null : traits);
+            course.IsOver = !run.IsOver && course.Rests.Count == 0;
         }
 
         (course.Number, course.Side, course.IsRightToLeft) = (number, side == PageSide.Left ? PageSide.Right : PageSide.Left, isRightToLeft);
 
         return true;
+
+        IReadOnlyList<FixedPart> FixedOn(BreakToken? next, bool isOver = false)
+        {
+            var started = isOver || sections is null ? int.MaxValue : next?.StartedOf(sections) ?? 0;
+
+            return fixedBoxes.On(sheet, isRightToLeft, started, blocks, box => TellIfLate(box, number));
+        }
+    }
+
+    private void ReportAgain()
+    {
+        if (blocks.IsOverAgain && !_isOverAgain)
+        {
+            _isOverAgain = true;
+            guard.Report(
+                PdfDiagnosticCode.LimitNodes,
+                nameof(PdfRenderLimits.MaxNodes),
+                guard.Limits.MaxNodes,
+                string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"The floats and the positioned elements that go on from a page to the next have more than {guard.Limits.MaxNodes} elements to lay out again there, each page counted: what is left of them is left out."),
+                location: null);
+        }
+    }
+
+    private void TellIfLate(FixedBox box, int number)
+    {
+        if (number > 1)
+        {
+            report.TellLate(box.Location, number);
+        }
     }
 
     /// <summary>Gives the side of the first page. One asked for before all there is changes it, and puts no page before it (CSS Paged Media 3, section 3.3).</summary>
@@ -215,6 +257,10 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
             _ => from.Box,
         };
     }
+
+    /// <summary>Gives what the page after another is, where nothing starts on it.</summary>
+    private static PageTraits After(PageTraits page, PageSide side) =>
+        page with { Number = page.Number + 1, Side = side, Groups = [.. page.Groups.Select(static group => group with { Place = group.Place + 1 })] };
 
     /// <summary>Gives what a page is, from what comes first on it (CSS Paged Media 3, section 8.1; CSS GCPM 3, section 3.2).</summary>
     private static PageTraits TraitsOf(Box root, BreakToken? from, int number, PageSide side, bool isBlank)
@@ -295,6 +341,12 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
 
         /// <summary>Gets or sets whether a break that was asked for is above the next.</summary>
         internal bool IsForced { get; set; } = true;
+
+        /// <summary>Gets or sets what the last page was, once the document has ended; null until then.</summary>
+        internal PageTraits? Last { get; set; }
+
+        /// <summary>Gets what the pages above leave of what is out of the flow.</summary>
+        internal AbsoluteRests Rests { get; } = new();
 
         /// <summary>Gets or sets whether no other comes.</summary>
         internal bool IsOver { get; set; }

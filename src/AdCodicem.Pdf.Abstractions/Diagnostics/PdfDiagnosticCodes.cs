@@ -136,6 +136,7 @@ internal static class PdfDiagnosticCodes
     internal const string LayoutReservedWidthExceeded = "layout.reserved-width-exceeded";
     internal const string LayoutForwardReferenceUnsettled = "layout.forward-reference-unsettled";
     internal const string LayoutSourceChanged = "layout.source-changed";
+    internal const string LayoutFixedElementLate = "layout.fixed-element-late";
     internal const string LayoutModeUnsupported = "layout.mode-unsupported";
     internal const string ResourceRefused = "resource.refused";
     internal const string ResourceNotFound = "resource.not-found";

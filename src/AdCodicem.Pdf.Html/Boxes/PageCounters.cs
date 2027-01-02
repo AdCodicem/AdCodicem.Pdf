@@ -22,7 +22,7 @@ internal sealed class PageCounters(Func<FunctionValue, string> textOf, Func<Page
     };
 
     private BlockBox In(BlockBox block) =>
-        new(block.Style, block.Source, block.Kind, In(block.Content), block.IsClipped, block.Marker is { } marker ? In(marker) : null) { IsHeightGiven = block.IsHeightGiven };
+        new(block.Style, block.Source, block.Kind, In(block.Content), block.IsClipped, block.Marker is { } marker ? In(marker) : null) { IsHeightGiven = block.IsHeightGiven, Placing = block.Placing, Order = block.Order };
 
     private BlockContent In(BlockContent content) => content switch
     {
@@ -67,6 +67,14 @@ internal sealed class PageCounters(Func<FunctionValue, string> textOf, Func<Page
 
                 case InlineAtomic atomic:
                     items.Add(new InlineAtomic(atomic.Start + longer, In(atomic.Box)));
+                    break;
+
+                case InlineAside aside:
+                    items.Add(new InlineAside(aside.Start + longer, In(aside.Box)));
+                    break;
+
+                case InlineClear clear:
+                    items.Add(clear with { Start = clear.Start + longer });
                     break;
 
                 case InlineText part:

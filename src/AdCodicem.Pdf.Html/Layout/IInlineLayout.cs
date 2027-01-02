@@ -16,9 +16,10 @@ internal interface IInlineLayout
     /// <param name="content">The content.</param>
     /// <param name="from">Where the first of them starts: what comes before is on pages before, whose lines may be of another width.</param>
     /// <param name="around">The block whose width they have.</param>
+    /// <param name="space">The room that floats leave to each line, which is all of it where there is none.</param>
     /// <param name="boxes">What lays out the boxes in it.</param>
     /// <returns>The lines, from the left of that block, and from the top of the first. One that shows nothing and takes no place is none (CSS 2.2, section 9.4.2).</returns>
-    IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, BlockLayout boxes);
+    IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, ILineSpace space, BlockLayout boxes);
 }
 
 /// <summary>A line at its place.</summary>

@@ -58,7 +58,8 @@ public sealed record PdfRenderLimits
     /// </summary>
     /// <remarks>
     /// Those HTML adds count too: where <c>&lt;b&gt;</c> is not closed, each paragraph after it has one of its own. So a short document can ask for millions.
-    /// Comments are counted apart: a document may have as many of them as of the others.
+    /// Comments are counted apart: a document may have as many of them as of the others. So are, each time they are laid out again, the floats and the positioned elements
+    /// that go on from a page to the next, and what is cut in them: past as many, what is left of them is left out.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>
     public int MaxNodes

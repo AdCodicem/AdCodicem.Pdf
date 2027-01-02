@@ -65,8 +65,8 @@ public class BoxBuilderTests
         var body = bench.BodyOf("a<b style='position: fixed'>1<i style='position: fixed'>2</i></b>b<div><img style='position: fixed'><p style='position: absolute'>c</p></div>");
 
         BoxTree.Write(body.Content).Should().Be("[()[\"a\"\"b\"] div[*p[\"c\"]]]");
-        bench.Fixed.Select(box => (box.Source.Element.LocalName, (box as BlockBox)?.Kind)).Should().Equal(("b", BlockKind.Root), ("i", BlockKind.Root), ("img", null));
-        BoxTree.Write(((BlockBox)bench.Fixed[0]).Content).Should().Be("[\"1\"]");
+        bench.Fixed.Select(one => one.Box).Select(box => (box.Source.Element.LocalName, (box as BlockBox)?.Kind)).Should().Equal(("b", BlockKind.Root), ("i", BlockKind.Root), ("img", null));
+        BoxTree.Write(((BlockBox)bench.Fixed[0].Box).Content).Should().Be("[\"1\"]");
 
         bench.BodyOf("a");
         bench.Fixed.Should().BeEmpty();
@@ -186,6 +186,12 @@ public class BoxBuilderTests
                     break;
                 case InlineAtomic atomic:
                     atomic.Start.Should().Be(place++);
+                    break;
+                case InlineAside aside:
+                    aside.Start.Should().Be(place);
+                    break;
+                case InlineClear clear:
+                    clear.Start.Should().Be(place);
                     break;
             }
         }
