@@ -266,6 +266,7 @@ internal sealed class BlockFrame
         var top = TopOf(default);
 
         var left = whole.Fragment.Height - shown;
+        var shiftAbove = Page!.Shift;
 
         // No line stands on what is under the end of it all, as the baseline of a line lower than its letters is.
         if (CutFragment.LineIn(whole.Fragment, shown, left) is { } line)
@@ -277,6 +278,12 @@ internal sealed class BlockFrame
 
         if (left > room)
         {
+            if (room <= LayoutUnit.Zero)
+            {
+                // Nothing of it is here for a marker to move: the page has the padding above it, of which the next has less.
+                Page.Shift = shiftAbove;
+            }
+
             OfferCut(flow, whole, shown, LayoutUnit.Longer(room, LayoutUnit.Zero), rest.Then, rest.FirstPage);
             Page!.Stop();
 

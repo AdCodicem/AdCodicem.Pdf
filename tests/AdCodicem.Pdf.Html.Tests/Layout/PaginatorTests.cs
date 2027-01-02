@@ -148,6 +148,13 @@ public sealed class PaginatorTests
             fragments.SelectMany(fragment => fragment is CutFragment cut ? [cut] : CutsOf(fragment.Children.Select(child => child.Fragment)));
     }
 
+    /// <summary>Padding that takes the whole of a page, above what is left of a line that a marker moves, is on one page and not on all.</summary>
+    [Theory]
+    [InlineData(600, "margin-top: -120px; padding-top: 100px", 100, 16)]
+    [InlineData(200, "margin-top: -20px; padding-top: 7px", 7, 16)]
+    public void Padding_as_high_as_a_page_above_a_cut_line_is_on_one_page(int marker, string style, double height, int pages) =>
+        new PageBench { HeightOf = _ => height }.PagesOf(Item("a", marker, style) + "l0<br>").Should().HaveCount(pages);
+
     /// <summary>What a negative margin puts on the page is there, though the block it is in starts under the end.</summary>
     [Fact]
     public void A_block_under_the_end_may_hold_what_is_on_the_page() =>
