@@ -8,7 +8,7 @@ using AngleSharp.Dom;
 namespace AdCodicem.Pdf.Html.Layout;
 
 /// <summary>What a box of the margins of a page holds, to be put in lines: a text, or a running element.</summary>
-internal union PageMarginContent(InlineContent, Box);
+internal union PageMarginContent(InlineContent, RunningElement);
 
 /// <summary>Finds what the boxes of the margins of each page hold: their strings, the counters of the pages, what the document gives them and quotes (CSS GCPM 3, section 1; CSS Paged Media 3, section 6).</summary>
 /// <param name="styles">The styles of the document.</param>
@@ -57,7 +57,7 @@ internal sealed class PageMarginContents(IBoxStyles styles, CounterStyles counte
         {
             if (Generated.TakeName(GeneratedContent.NameIn(asked), root.Element) && _running.ElementOf(asked) is { } element && Generated.TakeAgain(element.Length, element.Box.Source.Element))
             {
-                return element.HasPageCounters ? (_pageCounters ??= new PageCounters(TextOf)).In(element.Box) : element.Box;
+                return element.HasPageCounters ? element with { Box = (_pageCounters ??= new PageCounters(TextOf)).In(element.Box) } : element;
             }
         }
         else

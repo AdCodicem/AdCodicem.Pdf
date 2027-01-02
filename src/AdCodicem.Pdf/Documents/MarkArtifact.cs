@@ -46,6 +46,14 @@ internal static class MarkArtifact
     /// <summary>Gives what says that a line across the page is a header, or a footer, as <paramref name="isHeader"/> says, in the <paramref name="version"/> written.</summary>
     public static PdfDictionary Of(bool isHeader, int version) => isHeader ? Of(version, "Header", "Top") : Of(version, "Footer", "Bottom");
 
+    /// <summary>Gives what says what something in the margins of a page of a new document is, by where it stands: every version one is written in has the subtypes.</summary>
+    /// <param name="anchor">Where: what stands in a corner is by two edges.</param>
+    public static PdfDictionary Of(PdfMarkAnchor anchor)
+    {
+        var (subtype, edges) = At(anchor);
+        return Of(Subtyped, subtype, edges);
+    }
+
     /// <summary>Gives the subtype, header or footer, of what stands at <paramref name="anchor"/>, where it has one, and the edges it stands by: none in the middle.</summary>
     private static (string? Subtype, string[] Edges) At(PdfMarkAnchor anchor) => anchor switch
     {

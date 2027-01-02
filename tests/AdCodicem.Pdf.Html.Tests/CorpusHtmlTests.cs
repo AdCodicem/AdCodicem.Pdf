@@ -11,19 +11,24 @@ public class CorpusHtmlTests(ITestOutputHelper output)
 
     private const int Parts = 167;
 
+    /// <summary>A header that takes the title of each part, which runs, and the number of each page.</summary>
+    private const string Margins = "<style>@page { @top-left { content: element(title) } @top-right { content: string(title) } @bottom-right { content: counter(page) } } h2 { string-set: title content() } h2::before { content: 'H'; position: running(title) }</style>";
+
     /// <summary>The pages what is held is looked at on, the last one short of the end.</summary>
     private static readonly int[] s_places = [10, 100, 500, 995];
 
     /// <summary>What is held at 10, 100, 500 and 1,000 pages, past what was before. A page of the parsed document takes some twenty kilobytes, which those written have let go of.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Generating_a_thousand_pages_holds_memory_flat(bool inSections)
+    [InlineData(true, "")]
+    [InlineData(false, "")]
+    [InlineData(true, Margins)]
+    [InlineData(false, Margins)]
+    public async Task Generating_a_thousand_pages_holds_memory_flat(bool inSections, string margins)
     {
         const long Budget = 4_000_000;
         const long Growth = 500_000;
         var report = LongReport.Read();
-        HtmlSource source = inSections ? HtmlSource.FromSections(report.Head, report.Parts(Parts)) : HtmlSource.FromText(report.Whole(Parts));
+        HtmlSource source = inSections ? HtmlSource.FromSections(report.Head + margins, report.Parts(Parts)) : HtmlSource.FromText(report.Whole(Parts).Replace("</head>", margins + "</head>", StringComparison.Ordinal));
 
         // Each page takes as much of the file as another, near enough, and the same render gives the same file.
         var length = (await RenderAsync(source, new HeldStream())).Length;

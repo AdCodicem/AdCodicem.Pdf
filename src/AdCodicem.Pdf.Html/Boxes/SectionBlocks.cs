@@ -10,7 +10,7 @@ internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<
 {
     private readonly List<Box> _held = [];
 
-    /// <summary>What sections without a block give to the margins of the pages, until there is a block.</summary>
+    /// <summary>What sections without a block give to the margins of the pages, where no block is left to give it to, until there is one.</summary>
     private readonly List<PageAssignment> _waiting = [];
 
     /// <summary>How many were let go.</summary>
@@ -18,6 +18,9 @@ internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<
 
     /// <summary>The boxes they are in, whose widths are theirs.</summary>
     private readonly List<Box> _holders = [];
+
+    /// <summary>The last that was added, whose end is on no page before the sections end; null before the first.</summary>
+    private Box? _last;
 
     /// <summary>Gets whether no section comes after those there are.</summary>
     internal bool IsComplete { get => inside?.IsComplete ?? field; private set; }
@@ -31,7 +34,8 @@ internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<
     /// <summary>Adds blocks after those there are.</summary>
     /// <param name="boxes">The blocks.</param>
     /// <param name="before">What is given to the margins of the pages where the first is, or the first of those that come next.</param>
-    internal void Add(IReadOnlyList<Box> boxes, IReadOnlyList<PageAssignment> before)
+    /// <param name="after">What is given to them where the next block to come is.</param>
+    internal void Add(IReadOnlyList<Box> boxes, IReadOnlyList<PageAssignment> before, IReadOnlyList<PageAssignment> after)
     {
         _waiting.AddRange(before);
 
@@ -39,7 +43,10 @@ internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<
         {
             first.AssignBefore(_waiting);
             _waiting.Clear();
+            _last = boxes[^1];
         }
+
+        _waiting.AddRange(after);
 
         _held.AddRange(boxes);
 
@@ -51,12 +58,12 @@ internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<
     /// <param name="box">The box.</param>
     internal void AddHolder(Box box) => _holders.Add(box);
 
-    /// <summary>Says that no section comes any more.</summary>
+    /// <summary>Says that no section comes any more: what waited for a block is given where the last ends, or the box they are in.</summary>
     internal void Complete()
     {
         IsComplete = true;
 
-        if (_held is [.., var last])
+        if ((_last ?? _holders.FirstOrDefault()) is { } last)
         {
             _waiting.ForEach(last.AssignAfter);
         }

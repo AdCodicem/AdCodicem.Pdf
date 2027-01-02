@@ -19,6 +19,7 @@ public class DeclaredLevelTests
     /// </summary>
     private static readonly string Document = $$"""
         <!DOCTYPE html><html lang=fr><head><style>
+        @layer under { @page { @top-left { content: string(zeta) } } }
         .box { border-style: solid; background-color: lime; outline-style: solid; text-decoration-line: underline; background-image: linear-gradient(red, blue); background-size: 20px 20px;
           transform: rotate(9deg); overflow: hidden; width: 90px; height: 90px }
         .flex { display: flex; flex-wrap: wrap; height: 200px } .grid { display: grid; grid-template-columns: 50px 50px; height: 200px }
@@ -66,6 +67,7 @@ public class DeclaredLevelTests
         ["counter-reset"] = "zeta 5",
         ["counter-increment"] = "zeta",
         ["counter-set"] = "zeta 5",
+        ["string-set"] = "zeta 'a'",
     };
 
     private static readonly Lazy<Task<Rendered>> Plain = new(() => Render(_ => { }));

@@ -22,6 +22,9 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     /// <summary>What is known of the parts, by their documents: an element gives its own, and no part lives on by being here.</summary>
     private readonly ConditionalWeakTable<IDocument, Place> _places = [];
 
+    /// <summary>What gives the sheets of the pages that are held, so that the margins of one are those of its sheet.</summary>
+    private readonly ConditionalWeakTable<PageTraits, DocumentPages> _pages = [];
+
     private readonly CounterScopes _counters = new();
     private PlainBlocks? _plain;
 
@@ -30,7 +33,8 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
 
     /// <summary>What made the boxes around the sections, and is to end them; null where there are none: what it knows of the elements of a document given whole is let go once its boxes are made.</summary>
     private BoxBuilder? _head;
-    private (DocumentRules Rules, StyleAttributes Attributes, StylePage Area, DocumentPages Pages)? _first;
+
+    private Opening? _first;
 
     /// <summary>Gets the blocks of the sections. It is complete where the document is given whole.</summary>
     internal SectionBlocks Sections { get; } = new();
@@ -42,7 +46,9 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         {
             var traits = new PageTraits(string.Empty, 1, PageSide.Right, IsBlank: false, []);
 
-            return new LaidOutPage(traits, _first!.Value.Pages.Of(traits), Root: null);
+            _pages.Add(traits, _first!.Pages);
+
+            return new LaidOutPage(traits, _first.Pages.Of(traits), Root: null);
         }
     }
 
@@ -65,7 +71,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var root = tree[0].Source;
         var box = hasSections ? builder.BuildHead(root, Sections) : builder.Build(root);
         place.Pages = new DocumentPages(rules.Pages, environment, fonts, options, tree.IsQuirky, builder.RootStyle!);
-        _first = (rules, attributes, area, place.Pages);
+        _first = new Opening(rules, attributes, area, place.Pages, StylesOfNone(part, rules, attributes, area), new BoxSource(root, tree.Names[tree[0].Language]));
 
         if (hasSections)
         {
@@ -90,16 +96,18 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
             return;
         }
 
-        var (common, attributes, area, pages) = _first!.Value;
+        var (common, attributes, area) = (_first!.Rules, _first.Attributes, _first.Area);
         var tree = ElementTree.Read(part.Document, rules.Names);
         ShareBody(tree, hasSections: true);
         Look(part, tree);
         var environment = new StyleEnvironment(guard, report);
         var builder = BuilderFor(part, tree, rules, attributes, area, environment);
-        var place = new Place { Part = part };
+
+        // Its body is let go of with its boxes, and not with its document, which an element that runs from it holds.
+        var place = new Place { Part = part with { Body = null } };
         _places.Add(part.Document, place);
-        builder.BuildSection(tree[0].Source, body, Sections);
-        place.Pages = ReferenceEquals(rules, common) ? pages : new DocumentPages(rules.Pages, environment, fonts, options, tree.IsQuirky, builder.RootStyle!);
+        builder.BuildSection(tree[0].Source, body, Sections, part.HasPlace);
+        place.Pages = ReferenceEquals(rules, common) ? _first.Pages : new DocumentPages(rules.Pages, environment, fonts, options, tree.IsQuirky, builder.RootStyle!);
     }
 
     /// <summary>Ends the document, once its last section was added.</summary>
@@ -111,7 +119,25 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
     internal HtmlLocation Locate(IElement element) => PlaceOf(element).Part.LocationOf(element);
 
     /// <inheritdoc/>
-    public PageSheet Of(PageTraits page, IElement first) => PlaceOf(first).Pages!.Of(page);
+    public PageSheet Of(PageTraits page, IElement first)
+    {
+        var pages = PlaceOf(first).Pages!;
+        _pages.AddOrUpdate(page, pages);
+
+        return pages.Of(page);
+    }
+
+    /// <summary>Gives what lays out what is around the content of the pages, whose counters and quotes are those of the whole document.</summary>
+    /// <param name="blocks">What lays out blocks.</param>
+    /// <returns>It, which is asked for each page once.</returns>
+    internal PageFrames FramesWith(BlockLayout blocks)
+    {
+        var contents = new PageMarginContents(_first!.Styles, new CounterStyles(_first.Rules.CounterStyles), guard, Locate, _first.Root);
+
+        return new PageFrames(PagesOf, contents, blocks, _first.Styles, _first.Root);
+
+        DocumentPages PagesOf(PageTraits page) => _pages.TryGetValue(page, out var pages) ? pages : throw new InvalidOperationException("A page has a sheet before it has margins.");
+    }
 
     /// <inheritdoc/>
     public void LetGoBefore(IElement first) => ReadElements.LetGoBefore(first);
@@ -125,6 +151,15 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var generated = new GeneratedContent(styles, new CounterStyles(rules.CounterStyles), guard, Locate, _counters);
 
         return new BoxBuilder(styles, generated, cancellationToken) { KeepsFixedInFlow = true, PlainBlocks = _plain ??= new PlainBlocks(findings, Locate) };
+    }
+
+    /// <summary>Gives the styles of what has no element, in the margins of the pages: those of the document know all its elements, and are let go before its pages are written.</summary>
+    private DocumentBoxStyles StylesOfNone(DocumentPart part, DocumentRules rules, StyleAttributes attributes, StylePage area)
+    {
+        var none = ElementTree.Read(part.Document.Implementation.CreateHtmlDocument(string.Empty), rules.Names);
+        var environment = new StyleEnvironment(new LimitGuard(options, new RenderFindings(0)), SilentCssReport.Instance);
+
+        return new DocumentBoxStyles(none, StylesFor(part, none, rules, attributes, area, environment));
     }
 
     private static DocumentStyles StylesFor(DocumentPart part, ElementTree tree, DocumentRules rules, StyleAttributes attributes, StylePage area, StyleEnvironment environment)
@@ -207,6 +242,9 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
             }
         }
     }
+
+    /// <summary>What of the document itself its sections and its margins are made with.</summary>
+    private sealed record Opening(DocumentRules Rules, StyleAttributes Attributes, StylePage Area, DocumentPages Pages, DocumentBoxStyles Styles, BoxSource Root);
 
     /// <summary>A part, and the pages that start with something of it.</summary>
     private sealed class Place

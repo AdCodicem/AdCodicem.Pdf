@@ -31,10 +31,14 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     private const string Page = "page";
 
     /// <summary>What each page may have in its margins, beside what the document may: a document of any length has its headers, and no text is set again on each page for nothing.</summary>
-    private const int PageAllowance = 16_384;
+    /// <remarks>The most pages there may be come to some hundred million characters, a few times what the document may have. What a page does not use is not for the next.</remarks>
+    private const int PageAllowance = 2_048;
 
     private readonly StringBuilder _text = new();
     private long _left = guard.Limits.MaxDocumentLength;
+
+    /// <summary>What is left of what the page may have beside.</summary>
+    private long _leftOfPage;
 
     /// <summary>Gets what gives the strings of the page whose margins are written (CSS GCPM 3, section 1.1.2); null where it is the document that is.</summary>
     internal RunningContent? Running { get; init; }
@@ -129,11 +133,7 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     /// <exception cref="PdfLimitExceededException">The limit is reached, and the options ask for an exception.</exception>
     internal void StartPage(ComputedStyle page, IElement element)
     {
-        if (_left > 0)
-        {
-            _left += PageAllowance;
-        }
-
+        _leftOfPage = PageAllowance;
         scopes.Quotes = 0;
         Leave(0);
         Count(page, element, 0, Page);
@@ -560,7 +560,9 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
             return false;
         }
 
-        _left -= length;
+        var ofPage = Math.Min(length, _leftOfPage);
+        _leftOfPage -= ofPage;
+        _left -= length - ofPage;
 
         if (_left > 0)
         {

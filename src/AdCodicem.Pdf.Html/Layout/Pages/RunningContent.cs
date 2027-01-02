@@ -14,6 +14,9 @@ internal sealed class RunningContent
     private readonly Dictionary<string, PageValues<NamedString>> _strings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PageValues<RunningElement>> _elements = new(StringComparer.Ordinal);
 
+    /// <summary>The values the last page read gives.</summary>
+    private readonly Queue<PageValues> _ofPage = [];
+
     private int _page;
 
     /// <summary>Whether all that is read of the page so far only holds what comes next.</summary>
@@ -32,6 +35,11 @@ internal sealed class RunningContent
     {
         _page++;
         _isFirst = true;
+
+        while (_ofPage.TryDequeue(out var values))
+        {
+            values.EndPage();
+        }
 
         if (root is not { } placed)
         {
@@ -74,6 +82,7 @@ internal sealed class RunningContent
         if (state.Page != _page)
         {
             (state.Page, state.Entry, state.First, state.IsAtStart) = (_page, state.Last, value, isFirst);
+            _ofPage.Enqueue(state);
         }
 
         state.Last = value;
@@ -241,7 +250,14 @@ internal sealed class RunningContent
     private readonly record struct Met(PageAssignment Assignment, bool IsFirst, LayoutUnit Top);
 
     /// <summary>The values of a name on the last page that gives it one.</summary>
-    private sealed class PageValues<T>
+    private abstract class PageValues
+    {
+        /// <summary>Lets go of what that page alone asks for.</summary>
+        public abstract void EndPage();
+    }
+
+    /// <inheritdoc/>
+    private sealed class PageValues<T> : PageValues
         where T : PageAssignment
     {
         public int Page { get; set; }
@@ -255,5 +271,8 @@ internal sealed class RunningContent
 
         /// <summary>Gets or sets whether the element that gives the first is the first of the page.</summary>
         public bool IsAtStart { get; set; }
+
+        /// <inheritdoc/>
+        public override void EndPage() => (Entry, First) = (null, null);
     }
 }

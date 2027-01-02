@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Fonts;
@@ -22,6 +24,9 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
 
     /// <summary>The objects the content of a page or a form may name.</summary>
     private readonly HashSet<int> _given = new(SeededComparer.Instance);
+
+    /// <summary>The forms that were drawn to be shown more than once, by the digest of what they are.</summary>
+    private readonly Dictionary<string, PdfFormReference> _shared = new(StringComparer.Ordinal);
 
     private GeneratedPage? _page;
     private volatile State _state;
@@ -111,11 +116,19 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
     public PdfFormReference AddForm(PdfFormWriter form)
     {
         ArgumentNullException.ThrowIfNull(form);
-        return AddForm(form, nameof(form));
+        return AddForm(form, nameof(form), shared: false);
     }
 
     /// <inheritdoc/>
-    public PdfFormReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw)
+    public PdfFormReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw) => AddForm(box, draw, shared: false);
+
+    /// <summary>Adds a form as <see cref="AddForm(PdfRectangle, Action{IPdfCanvas})"/> does, unless one this method added is the same to the last byte, which it gives.</summary>
+    /// <param name="box">The box of the form.</param>
+    /// <param name="draw">What draws it.</param>
+    /// <returns>The form.</returns>
+    public PdfFormReference AddSharedForm(PdfRectangle box, Action<IPdfCanvas> draw) => AddForm(box, draw, shared: true);
+
+    private PdfFormReference AddForm(PdfRectangle box, Action<IPdfCanvas> draw, bool shared)
     {
         ArgumentNullException.ThrowIfNull(draw);
         ThrowIfOver();
@@ -131,7 +144,7 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
             canvas.Close();
         }
 
-        return AddForm(form, nameof(draw));
+        return AddForm(form, nameof(draw), shared);
     }
 
     /// <inheritdoc/>
@@ -206,17 +219,25 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
     /// <summary>Finishes a form and writes it.</summary>
     /// <param name="form">The form.</param>
     /// <param name="parameter">What the caller calls what drew it.</param>
-    private PdfFormReference AddForm(PdfFormWriter form, string parameter)
+    /// <param name="shared">Whether one that is the same is given where there is one.</param>
+    private PdfFormReference AddForm(PdfFormWriter form, string parameter, bool shared)
     {
         // What draws a form may have finished the document.
         ThrowIfOver();
         var stream = form.FinishAs(_options.Compress);
-        CheckReferences(stream.Dictionary, parameter);
+        var dictionary = CheckReferences(stream.Dictionary, parameter);
+        var data = stream.Data.GetBytes();
+        var digest = shared ? DigestOf(dictionary, data.Span) : null;
+
+        if (digest is not null && _shared.TryGetValue(digest, out var same))
+        {
+            return same;
+        }
+
         var id = _writer.Reserve();
 
         try
         {
-            var data = stream.Data.GetBytes();
             _writer.BeginStream(id, stream.Dictionary, data.Length, this).Write(data.Span);
             _writer.EndStream();
         }
@@ -226,7 +247,26 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
             throw;
         }
 
-        return new PdfFormReference(Give(id));
+        var reference = new PdfFormReference(Give(id));
+
+        if (digest is not null)
+        {
+            _shared.Add(digest, reference);
+        }
+
+        return reference;
+    }
+
+    private static string DigestOf(ReadOnlySpan<byte> dictionary, ReadOnlySpan<byte> data)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(dictionary);
+        hash.AppendData(data);
+        Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+        hash.GetHashAndReset(digest);
+
+        // Its bits in half the room that letters take.
+        return MemoryMarshal.Cast<byte, char>(digest).ToString();
     }
 
     /// <inheritdoc/>
@@ -276,16 +316,21 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
     }
 
     /// <summary>Refuses content that names what is not this document's, before a byte of what names it is written; no parameter is named where a page's content does.</summary>
-    private void CheckReferences(PdfDictionary dictionary, string? parameter = null)
+    /// <returns>The dictionary as it is written, but the length of its stream.</returns>
+    private ReadOnlySpan<byte> CheckReferences(PdfDictionary dictionary, string? parameter = null)
     {
+        var written = new ArrayBufferWriter<byte>();
+
         try
         {
-            new PdfObjectSerializer(PdfObjectParser.DefaultMaxDepth).Write(dictionary, new ArrayBufferWriter<byte>(), this);
+            new PdfObjectSerializer(PdfObjectParser.DefaultMaxDepth).Write(dictionary, written, this);
         }
         catch (ArgumentException refusal) when (refusal.ParamName is null)
         {
             throw new ArgumentException(refusal.Message, parameter, refusal);
         }
+
+        return written.WrittenSpan;
     }
 
     private void WritePage()

@@ -35,7 +35,7 @@ internal sealed class MarginBench(PdfRenderOptions? options = null)
             yield return string.Join("; ", margins.Of(page.Root, context, styles).Select(content => content switch
             {
                 InlineContent lines => Write(lines),
-                Box box => $"<{Write(box)}>",
+                RunningElement running => $"<{Write(running.Box)}>",
                 null => throw new InvalidOperationException(),
             }));
         }

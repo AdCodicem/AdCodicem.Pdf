@@ -14,7 +14,7 @@ public class BreakTokenTests
     {
         var blocks = ((BlockChildren)new LayoutBench().BodyOf("<p>0<p>1<p>2<p>3").Content.Value!).ToList();
         var sections = new SectionBlocks();
-        sections.Add(blocks, before: []);
+        sections.Add(blocks, before: [], after: []);
         var reader = new ChildReader(new BlockChildren(sections));
         reader.TryRead(3, out _).Should().BeTrue();
 

@@ -103,7 +103,9 @@ public sealed class PageMarginContentsTests
     [InlineData("<div style='position: running(h)'>A</div><div style='position: running(h)'>B</div><div>x</div><div style='break-before: page'>x</div>", "<A>; <B> | <B>; <B>")]
     [InlineData("<div style='height: 90px'></div><div><div style='position: running(h)'>A</div>x</div>", ";  | <A>; <A>")]
     [InlineData("<div>a<span style='position: running(h)'>A</span>b</div>", "<A>; <A>")]
-    [InlineData("<div>x</div><div style='position: running(h)'>A</div><div style='break-before: page'>x</div>", "<A>; <A> | <A>; <A>")]
+    [InlineData("<div>x</div><div style='position: running(h)'>A</div><div style='break-before: page'>x</div>", ";  | <A>; <A>")]
+    [InlineData("<div>x</div><div style='position: running(h)'>A</div>", "<A>; <A>")]
+    [InlineData("<div>x</div><div><div>x</div><div style='position: running(h)'>A</div></div><div style='break-before: page'>x</div>", "<A>; <A> | <A>; <A>")]
     [InlineData("<div style='position: running(h)'>page <b data-before='content: counter(page) \"/\" counter(pages)'></b></div><div>x</div><div style='break-before: page'>x</div>", "<page 1/N>; <page 1/N> | <page 2/N>; <page 2/N>")]
     [InlineData("<div style='position: running(g)'>G<div style='position: running(h)'>A</div></div><div>x</div>", "<A>; <A>")]
     public void A_running_element_is_in_the_margins(string body, string pages) => MarginBench.Say(body, "content: element(h)", "content: element(h, last)").Should().Be(pages);
@@ -189,7 +191,7 @@ public sealed class PageMarginContentsTests
         var body = $"<div style='position: running(h)'>{new string('a', 60_000)}</div>" + string.Concat(Enumerable.Repeat("<div style='break-after: page'>x</div>", 8));
         var pages = bench.PagesOf(body, "content: element(h)").Select(page => page.Length > 2).ToList();
 
-        pages.Should().Equal(true, true, true, true, false, false, false, false);
+        pages.Should().Equal(true, true, true, false, false, false, false, false);
         bench.Document.Limits.Should().ContainSingle(finding => finding.Code == PdfDiagnosticCode.LimitDocumentLength);
     }
 

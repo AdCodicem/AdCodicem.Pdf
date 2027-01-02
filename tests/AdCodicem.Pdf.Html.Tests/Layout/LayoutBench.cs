@@ -63,6 +63,14 @@ internal sealed class LayoutBench : IBoxStyles
     /// <summary>Gets the boxes that stay at one place of each page, of the last document.</summary>
     internal IReadOnlyList<Box> Fixed { get; private set; } = [];
 
+    /// <summary>Makes the boxes of a document as those of a section.</summary>
+    internal void BuildSection(IElement root, SectionBlocks sections)
+    {
+        _root = root;
+        ReadSheets(root.Owner!);
+        new BoxBuilder(this, new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1), new CounterScopes()), Cancellation).BuildSection(root, root.Owner!.Body!, sections, static _ => true);
+    }
+
     /// <summary>Gives what finds the content of the margins of the last document.</summary>
     internal PageMarginContents MarginContents() => new(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1), new BoxSource(_root!, LanguageOf(_root!)));
 

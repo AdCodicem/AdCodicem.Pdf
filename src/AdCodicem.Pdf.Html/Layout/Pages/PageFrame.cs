@@ -11,4 +11,5 @@ internal sealed record PageFrame(ComputedStyle Context, IReadOnlyList<MarginFrag
 /// <summary>A box of the margins of a page, laid out.</summary>
 /// <param name="Box">Which: what is above the content is a header, what is under it a footer.</param>
 /// <param name="Placed">The box, from the left and the top of the sheet, with what it holds.</param>
-internal readonly record struct MarginFragment(PageMarginBox Box, PlacedFragment Placed);
+/// <param name="IsShared">Whether other pages may show the same, which the document then has once.</param>
+internal readonly record struct MarginFragment(PageMarginBox Box, PlacedFragment Placed, bool IsShared);

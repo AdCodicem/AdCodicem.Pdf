@@ -10,7 +10,7 @@ A stylesheet says what is in the margins of each page, in `@page`. There is no o
 
 :::warning In progress
 
-[CSS support](../reference/css-support.md#at-rules) says which of these rules this version applies.
+How many pages there are, `counter(pages)`, is left blank, and images are not drawn. [CSS support](../reference/css-support.md) says what else of these rules this version applies.
 
 :::
 
@@ -47,14 +47,15 @@ Text is not enough for a letterhead: take an element of the document out of it.
 ```
 
 ```css
-.letterhead { position: running(letterhead) }
+.letterhead { position: running(letterhead); text-align: center }
 
 @page {
   @top-center { content: element(letterhead) }
 }
 ```
 
-Put the element before what it is to be above: a page has it from where it is in the document.
+Put the element before what it is to be above: it goes with what follows it, and a page has it from there on. It keeps the style it has where it is in the document, so its
+alignment is set on it, not on the box of the margin.
 
 ## Have another first page
 
