@@ -7,6 +7,17 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — The review of M12.1, the CSS engine ([#1525])
+
+- **48 findings kept of 58**: one blocker, two majors, 24 minors and 21 trivial ([`docs/reviews/M12.1.md`](reviews/M12.1.md)). Eight were refuted, and two were debts already open.
+- **The blocker was told at once and fixed by another session**: a weight or a width of a font worked out from a unit relative to the font or the page ended the render with an `InvalidCastException`.
+- **The hostile set tried a quarter of what a limit allows.** At the whole of it, twelve shapes of stylesheet take from 1 to 2.3 GB, and a process held to 1.5 GB ends without a typed exception ([#1596]). A guard is to be
+  tried at its own default.
+- **A referee is as good as what it skips**: the one of computed styles let by 0.017 on every number, and whole values for one color in them ([#1601]).
+- **The maintainer decided** that `calc()` keeps its exact value and that the layout rounds ([#1600]), and that `HtmlSource.FromStream` gets an asynchronous opening ([#1604]).
+- **Fixed here**: eighteen texts, among them the doctype the recipe for sections did not have, which put every document made from it in quirks mode, and the application's own stylesheets, which no guide showed.
+- **Left under M12**: [#1596] to [#1604]; and, under M23, the units of media queries, on [#1529].
+
 ## 2027-01-02 — M12.2: headers and footers drawn ([#1543], [#1544])
 
 - **A page draws its background, its borders and the boxes of its margins**: its number, the title it has come to, texts, and the elements that run, with those under the document where a `z-index` asks. They are marked as
@@ -7897,3 +7908,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1495]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1495
 [#1488]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1488
 [#1498]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1498
+[#1529]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1529
+[#1596]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1596
+[#1600]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1600
+[#1601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1601
+[#1604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1604

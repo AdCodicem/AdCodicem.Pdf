@@ -9,7 +9,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 ## At a glance
 
 - **Current milestone**: **M12 — HTML → PDF engine** (`docs/milestones/M12.md`), opened on 2027-01-01. The maintainer settled the frame of its public API that day
-  (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, has all of its slices, [#1517] to [#1524]; its adversarial review ([#1525]) is under way.
+  (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, has all of its slices, [#1517] to [#1524], and its adversarial review ([#1525], `docs/reviews/M12.1.md`): 48 findings kept, of which M12
+  has 27 left to pay, in [#1596] to [#1603], and one addition, [#1604]. The majors are the memory of a hostile stylesheet ([#1596]), over 2 GB where the measure below has 1.9, and variables that do not inherit ([#1597]).
     **M12.2, layout, text and pagination**, is in flight, its names settled: its slices are [#1535] to [#1546], its review [#1547].
   - **What is there**: the contract of the renderer, `IPdfRenderer`, in the abstractions; the package `AdCodicem.Pdf.Html`, with `PdfRenderer` and
     `AddPdfRenderer`; and the guards of a document's length, elements, comments, depth and pages ([#1517]).
@@ -3094,3 +3095,7 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1545
 [#1546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1546
 [#1547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1547
+[#1596]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1596
+[#1597]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1597
+[#1603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1603
+[#1604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1604
