@@ -24,10 +24,16 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
 
     private readonly CounterScopes _counters = new();
     private PlainBlocks? _plain;
+
+    /// <summary>How many boxes were made.</summary>
+    private int _order;
     private (BoxBuilder Builder, DocumentRules Rules, StyleAttributes Attributes, StylePage Area, DocumentPages Pages)? _first;
 
     /// <summary>Gets the blocks of the sections. It is complete where the document is given whole.</summary>
     internal SectionBlocks Sections { get; } = new();
+
+    /// <summary>Gets the boxes that are at one place of each page.</summary>
+    internal FixedBoxes Fixed { get; } = new();
 
     /// <summary>Gets the one page of a document that shows nothing.</summary>
     internal LaidOutPage BlankPage
@@ -36,7 +42,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         {
             var traits = new PageTraits(string.Empty, 1, PageSide.Right, IsBlank: false, []);
 
-            return new LaidOutPage(traits, _first!.Value.Pages.Of(traits), Root: null);
+            return new LaidOutPage(traits, _first!.Value.Pages.Of(traits), Root: null, []);
         }
     }
 
@@ -57,6 +63,8 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         _places.Add(part.Document, place);
         var root = tree[0].Source;
         var box = hasSections ? builder.BuildHead(root, Sections) : builder.Build(root);
+        _order = builder.Order;
+        Fixed.Add(builder.Fixed, after: 0);
         place.Pages = new DocumentPages(rules.Pages, environment, fonts, options, tree.IsQuirky, builder.RootStyle!);
         _first = (builder, rules, attributes, area, place.Pages);
 
@@ -86,12 +94,22 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var builder = BuilderFor(part, tree, rules, attributes, area, environment);
         var place = new Place { Part = part };
         _places.Add(part.Document, place);
+        var before = Sections.Count;
         builder.BuildSection(tree[0].Source, body, Sections);
         place.Pages = ReferenceEquals(rules, common) ? pages : new DocumentPages(rules.Pages, environment, fonts, options, tree.IsQuirky, builder.RootStyle!);
+        _order = builder.Order;
+        Fixed.Add(builder.Fixed, after: before);
     }
 
     /// <summary>Ends the document, once its last section was added.</summary>
-    internal void EndSections() => _first!.Value.Builder.EndSections();
+    internal void EndSections()
+    {
+        var builder = _first!.Value.Builder;
+        var count = builder.Fixed.Count;
+        builder.Order = _order;
+        builder.EndSections();
+        Fixed.Add([.. builder.Fixed.Skip(count)], after: Sections.Count);
+    }
 
     /// <summary>Gives where an element is.</summary>
     /// <param name="element">The element.</param>
@@ -109,7 +127,7 @@ internal sealed class DocumentBoxes(PdfRenderOptions options, IFontMeasures font
         var styles = new DocumentBoxStyles(tree, StylesFor(part, tree, rules, attributes, area, environment));
         var generated = new GeneratedContent(styles, new CounterStyles(rules.CounterStyles), guard, Locate, _counters);
 
-        return new BoxBuilder(styles, generated, cancellationToken) { KeepsFixedInFlow = true, PlainBlocks = _plain ??= new PlainBlocks(findings, Locate) };
+        return new BoxBuilder(styles, generated, cancellationToken) { Order = _order, PlainBlocks = _plain ??= new PlainBlocks(findings, Locate) };
     }
 
     private static DocumentStyles StylesFor(DocumentPart part, ElementTree tree, DocumentRules rules, StyleAttributes attributes, StylePage area, StyleEnvironment environment)

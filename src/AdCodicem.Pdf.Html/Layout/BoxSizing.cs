@@ -47,29 +47,34 @@ internal readonly struct BoxSizing
     /// <summary>Gives whether a height that comes of the width alone leaves room for what is there (CSS Sizing 4, section 5.1).</summary>
     private static bool Grows(ComputedStyle style) => KeepsContentOf(style) && style.Box.MinHeight is KeywordValue { Keyword: Keyword.Auto };
 
+    /// <summary>Gets how far from its place in the flow the box is painted.</summary>
+    internal (LayoutUnit Left, LayoutUnit Top) Shift => ShiftOf(_box.Style, _width, _height, IsAroundRightToLeft);
+
     /// <summary>
-    /// Gets how far from its place in the flow the box is painted (CSS 2.2, section 9.4.3). One that is <c>sticky</c> is at that place: it moves as what is around it
+    /// Gives how far from its place in the flow a box is painted (CSS 2.2, section 9.4.3). One that is <c>sticky</c> is at that place: it moves as what is around it
     /// scrolls, and a page does not.
     /// </summary>
-    internal (LayoutUnit Left, LayoutUnit Top) Shift
+    /// <param name="style">Its style.</param>
+    /// <param name="around">What it is in.</param>
+    /// <returns>How far to the right, and down.</returns>
+    internal static (LayoutUnit Left, LayoutUnit Top) ShiftOf(ComputedStyle style, in ContainingBlock around) => ShiftOf(style, around.Width, around.Height, around.IsRightToLeft);
+
+    private static (LayoutUnit Left, LayoutUnit Top) ShiftOf(ComputedStyle style, LayoutUnit? width, LayoutUnit? height, bool isRightToLeft)
     {
-        get
+        var sides = style.Box;
+
+        if (sides.Position is not KeywordValue { Keyword: Keyword.Relative })
         {
-            var sides = _box.Style.Box;
-
-            if (sides.Position is not KeywordValue { Keyword: Keyword.Relative })
-            {
-                return default;
-            }
-
-            var (left, right) = (LengthOf(sides.Left, _width), LengthOf(sides.Right, _width));
-            var (top, bottom) = (LengthOf(sides.Top, _height), LengthOf(sides.Bottom, _height));
-
-            // Where both are asked for, the side that lines start on is the one (section 9.4.3).
-            var across = right is { } other && (left is null || IsAroundRightToLeft) ? LayoutUnit.Zero - other : left ?? LayoutUnit.Zero;
-
-            return (across, top ?? (bottom is { } up ? LayoutUnit.Zero - up : LayoutUnit.Zero));
+            return default;
         }
+
+        var (left, right) = (LengthOf(sides.Left, width), LengthOf(sides.Right, width));
+        var (top, bottom) = (LengthOf(sides.Top, height), LengthOf(sides.Bottom, height));
+
+        // Where both are asked for, the side that lines start on is the one.
+        var across = right is { } other && (left is null || isRightToLeft) ? LayoutUnit.Zero - other : left ?? LayoutUnit.Zero;
+
+        return (across, top ?? (bottom is { } up ? LayoutUnit.Zero - up : LayoutUnit.Zero));
     }
 
     /// <summary>Gets whether lines start on the right in what the box is in.</summary>

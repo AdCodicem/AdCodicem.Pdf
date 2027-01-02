@@ -9,7 +9,8 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="children">What is in it, in the order of the document.</param>
 /// <param name="firstLine">Where its first line is, from its top; null where it has no line.</param>
 /// <param name="reach">How far up and down it goes, from its top, with what goes out of it.</param>
-internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine, (LayoutUnit Top, LayoutUnit Bottom) reach)
+/// <param name="layers">What beside its children is in it and is not drawn with the blocks and the lines.</param>
+internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine, (LayoutUnit Top, LayoutUnit Bottom) reach, FragmentLayers layers = FragmentLayers.None)
 {
     /// <summary>Makes one that goes as far up and down as what is in it does.</summary>
     /// <param name="width">Its width.</param>
@@ -37,9 +38,35 @@ internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyLis
     /// <summary>Gets how far up and down it goes, from its top, with what goes out of it.</summary>
     internal (LayoutUnit Top, LayoutUnit Bottom) Reach { get; private protected set; } = reach;
 
-    /// <summary>Finds again how far up and down it goes, once what is out of the flow in it is at its place.</summary>
-    internal virtual void Settle()
+    /// <summary>Gets what in it, as deep as it is, is not drawn with the blocks and the lines. It may have some that is not there any more.</summary>
+    internal FragmentLayers Layers { get; private protected set; } = layers | LayersOf(children);
+
+    /// <summary>Gets the style of the box it is of; null for a line and for a text.</summary>
+    internal virtual ComputedStyle? BoxStyle => null;
+
+    /// <summary>Gets where the box it is of starts among those of the document (<see cref="Box.Order"/>).</summary>
+    internal virtual int Order => 0;
+
+    /// <summary>Gets whether it is drawn over what is in the flow around it, or under (CSS 2.2, appendix E).</summary>
+    internal bool IsPositioned => BoxStyle is { } style && StackingOrder.IsPositioned(style);
+
+    /// <summary>Finds again how far up and down it goes, and what is in it, once what is out of the flow in it is at its place.</summary>
+    internal virtual void Settle() => Layers = LayersOf(Children);
+
+    /// <summary>Gives what in some fragments is not drawn with the blocks and the lines.</summary>
+    /// <param name="children">The fragments.</param>
+    /// <returns>What there is.</returns>
+    private protected static FragmentLayers LayersOf(IReadOnlyList<PlacedFragment> children)
     {
+        var layers = FragmentLayers.None;
+
+        for (var index = 0; index < children.Count; index++)
+        {
+            var child = children[index].Fragment;
+            layers |= child.Layers | (child.IsPositioned ? FragmentLayers.Positioned : FragmentLayers.None);
+        }
+
+        return layers;
     }
 
     /// <summary>Gives how far up and down something goes with what is in it.</summary>
@@ -58,6 +85,20 @@ internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyLis
 
         return (top, bottom);
     }
+}
+
+/// <summary>What is drawn apart from the blocks and the lines around it (CSS 2.2, appendix E).</summary>
+[Flags]
+internal enum FragmentLayers
+{
+    /// <summary>Nothing.</summary>
+    None = 0,
+
+    /// <summary>Floats, over the blocks and under the lines.</summary>
+    Floats = 1,
+
+    /// <summary>What is positioned, over the lines, or under the blocks where its <c>z-index</c> says so.</summary>
+    Positioned = 2,
 }
 
 /// <summary>Where the first line of a fragment is.</summary>
@@ -84,7 +125,7 @@ internal readonly record struct FirstLine(LayoutUnit Top, LayoutUnit Baseline)
 /// <param name="hasEnd">Whether no page after has one.</param>
 internal sealed class BoxFragment(
     Box box, LayoutUnit width, LayoutUnit height, BoxEdges border, BoxEdges padding, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine, IReadOnlyList<Aside> asides, bool hasStart, bool hasEnd)
-    : Fragment(width, height, children, firstLine, ReachOf(box, height, children, asides))
+    : Fragment(width, height, children, firstLine, ReachOf(box, height, children, asides), LayersOf(asides))
 {
     /// <summary>Gets the box.</summary>
     internal Box Box { get; } = box;
@@ -108,7 +149,34 @@ internal sealed class BoxFragment(
     internal IReadOnlyList<AbsoluteBox> Unplaced { get; init; } = [];
 
     /// <inheritdoc/>
-    internal override void Settle() => Reach = ReachOf(Box, Height, Children, Asides);
+    internal override ComputedStyle BoxStyle => Box.Style;
+
+    /// <inheritdoc/>
+    internal override int Order => Box.Order;
+
+    /// <inheritdoc/>
+    internal override void Settle()
+    {
+        base.Settle();
+        (Reach, Layers) = (ReachOf(Box, Height, Children, Asides), Layers | LayersOf(Asides));
+    }
+
+    private static FragmentLayers LayersOf(IReadOnlyList<Aside> asides)
+    {
+        var layers = FragmentLayers.None;
+
+        for (var index = 0; index < asides.Count; index++)
+        {
+            layers |= asides[index] switch
+            {
+                { IsFloat: false } => FragmentLayers.Positioned,
+                { Placed.Fragment: { IsPositioned: var isPositioned, Layers: var within } } => within | (isPositioned ? FragmentLayers.Positioned : FragmentLayers.Floats),
+                _ => FragmentLayers.None,
+            };
+        }
+
+        return layers;
+    }
 
     private static (LayoutUnit Top, LayoutUnit Bottom) ReachOf(Box box, LayoutUnit height, IReadOnlyList<PlacedFragment> children, IReadOnlyList<Aside> asides)
     {
@@ -174,6 +242,12 @@ internal sealed class CutFragment(Fragment whole, LayoutUnit from, LayoutUnit he
 
     /// <summary>Gets whether its end shows.</summary>
     internal bool HasEnd { get; } = from + height >= whole.Height;
+
+    /// <inheritdoc/>
+    internal override ComputedStyle? BoxStyle => Children[0].Fragment.BoxStyle;
+
+    /// <inheritdoc/>
+    internal override int Order => Children[0].Fragment.Order;
 
     /// <summary>Gives the first line, on the one page that has where its letters stand: what of it shows there.</summary>
     /// <param name="whole">The thing that is cut.</param>

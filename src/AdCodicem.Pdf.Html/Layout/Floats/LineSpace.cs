@@ -62,11 +62,7 @@ internal sealed class LineSpace : ILineSpace
     /// <inheritdoc/>
     public FloatRoom Find(LayoutUnit top, LayoutUnit height)
     {
-        if (!_isSettled)
-        {
-            _isSettled = true;
-            IsFull = !_layout.Settle(_frame, _top);
-        }
+        Settle();
 
         if (_frame.Floats is not { } floats)
         {
@@ -145,6 +141,9 @@ internal sealed class LineSpace : ILineSpace
     /// <param name="line">The line, from the top of the content.</param>
     internal void Keep(in PlacedLine line)
     {
+        // Lines made without a question put what is above them at its place all the same.
+        Settle();
+
         foreach (var block in _blocks)
         {
             block.GoUnder(_frame.ContentLeft, _frame.ContentLeft + _frame.Inside.Width, _origin + _frame.Edges.Top + line.Top + line.Line.Height);
@@ -192,6 +191,16 @@ internal sealed class LineSpace : ILineSpace
 
         _asides.Clear();
         (_line, Placed) = (flow.Count, 0);
+    }
+
+    /// <summary>Has what waits for the top of the first line be at its place.</summary>
+    private void Settle()
+    {
+        if (!_isSettled)
+        {
+            _isSettled = true;
+            IsFull = !_layout.Settle(_frame, _top);
+        }
     }
 
     private OuterBox LayOut(Box box)

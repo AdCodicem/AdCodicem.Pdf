@@ -849,6 +849,7 @@
               "css.custom-property-cycle",
               "layout.break-rule-relaxed",
               "layout.monolithic-overflow",
+              "layout.fixed-element-late",
               "layout.mode-unsupported",
               "layout.page-adjusted",
               "resource.refused",

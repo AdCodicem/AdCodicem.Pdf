@@ -18,7 +18,8 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="report">What is told where pages end against what is asked.</param>
 /// <param name="guard">The limits.</param>
 /// <param name="locate">Gives where an element is.</param>
-internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakReport report, LimitGuard guard, Func<IElement, HtmlLocation> locate)
+/// <param name="fixedBoxes">What is at the same place of each page.</param>
+internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakReport report, LimitGuard guard, Func<IElement, HtmlLocation> locate, FixedBoxes fixedBoxes)
 {
     /// <summary>Lays out a document.</summary>
     /// <param name="root">Its box.</param>
@@ -112,7 +113,7 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
 
         if (isBlank)
         {
-            page = new LaidOutPage(traits, sheet, Root: null);
+            page = new LaidOutPage(traits, sheet, Root: null, FixedOn(from));
             course.Turn = BreakValue.Auto;
         }
         else
@@ -135,7 +136,7 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
             }
 
             next?.LetGo();
-            page = new LaidOutPage(traits, sheet, content);
+            page = new LaidOutPage(traits, sheet, content, FixedOn(run.IsOver ? next : null, isOver: !run.IsOver));
             (course.Next, course.Turn, course.IsForced, course.Last) = (next, run.Turn, run.Turn >= BreakValue.Page, run.IsOver ? null : traits);
             course.IsOver = !run.IsOver && course.Rests.Count == 0;
         }
@@ -143,6 +144,21 @@ internal sealed class Paginator(BlockLayout blocks, IPageSheets sheets, BreakRep
         (course.Number, course.Side, course.IsRightToLeft) = (number, side == PageSide.Left ? PageSide.Right : PageSide.Left, isRightToLeft);
 
         return true;
+
+        IReadOnlyList<FixedPart> FixedOn(BreakToken? next, bool isOver = false)
+        {
+            var started = isOver || sections is null ? int.MaxValue : next?.StartedOf(sections) ?? 0;
+
+            return fixedBoxes.On(sheet, isRightToLeft, started, blocks, box => TellIfLate(box, number));
+        }
+    }
+
+    private void TellIfLate(Box box, int number)
+    {
+        if (number > 1)
+        {
+            report.TellLate(box, number);
+        }
     }
 
     /// <summary>Gives the side of the first page. One asked for before all there is changes it, and puts no page before it (CSS Paged Media 3, section 3.3).</summary>

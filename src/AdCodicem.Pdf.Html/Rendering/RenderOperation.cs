@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Fonts;
@@ -193,7 +194,7 @@ internal sealed class RenderOperation : IDisposable
         }
 
         using var lines = new InlineLayout(_fonts, _guard, _findings, cache: null, _cancellationToken);
-        var paginator = new Paginator(new BlockLayout(lines, _cancellationToken), boxes, new BreakReport(_findings, boxes.Locate), _guard, boxes.Locate);
+        var paginator = new Paginator(new BlockLayout(lines, _cancellationToken), boxes, new BreakReport(_findings, boxes.Locate), _guard, boxes.Locate, boxes.Fixed);
         await paginator.PaginateAsync(root, boxes.Sections, () => ReadNextAsync(boxes, parts), page => WriteAsync(document, page, FragmentPainter.BackdropOf(root))).ConfigureAwait(false);
     }
 
@@ -228,15 +229,26 @@ internal sealed class RenderOperation : IDisposable
     {
         var (sheet, content) = (page.Sheet, page.Sheet.Content);
         var canvas = await document.AddPageAsync(new PdfPageSize(PointsOf(sheet.Width), PointsOf(sheet.Height)), sheet.Rotation, _cancellationToken).ConfigureAwait(false);
-        var painter = new FragmentPainter(canvas, content.Left / CssMedia.PixelsPerPoint, (sheet.Height - content.Top) / CssMedia.PixelsPerPoint, backdrop, _cancellationToken);
+        var painter = PainterOn(canvas, backdrop);
         painter.PaintBackdrop(content.Width, content.Height);
-
-        if (page.Root is { } root)
-        {
-            painter.Paint(root);
-        }
-
+        painter.Paint(page.Root, page.Fixed, DrawingOf);
         _monitor.Advance(++_pages);
+
+        FragmentPainter PainterOn(GeneratedCanvas on, Box? behind) =>
+            new(on, content.Left / CssMedia.PixelsPerPoint, (sheet.Height - content.Top) / CssMedia.PixelsPerPoint, behind, _cancellationToken);
+
+        // Where the page has it, and as large as the page: it is drawn on the others without a move.
+        PdfFormReference DrawingOf(FixedPart part) => part.Drawing ??= document.AddForm(
+            new PdfRectangle(0, 0, PointsOf(sheet.Width), PointsOf(sheet.Height)),
+            on =>
+            {
+                var one = PainterOn((GeneratedCanvas)on, behind: null);
+
+                foreach (var box in part.Boxes)
+                {
+                    one.Paint(box);
+                }
+            });
 
         // A size is as near as can be to what it was before it was in pixels: the least and the greatest are allowed.
         static double PointsOf(double pixels) => Math.Clamp(Math.Round(pixels / CssMedia.PixelsPerPoint, 9), PdfPageSize.Least, PdfPageSize.Greatest);

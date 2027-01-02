@@ -70,6 +70,9 @@ internal sealed class InlineBox(ComputedStyle style, BoxSource source)
 
     /// <summary>Gets what it is of.</summary>
     internal BoxSource Source { get; } = source;
+
+    /// <summary>Gets where it starts among the boxes of the document (<see cref="Box.Order"/>).</summary>
+    internal int Order { get; init; }
 }
 
 /// <summary>What the margins of the pages are given at a place of a text put in lines, which takes none there.</summary>
