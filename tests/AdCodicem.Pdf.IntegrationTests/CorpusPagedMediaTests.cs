@@ -65,6 +65,25 @@ public class CorpusPagedMediaTests(PythonRefereeContainer referee, RefereeOutput
         static List<int> FormsOf(List<PikepdfArtifactPage> some) => [.. some.SelectMany(page => page.Artifacts).SelectMany(artifact => artifact.Forms)];
     }
 
+    /// <summary>What is on it is laid out on the sheet as its size has it, which is then turned.</summary>
+    [Fact]
+    public async Task A_page_is_turned_as_its_rule_says()
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        const string Html = "<!DOCTYPE html><style>@page { size: A5 } @page l { page-orientation: rotate-left } @page r { size: A4 landscape; page-orientation: rotate-right } div { page: l } p { page: r }</style>One<div>Two</div><p>Three</p>";
+        var path = output.PathOf("paged-media-turned.pdf");
+
+        await using (var stream = File.Create(path))
+        {
+            _ = await new PdfRenderer().RenderAsync(HtmlSource.FromText(Html), stream, cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        var (pages, warnings) = await new PikepdfReferee(referee).ArtifactsAsync(path);
+
+        warnings.Should().BeEmpty();
+        pages.Select(page => (Math.Round(page.Box[2]), Math.Round(page.Box[3]), page.Rotate)).Should().Equal((420, 595, 0), (420, 595, 270), (842, 595, 90));
+    }
+
     private async Task<string> RenderAsync(string name)
     {
         var path = output.PathOf($"paged-media-{name}.pdf");
