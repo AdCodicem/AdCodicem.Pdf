@@ -64,7 +64,7 @@ public class FuzzingHtmlTests
             throw new InvalidOperationException($"{mutant} threw.", exception);
         }
 
-        // A line of words of one letter takes 2 KB for each character until M12.2 lays lines out; what must not be is more than in proportion.
+        // A box for each few characters takes some KB; what must not be is more than in proportion.
         cost.Allocated.Should().BeLessThan((32L << 20) + (4_096L * length), "of {0}", mutant);
         cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(5), "of {0}", mutant);
     }

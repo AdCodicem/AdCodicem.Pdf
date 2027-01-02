@@ -18,11 +18,11 @@ public class DeclaredLevelTests
     /// </summary>
     private static readonly string Document = $$"""
         <!DOCTYPE html><html lang=fr><head><style>
-        .box { border-style: solid; outline-style: solid; text-decoration-line: underline; background-image: linear-gradient(red, blue); background-size: 20px 20px;
+        .box { border-style: solid; background-color: lime; outline-style: solid; text-decoration-line: underline; background-image: linear-gradient(red, blue); background-size: 20px 20px;
           transform: rotate(9deg); overflow: hidden; width: 90px; height: 90px }
         .flex { display: flex; flex-wrap: wrap; height: 200px } .grid { display: grid; grid-template-columns: 50px 50px; height: 200px }
         .near { position: relative } .far { position: absolute } .float { float: left } .columns { columns: 2; column-rule-style: solid }
-        .box::before { content: counter(zeta) } .chapter { page: chapter; break-before: right; padding: 10px } .verso { break-before: left } .aside { page: aside } .line { font-size: 1lh }
+        .box::before { content: counter(zeta) } .chapter { page: chapter; break-before: right; padding: 10px; background-color: lime } .verso { break-before: left } .aside { page: aside } .line { font-size: 1lh }
           .narrow { width: 50px } .solo { font-family: Solo } .small { font-variant-caps: small-caps } .above { font-variant-position: super } .even { text-align: justify } .turned { direction: rtl; unicode-bidi: bidi-override } .listed { list-style-type: c }
         </style></head><body><h1>Title</h1><p id=i class=c title=t>Text of <a href="#i">a link</a> and <i>more</i></p><ul><li>An item</li></ul><ol class=listed><li>Another</li></ol>
         <details open><summary>More</summary>Text</details>
@@ -53,6 +53,7 @@ public class DeclaredLevelTests
         ["min-height"] = "300px",
         ["max-height"] = "5px",
         ["content"] = "'x'",
+        ["background-clip"] = "content-box",
         ["font-feature-settings"] = "'liga' 0, 'kern' 0",
         ["font-variant-numeric"] = "oldstyle-nums diagonal-fractions",
         ["font-variant-ligatures"] = "none",

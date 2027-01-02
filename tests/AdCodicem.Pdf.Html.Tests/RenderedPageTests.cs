@@ -43,6 +43,17 @@ public partial class RenderedPageTests
         rendered.Content().Split(" c\n").Length.Should().BeInRange(600, 600 * 9);
     }
 
+    /// <summary>Elements each in the one before have each their lines along the text of the last.</summary>
+    [Fact]
+    public async Task The_waves_along_one_text_share_the_arcs_it_may_have()
+    {
+        var nested = string.Concat(Enumerable.Repeat("<u>", 400));
+
+        var rendered = await Rendered.Of($"{NoMargins}<style>u {{ text-decoration: underline overline line-through wavy 1px }}</style><p>{nested}{string.Concat(Enumerable.Repeat("a ", 100))}");
+
+        rendered.Content().Split(" c\n").Length.Should().BeInRange(1_200, 12_000);
+    }
+
     [Fact]
     public async Task A_line_through_a_text_is_over_it_and_the_others_are_under()
     {
@@ -77,6 +88,17 @@ public partial class RenderedPageTests
         var content = (await Rendered.Of($"{NoMargins}<style>{css}</style><p>Text")).Content();
 
         content.Should().MatchRegex($@"{Regex.Escape(color)} rg\s+0 0 300 300 re");
+    }
+
+    [Theory]
+    [InlineData("html")]
+    [InlineData("body")]
+    public async Task What_gives_the_page_its_background_keeps_its_borders(string element)
+    {
+        var content = (await Rendered.Of($"{NoMargins}<style>{element} {{ background: lime; border: 4px solid blue }}</style><p>Text")).Content();
+
+        content.Should().MatchRegex(@"0 1 0 rg\s+0 0 300 300 re").And.MatchRegex(@"0 0 1 rg\s+0 \S+ 300 \S+ re");
+        content.Split("0 1 0 rg").Should().HaveCount(2);
     }
 
     [Fact]
@@ -117,13 +139,26 @@ public partial class RenderedPageTests
     }
 
     [Theory]
+    [InlineData("body::after { content: 'End'; display: block }")]
+    [InlineData("html::after { content: 'End'; display: block }")]
+    [InlineData("body { display: contents } body::after { content: 'End'; display: block }")]
+    public async Task A_block_after_what_the_body_has_is_after_the_last_section(string css)
+    {
+        var rendered = await Rendered.Of(HtmlSource.FromSections($"{NoMargins}<style>{css}</style><p>Head</p>", ["<p>One</p>", "<p>Two</p>"]));
+
+        rendered.Lines().Should().Equal("Head", "One", "Two", "End");
+    }
+
+    [Theory]
     [InlineData("<div style='float: left'>a</div>", "floats")]
     [InlineData("<p style='position: absolute'>a</p>", "position")]
     [InlineData("<p style='position: relative; top: 1px'>a</p>", "position")]
     [InlineData("<table><tr><td>a</table>", "table")]
+    [InlineData("<div style='display: table-cell'>a</div>", "table")]
     [InlineData("<div style='display: flex'>a</div>", "flexible")]
     [InlineData("<div style='display: inline-grid'>a</div>", "grid")]
     [InlineData("<div style='columns: 2'>a</div>", "columns")]
+    [InlineData("<div style='column-width: 90px'>a</div>", "columns")]
     public async Task A_layout_there_is_not_yet_is_reported_once_at_the_first_that_asks_for_it(string html, string expected)
     {
         var rendered = await Rendered.Of($"<!DOCTYPE html>\n{html}{html}");
@@ -140,8 +175,15 @@ public partial class RenderedPageTests
     [InlineData("position: relative")]
     [InlineData("position: sticky; top: 0")]
     [InlineData("position: static; top: 1px")]
+    [InlineData("position: relative; top: 0")]
+    [InlineData("column-count: 1")]
     public async Task What_stays_where_the_flow_has_it_is_reported_by_nothing(string style) =>
         (await Rendered.Of($"<!DOCTYPE html><p style='{style}'>a</p>")).Result.Report.IsEmpty.Should().BeTrue();
+
+    /// <summary>A clearfix.</summary>
+    [Fact]
+    public async Task A_text_that_is_generated_is_no_table() =>
+        (await Rendered.Of("<!DOCTYPE html><style>.c::after { content: ''; display: table; clear: both }</style><p class=c>a</p>")).Result.Report.IsEmpty.Should().BeTrue();
 
     [Fact]
     public async Task Where_a_page_could_not_end_as_asked_is_reported_in_a_render()

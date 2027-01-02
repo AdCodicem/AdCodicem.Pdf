@@ -1311,7 +1311,7 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
 - **Pages are bounded** by `PdfRenderLimits.MaxPages`, checked before a page is laid out (`Paginator`): what comes after is left out and reported. A document in sections stops being read there.
 - **The findings kept are bounded** by `PdfRenderOptions.FindingCapacity`; those past it are counted by code, so that a document cannot hide a limit it reached behind what it is full of (`RenderFindings`). None quotes the document, but for the address of a
   resource, in printable ASCII and cut at 127 characters (`AddressQuote`), and at most the code points its fonts lack (`ScriptFinder`). Why a file could not be opened is not said, since the system's message has the server's path.
-- **Cancellation is seen** once for each page and each box (`RenderOperation`, `BlockLayout`).
+- **Cancellation is seen** once for each page and each box (`RenderOperation`, `BlockLayout`), and as what is on a page is drawn (`FragmentPainter`).
 - **A calculation that waits for its box has 1,024 steps at most** (`MathExpression.MostWaiting`): each box works it out several times, and one as long as a stylesheet may be took a minute for 20,000 boxes.
 - **Boxes are as many and as deep as elements allow**: a few for each node, and twice as deep as elements and one more, so that the bounds above are theirs. They are made and drawn without recursion (`BoxBuilder`, `FragmentPainter`), and laid
   out with one, on one thread of its own for a layout, whatever stack the caller has left (`BlockLayout`, `OwnStack`): to start one where a stack ends would start as many as there are boxes side by side there. That comes back where
@@ -1330,7 +1330,7 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
   So pages do not go on without end, and `PdfRenderLimits.MaxPages` holds how many a height asks for, those a break leaves blank counted. Where a page ends is looked for on that page alone: the best place met is kept, none is
   gone back to, and the lines after it that `widows` has counted are those of one page at most, however many it asks for (`BlockLayout`). What a page lays out is laid out again on the next at most four times over, however
   many blocks that are to stay whole are one in the other (`PageRun`); the marker of a list item is made once, and the first block in another looked for once. But each page makes again the blocks it is in, `PdfRenderLimits.MaxBoxDepth` at most.
-- **A wavy line has eight arcs for each character at most** (`DecorationPainter`): a thinner one than a page shows would be written in millions.
+- **The waves along a text have eight arcs for each of its characters at most, all together** and but for one each (`DecorationPainter`): thinner ones than a page shows, or the hundreds elements within each other give one text, would be written in millions. Each line along a text, and each border around what goes on for pages, is still drawn: the output grows as the depth of a document times its texts or its pages (#1565).
 - **Lengths are 32 bits that stop at their ends** (`LayoutUnit`): none wraps round, whatever a stylesheet asks for.
 
 Open until M12.2 closes: a word is held whole while it is measured, and one of 32 million characters takes 2.8 GB and 8 seconds; and a box that no page has room for is gone through on each page it takes, for what of it is there.
