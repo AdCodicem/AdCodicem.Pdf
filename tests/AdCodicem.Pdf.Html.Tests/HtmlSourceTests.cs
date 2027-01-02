@@ -57,6 +57,45 @@ public sealed class HtmlSourceTests : IDisposable
         rendered.Lines().Should().Equal("Été");
     }
 
+    /// <summary>Opening what is far away holds no thread, and ends with the render.</summary>
+    [Fact]
+    public async Task A_render_is_canceled_while_its_source_opens()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var source = HtmlSource.FromStream(async token =>
+        {
+            await cancellation.CancelAsync();
+            await Task.Delay(Timeout.Infinite, token);
+            return new MemoryStream();
+        });
+        using var output = new MemoryStream();
+
+        var rendering = async () => await new PdfRenderer().RenderAsync(source, output, cancellationToken: cancellation.Token);
+
+        await rendering.Should().ThrowAsync<OperationCanceledException>();
+        output.Length.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_source_whose_opening_is_awaited_is_read_and_closed()
+    {
+        var stream = new MemoryStream("<p>a"u8.ToArray());
+
+        var rendered = await Rendered.Of(HtmlSource.FromStream(async token =>
+        {
+            await Task.Yield();
+            token.CanBeCanceled.Should().BeTrue();
+            return stream;
+        }));
+
+        rendered.Lines().Should().Equal("a");
+        stream.CanRead.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_source_that_gives_no_opening_gives_no_stream() =>
+        await FluentActions.Awaiting(() => Rendered.Of(HtmlSource.FromStream(Task<Stream> (CancellationToken _) => null!))).Should().ThrowAsync<InvalidOperationException>().WithMessage("*gave no stream*");
+
     [Fact]
     public async Task A_function_that_gives_no_stream_fails_the_render()
     {

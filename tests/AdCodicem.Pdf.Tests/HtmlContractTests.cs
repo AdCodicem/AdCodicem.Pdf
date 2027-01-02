@@ -14,11 +14,16 @@ public class HtmlContractTests
     [Fact]
     public async Task A_source_holds_what_it_was_given()
     {
-        var open = Stream () => new MemoryStream();
+        var opened = new MemoryStream();
+        var open = Task<Stream> (CancellationToken _) => Task.FromResult<Stream>(opened);
 
         HtmlSource.FromText("<p>").Html.Should().Be("<p>");
         HtmlSource.FromFile("invoice.html").Path.Should().Be("invoice.html");
         HtmlSource.FromStream(open).Should().Match<HtmlStream>(stream => stream.Open == open && stream.Encoding == null);
+        (await HtmlSource.FromStream(() => opened).Open(CancellationToken.None)).Should().BeSameAs(opened);
+        var atOnce = Stream () => opened;
+        HtmlSource.FromStream(atOnce).Should().Be(HtmlSource.FromStream(atOnce));
+        HtmlSource.FromStream(() => opened, Encoding.Latin1).Encoding.Should().BeSameAs(Encoding.Latin1);
         HtmlSource.FromStream(open, Encoding.Latin1).Encoding.Should().BeSameAs(Encoding.Latin1);
         HtmlSource.FromText("<p>").Should().Be(HtmlSource.FromText("<p>"));
 
@@ -36,7 +41,8 @@ public class HtmlContractTests
         Refuses<ArgumentNullException>(() => HtmlSource.FromFile(null!), "path");
         Refuses<ArgumentException>(() => HtmlSource.FromFile(string.Empty), "path");
         Refuses<ArgumentException>(() => HtmlSource.FromFile("a\0b"), "path");
-        Refuses<ArgumentNullException>(() => HtmlSource.FromStream(null!), "openStream");
+        Refuses<ArgumentNullException>(() => HtmlSource.FromStream((Func<Stream>)null!), "openStream");
+        Refuses<ArgumentNullException>(() => HtmlSource.FromStream((Func<CancellationToken, Task<Stream>>)null!), "openStream");
         Refuses<ArgumentNullException>(() => HtmlSource.FromSections(null!, [string.Empty]), "head");
         Refuses<ArgumentNullException>(() => HtmlSource.FromSections(string.Empty, (IEnumerable<string>)null!), "sections");
         Refuses<ArgumentNullException>(() => HtmlSource.FromSections(string.Empty, (IAsyncEnumerable<string>)null!), "sections");

@@ -22,7 +22,7 @@ public interface IPdfRenderer
     /// canceled leaves in it what was written, which is no document.
     /// </param>
     /// <param name="progress">Where the render reports the pages laid out (<see cref="PdfProgressStage.LayingOut"/>), then written, both again from zero each time the document is laid out, or null.</param>
-    /// <param name="cancellationToken">Cancels the render, and is given to the streams' reads and writes and to the resolvers.</param>
+    /// <param name="cancellationToken">Cancels the render, and is given to what opens the source, to the streams' reads and writes and to the resolvers.</param>
     /// <returns>The task, whose result says what was rendered, what was loaded for it, and what of the document the PDF does not show as it asks.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> or <paramref name="output"/> is null.</exception>
     /// <exception cref="ArgumentException">
