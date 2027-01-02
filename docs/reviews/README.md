@@ -19,12 +19,13 @@ to refute it, its verdict and what became of it, and what each axis examined and
 | [M10 — Barcodes](M10.md) | 2026-12-31 | 35 | 24, and the texts of one more | 11, in 6 issues under M10 | [#1409] |
 | [M11 — Annotations and optional content](M11.md) | 2026-12-31 | 77 | 38, and the texts of two more | 37, in 9 issues under M11; 2 more recorded on an open issue | [#1446] |
 | [M12.1 — The CSS engine](M12.1.md) | 2027-01-02 | 48 | 18, and the texts of two more; 2 more fixed on `main` during it | 27, in 8 issues under M12; 1 more recorded on an open issue | [#1525] |
+| [M12.2 — Block and inline layout, text and pagination](M12.2.md) | 2027-01-02 | 34 | 9, and the texts of four more | 22, in 9 issues under M12; 2 in one under M23; 1 more recorded on an open issue | [#1547] |
 
 M01's review was done after the fact, under M02, which waited on the nine issues it filed there. M02's own review
 filed four more under it, [#574] to [#577], and the maintainer's answer to its R-03 a fifth, [#591]; the milestone
 now waits on them. M03's review filed five under M03, [#666] to [#670], which it waits on. M04's review filed five under M04, [#757] to [#761], one blocker and three majors among them, which it
 waits on. M05's review filed twelve under M05, [#817] to [#828], five majors among them, which it waits on. M11's review filed eight under M11, [#1492] to [#1499], and moved [#1486] there from M23: five blockers and three majors
-among them, which it waits on. M12.1's review filed eight under M12, [#1596] to [#1603], two majors among them, and the maintainer's answer to its R-37 a ninth, [#1604]: M12 waits on them.
+among them, which it waits on. M12.1's review filed eight under M12, [#1596] to [#1603], two majors among them, and the maintainer's answer to its R-37 a ninth, [#1604]: M12 waits on them. M12.2's review filed nine under M12, [#1628] to [#1636], which hold nine majors: M12 waits on them too.
 
 [#136]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/136
 [#137]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/137
@@ -53,3 +54,6 @@ among them, which it waits on. M12.1's review filed eight under M12, [#1596] to 
 [#1596]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1596
 [#1603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1603
 [#1604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1604
+[#1547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1547
+[#1628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1628
+[#1636]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1636

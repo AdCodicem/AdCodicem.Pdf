@@ -4,7 +4,7 @@ namespace AdCodicem.Pdf.Documents;
 public enum PdfMissingCharacterPolicy
 {
     /// <summary>
-    /// A box is drawn in its place, the character still found and copied, and reported
+    /// What the font has for such a character is drawn in its place, a box in most and nothing in some, the character still found and copied, and reported
     /// (<see cref="Diagnostics.PdfDiagnosticCode.TextCodePointNotCovered"/>).
     /// </summary>
     Draw,

@@ -16,7 +16,7 @@ namespace AdCodicem.Pdf.Hyphenation;
 public sealed class PdfHyphenationPatterns
 {
     /// <summary>Reads the patterns of a language.</summary>
-    /// <param name="language">The language, <c>(PdfLanguage)"sv"</c>. It is used for the language's regions too.</param>
+    /// <param name="language">The language, <c>(PdfLanguage)"sv"</c>. It is used for the language's regions too, but for one that has patterns of its own, as <c>en-US</c> has.</param>
     /// <param name="text">The patterns, in TeX's format.</param>
     /// <param name="minimumBefore">The fewest letters a word keeps before a cut, 1 or more: TeX's <c>\lefthyphenmin</c>, which a file of hyph-utf8 gives in its header.</param>
     /// <param name="minimumAfter">The fewest letters a word keeps after a cut, 1 or more: TeX's <c>\righthyphenmin</c>.</param>

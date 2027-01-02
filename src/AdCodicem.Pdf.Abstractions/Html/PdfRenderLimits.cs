@@ -5,7 +5,7 @@ namespace AdCodicem.Pdf.Html;
 /// safe to share.
 /// </summary>
 /// <remarks>
-/// Every guard is active by default. Reaching one keeps what fits within it and is reported as a warning under a <c>limit.*</c> code of
+/// Every guard is active by default. Reaching one keeps what fits within it and is reported as a warning under a <c>limit.*</c> code, or the one the guard names, of
 /// <see cref="Diagnostics.PdfDiagnosticCode"/>, whose message names the property that lifts it; with <see cref="PdfRenderOptions.ThrowOnLimit"/> it throws
 /// <see cref="Diagnostics.PdfLimitExceededException"/> instead.
 /// </remarks>

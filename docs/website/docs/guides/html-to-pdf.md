@@ -131,7 +131,7 @@ foreach (var finding in result.Report.Findings)
 }
 ```
 
-The report says what of the document was left out, and where: today the scripts, the resources that do not come, the CSS that does not read or [is not supported](../reference/css-support.md), what is past a limit, the layouts it does not have, the pages that could not end where the document asks, and the characters no font has. The images, the links and the margin boxes it does not draw yet, what is in the fields of a form (`<input>`) and borders drawn `solid` whatever their style
+The report says what of the document was left out, and where: today the scripts, the resources that do not come, the CSS that does not read or [is not supported](../reference/css-support.md), what is past a limit, the layouts it does not have, the pages that could not end where the document asks, and the characters no font has. The images and the links it does not draw yet, text that goes past the edge of the sheet, what is in the fields of a form (`<input>`) and borders drawn `solid` whatever their style
 are **not reported**: an empty report does not say that the PDF looks as the document asks. [Diagnostics](../reference/diagnostics.md#codes-a-render-reports) lists the codes;
 `result.Report.ToJson()` gives the report as JSON, with how many findings it did not keep. `result.PageCount` is how many pages the PDF has.
 

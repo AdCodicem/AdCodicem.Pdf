@@ -61,7 +61,8 @@ var hyphenator = new PdfHyphenator(options => options
 
 The minima are the fewest letters a word keeps on each side of a cut. The header of the file states them, under `hyphenmins`; the text is not searched for them.
 
-Patterns given for a language the package carries replace its own, exceptions included.
+Patterns given for a language the package carries replace its own, exceptions included. A region that has its own keeps them: to replace those of English, give `en-US` and `en-GB`, not `en`.
+`de-1901` is not taken for `de-AT-1901` nor `de-CH-1901`: give each that your texts name.
 
 A text that is not in TeX's format is refused with a `PdfHyphenationPatternsException`, a `FormatException` whose `Line` says where. No command of TeX is run, so a file that writes its letters as
 `^^e9` or `\'e` is refused too: those of hyph-utf8 write them as they are. A text has 4,194,304 characters at most, and a pattern 63 letters.

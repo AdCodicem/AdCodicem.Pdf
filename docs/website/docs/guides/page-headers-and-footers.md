@@ -33,6 +33,8 @@ than a short one needs, say how many with [`ReserveCounterDigits`](../reference/
 var renderer = new PdfRenderer(options => options.ReserveCounterDigits(2));
 ```
 
+In a box at the center or the right, the room left shows as a gap before a shorter number: fewer digits make it narrower.
+
 ## Number each invoice of a document on its own
 
 Invoices that are one document have each their own "page 1 of 2". Name their pages, have each start on a new one, and ask for the pages of its group:
