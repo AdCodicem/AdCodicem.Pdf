@@ -127,7 +127,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`column-span`](https://drafts.csswg.org/css-multicol-2/#propdef-column-span) | Partial: Not a number of columns nor auto. `none \| all` | Not yet |
 | [`column-width`](https://drafts.csswg.org/css-multicol-2/#propdef-column-width) | Supported | Not as columns: what is in them is laid out in one, which is reported |
 | [`columns`](https://drafts.csswg.org/css-multicol-2/#propdef-columns) | Partial, without column-height: sets `column-width`, `column-count` | Not as columns: what is in them is laid out in one, which is reported |
-| [`content`](https://drafts.csswg.org/css-content-3/#propdef-content) | Partial: Not the glyphs disc, circle, square, disclosure-open and disclosure-closed. `normal \| none \| [ <content-item>+ \| element( <custom-ident> [ , [ first \| start \| last \| first-except ] ]? ) ] [ / [ <string> \| <counter> \| <attr> ]+ ]?` | Yes, but images, leaders, and what waits for the pages to be known, such as `counter(pages)` and `target-counter()`, which show nothing |
+| [`content`](https://drafts.csswg.org/css-content-3/#propdef-content) | Partial: Not the glyphs disc, circle, square, disclosure-open and disclosure-closed. `normal \| none \| [ <content-item>+ \| element( <custom-ident> [ , [ first \| start \| last \| first-except ] ]? ) ] [ / [ <string> \| <counter> \| <attr> ]+ ]?` | Yes, but images, leaders, `target-counter()` and its like, and `counter(page)` outside of the margins, which show nothing |
 | [`counter-increment`](https://drafts.csswg.org/css-lists-3/#propdef-counter-increment) | Supported | Yes |
 | [`counter-reset`](https://drafts.csswg.org/css-lists-3/#propdef-counter-reset) | Partial: Not reversed(). `[ <counter-name> <integer>? ]+ \| none` | Yes |
 | [`counter-set`](https://drafts.csswg.org/css-lists-3/#propdef-counter-set) | Supported | Yes |
@@ -535,7 +535,7 @@ A function or a unit has the effect of the property it is in, where that is appl
 | [`conic-gradient()`](https://drafts.csswg.org/css-images-4/#funcdef-conic-gradient) | Partial: Without a color space to blend in |
 | [`content()`](https://drafts.csswg.org/css-content-3/#funcdef-content) | Supported |
 | [`cos()`](https://drafts.csswg.org/css-values-4/#funcdef-cos) | Supported |
-| [`counter()`](https://drafts.csswg.org/css-lists-3/#funcdef-counter) | Supported |
+| [`counter()`](https://drafts.csswg.org/css-lists-3/#funcdef-counter) | Supported: `-adcp-group-pages`, which is our own, counts the pages of a group |
 | [`counters()`](https://drafts.csswg.org/css-lists-3/#funcdef-counters) | Supported |
 | [`element()`](https://drafts.csswg.org/css-gcpm-3/#funcdef-element) | Partial: In `content`, for a running element, not as an image |
 | [`ellipse()`](https://drafts.csswg.org/css-shapes-1/#funcdef-basic-shape-ellipse) | Partial: Two radii: not a keyword alone, nor `closest-corner` nor `farthest-corner` |

@@ -10,7 +10,7 @@ A stylesheet says what is in the margins of each page, in `@page`. There is no o
 
 :::warning In progress
 
-How many pages there are, `counter(pages)`, is left blank, and images are not drawn. [CSS support](../reference/css-support.md) says what else of these rules this version applies.
+Images are not drawn. [CSS support](../reference/css-support.md) says what else of these rules this version applies.
 
 :::
 
@@ -25,6 +25,40 @@ How many pages there are, `counter(pages)`, is left blank, and images are not dr
 ```
 
 Make the margins high enough for what they hold: a box of the margins never pushes the document.
+
+How many pages there are is known once the last is laid out, so the margins keep room for it: four digits, enough for 9,999 pages. For a longer document, or to have no more room
+than a short one needs, say how many with [`ReserveCounterDigits`](../reference/api/AdCodicem.Pdf.Html.PdfRenderOptionsBuilder.md):
+
+```csharp
+var renderer = new PdfRenderer(options => options.ReserveCounterDigits(2));
+```
+
+## Number each invoice of a document on its own
+
+Invoices that are one document have each their own "page 1 of 2". Name their pages, have each start on a new one, and ask for the pages of its group:
+
+```css
+.invoice { page: invoice; break-before: page }
+
+@page { @bottom-right { content: "Page " counter(page) " of " counter(-adcp-group-pages) } }
+@page invoice:nth(1 of invoice) { counter-reset: page }
+```
+
+Give the break to every invoice, the first too, before which it leaves no blank page: one without is in no group, and has the number of the whole document.
+
+`-adcp-group-pages` is of this engine: [the reference](../reference/paged-media.md#the-pages-of-a-group) says what a group is, and what another engine shows.
+
+## Say in the text how many pages there are
+
+```css
+.page-count::before { content: counter(pages) }
+```
+
+```html
+<p>This contract has <span class="page-count"></span> pages.</p>
+```
+
+The document is then laid out again with the number, which [takes more time](../reference/paged-media.md#the-number-of-pages-in-the-text). In `@page` it does not.
 
 ## Repeat the title of the section
 

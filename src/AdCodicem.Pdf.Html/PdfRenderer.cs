@@ -81,8 +81,7 @@ public sealed class PdfRenderer : IPdfRenderer
             throw new ArgumentException("The stream does not write.", nameof(output));
         }
 
-        using var operation = new RenderOperation(Options, _fonts.Value, progress, cancellationToken);
-        return await operation.RunAsync(source, output).ConfigureAwait(false);
+        return await new RenderPasses(Options, _fonts.Value, progress, cancellationToken).RunAsync(source, output).ConfigureAwait(false);
     }
 
     private static PdfRenderOptions Built(Action<PdfRenderOptionsBuilder> configure)

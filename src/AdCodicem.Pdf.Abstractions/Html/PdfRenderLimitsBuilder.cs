@@ -54,6 +54,16 @@ public sealed class PdfRenderLimitsBuilder
         return this;
     }
 
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxLayoutPasses"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxLayoutPasses"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapLayoutPasses(int limit)
+    {
+        _options = _options with { MaxLayoutPasses = limit };
+        return this;
+    }
+
     /// <summary>Sets <see cref="PdfRenderLimits.MaxSelectorMatchingSteps"/>.</summary>
     /// <param name="limit">The limit, above zero.</param>
     /// <returns>This builder, to chain another call.</returns>

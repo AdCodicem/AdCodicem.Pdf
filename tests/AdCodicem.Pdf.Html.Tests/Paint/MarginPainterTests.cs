@@ -20,7 +20,7 @@ public class MarginPainterTests
         var placed = LayoutBench.LayOut(new LayoutBench().Build(LayoutBench.Parse(LayoutBench.Start + new StringBuilder().Insert(0, "<div></div>", 2_100)))!);
         using var document = (GeneratedDocument)new PdfGenerator(fonts: ShapingBench.Fonts).Begin(Stream.Null);
         var page = new GeneratedPage(document, new ArrayBufferWriter<byte>(), PdfPageSize.A4, PdfPageRotation.None);
-        var margins = new MarginPainter(document, page, new PageSheet(800, 1000, default, default, default, PdfPageRotation.None), new CancellationToken(canceled: true));
+        var margins = new MarginPainter(document, page, new PageSheet(800, 1000, default, default, default, PdfPageRotation.None), new PageTotalForms(document), new CancellationToken(canceled: true));
 
         margins.Invoking(painter => painter.Paint([new MarginFragment(PageMarginBox.TopLeft, placed, isShared)])).Should().Throw<OperationCanceledException>();
     }

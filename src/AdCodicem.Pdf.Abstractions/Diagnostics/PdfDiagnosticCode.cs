@@ -1486,7 +1486,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// A declaration gives a property a value it does not take, in CSS or in the engine, and has no effect: what an earlier one says stays. Warning, at the
-    /// declaration.
+    /// declaration. Or the text of a document asks for <c>counter(-adcp-group-pages)</c>, which the margins of its pages alone have: it is left out. Warning, once, at
+    /// the first element that does.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode CssValueUnsupported = Known(PdfDiagnosticCodes.CssValueUnsupported);
@@ -1514,6 +1515,27 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LayoutPageAdjusted = Known(PdfDiagnosticCodes.LayoutPageAdjusted);
+
+    /// <summary>
+    /// The margins of the pages say how many there are, and that number is wider than the digits it was given room for before it was known
+    /// (<c>PdfRenderOptions.ReservedCounterDigits</c>): it is narrowed to fit. Warning, once for each look it has, at the first element that asks for it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LayoutReservedWidthExceeded = Known(PdfDiagnosticCodes.LayoutReservedWidthExceeded);
+
+    /// <summary>
+    /// The text says how many pages there are, by <c>counter(pages)</c>, and it is not their number: each time the document was laid out with the number found before,
+    /// there were others. It was laid out as often as <c>PdfRenderLimits.MaxLayoutPasses</c> allows, or came back to a number it had had; or the source gave another document the last time; or a section given on its own asked first,
+    /// once what is before it was written to an output that cannot be written again. Warning, at each place that says it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LayoutForwardReferenceUnsettled = Known(PdfDiagnosticCodes.LayoutForwardReferenceUnsettled);
+
+    /// <summary>
+    /// A document given in sections was laid out more than once, and had not as many of them each time: it is what the source gave last. Warning.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LayoutSourceChanged = Known(PdfDiagnosticCodes.LayoutSourceChanged);
 
     /// <summary>
     /// An element asks for a layout this version does not have: <c>float</c>, a <c>position</c> that moves it, a table, a flexible box, a grid or columns. What it

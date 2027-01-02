@@ -9,7 +9,7 @@ description: Turn an HTML text, file or stream into a PDF, render a long documen
 
 The engine is being built, and its previews follow it. Today it lays out a document as **blocks and lines**, on the pages its `@page` rules ask for: margins, borders, background colors, lists, counters, generated
 text, and the text itself with what stylesheets say of it. Floats, positioned elements, tables, flexible boxes, grids and columns are laid out as blocks, one under the other, and
-[reported](../reference/diagnostics.md#codes-the-pagination-reports). [Headers and footers](page-headers-and-footers.md) are drawn in the margins, but how many pages there are is left blank. Images and links are **not drawn yet**.
+[reported](../reference/diagnostics.md#codes-the-pagination-reports). [Headers and footers](page-headers-and-footers.md) are drawn in the margins. Images and links are **not drawn yet**.
 The [roadmap](/project/roadmap) says what comes when, and [CSS support](../reference/css-support.md) what of CSS is read and what is applied.
 
 :::
@@ -27,7 +27,8 @@ var result = await renderer.RenderAsync(HtmlSource.FromText("<h1>Invoice 42</h1>
 
 There is no browser behind it and no other process. One renderer serves every thread: keep it, or [register it](register-the-services.md#register-one-service).
 
-The stream is written as the pages are made, with asynchronous writes alone, so an HTTP response can be given; it is left open. A render that fails or is canceled leaves in it
+The stream is written as the pages are made, with asynchronous writes alone, so an HTTP response can be given; it is left open. A file is written again in its place where the text says
+[how many pages there are](../reference/paged-media.md#the-number-of-pages-in-the-text). A render that fails or is canceled leaves in it
 what was written so far, which is no PDF: discard it.
 
 ## Give the document another way

@@ -5,8 +5,9 @@ using AdCodicem.Pdf.Html.Style;
 namespace AdCodicem.Pdf.Html.Boxes;
 
 /// <summary>Writes the counters of a page in a running element, which has other values on each page it is on.</summary>
-/// <param name="textOf">Gives the text of a counter of the page. That of all the pages is left where it is: its value is not known yet.</param>
-internal sealed class PageCounters(Func<FunctionValue, string> textOf)
+/// <param name="textOf">Gives the text of a counter of the page.</param>
+/// <param name="reserve">Keeps room for how many pages there are, which is not known yet.</param>
+internal sealed class PageCounters(Func<FunctionValue, string> textOf, Func<PageCounterBox, PageTotalBox> reserve)
 {
     /// <summary>Gives a box as it is on the page.</summary>
     /// <param name="box">The box, which stays as it is.</param>
@@ -16,7 +17,8 @@ internal sealed class PageCounters(Func<FunctionValue, string> textOf)
         // By the depth of boxes, as the layout of them is.
         BlockBox block when OwnStack.IsNeeded => OwnStack.Call(() => In(block)),
         BlockBox block => In(block),
-        ReplacedBox or PageCounterBox => box,
+        PageCounterBox total => reserve(total),
+        ReplacedBox or PageTotalBox => box,
     };
 
     private BlockBox In(BlockBox block) =>
@@ -53,6 +55,14 @@ internal sealed class PageCounters(Func<FunctionValue, string> textOf)
 
                     text.Append(value);
                     (read, longer) = (start + 1, longer + value.Length - 1);
+                    break;
+
+                case InlineAtomic { Box: PageCounterBox number } atomic:
+                    var room = reserve(number);
+                    ReadTo(atomic.Start);
+                    text.Append(room.Total.Letter);
+                    read = atomic.Start + 1;
+                    items.Add(new InlineAtomic(atomic.Start + longer, room));
                     break;
 
                 case InlineAtomic atomic:

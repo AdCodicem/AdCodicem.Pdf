@@ -15,7 +15,7 @@ using AngleSharp.Dom;
 
 namespace AdCodicem.Pdf.Html.Rendering;
 
-/// <summary>One render: a document read, laid out and written, page by page.</summary>
+/// <summary>A document read, laid out and written, page by page, once: <see cref="RenderPasses"/> does it again where it has to.</summary>
 internal sealed class RenderOperation : IDisposable
 {
     private readonly PdfRenderOptions _options;
@@ -25,6 +25,7 @@ internal sealed class RenderOperation : IDisposable
     private readonly RenderFindings _findings;
     private readonly LimitGuard _guard;
     private readonly ResourceLoader _resources;
+    private readonly TotalInText _total;
     private readonly StylesheetReader _stylesheets;
     private readonly CssFindingReport _report;
 
@@ -41,23 +42,44 @@ internal sealed class RenderOperation : IDisposable
     /// <summary>How many pages were written.</summary>
     private int _pages;
 
-    public RenderOperation(PdfRenderOptions options, PdfFontRegistry fonts, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
+    /// <summary>What is written. Null until the text of the document is known to say how many pages there are, or not to.</summary>
+    private GeneratedDocument? _document;
+
+    /// <summary>How many parts the source gave.</summary>
+    private int _parts;
+
+    /// <summary>Makes ready to lay out a document.</summary>
+    /// <param name="options">The options.</param>
+    /// <param name="fonts">The fonts.</param>
+    /// <param name="loaded">What was loaded for the document the time before.</param>
+    /// <param name="total">How many pages there are, where the text says it.</param>
+    /// <param name="progress">Where it reports how far it has gone, or null.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    public RenderOperation(PdfRenderOptions options, PdfFontRegistry fonts, LoadedResources loaded, TotalInText total, IProgress<PdfProgress>? progress, CancellationToken cancellationToken)
     {
-        (_options, _fonts, _progress, _cancellationToken) = (options, fonts, progress, cancellationToken);
+        (_options, _fonts, _total, _progress, _cancellationToken) = (options, fonts, total, progress, cancellationToken);
         _findings = new RenderFindings(options.FindingCapacity);
         _guard = new LimitGuard(options, _findings);
-        _resources = new ResourceLoader(options.Resources, _guard, _findings);
+        _resources = new ResourceLoader(loaded, _guard, _findings);
         _stylesheets = new StylesheetReader(_resources, _guard, _findings, new CssConditions(new CssMediaQueries(CssMedia.Of(options)), new DeclaredCssSupport(_guard.Limits.MaxSelectorDepth)));
         _report = new CssFindingReport(_findings, _guard);
         _monitor = new OperationMonitor(progress, cancellationToken);
     }
 
-    /// <summary>Renders a document.</summary>
+    /// <summary>Gets what was found.</summary>
+    public RenderFindings Findings => _findings;
+
+    /// <summary>Gets what says that a limit is reached.</summary>
+    public LimitGuard Guard => _guard;
+
+    /// <summary>Renders the document.</summary>
     /// <param name="source">The HTML.</param>
-    /// <param name="output">Where the PDF is written.</param>
-    public async ValueTask<PdfRenderResult> RunAsync(HtmlSource source, Stream output)
+    /// <param name="open">
+    /// Gives where the PDF is written, asked once before any of it is: from whether the text says how many pages there are, or may where it is not all read yet.
+    /// </param>
+    /// <returns>How many pages there are, and how many parts the source gave.</returns>
+    public async ValueTask<(int Pages, int Parts)> RunAsync(HtmlSource source, Func<bool, Stream> open)
     {
-        using var document = (GeneratedDocument)new PdfGenerator(_options.Generation, _fonts).Begin(output);
         _monitor.Start(PdfProgressStage.LayingOut, -1);
 
         await ReadStylesheetsAsync(_sheets).ConfigureAwait(false);
@@ -66,15 +88,28 @@ internal sealed class RenderOperation : IDisposable
         _sheets.Length = 0;
         var parts = new DocumentReader(_guard).ReadAsync(source, _cancellationToken).GetAsyncEnumerator(_cancellationToken);
 
-        await using (parts.ConfigureAwait(false))
+        try
         {
-            await LayOutAsync(parts, document, source is HtmlSections).ConfigureAwait(false);
+            await using (parts.ConfigureAwait(false))
+            {
+                await LayOutAsync(parts, open, source is HtmlSections).ConfigureAwait(false);
+            }
+
+            _monitor.End(_pages);
+            _findings.Record(await _document!.FinishAsync(_progress, _cancellationToken).ConfigureAwait(false));
+        }
+        finally
+        {
+            _document?.Dispose();
         }
 
-        _monitor.End(_pages);
-        _findings.Record(await document.FinishAsync(_progress, _cancellationToken).ConfigureAwait(false));
-        return new PdfRenderResult(_pages, layoutPasses: 1, _resources.Uses, _findings.ToReport());
+        return (_pages, _parts);
     }
+
+    /// <summary>Gives what the render came to.</summary>
+    /// <param name="passes">How many times the document was laid out.</param>
+    /// <returns>The result.</returns>
+    public PdfRenderResult ToResult(int passes) => new(_pages, passes, _resources.Uses, _findings.ToReport());
 
     /// <inheritdoc/>
     public void Dispose()
@@ -171,18 +206,20 @@ internal sealed class RenderOperation : IDisposable
     }
 
     /// <summary>Lays out the document, and writes each page once it is.</summary>
-    private async ValueTask LayOutAsync(IAsyncEnumerator<DocumentPart> parts, GeneratedDocument document, bool hasSections)
+    private async ValueTask LayOutAsync(IAsyncEnumerator<DocumentPart> parts, Func<bool, Stream> open, bool hasSections)
     {
         // Held by nothing once the last page is laid out.
-        var boxes = new DocumentBoxes(_options, new RegisteredFontMeasures(_fonts), _guard, _findings, _report, _cancellationToken);
+        var boxes = new DocumentBoxes(_options, new RegisteredFontMeasures(_fonts), _guard, _findings, _report, _total, _cancellationToken);
 
         // A source gives one part at least.
         await parts.MoveNextAsync().ConfigureAwait(false);
         var root = await ReadFirstAsync(boxes, parts, hasSections).ConfigureAwait(false);
 
+        var document = _document = (GeneratedDocument)new PdfGenerator(_options.Generation, _fonts).Begin(open(_total.IsAsked || (hasSections && _common!.MayAskForTotal())));
         using var lines = new InlineLayout(_fonts, _options.Hyphenator, _guard, _findings, cache: null, _cancellationToken);
         var blocks = new BlockLayout(lines, _cancellationToken);
         var frames = boxes.FramesWith(blocks);
+        var totals = new PageTotalForms(document);
 
         if (root is null)
         {
@@ -192,17 +229,26 @@ internal sealed class RenderOperation : IDisposable
                 await ReadNextAsync(boxes, parts).ConfigureAwait(false);
             }
 
-            await WriteAsync(document, boxes.BlankPage, frames, backdrop: null).ConfigureAwait(false);
+            await WriteAsync(document, boxes.BlankPage, frames, totals, backdrop: null).ConfigureAwait(false);
+            FillTotals();
             return;
         }
 
         var paginator = new Paginator(blocks, boxes, new BreakReport(_findings, boxes.Locate), _guard, boxes.Locate);
-        await paginator.PaginateAsync(root, boxes.Sections, () => ReadNextAsync(boxes, parts), page => WriteAsync(document, page, frames, FragmentPainter.BackdropOf(root))).ConfigureAwait(false);
+        await paginator.PaginateAsync(root, boxes.Sections, () => ReadNextAsync(boxes, parts), page => WriteAsync(document, page, frames, totals, FragmentPainter.BackdropOf(root))).ConfigureAwait(false);
+        FillTotals();
+
+        void FillTotals()
+        {
+            frames.End(_pages);
+            totals.Fill(frames.TakeEnded(), frames.Fill, _cancellationToken);
+        }
     }
 
     private async ValueTask<Box?> ReadFirstAsync(DocumentBoxes boxes, IAsyncEnumerator<DocumentPart> parts, bool hasSections)
     {
         var part = parts.Current;
+        _parts++;
         var rules = await ReadRulesAsync(part, hasSections).ConfigureAwait(false);
         var root = boxes.AddDocument(part, rules, hasSections);
         rules.EndPart();
@@ -222,19 +268,23 @@ internal sealed class RenderOperation : IDisposable
 
         // By the reader alone, which lets go of it as it reads the next.
         var part = parts.Current;
+        _parts++;
         var rules = await ReadRulesAsync(part, hasSections: true).ConfigureAwait(false);
         boxes.AddSection(part, rules);
         rules.EndPart();
     }
 
-    private async ValueTask WriteAsync(GeneratedDocument document, LaidOutPage page, PageFrames frames, Box? backdrop)
+    private async ValueTask WriteAsync(GeneratedDocument document, LaidOutPage page, PageFrames frames, PageTotalForms totals, Box? backdrop)
     {
         var (sheet, content, around) = (page.Sheet, page.Sheet.Content, frames.Of(page));
+
+        // Those of the groups that end before this page: a run of a thousand invoices keeps none of them.
+        totals.Fill(frames.TakeEnded(), frames.Fill, _cancellationToken);
         var canvas = await document.AddPageAsync(new PdfPageSize(PointsOf(sheet.Width), PointsOf(sheet.Height)), sheet.Rotation, _cancellationToken).ConfigureAwait(false);
-        var margins = new MarginPainter(document, canvas, sheet, _cancellationToken);
+        var margins = new MarginPainter(document, canvas, sheet, totals, _cancellationToken);
         margins.PaintSheet(around.Context);
         margins.Paint(around.Under);
-        var painter = new FragmentPainter(canvas, content.Left / CssMedia.PixelsPerPoint, (sheet.Height - content.Top) / CssMedia.PixelsPerPoint, backdrop, _cancellationToken);
+        var painter = new FragmentPainter(canvas, content.Left / CssMedia.PixelsPerPoint, (sheet.Height - content.Top) / CssMedia.PixelsPerPoint, backdrop, totals, _cancellationToken);
         painter.PaintBackdrop(sheet);
         margins.PaintBorders(around.Context);
 

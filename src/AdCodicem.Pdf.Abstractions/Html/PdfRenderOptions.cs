@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.Html;
 /// <summary>How HTML documents are rendered. Immutable, and safe to share.</summary>
 /// <remarks>
 /// <para>What a document says of its own pages and styles wins over what is said here.</para>
-/// <para>In progress: a document is laid out as blocks and lines. Images and links are not drawn, nor how many pages there are, and nothing reports these.</para>
+/// <para>In progress: a document is laid out as blocks and lines. Images and links are not drawn, and nothing reports these.</para>
 /// </remarks>
 public sealed record PdfRenderOptions
 {
@@ -66,6 +66,22 @@ public sealed record PdfRenderOptions
     /// its soft hyphens alone. <see cref="PdfRenderOptionsBuilder.HyphenateNothing"/> names one that cuts no word.
     /// </summary>
     public IPdfHyphenator? Hyphenator { get; init; }
+
+    /// <summary>
+    /// Gets how many digits the margins of the pages have room for where they say how many pages there are, by <c>counter(pages)</c>; 4 by default. That is known once the
+    /// last page is laid out, when the others are written: a wider number is narrowed to fit, and reported (<c>layout.reserved-width-exceeded</c>).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not from 1 to 10.</exception>
+    public int ReservedCounterDigits
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1, nameof(ReservedCounterDigits));
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 10, nameof(ReservedCounterDigits));
+            field = value;
+        }
+    } = 4;
 
     /// <summary>Gets how the PDF is written; <see cref="PdfGenerationOptions.Default"/> by default.</summary>
     /// <exception cref="ArgumentNullException">The value is null.</exception>

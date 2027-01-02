@@ -54,7 +54,7 @@ benchmarks for each measure.
 | `Enumerating` | reading the revision history (`GetRevisions`), or the signatures (`GetSignatures`) — and so `ClassifyChanges`, a validation's signature rules and a repair's analysis, the first time either is read | a cross-reference section; a node of the field tree walked | unknown until the last is read |
 | `Repairing` | applying a repair's plan (`IPdfRepairer.Apply`), before the save's own stages | a remedy prepared | the plan's remedies |
 | `Comparing` | comparing two revisions (`PdfRevisionHistory.Compare`); classifying the changes after a signature (`ClassifyChanges`), which compares the signed revision with the newest, then classifies | an object number whose entry differs between the two revisions; then a change, the stage reported again from zero | those numbers; then the changes |
-| `LayingOut` | rendering HTML (`IPdfRenderer.RenderAsync`), before the end of the writing | a page laid out, and written as it is | unknown until the last is laid out |
+| `LayingOut` | rendering HTML (`IPdfRenderer.RenderAsync`), before the end of the writing | a page laid out, and written as it is; this stage and `Writing` are reported again from zero each time the document is [laid out again](../reference/paged-media.md#the-number-of-pages-in-the-text) | unknown until the last is laid out |
 
 A caller that switches on the stage keeps a default arm: later milestones add theirs.
 

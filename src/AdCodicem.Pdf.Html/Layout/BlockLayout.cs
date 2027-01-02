@@ -71,6 +71,13 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
     /// <returns>The box, from the left and the top of its margins, which touch no other; and the size these take with it.</returns>
     internal (PlacedFragment Fragment, LayoutUnit Width, LayoutUnit Height) LayOutInLine(Box box, in ContainingBlock around)
     {
+        if (box is PageTotalBox { Total: var total })
+        {
+            var reserved = LayOutAlone(total.Reserved, around with { Width = SizesOf(total.Reserved, height: null).Most });
+
+            return (new PlacedFragment(LayoutUnit.Zero, LayoutUnit.Zero, new PageTotalFragment(total, reserved)), reserved.Width, reserved.Height);
+        }
+
         var margins = new BoxSizing(box, around.Width, around.Height).Margins;
         var fragment = LayOut(BlockFrame.Alone(box), around, fits: true).Fragment;
 
@@ -118,6 +125,11 @@ internal sealed class BlockLayout(IInlineLayout lines, CancellationToken cancell
 
     private IntrinsicSizes Measure(Box box, LayoutUnit? height)
     {
+        if (box is PageTotalBox { Total: var total })
+        {
+            return SizesOf(total.Reserved, height);
+        }
+
         if (box is not BlockBox block)
         {
             return default;

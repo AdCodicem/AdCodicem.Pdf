@@ -133,7 +133,7 @@ public class FragmentPainterTests
     {
         var output = new ArrayBufferWriter<byte>();
         using var document = (GeneratedDocument)new PdfGenerator(fonts: ShapingBench.Fonts).Begin(Stream.Null);
-        new FragmentPainter(new GeneratedPage(document, output, PdfPageSize.A4, PdfPageRotation.None), left: 0, top: 750, backdrop: null, cancellation).Paint(placed);
+        new FragmentPainter(new GeneratedPage(document, output, PdfPageSize.A4, PdfPageRotation.None), left: 0, top: 750, backdrop: null, new PageTotalForms(document), cancellation).Paint(placed);
 
         return Encoding.Latin1.GetString(output.WrittenSpan).Trim().Replace("\n", " / ", StringComparison.Ordinal);
     }

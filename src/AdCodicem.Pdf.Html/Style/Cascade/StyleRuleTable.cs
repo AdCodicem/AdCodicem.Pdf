@@ -67,6 +67,11 @@ internal sealed class StyleRuleTable
         return Read(sheets, names, isQuirky, _ => level, PdfRenderLimits.Default.MaxSelectorDepth, SilentCssReport.Instance, known: 0, CancellationToken.None);
     }
 
+    /// <summary>Gives whether a rule has a declaration.</summary>
+    /// <param name="isIt">Says whether a declaration is it.</param>
+    /// <returns>Whether one has.</returns>
+    internal bool Declares(Predicate<StyleDeclaration> isIt) => _rules.Exists(rule => Array.Exists(rule.Block.Normal, isIt) || Array.Exists(rule.Block.Important, isIt));
+
     /// <summary>Adds the rules of a group.</summary>
     /// <param name="group">The group.</param>
     /// <param name="specificity">The specificity of the selector that matches.</param>

@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Diagnostics;
+using AdCodicem.Pdf.Html.Boxes;
 using AdCodicem.Pdf.Html.Css;
 
 namespace AdCodicem.Pdf.Html.Style;
@@ -80,6 +81,32 @@ internal sealed class DocumentRules
 
     /// <summary>Gets the counter styles the stylesheets define, from the weakest, which <see cref="Style.CounterStyles"/> is made of for a document, or for each section.</summary>
     internal IReadOnlyList<CounterStyleRule> CounterStyles { get; }
+
+    /// <summary>Gives whether a rule may have a part of an element say how many pages there are, whatever elements there are.</summary>
+    /// <returns>Whether one may: one that reads a variable might.</returns>
+    internal bool MayAskForTotal() => Origins.Any(static table => table.Declares(static declaration =>
+        declaration is PropertyDeclaration { Property: PropertyId.Content, Value: var value } && value switch
+        {
+            StyleValue content => content is FunctionValue one ? IsTotal(one) : content is ListValue list && HasTotal(list),
+            WideValue => false,
+            VariableValue => true,
+            null => false,
+        }));
+
+    private static bool HasTotal(ListValue list)
+    {
+        foreach (var item in list.Items)
+        {
+            if (item is FunctionValue one ? IsTotal(one) : item is ListValue inner && HasTotal(inner))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsTotal(FunctionValue function) => function.Name is Keyword.Counter or Keyword.Counters && GeneratedContent.NameIn(function.Arguments) == GeneratedContent.Pages;
 
     /// <summary>Gives these rules with those of a section after them, what was reported of these not being so again.</summary>
     /// <param name="sheets">A copy of the stylesheets these were read from, with the section's added.</param>

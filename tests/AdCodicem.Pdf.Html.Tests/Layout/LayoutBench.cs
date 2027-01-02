@@ -68,11 +68,30 @@ internal sealed class LayoutBench : IBoxStyles
     {
         _root = root;
         ReadSheets(root.Owner!);
-        new BoxBuilder(this, new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1), new CounterScopes()), Cancellation).BuildSection(root, root.Owner!.Body!, sections, static _ => true);
+        new BoxBuilder(this, Generated(), Cancellation).BuildSection(root, root.Owner!.Body!, sections, static _ => true);
     }
 
     /// <summary>Gives what finds the content of the margins of the last document.</summary>
-    internal PageMarginContents MarginContents() => new(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1), new BoxSource(_root!, LanguageOf(_root!)));
+    internal PageMarginContents MarginContents() => MarginContents(Totals());
+
+    /// <summary>Gives what finds the content of the margins of the last document.</summary>
+    internal PageMarginContents MarginContents(PageTotals totals)
+    {
+        return new PageMarginContents(this, _counters, _guard, Locate, totals, new BoxSource(_root!, LanguageOf(_root!)));
+
+        static HtmlLocation Locate(IElement element) => new("test", 1, 1);
+    }
+
+    /// <summary>Gives what writes the counters of the last document.</summary>
+    internal GeneratedContent Generated() => new(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1), new CounterScopes());
+
+    /// <summary>Gives what keeps room for how many pages there are, in the margins of the last document.</summary>
+    internal PageTotals Totals()
+    {
+        return new PageTotals(digits: 4, new BlockLayout(new PlainLines(), Cancellation), this, new BoxSource(_root!, LanguageOf(_root!)), _limits, Locate);
+
+        static HtmlLocation Locate(IElement element) => new("test", 1, 1);
+    }
 
     /// <summary>Gives a style of no element, as that of a page or of a box of its margins.</summary>
     internal ComputedStyle StyleOf(string declarations, ComputedStyle? parent = null) => _styles.Resolve(declarations, parent);

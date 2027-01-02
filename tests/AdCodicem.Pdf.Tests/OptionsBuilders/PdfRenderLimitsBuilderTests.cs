@@ -8,6 +8,7 @@ public sealed class PdfRenderLimitsBuilderTests() : OptionsBuilderTests<PdfRende
         new("CapNodes", builder => builder.CapNodes(9), limits => limits with { MaxNodes = 9 }),
         new("CapBoxDepth", builder => builder.CapBoxDepth(9), limits => limits with { MaxBoxDepth = 9 }),
         new("CapPages", builder => builder.CapPages(9), limits => limits with { MaxPages = 9 }),
+        new("CapLayoutPasses", builder => builder.CapLayoutPasses(9), limits => limits with { MaxLayoutPasses = 9 }),
         new("CapSelectorMatchingSteps", builder => builder.CapSelectorMatchingSteps(9), limits => limits with { MaxSelectorMatchingSteps = 9 }),
         new("CapSelectorDepth", builder => builder.CapSelectorDepth(9), limits => limits with { MaxSelectorDepth = 9 }),
         new("CapShapingStepsPerCharacter", builder => builder.CapShapingStepsPerCharacter(9), limits => limits with { MaxShapingStepsPerCharacter = 9 }),
