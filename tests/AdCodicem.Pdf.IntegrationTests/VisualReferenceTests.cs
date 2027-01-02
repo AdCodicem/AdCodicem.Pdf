@@ -16,6 +16,7 @@ public class VisualReferenceTests(PythonRefereeContainer referee, RefereeOutput 
     private static readonly (string Source, string? Chromium, string? LibreOffice)[] Sources =
     [
         ("invoice-fr", "documents/invoice/chromium-invoice-fr.pdf", "documents/invoice/libreoffice-invoice-fr.pdf"),
+        ("contract-fr", "documents/contract/chromium-contract-fr.pdf", null),
         ("report-fr", "documents/report/chromium-report-fr.pdf", "documents/report/libreoffice-report-fr.pdf"),
     ];
 

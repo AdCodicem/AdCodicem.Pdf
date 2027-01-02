@@ -241,7 +241,7 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         }
 
         var decorations = text.ReadDecorations();
-        PaintDecorations(decorations, text.Width, isOver: false, x, baseline);
+        PaintDecorations(text, decorations, isOver: false, x, baseline);
         StartDrawing();
         var color = text.Style.ColorOf(text.Style.Text.Color);
 
@@ -258,16 +258,16 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
             _content.Restore();
         }
 
-        PaintDecorations(decorations, text.Width, isOver: true, x, baseline);
+        PaintDecorations(text, decorations, isOver: true, x, baseline);
     }
 
-    private void PaintDecorations(IReadOnlyList<TextDecoration> decorations, LayoutUnit width, bool isOver, LayoutUnit x, LayoutUnit baseline)
+    private void PaintDecorations(TextFragment text, IReadOnlyList<TextDecoration> decorations, bool isOver, LayoutUnit x, LayoutUnit baseline)
     {
         for (var index = 0; index < decorations.Count; index++)
         {
             var line = decorations[index];
 
-            if (line.Kind == Keyword.LineThrough != isOver || line.Thickness <= 0 || width <= LayoutUnit.Zero || line.Color.Alpha <= 0)
+            if (line.Kind == Keyword.LineThrough != isOver || line.Thickness <= 0 || text.Width <= LayoutUnit.Zero || line.Color.Alpha <= 0)
             {
                 continue;
             }
@@ -275,7 +275,7 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
             StartDrawing();
             _content.Save();
             SetColor(line.Color, strokes: true);
-            DecorationPainter.Paint(_content, line.Style, XOf(x), YOf(baseline) - (line.Top * PointsPerPixel), width.Pixels * PointsPerPixel, line.Thickness * PointsPerPixel);
+            DecorationPainter.Paint(_content, line.Style, XOf(x), YOf(baseline) - (line.Top * PointsPerPixel), text.Width.Pixels * PointsPerPixel, line.Thickness * PointsPerPixel, text.Run.Length);
             _content.Restore();
         }
     }
