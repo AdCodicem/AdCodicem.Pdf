@@ -132,6 +132,10 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
   `PdfHyphenationPatternsException`, a `FormatException` whose `Line` says where; its length, 4,194,304 characters, and that of a pattern, 63 letters as TeX's, are bounded by constants.
 - `PdfRenderOptions.ReservedCounterDigits`, 4, `ReserveCounterDigits(count)`: the width kept for a total known only at the end. A wider one is condensed into it, and reported.
 - `PdfRenderLimits.MaxLayoutPasses`, 4, `CapLayoutPasses(count)`: the last pass writes, and the references that did not settle are reported.
+- The pages of a document are its own: its `@page` rules win over `PageSize` and `Margins`, which are those of a document that says nothing, and no finding says so.
+  `marks` and `bleed` are `css.value-unsupported`, with no option for a printer's sheet.
+- `layout.page-adjusted`, a warning, for a page whose rules cannot be followed, which is then another; `layout.break-rule-relaxed`, information, and `layout.monolithic-overflow`, a warning, for
+  a page that ends where a rule did not want it, and for what no page is high enough to hold.
 
 ## Added here
 

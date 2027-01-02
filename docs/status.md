@@ -9,8 +9,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 ## At a glance
 
 - **Current milestone**: **M12 — HTML → PDF engine** (`docs/milestones/M12.md`), opened on 2027-01-01. The maintainer settled the frame of its public API that day
-  (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, is in flight: its slices are [#1517] to [#1524], its adversarial review [#1525].
-    All have landed but what is left of the budgets ([#1524]): the benchmarks of the cascade. **M12.2, layout, text and pagination**, is opened by what needs no CSS, its names settled: its slices are [#1535] to [#1546], its review [#1547].
+  (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, has all of its slices, [#1517] to [#1524]: its adversarial review ([#1525]) is next.
+    **M12.2, layout, text and pagination**, is in flight, its names settled: its slices are [#1535] to [#1546], its review [#1547].
   - **What is there**: the contract of the renderer, `IPdfRenderer`, in the abstractions; the package `AdCodicem.Pdf.Html`, whose `PdfRenderer` puts the text of a document
     on pages, in the fonts and the sizes its styles say, without what they do not display; `AddPdfRenderer`; and the guards of a document's length, elements, comments, depth and pages ([#1517]).
     What a document names is loaded from the places allowed, and from nowhere else: folders, embedded files, the application's own resolver; its stylesheets are read with their imports, their
@@ -18,13 +18,18 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     Its CSS is read in tokens, rules and declarations ([#1518]), its selectors matched as Chromium matches them, under guards of their own ([#1519]), its rules cascaded with the engine's own
     stylesheet, HTML's presentational attributes and the `style` of each element ([#1520]), and the style of each element computed, each property of the declared level described once in a data
     file, with `var()`, `calc()` and `@property` ([#1521]), which the site's page *CSS support* is written from, with what a render applies of it ([#1523]).
-    Of M12.2, what no page shows yet: the tree of boxes and the layout of blocks, held to Chromium over 74 fixtures and 211 documents of the W3C's tests ([#1535]); the fonts of a text and its glyphs, shaped by HarfBuzz under a guard ([#1536]); counters, the styles of `@counter-style`, markers and quotes, but for the numbers of pages (part of [#1543]); where a line may end, by UAX #14 with what CSS changes of it, never inside a cluster (part of [#1537]); a text of two directions in the order it
-    is drawn in, by UAX #9 (part of [#1538]); and the package `AdCodicem.Pdf.Hyphenation`, which cuts the words of seven languages, and of any other whose patterns are given (part of [#1539]).
+    Of M12.2, **what no page shows yet**, the renderer still putting the text alone on its pages: the tree of boxes, with the styles of the cascade, and the layout of blocks, held to Chromium over
+    74 fixtures and 211 documents of the W3C's tests ([#1535]); the fonts of a text and its glyphs, shaped by HarfBuzz under a guard ([#1536]); a text put in lines, one at a time, held to Chromium over
+    55 bodies ([#1537]); counters, the styles of `@counter-style`, markers and quotes, but for the numbers of pages (part of [#1543]); a document laid out page after page, each ending where CSS asks
+    (part of [#1540] and [#1541]); the rules of `@page`, the sheet they give and the places of the sixteen boxes of its margins (part of [#1540]); a text of two directions in the order it is drawn in,
+    by UAX #9 (part of [#1538]); and the package `AdCodicem.Pdf.Hyphenation`, which cuts the words of seven languages, and of any other whose patterns are given (part of [#1539]).
+    **What comes next** is to wire them into the renderer and to draw the text, then floats and positions ([#1542]) and what runs from page to page ([#1544], [#1545]).
   - **The regression threshold** of the visual references (`tests/visual`): rendered at 150 dpi, a pixel differs when a channel is more than 2 of 255 away; at most 0.01 % of the
     pixels of a page may, and no region of them over 3 pixels. A removed word is a region of 136.
   - **Measured**, on the three French sources of the corpus: 18 to 45 ms a document once the code is warm. A hostile document of 32 M characters takes 1.5 GB and 7 s at the most by its tags, 0.7 GB and
-    3 s by its comments, 1.9 GB and 24 s by its stylesheet, whose guards end it, and 5 GB and 18 s by one word as long, in the layout M12.2 replaces. The values of Bootstrap's stylesheet are read in 1.8 ms and 1.8 MB (`StyleBenchmarks`, a short job).
-    Short jobs too, and with no allocation: 11 to 21 ns a character to find where lines may end, 2 ns to find the direction of French and 16 to 20 ns of Hebrew or Arabic, about half a microsecond to cut a word.
+    3 s by its comments, 1.9 GB and 24 s by its stylesheet, whose guards end it, and 5 GB and 18 s by one word as long, in the layout M12.2 replaces. The values of Bootstrap's stylesheet are read in 1.8 ms and 1.8 MB (`StyleBenchmarks`, a short job). Styling the report a hundred times over with Bootstrap, 13,806 elements,
+    takes 65 ms and 6 MB from the text of the stylesheets to the styles (`CascadeBenchmarks`), and putting 1,000 characters in lines 112 µs and 65 KB, short jobs too.
+    With no allocation: 11 to 21 ns a character to find where lines may end, 2 ns to find the direction of French and 16 to 20 ns of Hebrew or Arabic, about half a microsecond to cut a word.
 - **Last milestone closed**: **M11 — Annotations and optional content** (`docs/milestones/M11.md`), on 2027-01-01: its exit criteria ticked, the remote
   rows on `Remote corpus` run 298, green on the closing group's branch at `ba49869a`, before its last commits, with all 263 remote documents, and every issue filed under the
   [M11 milestone](https://github.com/AdCodicem/AdCodicem.Pdf/milestone/12) closed. It opened on 2026-12-31. The maintainer settled its public API
@@ -3076,5 +3081,10 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1537]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1537
 [#1538]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1538
 [#1539]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1539
+[#1540]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1540
+[#1541]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1541
+[#1542]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1542
+[#1544]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1544
+[#1545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1545
 [#1546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1546
 [#1547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1547
