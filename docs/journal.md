@@ -7,6 +7,21 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — M12.2: pages, lines, and the rules of `@page` ([#1524], [#1537], [#1540], [#1541])
+
+- **A text is put in lines**, by UAX #14 with what CSS Text 3 changes of it: line boxes, `vertical-align`, inline boxes across lines, alignment, `text-wrap: balance`, `text-overflow`, decorations.
+  Lines are made one at a time and start again from any place, at another width too, so that a page asks only for its own; glyphs are made some 4,000 characters at a time and let go behind them.
+- **A document is laid out page after page**, each ending where CSS asks or as near as it can be: forced breaks, `orphans` and `widows`, what is not to be cut, margins at the edges. A page that ends
+  too late goes back to its best place, and no content is laid out many times over for it, whatever a document asks.
+- **The rules of `@page` are read and resolved**: which are a page's, its sheet, and the sixteen boxes of its margins, sized and placed. 100,000 pages that 250 rules match each hold 11 MB. A page
+  without room keeps its sheet and has the margins of the options, or none, as a label has; `layout.page-adjusted` says so.
+- **Nothing of it is drawn yet**: the renderer still puts the text alone on its pages. Three sessions wrote these parts side by side and agreed on where they meet first.
+- **The worst found by the reviews was time again**: a fix of the first review of the lines made soft hyphens quadratic, which the second found; and one rule of `@page`, taken once for each of its
+  selectors, made 2 GB of 118 KB.
+- **The mutation step found most of the bounds on the cost of lines held by no test**: fifty of 95 mutants survived at first, and a second agent refused four of the thirteen said to change nothing.
+- **Alike elements share their style**: 21 styles are computed for the 13,806 elements of the report a hundred times over, with Bootstrap. That closes M12.1's slices ([#1524]).
+- **A test that failed once in a whole run was worth finding out about** ([#1559]): the runtime empties the shared pool of arrays when memory is short, which a threshold of 1 % shows at every run.
+
 ## 2027-01-01 — M12.2: fonts chosen and shaped, counters, markers and quotes ([#1536], [#1543])
 
 - **HarfBuzz is in `AdCodicem.Pdf.Html`, and nowhere else.** A text and its styles give runs of glyphs: the fonts CSS asks for, another for the cluster one lacks, the features of CSS, letter and
@@ -7802,6 +7817,9 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1536]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1536
 [#1543]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1543
 [#1524]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1524
+[#1540]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1540
+[#1541]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1541
+[#1559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1559
 [#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
 [#1502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1502
 [#1509]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1509
