@@ -94,8 +94,8 @@ foreach (var finding in result.Report.Findings)
 }
 ```
 
-The report says what of the document was left out, and where: today the scripts, the resources that do not come, the CSS that does not read or [is not supported](../reference/css-support.md), what is past a limit, the layouts it does not have, the pages that could not end where the document asks, and the characters no font has. The images, the links and the margin boxes it does not draw yet, and words it does not hyphenate,
-are **not reported**: an empty report does not say that the PDF looks as the document asks. [Diagnostics](../reference/diagnostics.md#codes-a-render-reports) lists the codes;
+The report says what of the document was left out, and where: today the scripts, the resources that do not come, the CSS that does not read or [is not supported](../reference/css-support.md), what is past a limit, the layouts it does not have, the pages that could not end where the document asks, and the characters no font has. The images, the links and the margin boxes it does not draw yet, what is in the fields of a form (`<input>`), borders drawn `solid` whatever their style, lines that mix a text
+read from right to left with one read from left to right, whose parts are in the order of the text, and words it does not hyphenate, are **not reported**: an empty report does not say that the PDF looks as the document asks. [Diagnostics](../reference/diagnostics.md#codes-a-render-reports) lists the codes;
 `result.Report.ToJson()` gives the report as JSON, with how many findings it did not keep. `result.PageCount` is how many pages the PDF has.
 
 A report keeps the first 1,000 findings, or as many as `KeepFindings` says; `Contains` and `Count` answer for the others too, so a limit reached is never hidden.

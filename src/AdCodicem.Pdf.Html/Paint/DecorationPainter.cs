@@ -10,11 +10,30 @@ internal static class DecorationPainter
     /// <summary>How many dashes, or dots, a line has at most: one thinner than a page shows would have a reader draw millions.</summary>
     private const int MostRepeats = 2048;
 
-    /// <summary>How many arcs a wave has for each character at most, each being written: thin lines along short texts would make a document weigh a thousand times its source.</summary>
+    /// <summary>
+    /// How many arcs the waves along a text have for each of its characters at most, all together and but for one each: each arc is written, and thin lines, or many along one text, would make a
+    /// document weigh a thousand times its source.
+    /// </summary>
     private const int ArcsPerCharacter = 8;
 
     /// <summary>Where the control points of a curve are for an arc of a wave to be round.</summary>
     private const double Roundness = 0.3642;
+
+    /// <summary>Gives how many arcs each of the waves along a text has at most.</summary>
+    /// <param name="characters">How many characters the text has.</param>
+    /// <param name="decorations">The lines along it, waves and others.</param>
+    /// <returns>The arcs, one at least.</returns>
+    internal static int ArcsFor(int characters, IReadOnlyList<TextDecoration> decorations)
+    {
+        var waves = 0;
+
+        for (var index = 0; index < decorations.Count; index++)
+        {
+            waves += decorations[index].Style == Keyword.Wavy ? 1 : 0;
+        }
+
+        return Math.Max(ArcsPerCharacter * characters / Math.Max(waves, 1), 1);
+    }
 
     /// <summary>Draws a line, in the color that is set.</summary>
     /// <param name="content">What is drawn on.</param>
@@ -23,8 +42,8 @@ internal static class DecorationPainter
     /// <param name="top">Where its top is.</param>
     /// <param name="width">How long it is.</param>
     /// <param name="thickness">How thick it is.</param>
-    /// <param name="characters">How many characters it goes along.</param>
-    internal static void Paint(PdfContentWriter content, Keyword style, double left, double top, double width, double thickness, int characters)
+    /// <param name="mostArcs">How many arcs it has at most, where it is a wave (<see cref="ArcsFor"/>).</param>
+    internal static void Paint(PdfContentWriter content, Keyword style, double left, double top, double width, double thickness, int mostArcs)
     {
         switch (style)
         {
@@ -46,7 +65,7 @@ internal static class DecorationPainter
                 break;
 
             case Keyword.Wavy:
-                Wave(content, left, top - (thickness / 2), width, thickness, characters);
+                Wave(content, left, top - (thickness / 2), width, thickness, mostArcs);
                 break;
 
             default:
@@ -58,14 +77,16 @@ internal static class DecorationPainter
     private static void Trace(PdfContentWriter content, double left, double y, double width, double thickness) =>
         content.SetLineWidth(thickness).MoveTo(left, y).LineTo(left + Math.Max(width, 0), y).Stroke();
 
-    private static void Wave(PdfContentWriter content, double left, double y, double width, double thickness, int characters)
+    private static void Wave(PdfContentWriter content, double left, double y, double width, double thickness, int mostArcs)
     {
-        var half = Math.Max(2 * thickness, width / ArcsPerCharacter / Math.Max(characters, 1));
+        var half = Math.Max(2 * thickness, width / mostArcs);
         var height = 1.5 * thickness;
         content.SetLineWidth(thickness).MoveTo(left, y);
 
-        for (var (at, isUp) = (left, true); at < left + width; (at, isUp) = (at + half, !isUp))
+        for (var arc = 0; arc * half < width; arc++)
         {
+            var at = left + (arc * half);
+            var isUp = arc % 2 == 0;
             var peak = y + (isUp ? height : -height);
             content.CurveTo(at + (half * Roundness), peak, at + (half * (1 - Roundness)), peak, at + half, y);
         }

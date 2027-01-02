@@ -84,6 +84,9 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
     /// <summary>Ends what the sections are in, once the last was added.</summary>
     internal void EndSections()
     {
+        // Those of the document's own body are with the sections already.
+        _holder?.Boxes.Clear();
+
         if (_body is { } body)
         {
             AddPart(body, CssPseudoElement.After, _afterBody);
@@ -96,7 +99,6 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
                 AddPart(holder, CssPseudoElement.After);
             }
 
-            holder.Boxes.Clear();
             EndLines(holder);
             _sections!.Add(holder.Boxes, []);
         }
@@ -589,7 +591,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         if (style.Box.Display != Keyword.Contents)
         {
             generated.Count(style, element, depth);
-            PlainBlocks?.Tell(style, element);
+            PlainBlocks?.TellPart(style, element);
         }
 
         switch (style.Box.Display)
