@@ -19,6 +19,10 @@ Those of pagination are with the page each is compared with. They are those of c
 no table, no image and no script, whose pages are those of the reference here. Some of css-break print on columns rather than on pages, all compared with one
 green square: each column is laid out as a page is (PagedDocumentTests).
 
+Those of tables are those of css-tables and of CSS2/tables with no script, no float, no positioned box, no image and no flexible box or grid in them,
+whose cells and captions are here where Chromium has them. Most of the three hundred on which of two borders is seen (border-conflict) are left out,
+which are all of one shape, and so are those that say what a property does not apply to.
+
 SHA-256:
     5fac07febb0e2a97fb0d7b0def149ec08b642e1ba4b9c345283ab1cbd2af6570  LICENSE
     734f4a28f272df122e2393a00d465866991a4eebf375831982f4097b27749c7c  css/CSS2/margin-padding-clear/margin-backgrounds-001.xht
@@ -1104,9 +1108,11 @@ SHA-256:
     6ee6b4fedb3251dcee1ece2b8076cd5b70101d33bad681fb68631e4bbe7c4934  css/CSS2/floats-clear/nested-clearance-new-formatting-context.html
     62b0031c87da469696cbca12e400313b1710c27b76a0ccd86d8cda44f6a194da  css/CSS2/floats-clear/no-clearance-adjoining-opposite-float.html
     0e5a2c99b43a71e59a79cc406fadf255d619c056db040c9826d1bfc9a0cb3ab0  css/CSS2/floats-clear/no-clearance-due-to-large-margin-after-left-right.html
+    5f000601f2c67cf191630bf4e76e0a2d90e5a6d2221c6bca644232744e90fbc8  css/CSS2/floats-clear/no-clearance-due-to-large-margin.html
     a4e3dcc397cdc85d7e92a53272995e1a13828f65c16f613232aa2cf669ab75ea  css/CSS2/floats-clear/second-float-inside-empty-cleared-block-after-margin.html
     30c2a0b28404b5b7bbba8f2e4abf76cec0875c536f0c8cc8162be202cba317c2  css/CSS2/floats-clear/second-float-inside-empty-cleared-block.html
     d92a87ddc8b868114475db6719e7e872f25eef447c925992658558da4867e4d0  css/CSS2/floats/float-after-block-with-collapsed-margin-inside-inline.html
+    653468277a3b164fd435d9579d2d0446c59aea0ef5fb366f985afcd70ae44821  css/CSS2/floats/float-after-float-with-negative-margin-avoids-earlier-float.html
     2748856b9879238605b371f8bb2f3a6e284ad35c5dc45842b76cc96abf66b169  css/CSS2/floats/float-after-wrapped-out-of-flow-box.html
     53b4e901ee917e74ccd1a299690155c6a9ad1c37ece9d182270f92feeba55590  css/CSS2/floats/float-avoider-next-to-float-with-empty-margin-box.html
     e3b3b1004af1879402f3775264b850c09e8b5b3f9ee82995c1eba81fe4e03432  css/CSS2/floats/float-avoider-next-to-float-with-fractional-height.html
@@ -1116,6 +1122,7 @@ SHA-256:
     9e7a5c0ae6588b2317368e9a7b4e0d8b403ea94cbb0b3ed34e63f7768d39ed7a  css/CSS2/floats/float-in-inline-002.html
     8b6ff7bf48a926d42cac33914cf2ce9252d7d3260937e10e19dc08f9343408b0  css/CSS2/floats/float-in-inline-anonymous-block-with-overflow-hidden.html
     8054af3eccb357c917fad5dac4ce0847e0a38d4ccf749e59978d2780e5e72b94  css/CSS2/floats/float-under-flatten-under-preserve-3d.html
+    2e9abac0319ffd9cd8517f2d6a8210ae5367a3cbb8729e6bb9e99aedeccf1d2d  css/CSS2/floats/float-wider-than-containing-block-next-to-float-taking-no-room.html
     3ff936cd45b43242dc6addaa74afc808c150b6580c7b4eea294ea328affe8d54  css/CSS2/floats/float-with-absolutely-positioned-child-with-static-inset.html
     5abceabdf91cfbced505b90ea9c99b4b45e4ec54344fc21f757d3636f268bc7e  css/CSS2/floats/floats-line-wrap-shifted-001.html
     9c03a8bf7fc5e05b44ab06c9f3b605650c4b1196b088f6bc6335b7ed122507c1  css/CSS2/floats/floats-placement-001.html
@@ -1290,6 +1297,247 @@ SHA-256:
     06f4110b450ff13819dfc98ae911b7b7795b70b13ce184d51ae36279975d53e4  css/CSS2/positioning/top-offset-003.xht
     dadc48407b22ede6adf1c40e10b9a23e543a1b56c829fa47f7b6c5e7170ad20e  css/CSS2/positioning/top-offset-percentage-001.xht
     c1c48777fee486e8f1530b9f7596233d9a954b420be06af70d4f86d8a4fc9558  css/CSS2/positioning/top-offset-percentage-002.xht
+    2378a0025e0f64ad669937db8c8d303cc6d98f2d12c90dab908d959ab071ca36  css/CSS2/tables/border-collapse-001.xht
+    10fb08bf1ab350e79f2b08464c6d5133387069015b58e91161cdd8a4d51df036  css/CSS2/tables/border-collapse-002.xht
+    162a6b8c509752c4ab33362f8a90052174d603357907909ce535d4e77fc295c6  css/CSS2/tables/border-collapse-004.xht
+    2e591de95cb8527755d93fa2a43d98c3c71800050eca9bdead2509dacfd65d59  css/CSS2/tables/border-collapse-005.html
+    0d0a1597bf10ec026c5a5727b7463465a60951a70eb3ead64ebad2f393ef301c  css/CSS2/tables/border-collapse-empty-row.html
+    23d493e72e778b2c8a260a02874944d340c25e4e0dfc607a5d6fc47b5cbad8b4  css/CSS2/tables/border-collapse-initial-001.xht
+    a2fe7563a0d2cb41cf978b1721cd5be2c554c4efe9ef06190a8aadc0f515d7e3  css/CSS2/tables/border-collapse-offset-002.xht
+    f3c88e4e3950ad38a9a9c7cdc25cc8a8229568c7625a30ab54e7c1912b0c716d  css/CSS2/tables/border-conflict-resolution-001.xht
+    43c07c0eaca5986f97699975d3f2c64e17bed19367e53b726b7fe978ae792196  css/CSS2/tables/border-conflict-resolution-002.xht
+    e50559e4ad9501ab2ee0f2422e31e8e8a62ef67cccc0d018371087fe5dcf8165  css/CSS2/tables/border-conflict-resolution-003.xht
+    dfccffb0bbf2bd161d5b76b1875df5f3a8c0f354eef499c237154b7a5825d4ef  css/CSS2/tables/border-conflict-resolution-004.xht
+    ab19bfff96d3dbf9c4348e9a3f4abeb83bdac43556ee9ae0ed00d0b6af64daf4  css/CSS2/tables/border-conflict-resolution-005.xht
+    038f1380bef555b5997effa8cd0d0b3108c2bf04e7ac152a67e0b4dca5ec88d0  css/CSS2/tables/border-conflict-resolution-006.xht
+    48dfefc133370e40369ba99c5be5148d5c4edf4de75377adf663cefca681213c  css/CSS2/tables/border-spacing-001.xht
+    6a0ab6a1271808f74eb56528e8b648ac68ef268ccf9aaba1a80953f74af79d4b  css/CSS2/tables/border-spacing-012.xht
+    147b1e2a5e5a3375f7cef40982e66518b70fc31b97e3e6cf21c5b21db5acf5a5  css/CSS2/tables/border-spacing-023.xht
+    9aa1cd6dc8a5d7a5a1a0a2a40e87021c66add957e0b47d1de5512e5c4a7531d3  css/CSS2/tables/border-spacing-034.xht
+    440609a3c40adb387c51852c8dcb8b0cbf10f3540c028b6b4cdfcb989449360d  css/CSS2/tables/border-spacing-045.xht
+    9cc23c280ae91dcade53f48f1f9fe23c23e84f981ac42972d1c78093927ca576  css/CSS2/tables/border-spacing-056.xht
+    9f636ea3aa057a95f4db8d5295ebdfc11edc8961ef320cce1d078d5e86217318  css/CSS2/tables/border-spacing-067.xht
+    42b4896473631126c53b260633d9ed68ad792b9657545bb09ae98067a7587c13  css/CSS2/tables/border-spacing-078.xht
+    1d5c45719a242ce736edbd5fab2dd8c4d704f3075cd9f393102dde5970aa634a  css/CSS2/tables/border-spacing-percentage-001.xht
+    d5f9fa7ab9431db8002292df4cd2c86c344ad2bf44bbeae9e7fc018058634797  css/CSS2/tables/border-spacing-values-001.xht
+    d2010bf40e841a94daaa0398c53b792e222b10f9324d209f4935d7499d092695  css/CSS2/tables/border-style-inset-001.xht
+    8cd1f6ad0ed1279245c55b8867a6377770ee145c273ecdb542b5ced706d6bd48  css/CSS2/tables/border-style-inset-002.xht
+    2c7571ee2a8d57cbd82a0eace1466aa176b0f01cca5756dd7b03cbda21ae36ea  css/CSS2/tables/border-style-outset-001.xht
+    233cdc71fd09b5b56ccc48efe8fee4de4f3778dc1985b1282a237aa20f56d128  css/CSS2/tables/border-style-outset-002.xht
+    65660c1a7f2630e69fb09572410de1ab35cb82bb5739890f2a978dc24624beb9  css/CSS2/tables/caption-side-001.xht
+    44ee76d0fddff403c93aad0dbe7c1989533b7c67f00f06c26c573d20188031f8  css/CSS2/tables/caption-side-002.xht
+    43e7e140e3d4f883f97ab34cff0c614fe097724a2686685096e94142bd8eb536  css/CSS2/tables/caption-side-003.xht
+    af3fa9235e7d92524179be38f97a80ebf9755a1eac50ddce31b166615429f22f  css/CSS2/tables/caption-side-example-001.xht
+    2ea03d67ecb23727c8493429012df4cd5e35b9f31f65725c31e02478707dfe50  css/CSS2/tables/caption-side-inherited-001.xht
+    9652964f3667b600b079f8eb22dc9995afb50c7d2b1efe4b970a8d8c1fa20592  css/CSS2/tables/caption-side-initial-001.xht
+    dc0a8556b12d8596c363c946bdab5687aee5ccb184c6138020e97f2744bd6ee5  css/CSS2/tables/caption-vs-table-box-001.xht
+    2b2b9c62da452d16d84554d1e73fc18e23c32a4536815c0c6eff75dd59700f44  css/CSS2/tables/caption-vs-table-box-002.xht
+    5051fb6e288e2a1fa9b83d0adc0c0cbf16a89a17be758d150399c5cc610d8e92  css/CSS2/tables/collapsing-border-model-001.xht
+    6e8517c3aa405006ed4775a83a921b6094d36ff5ec0e5eca01d584b2f8e13284  css/CSS2/tables/collapsing-border-model-003.xht
+    c78957572c927d3c685049850fbdfb895e8ed3b1e4e562a6277d44a51bcaf89b  css/CSS2/tables/collapsing-border-model-004.xht
+    853cef35ef825383563dc3866be7c3847108b69fd550ea4298c6ab20d52ace1e  css/CSS2/tables/collapsing-border-model-007.xht
+    679736ea8d5be7534e43d85fc06ec619942bcf713e92221d7e6361cc9762e947  css/CSS2/tables/collapsing-border-model-008.xht
+    f7239d7455fe4ca288661cd55cb51f8ef664e2378658d29817307ae7138a50e0  css/CSS2/tables/collapsing-border-model-009.xht
+    603a55ff1ed0469fb69acd391b19ec043189d48850ff9fd46be5044ce1714fef  css/CSS2/tables/collapsing-border-model-011.html
+    66ac34b59bf9009c80532c9d055a8cbd69f3288be08d52f8fdb85e710acd3066  css/CSS2/tables/collapsing-border-model-012.html
+    56d45e35e99a3a7b8a7722c2b868ebf5b7413c85defb3078bc81480eef8b43d6  css/CSS2/tables/collapsing-table-borders-001.xht
+    378b390e276239c9b5abb76b5c8fb738c21caa4ebff24f181ce95e48f938dbde  css/CSS2/tables/collapsing-table-borders-002.xht
+    aef67b5256f4591e2a45c0427251448ca51f50fa45526a669be1e0baf22a9b21  css/CSS2/tables/collapsing-table-borders-003.xht
+    d7eee71b0322e98750ac2e83dc99f80964c866459055cbae1c460a4edcf10f53  css/CSS2/tables/collapsing-table-borders-004.xht
+    456009c99e90452d737a1d7786d3a5efb4312705bdebb402995f0cea9259a5df  css/CSS2/tables/collapsing-table-borders-005.xht
+    422d2578d36c68831388f95d552536c8e21bd90e9e9704ceb36e29b8be3eeada  css/CSS2/tables/collapsing-table-borders-006.xht
+    a7d2a8373d2c0de97faff103acde96e87ed156adf20648c05d6e54a144fd7ade  css/CSS2/tables/collapsing-table-borders-007.xht
+    5a29af49d1b1c8ee5b4d9d7f6dc4bec447b4421957f542832842df311da0b814  css/CSS2/tables/collapsing-table-borders-008.xht
+    dc18e06fc2affdfd3aa66e1db6cfe74907b059d60e11ff4a400f89d834174d27  css/CSS2/tables/collapsing-table-borders-009.xht
+    202fc91813200181228af5c7a1406207fce0e8f540886b4fb1b34fb0caf2be61  css/CSS2/tables/collapsing-table-borders-010.xht
+    9de70a5db486b29f4254a78bf922947c9975b3d44a9ad4e2d43a276e67205ffe  css/CSS2/tables/collapsing-table-borders-011.xht
+    b0d7637492a1b6e3b0c2870121eb81cc3ddf3adffe50d162113da6852256c029  css/CSS2/tables/collapsing-table-borders-012.xht
+    d2dae7d7a0d3b02b078b5c68aed23695d646feda40ed5b22641e8541c7bacea7  css/CSS2/tables/collapsing-table-borders-013.xht
+    9c9f31ccb40101d29e649b5ec6a8a1a0441bd4b4ebbeed7ed1c47ab9d75690dd  css/CSS2/tables/collapsing-table-borders-014.xht
+    c43397947de05713d89dddd3e8939f0f65947305daa09e9f138b191daa96e5b2  css/CSS2/tables/column-background-001.xht
+    67ddc00e11b46fd00a48665cc4f03748215fcbf85bd0b13f63331015d9db626a  css/CSS2/tables/column-horizontal-alignment-001.xht
+    639c3430a16dea65f7f2a1026076ba1d143fb7c8571dcf0b010a36850b11c31a  css/CSS2/tables/column-horizontal-alignment-002.xht
+    2165836cffdbfe0cca5fa20bbe49e178d2d60fb79fe7b86dcf533bfb7f835cf3  css/CSS2/tables/column-horizontal-alignment-003.xht
+    5c4bf9969f86fa6715aebe6e896a5acefb2f42902fc240decb0d01566b674364  css/CSS2/tables/column-horizontal-alignment-004.xht
+    10b16ae7706c791cb5bc3f7ca90c3ad61aadee22cd960a815e787c59b6557f05  css/CSS2/tables/column-horizontal-alignment-005.xht
+    15edb20b005c8e1fad6046b13117833bb58494d20777247df6cc31b0d215ee75  css/CSS2/tables/column-width-002.xht
+    9aebabd6510288dc5c6fec015e05308634db3dff563a8acc13ae6b9f0ce79727  css/CSS2/tables/data-alignment-001.xht
+    76801696aab134d014ed8e3b3d7022594e6a7101a190cb6964f9335305995d92  css/CSS2/tables/data-alignment-002.xht
+    229cb5b117bdccef7459129baf4476ed8d6d999444cfaa007a76709ecace19dd  css/CSS2/tables/data-alignment-003.xht
+    547bd690d76ea086c1ea17b184da7b0465ea1ef0d97c0ba7d5f16269c2f03a84  css/CSS2/tables/data-alignment-004.xht
+    988e3f549e9f27edab978d1bcdfd3bdd4a13d284b1af990f7220ed473ea2e45f  css/CSS2/tables/empty-cell-visibility-hidden-001.xht
+    50b1172f2c7f3c63d5f27b08595138dc3d195341ab81798ef17ac559369393cc  css/CSS2/tables/empty-cells-001.xht
+    06fb88bf786a2c44e622a3bca18199644f4ed1538b5478f00b3b3e951c0cb142  css/CSS2/tables/empty-cells-002.xht
+    6d6fa5ef16e09fce559ca2fe194d5a572c04da03a18233eb3db77973a0e11578  css/CSS2/tables/empty-cells-004.xht
+    f98691c82edb3c72988ec25ef69d3410a0f0c66796de0aba36602be73ff260ed  css/CSS2/tables/empty-cells-005.xht
+    cd43ed60084c98b92121d6051dc5fdb2dfca955e984750fa3b035d48c132de19  css/CSS2/tables/empty-cells-006.xht
+    15958d9721c2c13ca676cdadb0d461c7e48198f2b1785a35ade39b50379d8de1  css/CSS2/tables/empty-cells-009.xht
+    217693697886b193eac517fbf1cfdc4079a8451398587ee83c5f5b960208ff5a  css/CSS2/tables/empty-cells-010.xht
+    7ca36a7fdb1f3fb9dfdb01b20aa623d481d577847b5eab0e00b3d0974e409410  css/CSS2/tables/empty-cells-011.xht
+    aa2ca449929818149412a7bb864dd85f5cb1c8d5ec36e1bf8c4099c1df3300d8  css/CSS2/tables/empty-cells-012.xht
+    fedc247ba1fdccba54f8880866a4fe43ef65462bac3435ebf1b488eea3b4d00a  css/CSS2/tables/empty-cells-013.xht
+    931094f41c68be6184672a31ea4ec6fd51ba2dad1767a9b72be238ca3844201f  css/CSS2/tables/empty-cells-014.xht
+    b5769c4a85d97a4b0e1883ee8ace739dd5d700d13145e2d85cd01e8a632cdbd2  css/CSS2/tables/empty-cells-in-collapsed-border-model-001.xht
+    de94bbe920c20a026684aa203dd1b9e486df81b2aaced06d0f8279de14702122  css/CSS2/tables/empty-cells-inherited-001.xht
+    f1f65ad619aaf70f1df2f0815cdac673b32cb6df88203d8420175c363c31e368  css/CSS2/tables/empty-cells-initial-001.xht
+    563a8b3c12cf1ff7b71a32d09a91ea923145cbb6accb33da7424d0e5fd0736f2  css/CSS2/tables/fixed-table-layout-003.xht
+    e4b6cf74f29a85d4b41d59a4f4d6083c576161f22a32f1db5d743367b829b4d8  css/CSS2/tables/fixed-table-layout-003a01.xht
+    178d941910180cc2f3c0e56eeed58af46044c30d35187713295becf0f2892e4e  css/CSS2/tables/fixed-table-layout-003a02.xht
+    681a4a9b1cb77fcd0276698695f4e7cc6b5b3a15b37a5b71dc47987a9e202598  css/CSS2/tables/fixed-table-layout-003a03.xht
+    ad7d8e556ecf153e26d49a7344229f8c7c18df6e006c74ea26908eb41f552063  css/CSS2/tables/fixed-table-layout-003a04.xht
+    91971a10f189fac7aeb7dd6863b4a78616a9915f775b624415a922a4f889f1a9  css/CSS2/tables/fixed-table-layout-003a05.xht
+    61004f3d94b1e50eaba09f614fe08e6beb7ce2dcd3a6cdc7731b4def53d1b0c5  css/CSS2/tables/fixed-table-layout-003a06.xht
+    a6c6b522f559f2cbafb0a4c9c2bd0267896cdfefe75a2afcf58ddc03af92efc3  css/CSS2/tables/fixed-table-layout-003b01.xht
+    818b3b7ddc3112abcf22b25593f65bac0a95ba3f8e4589f064229ab602ff1e34  css/CSS2/tables/fixed-table-layout-003b02.xht
+    f83b21b1b6d0c341b5e4f5abe5d632bbfdb780ab21dc9ff1559280ee5e331923  css/CSS2/tables/fixed-table-layout-003b03.xht
+    7ade6f31a29247518cfae2db1a8ebb17e8b3f67d67fa03a15eb8f0fe824c1c73  css/CSS2/tables/fixed-table-layout-003b04.xht
+    fa9f71b962380b0b0b7d5f009040cc14771a1731e0e93f72ec022ea6ffc51f38  css/CSS2/tables/fixed-table-layout-003b05.xht
+    313b13603fcca6c93bd79bc85ec81b4ad2c2b0817a22a301d283162f0eeb4e26  css/CSS2/tables/fixed-table-layout-003b06.xht
+    cf581f0a119028445f4d990af4bc687a7978a645ab391c783dd21dfca5fdd879  css/CSS2/tables/fixed-table-layout-003b07.xht
+    01dbf9fee5d3534eec879e3d3869989dc31bf9253114ca8f3b40ac086f999e78  css/CSS2/tables/fixed-table-layout-003b08.xht
+    1861f09af88a953bceb332502b3b917a84aa45199038cb4d791a845491d5d460  css/CSS2/tables/fixed-table-layout-003b09.xht
+    ae77731d438d5b4dfb0c68397e615abb702d03cda1da4b4709e3cfd614e7b6a5  css/CSS2/tables/fixed-table-layout-003b10.xht
+    44abab2ed038e74fb830941105943cdc68e64426e62a44e31dbe600645341f88  css/CSS2/tables/fixed-table-layout-003b11.xht
+    d9e49a2134c3d346fef58f4505fc1a198fab5e9c5a8cae8a65b6e3824bb901d5  css/CSS2/tables/fixed-table-layout-003b12.xht
+    7f3dad4bffa80b797464b9563072096f056d6a3c5c6468ce65e09ea9f6402273  css/CSS2/tables/fixed-table-layout-003c01.xht
+    7653c4891dd64b6d4367b55570e1c2d775e3a5def55f642b1396156c0683d7a5  css/CSS2/tables/fixed-table-layout-003c02.xht
+    12d300c8eeb3869794a617442a74a8f320bd78693f84fee9a3643f513db88558  css/CSS2/tables/fixed-table-layout-003c03.xht
+    f415e4e70a61fe661f5c67b741f940502c982ecfba3ae664e189c364b103b78a  css/CSS2/tables/fixed-table-layout-003c04.xht
+    8b2debda3716020db01f38b7c1f6b6ed4679dfde2702b97ccee0a1f0f6d319fc  css/CSS2/tables/fixed-table-layout-003c05.xht
+    614c8278731fd8fcc9689d9211c1d6f2d338ad7e028cbf6373318bdbd27dba66  css/CSS2/tables/fixed-table-layout-003c06.xht
+    c2be7bdbc83f899c1abd619f11a1d1cb48bd41fbaeba9e56e4b75a1ce7d795f1  css/CSS2/tables/fixed-table-layout-003c07.xht
+    41a511c3d89c4982761549b2aadf3fc70a5cbe46012e227e0daaa9e183f954e2  css/CSS2/tables/fixed-table-layout-003c08.xht
+    5945c32353db5281daa461ef4a4abfb47eab1115e49d059a577d21269b7f165b  css/CSS2/tables/fixed-table-layout-003d01.xht
+    4fab0e39eef516e6aedcfa5f1a4d51f74f3bfacb31c4561b91edd9039b93b082  css/CSS2/tables/fixed-table-layout-003d02.xht
+    11cf29e8a4c480a4e1cb9d2abc86d4de1dc6ab97a89e85602b660155123f6099  css/CSS2/tables/fixed-table-layout-003d03.xht
+    63aff885fb92c9333ecbfce50ba12278fffb3990cbe0014d4567b54627754602  css/CSS2/tables/fixed-table-layout-003d04.xht
+    4b312db99f6a7f551d9dedd949883c5359342b463c2917bfcc7bd75bd2c0235b  css/CSS2/tables/fixed-table-layout-003d05.xht
+    f197fade53718ace0e895a94ebec10f1e3fce57b14f91e9024f9a8174eaaa89b  css/CSS2/tables/fixed-table-layout-003d06.xht
+    68510929dcb260c79dab8f4f92ab3d304f731b791ac32598d49b221783718f33  css/CSS2/tables/fixed-table-layout-003e01.xht
+    a1b004d446b9a4f114be52cd64ec7e8464215eaea2acabd4267e239359624c3e  css/CSS2/tables/fixed-table-layout-003e02.xht
+    84bf5eccd6c9e9992fe58e62608b9f71776d42cab02eb6fce41b05671964c7f3  css/CSS2/tables/fixed-table-layout-003e03.xht
+    54ab6a38451456aef6bb70da32747699839cef319689b79f88db30bbbdd51630  css/CSS2/tables/fixed-table-layout-003e04.xht
+    095ba7cc42db78d6c536e61d851ba7b2476a698cb5a15862916b559374a76a97  css/CSS2/tables/fixed-table-layout-003e05.xht
+    ac20370103b6e01cd3c8dc19617f80444562ccb0edc3396c2b1988032377d7c6  css/CSS2/tables/fixed-table-layout-003e06.xht
+    3bb30989f8f4b55fe3fdebea3a2c6fc627f5247d5330948ed652704d88d61474  css/CSS2/tables/fixed-table-layout-003e07.xht
+    8268db7d0ea9545fbffefb5f5552be68daf3d6cd476a708b72bb470ea6fd7606  css/CSS2/tables/fixed-table-layout-003e08.xht
+    1ac1357997bcfae0aabe4b8f7ba21f8feb4c8d2c43fa10cac7180cdbcc3d8465  css/CSS2/tables/fixed-table-layout-003e09.xht
+    98114a1af7c396fff878be9cd3892697ce7678f1f536ac197de84f237fb764cc  css/CSS2/tables/fixed-table-layout-003e10.xht
+    bbff59814acedd637502fba5d7d145590a8622963623f78245e87ee1ddd40c1e  css/CSS2/tables/fixed-table-layout-003e11.xht
+    61871ade6b204fe26cfc89724655a7c4bcc79d7fbf3d3cf4f99e8fbf0f899dd4  css/CSS2/tables/fixed-table-layout-003e12.xht
+    942076b6b744b49e96bea956e0bfba00bd78bbf5f019a127e95351a5baafac29  css/CSS2/tables/fixed-table-layout-003f01.xht
+    883a24bd94c427dd2a82da2de1c4489448ec8e48003a9721809a6bff739db809  css/CSS2/tables/fixed-table-layout-003f02.xht
+    1078aa28f05cdda6f80e3da0efd5f1aa51e0330a06ed9cd42ffa439243f4f17f  css/CSS2/tables/fixed-table-layout-003f03.xht
+    032b0d598bf6a3723a3becce6f2743602db38dbdbb08b4a776c7b9f941f23b19  css/CSS2/tables/fixed-table-layout-003f04.xht
+    aae198846d360acd86dfe1f51483dfbd0ece848fe7e4904df30a294958bc3851  css/CSS2/tables/fixed-table-layout-003f05.xht
+    93f5d72019717ae70ee8c9c319877767a3acfcd0c446d99c80b37a3227365657  css/CSS2/tables/fixed-table-layout-003f06.xht
+    d36e990b07841a01fa1cb67f18fb70249caf856d0438032cb10f9244c35c2382  css/CSS2/tables/fixed-table-layout-003f07.xht
+    3ae9f8f3ca9a0d52e8d654fdbbc3e1a10f96d6342bba4cd656435732cf1a3ef7  css/CSS2/tables/fixed-table-layout-003f08.xht
+    2cc4f274ce747f363a5b638b89a9662ec5bc641e9edf92af4999e2c52e891836  css/CSS2/tables/fixed-table-layout-004.xht
+    f2337475ce49b80d01cdab5dcb3003849ec29acbf3884cad771f6f5150a9fb85  css/CSS2/tables/fixed-table-layout-006.xht
+    e2410d9e0bcad7a8196268cda9d4d70c5cc983f73e10e253013cb13c75dbe84e  css/CSS2/tables/fixed-table-layout-007.xht
+    aa190e8143b1b31c592956cf64e7fc169a437823256c387d50d3caa54c1a1abd  css/CSS2/tables/fixed-table-layout-010.xht
+    c7d04ee29f0758b6a0b97f8b55df2697fa67088358ba921cc8b64866cd4b35ab  css/CSS2/tables/fixed-table-layout-012.xht
+    4c415e36b02858839f0bf4331c96b53165e3cc3f6e43a7c0603a4db68604aed1  css/CSS2/tables/fixed-table-layout-013.xht
+    249bbfacb2c8dd32884ea1c9d5d6197d39b4220845be58b952e64b69f9cff15a  css/CSS2/tables/fixed-table-layout-015.xht
+    a89063fbe5df513b38c8d7e5a8ad5ecbfce042105e3b0c724891ab2b27e11615  css/CSS2/tables/fixed-table-layout-016.xht
+    03705f28b98c45e34adcb109daf5ab9e0bca8e939de6b3afd9c2afb73250c735  css/CSS2/tables/fixed-table-layout-025.xht
+    b6f667b178750aa94b1d5d1727cec8ff871a7daf3c0c1b7eec08b7ef4108c0b5  css/CSS2/tables/fixed-table-layout-026.xht
+    281529a065c95f5c18a3d627f21032c20a3996b2adc33ce957af8df9c95b7ff4  css/CSS2/tables/fixed-table-layout-027.xht
+    39c1772d1a90fa64d8c14275d39f22a65677f6a60207be1f384b2fe31601de30  css/CSS2/tables/fixed-table-layout-028.xht
+    2e09e56a55ba7a02cf1defaac6a6d316ac2436215926b6c48b6463ee5e2a1fb0  css/CSS2/tables/fixed-table-layout-029.xht
+    f69b9066aa5b68cd936680dc6649949c7f08b6f317381d6d2cd1c07e8416318c  css/CSS2/tables/fixed-table-layout-030.xht
+    279c7d77cce786314aa32132fa7aa56c3a60f6450e13e89b67a6d75ef590feab  css/CSS2/tables/fixed-table-layout-031.xht
+    2cd9d90bb1633777176e10458b8405b829a56588d72cada7b6f9f0979d154c58  css/CSS2/tables/inline-table-001.xht
+    c398554c91ade1ce4ce8bdb50879f369eb2f2a97f53c8d1457d7232b756cbd3f  css/CSS2/tables/separated-border-model-001.xht
+    65f9eb27616a1cab81d6bf9c7cc095e4219c735e74376aaf94f18290023151e6  css/CSS2/tables/separated-border-model-003.xht
+    d9da13c49d262b4d2d790b5983643d9714470831ffde35785f9e8656206769b2  css/CSS2/tables/separated-border-model-003b.xht
+    410f8e44c8785355d6a9032816ffdc19c13a6eace9d7f36e22a2d7fc62d91908  css/CSS2/tables/separated-border-model-006.xht
+    706bd1a549f86cc4bbdf7b07872dd9e134008722f6403951d33644bb91287aeb  css/CSS2/tables/table-001.xht
+    2f181ce4a5d62c66c57b7141cacbc3d637a5994cbe31a61fc078f806032a194e  css/CSS2/tables/table-anonymous-block-007.xht
+    46100fbcf59201d399905d7f8727828da8c2833524551de1bcd9f7bf94c55e58  css/CSS2/tables/table-anonymous-block-013.xht
+    1b9068374779c041e43111d501d3ce9d7d1b82ba2072b0d37ade030c27f947c9  css/CSS2/tables/table-anonymous-block-014.xht
+    dcba6eba159c4c2ca529555aca37e1e2eac3db0b31c68132b2d48c32e699ff6d  css/CSS2/tables/table-anonymous-block-017.xht
+    5360b99fb67dccc3faf3f7ec21c26214d2cac3345477c3e95115d908eebb78e1  css/CSS2/tables/table-anonymous-block-018.xht
+    cfe63a48abe2e054f2f2e9920989a805c84d98e1a491c1a5f8ec3d3d66ae1176  css/CSS2/tables/table-anonymous-block-019.xht
+    a7c0e93817f0564c3af429df4de04ba74dc60e6c83549053a9f556ed307fe795  css/CSS2/tables/table-anonymous-objects-000.xht
+    ab29b2af94f64f13845a5df2ed87616212f9668231725e693b2b58a5daff848e  css/CSS2/tables/table-anonymous-objects-209.xht
+    507897c0fd06385c67928a773ab85362dc553ea3248f35eec0bb7fb785dfcd87  css/CSS2/tables/table-anonymous-objects-212.xht
+    dde27ce2f9256fd64e9be8be7aec4f2df56d47b669bbe966f8813d2c7b7c0123  css/CSS2/tables/table-borders-001.xht
+    47c972886d3e9e476cf0e09603859b16530c7ff49a6b9d1ddc5a39705f07fc26  css/CSS2/tables/table-borders-002.xht
+    8fd2bf77a960285fd5222ced08a079f82f3a860039216d88e7869b5385c2d6e7  css/CSS2/tables/table-borders-003.xht
+    1187262f3c6c0bab0646cb59f27a934d4d0f7bb14a4ed03a96a0a5ecefb24692  css/CSS2/tables/table-borders-004.xht
+    b0b7e928eb7ff4214dda13ba4ac4d7475521603b8ba8ed19bc404caed2deee4d  css/CSS2/tables/table-borders-005.xht
+    176d37ddfa0c3071524c2a8472a3f1987b5877e71a4fe090538147b2ef7b6195  css/CSS2/tables/table-caption-001.xht
+    ee50da13cc9838c53e10a5817c38ea153ab9c0ae7b19564f8a6a9664842885f9  css/CSS2/tables/table-caption-002.xht
+    de353555bcf56512c9dee61055f83453c8c235ab5617a0474775921b11b27a96  css/CSS2/tables/table-caption-003.xht
+    9d457fae4727a2f27bc235d1939996896277d5adf9a91d45460524932d42c9d8  css/CSS2/tables/table-caption-horizontal-alignment-001.xht
+    6b16eb02c0972766f68cd620dee366463982e07e02455f5829a2bd7589c45071  css/CSS2/tables/table-caption-optional-001.xht
+    67a56137d3391159c983a73680c73e56140c881ee29a597b10b6c8accb962025  css/CSS2/tables/table-caption-optional-002.xht
+    4332ef1d5607e6dded815cc8880cafab5ef841ac824a5ec1da6968b3a0f3d47c  css/CSS2/tables/table-cell-001.xht
+    3a46da098b4ca397e63489ffaa277c3f33840fcbe24e57953bf92c3befd70365  css/CSS2/tables/table-column-rendering-001.xht
+    d6df8ca44c0ece6993ff531cff775b8ba6965501cb7e9fcf6ee3f704c245b722  css/CSS2/tables/table-column-rendering-002.xht
+    cf6c78488ee7def27cf52907bbe02e802c6ced8a67abf74581558120438250df  css/CSS2/tables/table-footer-group-001.xht
+    ac481044de80f22e8c9081b38c280fe216e377912a28f5fdeab664a7c7c9f23d  css/CSS2/tables/table-footer-group-002.xht
+    dbfbfb8e5d7765489276563eea3f7c8955c0a81742ceadbc6ca6fc377d4bfbef  css/CSS2/tables/table-footer-group-003.xht
+    1eac1a059e9242f9f7da936e60c6a88817da47c0a7f60570cf30f0527fb18adc  css/CSS2/tables/table-footer-group-004.xht
+    d52fe076bfe13a80592236079c05b4e46e8715ff9fa0f16fa86fdaf39b66c92d  css/CSS2/tables/table-header-group-001.xht
+    b4fd68655098471f08e1030746d69d51a5316ffee421b5f6410b28c27ca60612  css/CSS2/tables/table-header-group-002.xht
+    97d8b97c7c512b3b932328cd4ec0bfdd821df320593139ca41355e89adc9f555  css/CSS2/tables/table-header-group-003.xht
+    34078ccc32aa1a9c378e2b64408c2909665806ccfcaecd9d2f077413f0289594  css/CSS2/tables/table-header-group-004.xht
+    da088515b525fe50aa960b7d94ca863aecfda04ee4c8018ae11f60d02fa029e1  css/CSS2/tables/table-height-algorithm-011.xht
+    d7b47caab93c066eb83d25bec52ce8a51ccb4ee311ab9e62b07acb45935089e4  css/CSS2/tables/table-height-algorithm-012.xht
+    89116a978b370badde30d97a9e7cf06005531a7b5432805a4a05bc737beca5f9  css/CSS2/tables/table-height-algorithm-013.xht
+    3257a939bde5c9f8c6a078a3a58bff0cf9f003524793a74cb76f412a19b8125d  css/CSS2/tables/table-height-algorithm-014.xht
+    dfa4ce32670a4c5b616930b0663d71c977bc348ce673481a75cbec7598186020  css/CSS2/tables/table-height-algorithm-015.xht
+    572cba6bd303b3a7e8e603a4e8324132e0f6322abf075cb08fd650fe3f131dbe  css/CSS2/tables/table-height-algorithm-016.xht
+    d388b8871eda69828fccb5ec4078f3910cd6f01b61bf705130009f21ee7f0626  css/CSS2/tables/table-height-algorithm-017.xht
+    43c121f77434486b3126ef0c641ca873fd78e9508e109cd34c81ab74937468a7  css/CSS2/tables/table-height-algorithm-018.xht
+    867fb546a2a152c262a65a63aa845da4d32684f68463cff63dfaa42c5bf0244c  css/CSS2/tables/table-height-algorithm-019.xht
+    f3ce51811342b4f23efd82dc624659b73cbeb3cc334949b401c8087c612e27a9  css/CSS2/tables/table-height-algorithm-020.xht
+    520016a9659018333c0cba431665f129337bf9d4c467baa2ebf87504f010686e  css/CSS2/tables/table-height-algorithm-021.xht
+    a6e38d10fb70583f47656e7d78e973ca95527eb1c7ce84bdf2d6139cd325881b  css/CSS2/tables/table-height-algorithm-022.xht
+    c1db255ae21959002fcffc84acc0e83b34a3ff79062f4f4bfbdee1ae8f43b2a7  css/CSS2/tables/table-height-algorithm-023.xht
+    41d90841b90b2a7b3db12e0f743d87f1e68c04f983c7051960721dcb91ba1eff  css/CSS2/tables/table-height-algorithm-024.xht
+    48bbc76390414862b63edb56dac477c41c5c4a05b29251399bc4c9c48f0edcf2  css/CSS2/tables/table-height-algorithm-029.xht
+    fe53390b081b3d1e4f5e4164d39c254f7894a8d15de8e17daa1ddcb50624e40e  css/CSS2/tables/table-height-algorithm-031.xht
+    2d4a89aa263b9bcc951a7080293060657f0c0dfecef405a15c6e0855c3b8f1c0  css/CSS2/tables/table-height-algorithm-032.xht
+    ea33d677e91085d2f36decfd55b0e4162fab4fe27fe9560f090802e860e54b79  css/CSS2/tables/table-layer-transparency-001.xht
+    0751a7184675ce29106f4cb3493d29d9b1669719779d4ceb1d69e891d8292c51  css/CSS2/tables/table-layer-transparency-002.xht
+    39f5afc6c71ea44044b4d61ec3971f55d8b34a862b5136c2aa02f7c19247b887  css/CSS2/tables/table-layer-transparency-004.xht
+    923d280fe4f4b428c638a8fd10ba5893267c1d3f981e737fae4baed6a8494d02  css/CSS2/tables/table-layer-transparency-006.xht
+    bf2207e4bb4adbd8d8f968be26e1a5aca4a3101c31d58272d8286df6254ee3e5  css/CSS2/tables/table-layer-transparency-007.xht
+    fbd5e7d8788c9cddb9d2ec97e5b6143d23e2eb50434df7be379354482bea3c8d  css/CSS2/tables/table-layer-transparency-009.xht
+    53666a35073f54da8cd0a881037a2e035889069d32e5980b414af7d29ed13cf3  css/CSS2/tables/table-layer-transparency-010.xht
+    c4aba6b22c749ad7a2d4042e82378b351c1af71b13c1a8bf92bd8e384481f93f  css/CSS2/tables/table-layer-transparency-011.xht
+    1c3f2ffe5124168433e85017724ef0446121d8f590d417d8fdc8aabee43cf285  css/CSS2/tables/table-layer-transparency-example-001.xht
+    7d53a8a2e9b30646f71c55e3b33f42a487a851d1071aabed809a664e05bcde17  css/CSS2/tables/table-row-001.xht
+    3949d4038ab4b17331e624e035459d58c98ab75bfe3c9a40e66789da5fc935aa  css/CSS2/tables/table-row-group-001.xht
+    d0d6837f4a13ad1be5fc340ad87725f84f3d4c83336a606a427d45e0fbb74442  css/CSS2/tables/table-vertical-align-baseline-001.xht
+    8f694560ce3ca9254fbaa26147b867d090cf11df11c202e6206514ae13acac13  css/CSS2/tables/table-vertical-align-baseline-002.xht
+    45e82f8fada291ba49d4a0e5d65461d37b4567d59ca2919850d6225dcff6091f  css/CSS2/tables/table-vertical-align-baseline-003.xht
+    05be91d9d6f8e19f9ae8f5ba24400e1a75a4b5f3a0bd0e844bff512d650b077b  css/CSS2/tables/table-vertical-align-baseline-004.xht
+    54c9b8c5d8ab437ecbc042db19ecdb5a39d9c57338d092c4af2665247c56188b  css/CSS2/tables/table-vertical-align-baseline-005.xht
+    e2d52a3845c43151a28cca1ced2cfd75bf62296ce8e8cceb765b5fa757f3341e  css/CSS2/tables/table-vertical-align-baseline-006.xht
+    9527013f5204816e554d0059ba08a4865530a40ffb6fb3da6a48d0224493ba7b  css/CSS2/tables/table-vertical-align-baseline-007.xht
+    f0ffdc5e94f2b0c501db1d0981fcc55ea328947de13b8d2a2f1c5eba40fcd98e  css/CSS2/tables/table-visual-layout-002.xht
+    307c7fe4bf678f498f79db9a5e91f64c38f2766ca05f96422bdd4e903b0aa778  css/CSS2/tables/table-visual-layout-004.xht
+    620a096c0dfcd4d3461f4d82f823f43457ec93aa111a52640cebe830ba445cf1  css/CSS2/tables/table-visual-layout-007.xht
+    b39f04d53376bc89c3a850bb2cfb2a603e20587799b032d42b569ee43696cc3a  css/CSS2/tables/table-visual-layout-010.xht
+    4287c7f4845d0be9b2f51871017740ca06b13a7aab4747ee49ae4331a51d8db3  css/CSS2/tables/table-visual-layout-011.xht
+    8559b1b4c6dc430a12cd3fb89cc8945f7c7d471ab181db2c11b9de250ed87f37  css/CSS2/tables/table-visual-layout-012.xht
+    f15d5024f57ff1ff34098d040decc7b6672e713356b7d4e5d0ffe12d23ffff33  css/CSS2/tables/table-visual-layout-013.xht
+    930608eebfc65ceac4d7c183ef443f14e0d31e90fdcc7451718fb2367c21e0f5  css/CSS2/tables/table-visual-layout-015.xht
+    12f96d8f7b951af0d06a4550f1a8ef7f9afd600eff237d309581cc719d98dd13  css/CSS2/tables/table-visual-layout-016.xht
+    1bf46b3e33298de7ab0c97a2373175b02fee041fe928f5415c1318b147522ad7  css/CSS2/tables/table-visual-layout-017.xht
+    14107f0890da5a5b4b2eb96a7d3d9c5008ee3b9429ddde0fae56d825b7e0c35a  css/CSS2/tables/table-visual-layout-018.xht
+    1fc19e9d392289efa7d3721f238faecafcccd7c3b49c0da169be873c4d57177d  css/CSS2/tables/table-visual-layout-019.xht
+    51f31c630a2e6d8955ebe5efa63c048c3667b5e9fe67fbdbfd9670c3d99babe9  css/CSS2/tables/table-visual-layout-020.xht
+    18d757b33d09c8810d555f0227d9c7e1fc14de262c478981b0ba483608a86297  css/CSS2/tables/table-visual-layout-021.xht
+    ae233b36066f6a5d5b9b14b2471bf989dbbe9f6b951469260659a9609b934bfa  css/CSS2/tables/table-visual-layout-022.xht
+    ec3f235ce1b76e4dc86de8921b1be4712f1bc74772f3438fa43b40ceb0bec77d  css/CSS2/tables/tables-002.xht
+    9b4eeb330c05482b1a604ff532e54035b2720f86c8efb63d90a3c3262254b54d  css/CSS2/tables/tables-003.xht
+    d6496e4c225dd0230e0a56cf0096c2af593ba06e6d9abbf1154257b1d383b3b4  css/CSS2/tables/tables-004.xht
     ccb40beb423d8327e5a228f02ff2cd378705b5ca3ccf3de97d05e91323e8c587  css/CSS2/zindex/z-index-001.xht
     f67d152ca6aeb5db214beaff05c0d703f393faa91d26e8750d8a6fcc8f5c8055  css/CSS2/zindex/z-index-002.xht
     b48a55b2cfcbcac547c63b46124b5912eed31bcf5fc2dd89b071717a2a33f1c5  css/CSS2/zindex/z-index-003.xht
@@ -1316,6 +1564,53 @@ SHA-256:
     fed35d0e7f3eb205d099751b60f0242898de4523126df73273c36e4846698682  css/CSS2/zindex/z-index-abspos-005.xht
     0ee4d3e85bc161980c3e89033e45042121191bb3c8419da1b13db11d2f23de40  css/CSS2/zindex/z-index-abspos-007.xht
     bd39ddf433a42846243ac4579dea3645e16bb8c0bb802fabe7b923f4ef594c8c  css/CSS2/zorder/z-index-020.xht
-    653468277a3b164fd435d9579d2d0446c59aea0ef5fb366f985afcd70ae44821  css/CSS2/floats/float-after-float-with-negative-margin-avoids-earlier-float.html
-    2e9abac0319ffd9cd8517f2d6a8210ae5367a3cbb8729e6bb9e99aedeccf1d2d  css/CSS2/floats/float-wider-than-containing-block-next-to-float-taking-no-room.html
-    5f000601f2c67cf191630bf4e76e0a2d90e5a6d2221c6bca644232744e90fbc8  css/CSS2/floats-clear/no-clearance-due-to-large-margin.html
+    5d4758d39e518514c423827db491a84d2634692ca026e643f7d7682c8974876e  css/css-tables/anonymous-table-cell-margin-collapsing.html
+    fd1d4d88e04b2e59b21c94458e270ded9b90ea50b9c9eaaa1bf9f9843d7fc2b8  css/css-tables/background-clip-001.html
+    11eaa2bcf746e4431eb1cb86122242c86ca5b7fcb4d2fcb42d0ca1fa9ae381e2  css/css-tables/baseline-empty-cell-001.html
+    6e7d1a517104b02bbd6c796b3cf4da373cd767b25dd90235fa49b4d3e6bd7a11  css/css-tables/border-collapse-empty-cell.html
+    1ae2b5d0389d9332c7b1482a14dcb1c3c7ae7e2321fb2644f92832b7a8445a8f  css/css-tables/border-conflict-resolution.html
+    bd2e6857bf683ab27641eb79a1d42ae39ffeeb0a2f9195a79c52ca35631aaea3  css/css-tables/box-shadow-001.html
+    1503582c7ab430aaa9a6390308c9e1f491bec66de2d51b4ee64368d659662016  css/css-tables/collapsed-border-background-inset-spanning-and-missing-cells.html
+    2aaae98b58582323b9f04aec0a5e94e31c0bd5495b2c0ca6bedb1bceae6970fd  css/css-tables/collapsed-border-large-rowgroup-001.html
+    d6c008859049bca1c137e5d35f6ffe5d54c05bf74966dcbc3698b52992bf27c9  css/css-tables/collapsed-border-large-rowgroup-002.html
+    a9bb99f1125aefa145f1aff0c9e5a2761cadfeebfbf9a3b9c05961e645307efe  css/css-tables/collapsed-border-paint-phase-001.html
+    4d13ac5311e3cfd1408142c8e43d8ead19043514b58bee48f16fb08a7c129a68  css/css-tables/collapsed-border-paint-phase-002.html
+    424d69b79388bfb375988ee6e7c956382081a06f9a3613996ee86bf099bff822  css/css-tables/empty-table-height.html
+    4696d3ebabae36f8c139a615156c74b97e6858e25db738eef4d168ead40ad910  css/css-tables/html-display-table.html
+    b678379c91c3f41efefb10ea165ee5aab78a7310000fa10333936bf9bcac3bde  css/css-tables/max-height-table.html
+    6cf6b7d6f61615ab0a8d99efd47637a9afac4cb9b46482e1ad77146d5f92c56a  css/css-tables/out-of-order-elements-collapsed-border.html
+    0058aec120d87552ff63fc58c0d7ebebb05ed2f30118993ea1dcdc78df263976  css/css-tables/percent-height-overflow-auto-in-unrestricted-block-size-cell.tentative.html
+    e230fa9c0d43174b7726c818b41296fd7dba0914998976fd8c143d0c4feb3a83  css/css-tables/percent-height-table-cell-child.html
+    71076b1d2485d96204de6653c949ba0a64b90cdfef5f3f1fb5fa0062dda1ba88  css/css-tables/percentages-grandchildren-quirks-mode-001.html
+    d9872f44cba2d8a0321e3f6e6e12d40aa28d3d7ca99087de2811aa4b4ed4a44a  css/css-tables/row-fixed-height-percent-cell-001.html
+    4bc45c79ada00e31b3252d6baf997bd41a020c329e861766f9b72f66ec632458  css/css-tables/rowspan-cell-border-after-color.html
+    50e1d0862cdca0697d8878265fd0dc200f8e682fe22679792e9e9d32a7d8f75d  css/css-tables/subpixel-collapsed-borders-001.html
+    c3f7d66601d3ab6534b35ec60751750600e444cd6fe07a373fff3904738ef083  css/css-tables/subpixel-collapsed-borders-002.html
+    00a44927744a146f92d844402d15e5c5b1e63113d766c51603a3c492b9f486f8  css/css-tables/subpixel-table-cell-height-001.html
+    335e28c795c7d1be8f062797fd32364c36b8835958656469959dd149556272f4  css/css-tables/subpixel-table-cell-width-001.html
+    d02fc81c2d60e82ba64f7a5ac5c522af1a3266004b0b7d1f7650271623310d5e  css/css-tables/subpixel-table-cell-width-002.html
+    ff1ed766b507487410a8f106d62c79450786fddde17456e5efc9c926098ed121  css/css-tables/subpixel-table-width-001.html
+    20b1b27d1d1a5a76ea48b1492422b70d91649116a4c94483dbb3895ca362d019  css/css-tables/table-cell-overflow-auto.html
+    399de630d6ffaaf6f4410e521bdb62e09662e77266dd8769b517fddff34acbc6  css/css-tables/table-cell-tiny-width-excess-width-distribution.html
+    f97ca24422152fbe62fd56cfdeb6187624eea4cd9d569ef0c45b5b2d7168718e  css/css-tables/table-cell-width-0.html
+    92145a4da5ad001703f0b07944b0f40008ef724fc1c85646a0688232fe8c9b8f  css/css-tables/table-colspan-percent-auto.html
+    6b4944d58b28d60a69052b135528beb543118325243dd3e51114e1bb4c86624d  css/css-tables/table-has-box-sizing-border-box-001.html
+    2835b91df06f3e659a8b70344ed05014bea313d050582004512128db51c9bd29  css/css-tables/table-intrinsic-size-001.html
+    5806022633a7f98031a1cf54380fa954e5d642003e9227b09f17276ef696faad  css/css-tables/table-intrinsic-size-002.html
+    531e2dd21f5c46c0bcb0ef43e62f2f63d341aa13685bee298dd673aff71f4891  css/css-tables/table-opacity-caption.html
+    2a98a557e858db054057314966f9b78bf4f3708124c649c40aa26515259e5d07  css/css-tables/table-row-group-nested-anonymous-001.html
+    2bd3864a9697185ff65d3f632e3e0194798d3c97bdcb79d74fa4da92848e0283  css/css-tables/tentative/collapsed-borders-painting-order-001.html
+    2502aa0df9d7694720d608bd8b8457201bf43031c2b79803a13082986910bead  css/css-tables/tentative/collapsed-borders-painting-order-003.html
+    b1082d85fdd3aa34f6507006b24f92fc63886f59ff59f0020728f400a550f76b  css/css-tables/tentative/collapsed-borders-painting-order-004.html
+    cf92f3bab3d4012ad16102e37d12888a81ffd3c803e57d01dfd30eb2404bd3cc  css/css-tables/tentative/collapsed-borders-painting-order-006.html
+    e49aae80785529a1c39908dc92d793b84b2c3ec84ed6bbd7a30f352e89a58b90  css/css-tables/tentative/collapsed-borders-painting-order-007.html
+    fc145a0e3c17cb082df233abaef7575f75d3165016129b9a7201de09f0a9b5f6  css/css-tables/tentative/collapsed-borders-painting-order-011.html
+    14f2ac4ff6e6041eaa000cb3a5a76875b5bf6809124a1ef09c5d7151ce3dcab8  css/css-tables/tentative/collapsed-borders-painting-order-012.html
+    4c5870575f8f075b7cff382517fa25d4cce4c69c411170240425e1067bcef0a9  css/css-tables/tentative/collapsed-borders-painting-order-013.html
+    1b1f18eed00b2604e1400be6510d2a10695f1a93695f5c8d9ef7a7519202f089  css/css-tables/tentative/section-no-tbody-fixed-distribution.html
+    1f89e6fb0313258b4564200e669f4e8f164a78b824585eb524d2911db540d3d9  css/css-tables/tentative/section-no-tbody-percent-distribution.html
+    6ab904b73fffa14c970fe6e01aa73219edb7a981a3663c26e7a1d83b2ce61365  css/css-tables/th-text-align.html
+    795e69ff1e441beeebb93a574f68e07eda110d206640e537913629e52ea89cc2  css/css-tables/visibility-collapse-border-spacing-002.html
+    ddde2d963d6636280c682c02c5c625e17a6907e3a6b5c62b511c427b3869e14e  css/css-tables/visibility-hidden-collapsed-borders.html
+    beec24c44de510adb03cb3f8356aa07b8775cd13fb014a86f17a10349cd71c93  css/css-tables/zero-rowspan-001.html
+    ade8315ba95ffcb5bed3dcd6be44a5332f56fd6f270f42665897f3123fab935d  css/css-tables/zero-rowspan-002.html

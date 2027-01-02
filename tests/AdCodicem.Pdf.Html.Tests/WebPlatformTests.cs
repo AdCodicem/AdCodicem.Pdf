@@ -9,7 +9,7 @@ internal static partial class WebPlatformTests
     private static readonly string Suite = Path.Combine(Corpus.Root, "sources", "third-party", "web-platform-tests");
 
     /// <summary>Gives each document whose reference is there with it, and the reference. One of floats or of positions is compared with what is drawn, not said, there.</summary>
-    internal static IEnumerable<(string Name, string Html, string Reference)> Pairs() => All().Where(one => one.Reference is not null && !IsPaged(one.Name) && !IsPlaced(one.Name)).Select(one => (one.Name, one.Html, one.Reference!));
+    internal static IEnumerable<(string Name, string Html, string Reference)> Pairs() => All().Where(one => one.Reference is not null && !IsPaged(one.Name) && !IsPlaced(one.Name) && !IsOfTables(one.Name)).Select(one => (one.Name, one.Html, one.Reference!));
 
     /// <summary>Gives each document that is laid out on pages, or on columns, with the page it is compared with.</summary>
     internal static IEnumerable<(string Name, string Html, string Reference)> Paged() => All().Where(one => one.Reference is not null && IsPaged(one.Name)).Select(one => (one.Name, one.Html, one.Reference!));
@@ -17,11 +17,16 @@ internal static partial class WebPlatformTests
     /// <summary>Gives the documents that have none there, which are held to what Chromium makes of them, and those that many share one with: it says less than where each block is.</summary>
     internal static IEnumerable<(string Name, string Html)> Alone()
     {
-        var all = All().ToList();
+        var all = All().Where(one => !IsOfTables(one.Name)).ToList();
         var references = all.Select(one => one.Reference).ToHashSet();
 
         return all.Where(one => (one.Reference is null || one.IsShared) && !IsPaged(one.Name) && !references.Contains(one.Html)).Select(one => (one.Name, one.Html));
     }
+
+    /// <summary>Gives the documents that are of tables, which are held to what Chromium makes of them.</summary>
+    internal static IEnumerable<(string Name, string Html)> Tables() => All().Where(static one => IsOfTables(one.Name)).Select(static one => (one.Name, one.Html));
+
+    private static bool IsOfTables(string name) => name.Split(Path.DirectorySeparatorChar) is [_, "css-tables", ..] or [_, _, "tables", ..];
 
     private static bool IsPaged(string name) => name.Split(Path.DirectorySeparatorChar) is [_, "css-break" or "css-page" or "reference", ..] or [_, _, "pagination", ..];
 
