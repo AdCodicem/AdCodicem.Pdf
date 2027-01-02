@@ -22,6 +22,9 @@ internal sealed class LineSpace : ILineSpace
     /// <summary>The boxes out of the flow that a page before has, though their line is here.</summary>
     private readonly HashSet<Box> _above = [];
 
+    /// <summary>The absolutely positioned blocks that come after something in the line under way: they would be under it.</summary>
+    private readonly List<AbsoluteBox> _blocks = [];
+
     private bool _isSettled;
     private int _line;
 
@@ -119,6 +122,11 @@ internal sealed class LineSpace : ILineSpace
         var (start, width, isRightToLeft) = (_frame.ContentLeft, _frame.Inside.Width, _frame.Inside.IsRightToLeft);
         var absolute = new AbsoluteBox(aside.Box, start + (isRightToLeft ? LayoutUnit.Zero : left), start + width - (isRightToLeft ? left : LayoutUnit.Zero), isRightToLeft) { Top = _top + top };
 
+        if (left > LayoutUnit.Zero && !aside.Box.Style.WouldBeInLine)
+        {
+            _blocks.Add(absolute);
+        }
+
         if (_isSettled)
         {
             _frame.Contain(absolute, met);
@@ -133,10 +141,17 @@ internal sealed class LineSpace : ILineSpace
     public LayoutUnit Clear(Keyword sides, LayoutUnit top) =>
         _frame.Floats?.Space.BottomOf(FloatSides.ClearOf(sides, _frame.Inside.IsRightToLeft)) is { } bottom ? LayoutUnit.Longer(top, bottom - _top) : top;
 
-    /// <summary>Takes note of the absolutely positioned boxes in those of a line, which the blocks around contain.</summary>
+    /// <summary>Takes note of the absolutely positioned boxes in those of a line, which the blocks around contain, and puts those that would be blocks under it.</summary>
     /// <param name="line">The line, from the top of the content.</param>
     internal void Keep(in PlacedLine line)
     {
+        foreach (var block in _blocks)
+        {
+            block.GoUnder(_frame.ContentLeft, _frame.ContentLeft + _frame.Inside.Width, _origin + _frame.Edges.Top + line.Top + line.Line.Height);
+        }
+
+        _blocks.Clear();
+
         if (!_layout.HasUnplaced)
         {
             return;

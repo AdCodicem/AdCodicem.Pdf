@@ -102,12 +102,12 @@ internal sealed class FloatSide
 
     /// <summary>Adds a float that starts where the last did (<see cref="StartAt"/>).</summary>
     /// <param name="bottom">Where it ends.</param>
-    /// <param name="edge">How far in it comes.</param>
+    /// <param name="edge">How far in it comes; <see cref="LayoutUnit.Min"/> where it takes no room.</param>
     internal void Add(LayoutUnit bottom, LayoutUnit edge)
     {
         Bottom = Bottom is { } lowest ? LayoutUnit.Longer(lowest, bottom) : bottom;
 
-        if (bottom <= _top)
+        if (bottom <= _top || edge == LayoutUnit.Min)
         {
             return;
         }

@@ -87,6 +87,11 @@ internal sealed class LayoutBench : IBoxStyles
         if (Build(root) is { } box)
         {
             Gather(LayOut(box), 0, 0, places);
+
+            foreach (var one in Fixed)
+            {
+                Gather(new BlockLayout(new PlainLines(), CancellationToken.None).LayOutFixed(one, Page), 0, 0, places);
+            }
         }
 
         var order = root.Owner!.All.Index().ToDictionary(element => element.Item, element => element.Index);

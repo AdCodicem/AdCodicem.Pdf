@@ -126,7 +126,7 @@ internal sealed class PlainLines : IInlineLayout
                     inside.Add(fragment with { Left = fragment.Left + left });
                     height = LayoutUnit.Longer(height, high);
                 }
-                else if (item is null)
+                else if (letter != '\n')
                 {
                     letters.Add((letter, left));
                 }
@@ -142,7 +142,7 @@ internal sealed class PlainLines : IInlineLayout
             }
 
             LaidOut++;
-            from = new InlinePlace(from.Text + line.Count(one => one.Aside is null) + 1, from.Lines + 1, Hyphens: 0);
+            from = new InlinePlace(from.Text + line.Count(one => one.Aside is null && one.Letter != '\n') + 1, from.Lines + 1, Hyphens: 0);
 
             var made = new LineFragment(room.IsNarrowed ? room.Width : around.Width, height, inside, baseline, from);
 
@@ -186,6 +186,8 @@ internal sealed class PlainLines : IInlineLayout
 
                     if (letter == '\n')
                     {
+                        // One that the text ends is a line, be there nothing in it.
+                        current.Add((letter, LayoutUnit.Zero, null, null));
                         line = null;
                     }
                     else
@@ -193,6 +195,17 @@ internal sealed class PlainLines : IInlineLayout
                         current.Add((letter, LayoutUnit.Of(text.Style.Font.FontSize), null, null));
                     }
                 }
+            }
+        }
+
+        foreach (var one in lines)
+        {
+            // The space a line ends with takes no room (CSS Text 3, section 4.1.2).
+            var last = one.FindLastIndex(static letter => letter is not ('\n', _, _, _) && letter.Item4 is null);
+
+            if (last >= 0 && one[last] is (' ', _, null, _) && content.Style.Text.WhiteSpaceCollapse == Keyword.Collapse)
+            {
+                one[last] = (' ', LayoutUnit.Zero, null, null);
             }
         }
 
