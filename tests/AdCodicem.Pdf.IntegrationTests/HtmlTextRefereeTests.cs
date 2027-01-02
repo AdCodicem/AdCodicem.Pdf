@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using AdCodicem.Pdf.Html;
 using AngleSharp.Html.Parser;
 
@@ -46,6 +48,53 @@ public partial class HtmlTextRefereeTests(RefereeContainer referee, RefereeOutpu
         var (exitCode, mupdf, errors) = await referee.RunAsync("mutool", "draw", "-F", "txt", referee.Map(path));
         exitCode.Should().Be(0, errors);
         Words(mupdf).Should().Equal(Words(written));
+    }
+
+    /// <summary>
+    /// The address of a letter is read through the window of its envelope: wherever its style puts it from, MuPDF finds its lines within a tenth of a millimeter of
+    /// the place declared, 110 mm from the left of the sheet and 50 mm from its top.
+    /// </summary>
+    [Theory]
+    [InlineData("<div class='address' style='position: absolute; left: 90mm; top: 30mm'>")]
+    [InlineData("<div style='position: relative; left: 2cm; top: 1cm'><div class='address' style='position: absolute; left: 70mm; top: calc(20mm - 18pt)'>")]
+    [InlineData("<div class='address' style='position: fixed; right: 0; top: 30mm'>")]
+    [InlineData("<div class='address' style='float: right; margin-top: calc(30mm - 18pt)'>")]
+    public async Task An_address_is_in_the_window_of_its_envelope(string open)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+        const double PerMillimeter = 72 / 25.4;
+        var path = output.PathOf($"html-window-{open.Length}.pdf");
+        var html = $$"""
+            <!doctype html><style>
+            @page { size: A4; margin: 20mm }
+            body { margin: 0; font: 12pt/18pt serif }
+            p { margin: 0 }
+            .address { width: 80mm; height: 30mm }
+            </style><p>Sender</p>{{open}}<p>Ms Example</p><p>12 Sample Street</p><p>75000 Paris</p></div></div><p style='clear: both'>Dear customer,</p>
+            """;
+
+        await using (var stream = File.Create(path))
+        {
+            _ = await new PdfRenderer().RenderAsync(HtmlSource.FromText(html), stream, cancellationToken: TestContext.Current.CancellationToken);
+        }
+
+        var (exitCode, text, errors) = await referee.RunAsync("mutool", "draw", "-F", "stext", referee.Map(path));
+        exitCode.Should().Be(0, errors);
+        var lines = XDocument.Parse(text).Descendants("line").ToDictionary(
+            static line => string.Concat(line.Descendants("char").Select(static character => (string)character.Attribute("c")!)),
+            static line => (Left: OriginOf(line, "x"), Baseline: OriginOf(line, "y")),
+            StringComparer.Ordinal);
+
+        // The first line of the page is 20 mm from the top of the sheet, which its margin says: how far under that the font has its baseline is the same for the others.
+        var margin = lines["Sender"].Baseline - (20 * PerMillimeter);
+        string[] address = ["Ms Example", "12 Sample Street", "75000 Paris"];
+        foreach (var (index, line) in address.Index())
+        {
+            (lines[line].Left / PerMillimeter).Should().BeApproximately(110, 0.1, line);
+            ((lines[line].Baseline - margin - (index * 18)) / PerMillimeter).Should().BeApproximately(50, 0.1, line);
+        }
+
+        static double OriginOf(XElement line, string axis) => double.Parse((string)line.Descendants("char").First().Attribute(axis)!, CultureInfo.InvariantCulture);
     }
 
     /// <summary>Gives the words of a text, broken at the spaces HTML breaks a line at.</summary>
