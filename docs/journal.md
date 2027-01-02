@@ -7,6 +7,17 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — M12.2: how many pages there are ([#1545])
+
+- **A number known only at the end is a form reserved on each page and drawn at the end**: the margins take no second layout, and a run of a thousand invoices holds nothing of those that ended. Room is kept for four digits.
+- **In the text it takes passes**, since the number may move the text: twice most often, four times at most. A number that comes back to one it had is a circle, and is said to be.
+- **An invoice of a run says its own number of pages**, `counter(-adcp-group-pages)`, which no specification has.
+- **The reserved form is public**: a caller who draws without HTML has the same need. Nobody but the library makes one, as with the other types of its kind.
+- **The review found the guide wrong, not the engine**: its own CSS printed "Page 2 of 2" first. A test renders it now.
+- **Fonts ([#1536]) and fragmentation ([#1541]) are closed.** Two proofs went to later slices, as their layout does: the report over its four pages with the tables (M12.3), the invoice's own brand with the flexible boxes (M12.4).
+  The documents of the W3C left out of the subset of pagination are listed in `M12.md`, each with its reason.
+- **Left**: floats and positions ([#1542]), which waits for the floats met in a line; [#1581], [#1605] and, for later, [#1595] and [#1606].
+
 ## 2027-01-02 — The review of M12.1, the CSS engine ([#1525])
 
 - **48 findings kept of 58**: one blocker, two majors, 24 minors and 21 trivial ([`docs/reviews/M12.1.md`](reviews/M12.1.md)). Eight were refuted, and two were debts already open.
@@ -7887,10 +7898,15 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1544]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1544
 [#1525]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1525
 [#1541]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1541
+[#1542]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1542
 [#1559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1559
 [#1576]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1576
 [#1579]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1579
+[#1581]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1581
 [#1584]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1584
+[#1595]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1595
+[#1605]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1605
+[#1606]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1606
 [#1545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1545
 [#1562]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1562
 [#1563]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1563
