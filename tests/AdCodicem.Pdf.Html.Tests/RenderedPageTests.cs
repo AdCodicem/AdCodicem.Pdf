@@ -33,6 +33,16 @@ public partial class RenderedPageTests
         rendered.Result.Report.IsEmpty.Should().BeTrue();
     }
 
+    /// <summary>A font may draw the hyphen of one language narrower than that of another, as this one does its Cyrillic letters in Serbian: two elements that are styled alike do not have the same.</summary>
+    [Fact]
+    public async Task The_hyphen_of_a_word_is_as_wide_as_its_language_has_it()
+    {
+        var rendered = await Rendered.Of($"{NoMargins}<div style=\"font: italic 20px 'Liberation Serif'; hyphenate-character: '\u0433\u0433\u0433\u0433\u0433'; width: 60px\">" +
+            "<span lang=ru>a&shy;aaaaa</span> <span lang=sr>a&shy;a&shy;a&shy;aaaaa</span></div>");
+
+        rendered.Lines().Should().Equal("a\u00ADaaaaa", "a\u00ADa\u00ADa\u00AD", "aaaaa");
+    }
+
     /// <summary>A language is said to have no hyphenator once, and a renderer told to hyphenate nothing has none to miss.</summary>
     [Fact]
     public async Task A_word_that_no_hyphenator_cuts_stays_whole_and_is_reported_but_where_none_is_wanted()
