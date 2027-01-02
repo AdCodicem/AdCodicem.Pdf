@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — M12.3: tables ([#1585], [#1586]), and what resources cost ([#1602], [#1604])
+
+- **Tables are laid out**: fixed and automatic columns, captions, cells that take several rows or columns, borders apart or shared, and pages that end between rows. The invoice is on one page and the report on four, as in Chromium.
+- **Where CSS Tables 3 leaves columns and rows open, they follow what Chromium was measured to do**, over tables written for it and others drawn at random, and 299 documents of the W3C's tests.
+- **A cell is laid out once, then made as high as its row**: what is positioned in it waits for that height. What a cell holds that is a share of its height is the exception.
+- **A table has 10,000 columns at most**, a guard (`MaxTableColumns`): a few kilobytes can ask for millions, a thousand a cell.
+- **A source that is far away is opened by a function that is awaited** ([#1604]), so no thread waits for it. Six findings of the review of M12.1 are paid on what is loaded: among them, the encoding of a `data:` stylesheet, and the total
+  of what is read, which counts what is then left out.
+- **Documents drawn at random were compared with Chromium for floats too**, some 50,000 of them: a block with a width of its own went under a float it does not touch. It stays beside it now. What else was read there is Chromium leaving CSS,
+  or floats wider than what they are in.
+- **Found and left**: no suite runs on Windows or macOS ([#1621]), where the confinement of folders has branches of its own that have never run; [#1611], [#1613], [#1623] and [#1624]; and, for later, [#1612] and [#1622].
+
 ## 2027-01-02 — M12.2: floats and positions ([#1535], [#1540], [#1542])
 
 - **Floats go to their side, with the text and the blocks beside them**, and what has no room at the end of a page goes to the next. Boxes are positioned in the block that contains them, over pages too, and drawn in the order
@@ -7922,6 +7934,16 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1609]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1609
 [#1545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1545
 [#1547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1547
+[#1585]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1585
+[#1586]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1586
+[#1602]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1602
+[#1611]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1611
+[#1612]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1612
+[#1613]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1613
+[#1621]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1621
+[#1622]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1622
+[#1623]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1623
+[#1624]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1624
 [#1562]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1562
 [#1563]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1563
 [#1570]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1570

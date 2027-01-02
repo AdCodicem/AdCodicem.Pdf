@@ -10,8 +10,8 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
 
 - **Current milestone**: **M12 — HTML → PDF engine** (`docs/milestones/M12.md`), opened on 2027-01-01. The maintainer settled the frame of its public API that day
   (ADR 77); what each sub-milestone adds to it is settled as that one opens. **M12.1, the CSS engine**, has all of its slices, [#1517] to [#1524], and its adversarial review ([#1525], `docs/reviews/M12.1.md`): 48 findings kept, of which M12
-  has 27 left to pay, in [#1596] to [#1603], and one addition, [#1604]. The majors are the memory of a hostile stylesheet ([#1596]), over 2 GB where the measure below has 1.9, and variables that do not inherit ([#1597]).
-    **M12.2, layout, text and pagination**, has all of its slices, [#1535] to [#1546]; its review is [#1547].
+  had 27 left to pay, in [#1596] to [#1603], and one addition, [#1604]. [#1602] and [#1604] are paid, and the others are being. The majors are the memory of a hostile stylesheet ([#1596]), over 2 GB where the measure below has 1.9, and variables that do not inherit ([#1597]).
+    **M12.2, layout, text and pagination**, has all of its slices, [#1535] to [#1546], on `main`; its review ([#1547]) is under way. **M12.3, tables**, has its first two slices, [#1585] and [#1586], and **M12.4, flexible boxes and grids**, has begun ([#1615]).
   - **What is there**: the contract of the renderer, `IPdfRenderer`, in the abstractions; the package `AdCodicem.Pdf.Html`, with `PdfRenderer` and
     `AddPdfRenderer`; and the guards of a document's length, elements, comments, depth and pages ([#1517]).
     What a document names is loaded from the places allowed, and from nowhere else: folders, embedded files, the application's own resolver; its stylesheets are read with their imports, their
@@ -22,12 +22,14 @@ Tracking workflow mirrors from `docs/roadmap.md` (*Debt and open points*, below)
     **A document is laid out** in boxes and lines, page after page, and drawn: blocks, with their margins, borders and background colors, and lists ([#1535]); texts in the fonts they ask for,
     shaped by HarfBuzz under a guard ([#1536]), in lines ([#1537]) that are read both ways by UAX #9 and drawn in order ([#1538]); counters, the styles of `@counter-style`, markers and quotes, the
     number of a page among them ([#1543]); justified lines, and words cut at their end by the hyphenator of the options ([#1539]); each page as `@page` asks for it, and ended where CSS asks
-    ([#1540], [#1541]); floats, with the text beside them, and positioned boxes, the fixed ones on every page ([#1542]). Its boxes are held to Chromium over 74 fixtures and 527 documents of the W3C's tests, its lines over 55 bodies, 142 texts beside floats and 50 fixtures of two directions. The text of the
-    contract comes out as Chromium's, each word within a point of its place, and the first two pages of the report line for line.
-    **What is laid out as blocks until its slice lands**, and reported by `layout.mode-unsupported`: tables, flexible boxes, grids and columns.
+    ([#1540], [#1541]); floats, with the text beside them, and positioned boxes, the fixed ones on every page ([#1542]); tables, with the widths of their columns as the stylesheet says or as what they hold asks, captions, spans and borders apart
+    or shared, over pages between their rows ([#1585], [#1586]). Its boxes are held to Chromium over 82 fixtures and 527 documents of the W3C's tests, its tables over 299 more, its lines over 55 bodies, 142 texts beside floats and 50 fixtures of two directions. The text of the
+    contract comes out as Chromium's, each word within a point of its place; the invoice is on one page and the report on four, as Chromium has them.
+    **What is laid out as blocks until its slice lands**, and reported by `layout.mode-unsupported`: flexible boxes, grids and columns. A header of a table is not shown again on the next page, and a row is cut by none, until the next slice ([#1587]).
     **What is in the margins of pages is drawn** ([#1544]): numbers, strings and elements that run, each of them as WeasyPrint has it, marked as artifacts of pagination; an element that runs is written once for the pages it is
     alike on. How many pages there are in the document, or in the invoice a page is of, is drawn there once it is known, in one layout; in the text it takes more, four at most ([#1545]).
-    **What comes next**: M12.2 has all of its slices, and waits for its review ([#1547]); what the review of M12.1 left, the two majors first; the tables of M12.3, which have begun.
+    **What comes next**: what the review of M12.1 left, the two majors first, and what that of M12.2 finds; the rows of tables over pages ([#1587]), and the boxes side by side that flexible boxes and grids share with them.
+    **No suite runs on Windows or macOS**, where the confinement of folders has code of its own ([#1621]): whether CI has those jobs is the maintainer's to say.
   - **The regression threshold** of the visual references (`tests/visual`): rendered at 150 dpi, a pixel differs when a channel is more than 2 of 255 away; at most 0.01 % of the
     pixels of a page may, and no region of them over 3 pixels. A removed word is a region of 136.
   - **Measured**, on the three French sources of the corpus: 13 to 25 ms a document once the code is warm, and 2 to 3 MB. 32 M characters of ordinary text are 6,595 pages, in 11 s and 0.8 GB. A hostile document
@@ -3095,6 +3097,12 @@ Until 2026-09-27 this section was a table whose rows were numbered T01 to T40; t
 [#1545]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1545
 [#1546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1546
 [#1547]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1547
+[#1585]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1585
+[#1586]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1586
+[#1587]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1587
+[#1602]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1602
+[#1615]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1615
+[#1621]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1621
 [#1596]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1596
 [#1597]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1597
 [#1603]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1603
