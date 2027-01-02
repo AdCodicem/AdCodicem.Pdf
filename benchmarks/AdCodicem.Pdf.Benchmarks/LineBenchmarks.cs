@@ -25,17 +25,21 @@ public class LineBenchmarks
     [Params(1_000, 300_000)]
     public int Length { get; set; }
 
+    /// <summary>Gets or sets what it is in: one that is read from left to right, or a text whose numbers and names are not read as its letters are.</summary>
+    [Params("French", "Hebrew")]
+    public string Language { get; set; } = null!;
+
     [GlobalSetup]
     public void Setup()
     {
-        var fonts = new PdfFontRegistry(fonts => fonts.AddFont(Path.Combine(Corpus.Root, "..", "fonts", "NotoSans-Regular.ttf")).UseForSerif((PdfFontFamily)"Noto Sans"));
+        var fonts = new PdfFontRegistry(static fonts => fonts.AddLiberationFonts());
         var findings = new RenderFindings(0);
         var guard = new LimitGuard(PdfRenderOptions.Default, findings);
         _lines = new InlineLayout(fonts, guard, findings, cache: null, CancellationToken.None);
         _boxes = new BlockLayout(_lines, CancellationToken.None);
         var style = new StyleResolver(new StyleEnvironment(guard, SilentCssReport.Instance), new RegisteredFontMeasures(fonts), 800, 1000).Resolve([], parent: null);
         var source = new BoxSource(new HtmlParser().ParseDocument(string.Empty).DocumentElement, "fr");
-        _paragraph = new InlineContent(style, SampleTexts.Repeat("French", Length), [new InlineText(0, Length, style, source)], around: null);
+        _paragraph = new InlineContent(style, SampleTexts.Repeat(Language, Length), [new InlineText(0, Length, style, source)], around: null);
     }
 
     [GlobalCleanup]

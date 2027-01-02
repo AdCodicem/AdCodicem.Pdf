@@ -14,7 +14,6 @@ public class BidiBenchmarks
     private readonly BidiLine _line = new();
     private string _text = string.Empty;
     private byte[] _levels = [];
-    private byte _level;
 
     /// <summary>Gets or sets what the text is.</summary>
     [Params("French", "Hebrew", "Arabic", "Brackets", "Isolates")]
@@ -25,7 +24,7 @@ public class BidiBenchmarks
     {
         _text = SampleTexts.Repeat(Kind, Length);
         _levels = new byte[Length];
-        BidiLevels.Resolve(_text, BidiDirection.FromText, _levels, out _level);
+        BidiLevels.Resolve(_text, BidiDirection.FromText, _levels, out _);
     }
 
     [GlobalCleanup]
@@ -40,8 +39,8 @@ public class BidiBenchmarks
         return level;
     }
 
-    /// <summary>Puts it in order, as lines of 80 characters.</summary>
-    /// <returns>How many parts the lines have.</returns>
+    /// <summary>Puts it in order, each character apart, as lines of 80.</summary>
+    /// <returns>Where the first of each line is drawn, added up.</returns>
     [Benchmark(OperationsPerInvoke = Length)]
     public int Order()
     {
@@ -49,7 +48,7 @@ public class BidiBenchmarks
 
         for (var start = 0; start < Length; start += 80)
         {
-            count += _line.Order(_text.AsSpan(start, 80), _levels.AsSpan(start, 80), _level).Length;
+            count += _line.Order(_levels.AsSpan(start, 80))[0];
         }
 
         return count;

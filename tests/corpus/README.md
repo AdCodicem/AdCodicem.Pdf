@@ -62,8 +62,9 @@ converts the job, so the PDF is untouched. The Microsoft driver offers no such i
 overwrites its `/Author` token in place with a neutral value of the same length, so no offset moves, and
 records the file as derived. Any output that still names the account is deleted.
 
-**What Chromium does with the lines of a text** — `build/chromium_lines.mjs` and `build/chromium_line_boxes.mjs`, run with Node.js
-and Playwright — writes `chromium-lines.txt`, from the HTML sources of the corpus, and `chromium-line-boxes.txt`, in
+**What Chromium does with the lines of a text** — `build/chromium_lines.mjs`, `build/chromium_line_boxes.mjs` and
+`build/chromium_bidi_lines.mjs`, run with Node.js and Playwright — writes `chromium-lines.txt`, from the HTML sources of the
+corpus, `chromium-line-boxes.txt`, and `chromium-bidi-lines.txt`, of lines read both ways, in
 `tests/AdCodicem.Pdf.Html.Tests/Fixtures`: the tests of the lines read them, with no browser.
 
 **Rebuilding the signed variants only** — `python3 tests/corpus/build/build_corpus.py --signed` — writes the files

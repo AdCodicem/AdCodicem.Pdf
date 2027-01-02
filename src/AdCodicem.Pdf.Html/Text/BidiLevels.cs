@@ -56,14 +56,14 @@ internal static class BidiLevels
     /// <returns>How long the paragraph is, with what ends it (P1).</returns>
     public static int Resolve(ReadOnlySpan<char> text, BidiDirection direction, Span<byte> levels, out byte paragraphLevel)
     {
-        var end = text.IndexOfAny(Separators);
-        var length = end < 0 ? text.Length : end + (text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1);
+        var length = LengthOfParagraph(text, out var isEnded);
+        length += isEnded && text[length - 1] == '\r' && length < text.Length && text[length] == '\n' ? 1 : 0;
         text = text[..length];
         levels = levels[..length];
         levels.Clear();
         paragraphLevel = direction == BidiDirection.RightToLeft ? (byte)1 : (byte)0;
 
-        if (direction != BidiDirection.RightToLeft && !text.ContainsAnyExceptInRange('\0', (char)(FirstRightToLeft - 1)))
+        if (direction != BidiDirection.RightToLeft && !MayTurn(text))
         {
             return length;
         }
@@ -118,6 +118,23 @@ internal static class BidiLevels
 
         return found;
     }
+
+    /// <summary>Gives how long the first paragraph of a text is, with the character that ends it.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="isEnded">Whether one does.</param>
+    /// <returns>Its length.</returns>
+    public static int LengthOfParagraph(ReadOnlySpan<char> text, out bool isEnded)
+    {
+        var end = text.IndexOfAny(Separators);
+        isEnded = end >= 0;
+
+        return isEnded ? end + 1 : text.Length;
+    }
+
+    /// <summary>Gives whether a text has a character that may have a part of it read from right to left: with none, a text that starts on the left is all read from there.</summary>
+    /// <param name="text">The text.</param>
+    /// <returns>Whether it has.</returns>
+    public static bool MayTurn(ReadOnlySpan<char> text) => text.ContainsAnyExceptInRange('\0', (char)(FirstRightToLeft - 1));
 
     private static uint Bit(BidiClass kind) => 1u << (int)kind;
 

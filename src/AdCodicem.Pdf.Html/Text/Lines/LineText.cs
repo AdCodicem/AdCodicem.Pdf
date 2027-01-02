@@ -28,6 +28,12 @@ internal sealed class LineText
     private readonly List<TextPart> _parts = [];
     private readonly byte[] _levels;
 
+    /// <summary>Where the direction of the paragraphs changes from that of the block, then back; null where nothing is read from right to left.</summary>
+    private readonly IReadOnlyList<int>? _turns;
+
+    /// <summary>The level of each item that starts or ends an isolate; empty where none does.</summary>
+    private readonly byte[] _bounds;
+
     /// <summary>The place in the content of each character drawn; null where they are the same.</summary>
     private readonly List<int>? _places;
 
@@ -54,11 +60,7 @@ internal sealed class LineText
         _levels = new byte[Text.Length];
         Marks = new LineMarks[Text.Length];
         ReadItems(ReadBreaks());
-
-        for (var at = 0; at < Text.Length;)
-        {
-            at += BidiLevels.Resolve(Text.AsSpan(at), content.Style.IsRightToLeft ? BidiDirection.RightToLeft : BidiDirection.LeftToRight, _levels.AsSpan(at), out _);
-        }
+        _turns = LineLevels.Find(this, _levels, out _bounds);
     }
 
     /// <summary>Gets what it is of.</summary>
@@ -76,11 +78,47 @@ internal sealed class LineText
     /// <summary>Gets what is known of each character.</summary>
     public LineMarks[] Marks { get; }
 
+    /// <summary>Gets whether something in it is read from right to left: what is on a line is then not drawn in the order it is read.</summary>
+    public bool IsTurned => _turns is not null;
+
     /// <summary>Gets the glyphs of the part the lines are at, in the order the text is read.</summary>
     public List<TextRun> Runs { get; } = [];
 
     /// <summary>Gets how many characters there is room for the places of.</summary>
     internal int Room => _across.Length;
+
+    /// <summary>Gives the level of a character: it is read from right to left where that is odd (UAX #9).</summary>
+    /// <param name="place">Its place.</param>
+    /// <returns>The level.</returns>
+    public byte LevelAt(int place) => _levels[place];
+
+    /// <summary>Gives the level of what parts an isolate from the text around it, where an item starts or ends one.</summary>
+    /// <param name="item">The item, by its place among the others.</param>
+    /// <returns>The level; null for an item that parts nothing.</returns>
+    public byte? BoundAt(int item) => _bounds.Length == 0 || _bounds[item] == LineLevels.NoLevel ? null : _bounds[item];
+
+    /// <summary>Gives whether the paragraph that a line is in goes from right to left.</summary>
+    /// <param name="place">Where the line starts.</param>
+    /// <returns>Whether it does.</returns>
+    public bool IsRightToLeftAt(int place)
+    {
+        var isOther = false;
+
+        if (_turns is { Count: > 0 })
+        {
+            var (low, high) = (0, _turns.Count);
+
+            while (low < high)
+            {
+                var middle = (low + high) >>> 1;
+                (low, high) = _turns[middle] <= place ? (middle + 1, high) : (low, middle);
+            }
+
+            isOther = (low & 1) != 0;
+        }
+
+        return Content.Style.IsRightToLeft != isOther;
+    }
 
     /// <summary>Gives where a place is in the text of the content.</summary>
     /// <param name="place">The place in the text drawn: one a line may end at.</param>
@@ -156,6 +194,21 @@ internal sealed class LineText
         }
 
         return Math.Min(place + 1, Text.Length);
+    }
+
+    /// <summary>Gives the start of what a reader sees as one character.</summary>
+    /// <param name="place">Its end, which is not the start of the text.</param>
+    /// <returns>The place.</returns>
+    public int LastCharacter(int place)
+    {
+        place--;
+
+        while (place > 0 && (Marks[place - 1] & LineMarks.ClusterEnd) == 0)
+        {
+            place--;
+        }
+
+        return place;
     }
 
     /// <summary>Gives how far a character is from the start of the text, once it has its glyphs.</summary>
@@ -368,7 +421,7 @@ internal sealed class LineText
     private void ReadItems(LineBreakKind[] breaks)
     {
         var items = Content.Items;
-        var isApart = false;
+        var kind = TextPartKind.Joined;
 
         // The last character read, and the innermost box that is around it and around what comes next.
         var (last, around) = (-1, Content.Style);
@@ -379,12 +432,12 @@ internal sealed class LineText
             {
                 case InlineStart start:
                     var (border, box) = (start.Box.Style.Border, start.Box.Style.Box);
-                    isApart |= IsApart(box, border.BorderLeftWidth, box.PaddingLeft, box.MarginLeft);
+                    kind = start.Box.Style.IsRightToLeft ? Part(kind, box, border.BorderRightWidth, box.PaddingRight, box.MarginRight) : Part(kind, box, border.BorderLeftWidth, box.PaddingLeft, box.MarginLeft);
                     break;
 
                 case InlineEnd end:
                     (border, box) = (end.Box.Style.Border, end.Box.Style.Box);
-                    isApart |= IsApart(box, border.BorderRightWidth, box.PaddingRight, box.MarginRight);
+                    kind = end.Box.Style.IsRightToLeft ? Part(kind, box, border.BorderLeftWidth, box.PaddingLeft, box.MarginLeft) : Part(kind, box, border.BorderRightWidth, box.PaddingRight, box.MarginRight);
                     around = Around[index]!.Outer?.Box.Style ?? Content.Style;
                     break;
 
@@ -399,9 +452,9 @@ internal sealed class LineText
                 case InlineText text:
                     Enter();
                     var (from, to) = (Starts[index], EndOf(index));
-                    AddParts(text, from, to, isApart ? TextPartKind.Apart : TextPartKind.Joined);
+                    AddParts(text, from, to, kind);
                     ReadText(text.Style, from, to, breaks);
-                    (last, around, isApart) = (to - 1, text.Style, false);
+                    (last, around, kind) = (to - 1, text.Style, TextPartKind.Joined);
                     break;
             }
         }
@@ -502,10 +555,15 @@ internal sealed class LineText
 
     private static LineMarks MarksOf(LineBreakKind kind) => (LineMarks)kind | (kind == LineBreakKind.None ? LineMarks.None : LineMarks.ClusterEnd);
 
-    /// <summary>Gives whether a side of an inline box parts the text in it from the text around it: letters are then not drawn together across it (CSS Text 3, section 7.3).</summary>
-    private static bool IsApart(BoxGroup box, double border, StyleValue padding, StyleValue margin)
+    /// <summary>Gives how the text in an inline box is parted from the text around it by what a side of it has: letters are then not drawn together across it (CSS Text 3, section 7.3).</summary>
+    private static TextPartKind Part(TextPartKind kind, BoxGroup box, double border, StyleValue padding, StyleValue margin)
     {
-        return border != 0 || !IsNone(padding) || !IsNone(margin) || box.VerticalAlign is not KeywordValue { Keyword: Keyword.Baseline };
+        if (kind == TextPartKind.Isolated || box.UnicodeBidi is Keyword.Isolate or Keyword.IsolateOverride or Keyword.Plaintext)
+        {
+            return TextPartKind.Isolated;
+        }
+
+        return border != 0 || !IsNone(padding) || !IsNone(margin) || box.VerticalAlign is not KeywordValue { Keyword: Keyword.Baseline } ? TextPartKind.Apart : kind;
 
         static bool IsNone(StyleValue value) => value is LengthValue { Pixels: 0 } or PercentageValue { Percent: 0 } or KeywordValue;
     }
@@ -549,7 +607,9 @@ internal sealed class LineText
         {
             var part = _parts[_part];
             var length = Math.Min(part.Length - _partUsed, to - at);
-            parts.Add(part with { Length = length });
+
+            // The rest of a part joins what was read of it.
+            parts.Add(part with { Length = length, Kind = _partUsed == 0 ? part.Kind : TextPartKind.Joined });
             at += length;
             (_part, _partUsed) = _partUsed + length == part.Length ? (_part + 1, 0) : (_part, _partUsed + length);
         }

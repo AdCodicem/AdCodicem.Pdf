@@ -421,7 +421,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         {
             AssignToLines(block);
             block.AnonymousStyle ??= styles.AnonymousIn(block.Style);
-            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, isFirst: !block.IsStarted && block.Boxes.Count == 0)));
+            block.Boxes.Add(new BlockBox(block.AnonymousStyle, block.Source, BlockKind.Anonymous, block.Lines.Finish(block.AnonymousStyle, block.Decorated, block.Style.Box.UnicodeBidi, isFirst: !block.IsStarted && block.Boxes.Count == 0)));
         }
     }
 
@@ -480,7 +480,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         block.Waiting.Clear();
     }
 
-    private static BlockContent ContentOf(InlineContentBuilder lines, ComputedStyle style, DecoratedStyle? decorated) => lines.IsEmpty ? new BlockChildren([]) : lines.Finish(style, decorated, isFirst: true);
+    private static BlockContent ContentOf(InlineContentBuilder lines, ComputedStyle style, DecoratedStyle? decorated) => lines.IsEmpty ? new BlockChildren([]) : lines.Finish(style, decorated, style.Box.UnicodeBidi, isFirst: true);
 
     /// <summary>
     /// Gives something to the margins of the pages where the document has come to: along the lines of a block, after the last block in it, or where it starts. So no
@@ -687,7 +687,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
             return null;
         }
 
-        var marker = own.IsEmpty ? null : new BlockBox(style, source, BlockKind.Root, own.Finish(style, decorated: null, isFirst: true));
+        var marker = own.IsEmpty ? null : new BlockBox(style, source, BlockKind.Root, own.Finish(style, decorated: null, style.Box.UnicodeBidi, isFirst: true));
         _spare.Push(own);
 
         return marker;

@@ -93,7 +93,7 @@ internal sealed class LineFinder(LineContext context)
         if (item < items.Count && text.Around[item] is { } around)
         {
             var open = context.OpenOf(around);
-            (_across, _cloned) = (indent + open.Before, open.After);
+            (_across, _cloned) = (indent + open.Start, open.End);
         }
 
         for (; item < items.Count; item++)
@@ -107,15 +107,15 @@ internal sealed class LineFinder(LineContext context)
             {
                 case InlineStart { Box: var box }:
                     var edges = context.EdgesOf(box);
-                    _across += edges.Before;
-                    _cloned += LineContext.IsCloned(box) ? edges.After : 0;
+                    _across += edges.StartOf(box.Style.IsRightToLeft);
+                    _cloned += LineContext.IsCloned(box) ? edges.EndOf(box.Style.IsRightToLeft) : 0;
                     isEmpty &= edges == default;
                     break;
 
                 case InlineEnd { Box: var box }:
                     edges = context.EdgesOf(box);
-                    _across += edges.After;
-                    _cloned -= LineContext.IsCloned(box) ? edges.After : 0;
+                    _across += edges.EndOf(box.Style.IsRightToLeft);
+                    _cloned -= LineContext.IsCloned(box) ? edges.EndOf(box.Style.IsRightToLeft) : 0;
                     isEmpty &= edges == default;
                     break;
 

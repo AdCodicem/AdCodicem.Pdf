@@ -89,9 +89,24 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
         {
             ScriptRuns.Find(text.Span[start..], scripts.AsSpan(start, length));
             var paragraph = new Paragraph(text.Span, levels[..text.Length], scripts.AsSpan(0, text.Length), runs, cancellationToken);
+            var (isolated, place) = (0, start);
 
             for (var part = 0; part < parts.Length;)
             {
+                if (part == 0 || parts[part].Kind == TextPartKind.Isolated)
+                {
+                    // Up to what an isolate parts from it, which is looked for once for all that is before.
+                    var from = parts[part].Kind == TextPartKind.Isolated ? start : 0;
+
+                    do
+                    {
+                        place += parts[isolated++].Length;
+                    }
+                    while (isolated < parts.Length && parts[isolated].Kind != TextPartKind.Isolated);
+
+                    paragraph = paragraph with { Joins = (from, isolated < parts.Length ? place : int.MaxValue) };
+                }
+
                 var (font, language, kind) = (FontOf(parts[part].Style), parts[part].Language, parts[part].Kind);
                 var end = start + parts[part].Length;
 
@@ -125,7 +140,7 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
         var shaped = run.Shaped;
         var part = shaped.IsSafeToBreakAt(start - run.Start) && shaped.IsSafeToBreakAt(end - run.Start)
             ? shaped.Slice(start - run.Start, end - start)
-            : Spread(ShapeText(text, start, end, run.Settings), run.Size, run.LetterSpacing, run.WordSpacing);
+            : Spread(ShapeText(text, run.Joins, start, end, run.Settings), run.Size, run.LetterSpacing, run.WordSpacing);
 
         return run with { Start = start, Length = end - start, Shaped = part };
     }
@@ -179,7 +194,7 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
     private void ShapePart(in Paragraph paragraph, ReadOnlyMemory<char> text, int start, int end, TextFont font, string language)
     {
         var resolver = ResolverOf(font.Family);
-        resolver.Begin(text[start..end]);
+        resolver.Begin(MirroredIn(paragraph, text[start..end], start));
         var (from, face, isMissing, isFallback) = (start, default(RegisteredFont), false, false);
 
         while (resolver.TryRead(out var cluster))
@@ -203,6 +218,25 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
         {
             ShapeFace(paragraph, from, end, new Look(font, face.Face, language, isMissing, isFallback));
         }
+    }
+
+    /// <summary>Gives a text with the mirror image of each sign that has one and is read from right to left: a font is asked for the one that is drawn (UAX #9, L4). HarfBuzz is given the text as it is.</summary>
+    private static ReadOnlyMemory<char> MirroredIn(in Paragraph paragraph, ReadOnlyMemory<char> text, int start)
+    {
+        var letters = text.Span;
+        var levels = paragraph.Levels.Slice(start, letters.Length);
+        var mirrored = default(char[]?);
+
+        for (var at = levels.IndexOfAnyExcept((byte)0); (uint)at < (uint)letters.Length; at++)
+        {
+            if ((levels[at] & 1) != 0 && BidiPairs.MirrorOf(letters[at]) is var mirror && mirror != letters[at])
+            {
+                mirrored ??= text.ToArray();
+                mirrored[at] = (char)mirror;
+            }
+        }
+
+        return mirrored ?? text;
     }
 
     private void ShapeFace(in Paragraph paragraph, int start, int end, Look look)
@@ -337,7 +371,7 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
     private bool HasForms(in Paragraph paragraph, int start, int end, Look look, FontFeatures features, Func<char, bool> isFor)
     {
         var settings = SettingsOf(paragraph, start, look, features, isCapitalized: false);
-        var (with, without) = (ShapeText(paragraph.Text, start, end, settings).Run, ShapeText(paragraph.Text, start, end, settings with { Features = look.Font.Features }).Run);
+        var (with, without) = (ShapeText(paragraph.Text, paragraph.Joins, start, end, settings).Run, ShapeText(paragraph.Text, paragraph.Joins, start, end, settings with { Features = look.Font.Features }).Run);
 
         var isAscending = with.Glyphs is [var first, .., var last] && first.Cluster <= last.Cluster;
 
@@ -373,11 +407,12 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
         // Letters that join are not set apart (CSS Text 4, 8.3).
         var letterSpacing = ScriptRuns.Joins(paragraph.Scripts[start]) ? 0 : font.LetterSpacing;
 
-        var shaped = Spread(ShapeText(paragraph.Text, start, end, settings), form.Size, letterSpacing, font.WordSpacing);
+        var shaped = Spread(ShapeText(paragraph.Text, paragraph.Joins, start, end, settings), form.Size, letterSpacing, font.WordSpacing);
         paragraph.Runs.Add(new TextRun(start, end - start, paragraph.Levels[start], shaped, form.Size, form.Rise, letterSpacing, form.Imitations, look.IsMissing, look.IsFallback)
         {
             Settings = settings,
             WordSpacing = font.WordSpacing,
+            Joins = paragraph.Joins,
         });
     }
 
@@ -391,18 +426,18 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
     private static ShapeSettings SettingsOf(in Paragraph paragraph, int start, Look look, FontFeatures features, bool isCapitalized) =>
         new(look.Face, features, paragraph.Scripts[start], look.Language, (paragraph.Levels[start] & 1) != 0, isCapitalized);
 
-    private ShapedText ShapeText(ReadOnlySpan<char> text, int start, int end, ShapeSettings settings)
+    private ShapedText ShapeText(ReadOnlySpan<char> text, (int From, int To) joins, int start, int end, ShapeSettings settings)
     {
         var (first, last) = (start, end);
 
         if (ScriptRuns.Joins(settings.Script))
         {
-            while (first > 0 && start - first < MostBeside && !char.IsWhiteSpace(text[first - 1]))
+            while (first > joins.From && start - first < MostBeside && !char.IsWhiteSpace(text[first - 1]))
             {
                 first--;
             }
 
-            while (last < text.Length && last - end < MostBeside && !char.IsWhiteSpace(text[last]))
+            while (last < Math.Min(text.Length, joins.To) && last - end < MostBeside && !char.IsWhiteSpace(text[last]))
             {
                 last++;
             }
@@ -462,6 +497,9 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
         public List<TextRun> Runs { get; } = runs;
 
         public CancellationToken CancellationToken { get; } = cancellationToken;
+
+        /// <summary>Gets where what the letters may join starts and ends.</summary>
+        public (int From, int To) Joins { get; init; } = (0, int.MaxValue);
     }
 
     /// <summary>What the style and the fonts say of a text.</summary>

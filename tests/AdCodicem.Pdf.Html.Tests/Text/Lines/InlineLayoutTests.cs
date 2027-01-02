@@ -73,7 +73,9 @@ public sealed class InlineLayoutTests
         var content = ContentOf(given.Body);
         var lines = bench.Lines.LayOut(content, default, new ContainingBlock(LayoutUnit.Of(given.Width), null), bench.Boxes).ToList();
 
-        Letters(string.Concat(lines.Select(static line => LineBench.TextOf(line.Line)))).Should().Be(Letters(content.Text.Replace(InlineContent.Object, '#')));
+        // What is read from right to left is drawn in another order than it is written in.
+        var (drawn, written) = (Letters(string.Concat(lines.Select(static line => LineBench.TextOf(line.Line)))), Letters(content.Text.Replace(InlineContent.Object, '#')));
+        (BidiLevels.MayTurn(written) ? string.Concat(drawn.Order()) : drawn).Should().Be(BidiLevels.MayTurn(written) ? string.Concat(written.Order()) : written);
         lines.Zip(lines.Skip(1)).Should().OnlyContain(static pair => pair.First.Line.Next.Text < pair.Second.Line.Next.Text && pair.Second.Top == pair.First.Top + pair.First.Line.Height);
         bench.Lines.Measure(content, null, bench.Boxes).Should().Match<IntrinsicSizes>(static sizes => sizes.Least <= sizes.Most);
     }).Check(Config.QuickThrowOnFailure.WithMaxTest(300));
@@ -388,6 +390,13 @@ public sealed class InlineLayoutTests
         { "boxes in boxes over many lines", $"<div style=\"width: 1px\">{string.Concat(Enumerable.Repeat("<u>", 300))}{string.Concat(Enumerable.Repeat("a ", 2_000))}</div>" },
         { "lines of all ends in turn", $"<div style=\"white-space: pre; width: 50px\">{string.Concat(Enumerable.Repeat("a\u2028\u2029\v\u0085\n", 20_000))}</div>" },
         { "a heading without end balanced", $"<div style=\"width: 500px; text-wrap: balance\">{string.Concat(Enumerable.Repeat("ab ", 100_000))}<br>{string.Concat(Enumerable.Repeat("ab ", 100_000))}</div>" },
+        { "boxes in boxes read in turn, on a line", $"<div style=\"width: 30000px; white-space: nowrap\">{string.Concat(Enumerable.Repeat("<u>", 300))}{string.Concat(Enumerable.Repeat("a \u05D0 ", 50_000))}</div>" },
+        { "boxes in boxes parted on each of many lines", $"<div dir=\"rtl\" style=\"width: 30px\">{string.Concat(Enumerable.Repeat("<u>\u05D0 ", 150))}{string.Concat(Enumerable.Repeat("a \u05D0 ", 20_000))}</div>" },
+        { "boxes that each turn what the one around them does", $"<div style=\"width: 100px\">{string.Concat(Enumerable.Range(0, 300).Select(static level => $"<bdo dir=\"{(level % 2 == 0 ? "rtl" : "ltr")}\">a"))}{string.Concat(Enumerable.Repeat("a \u05D0 ", 20_000))}</div>" },
+        { "boxes parted by what is in those after them", $"<div style=\"width: 30000px; white-space: nowrap\">{string.Concat(Enumerable.Repeat($"{string.Concat(Enumerable.Repeat("<u>", 250))}\u05D0 1{string.Concat(Enumerable.Repeat("</u>", 250))}", 2_000))}</div>" },
+        { "paragraphs in boxes that each turn what the one around them does", $"<div style=\"width: 100px; white-space: pre\">{string.Concat(Enumerable.Range(0, 300).Select(static level => $"<bdo dir=\"{(level % 2 == 0 ? "rtl" : "ltr")}\">"))}{string.Concat(Enumerable.Repeat("a\n", 20_000))}</div>" },
+        { "isolates of nothing", $"<div style=\"width: 50px\">{string.Concat(Enumerable.Repeat("<bdi></bdi>", 50_000))}\u05D0</div>" },
+        { "a line read both ways cut at its edge", $"<div dir=\"rtl\" style=\"width: 50px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap\">{string.Concat(Enumerable.Repeat("<u>a \u05D0 </u>", 50_000))}</div>" },
         { "lines in lines", $"<div style=\"width: 50px\">{string.Concat(Enumerable.Repeat("<span style=\"display: inline-block\">a ", 150))}</div>" },
         { "a hyphen as long as the text", $"<div style=\"width: 5px; hyphenate-character: '{new string('-', 20_000)}'\">{string.Concat(Enumerable.Repeat("a\u00AD", 20_000))}</div>" },
         { "a mark of what is cut as long as the text", $"<div style=\"width: 5px; overflow: hidden; white-space: pre; text-overflow: '{new string('-', 20_000)}'\">{string.Concat(Enumerable.Repeat("aaaa\n", 10_000))}</div>" },
@@ -506,7 +515,7 @@ public sealed class InlineLayoutTests
         var fonts = new PdfFontRegistry(builder => builder.AddFont(font));
         using var bench = new LineBench(fonts);
 
-        bench.TextsIn("<div style=\"width: 1px\">\u0628\u00AD\u0628<img style=\"width: 2px; vertical-align: middle\"></div>").Should().Equal("\u0628\u00AD", "\u0628", "#");
+        bench.TextsIn("<div style=\"width: 1px\">\u0628\u00AD\u0628<img style=\"width: 2px; vertical-align: middle\"></div>").Should().Equal("\u00AD\u0628", "\u0628", "#");
         LineFont.Of(fonts.Faces[0], 10).XHeight.Should().Be(5);
         LineFont.Of(fonts.Faces[0], 1e300).Ascent.Should().Be(AdCodicem.Pdf.Html.Style.StyleValue.MaxPixels);
     }
