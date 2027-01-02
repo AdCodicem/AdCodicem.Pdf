@@ -118,6 +118,47 @@ public sealed class PaginatorTests
     public void A_line_lower_than_its_letters_leaves_what_is_after_where_it_is() =>
         PageBench.Say("<div style='box-decoration-break: clone; padding-bottom: 70px'><div id=l data-marker='line-height: 80px' style='display: list-item; list-style-type: decimal; font-size: 10px; line-height: 3px'>a</div></div><div id=z style='line-height: 10px'>x</div>").Should().Be("l 0 0 | l 0 30 | l 0 30 | l 0 20, z 90 10");
 
+    /// <summary>A list item: its marker has lines of some height.</summary>
+    private static string Item(string id, int marker, string style = "") =>
+        $"<div id={id} data-marker='line-height: {marker}px' style='display: list-item; list-style-type: decimal; {style}'>";
+
+    /// <summary>What a marker moves down is what is in its list item: the page ends where it did for what is above.</summary>
+    [Fact]
+    public void A_marker_moves_nothing_of_what_is_above_it()
+    {
+        PageBench.Say(Item("a", 260, "padding-top: 10px") + Item("b", 30) + "</div></div><div id=z>z</div>").Should().Be("a 0 100 | a 0 100, b 115 0 | a 0 30, b 0 30, z 30 20");
+        PageBench.Say(Item("a", 60, "padding-top: 90px") + Item("b", 30)).Should().Be("a 0 100 | a 0 45, b 15 30");
+        PageBench.Say(Item("a", 95, "margin-top: 10px") + "<div id=x style='display: flow-root'></div><div id=e></div></div>").Should().Be(" | a 0 95, x 0 0, e 0 0");
+    }
+
+    /// <summary>What is cut, or goes on, may be under the end of a page lower than the one before: it has its next part on one after, and each once.</summary>
+    [Theory]
+    [InlineData("padding-top: 10px; line-height: 80px", "<div style='padding-top: 5px'>x</div>", 600)]
+    [InlineData("padding-top: 10px; line-height: 80px", "x", 300)]
+    public void What_goes_on_under_the_end_of_a_lower_page_comes_to_an_end(string style, string body, int marker)
+    {
+        var pages = new PageBench { HeightOf = page => page.Number % 2 == 1 ? 50 : 10 }.PagesOf(Item("a", marker, style) + body + "</div>");
+
+        pages.Count.Should().BeLessThan(200);
+        CutsOf(pages.Select(page => page.Root!.Value.Fragment)).Sum(cut => cut.Height.Pixels).Should().Be(80);
+
+        static IEnumerable<CutFragment> CutsOf(IEnumerable<Fragment> fragments) =>
+            fragments.SelectMany(fragment => fragment is CutFragment cut ? [cut] : CutsOf(fragment.Children.Select(child => child.Fragment)));
+    }
+
+    /// <summary>What a negative margin puts on the page is there, though the block it is in starts under the end.</summary>
+    [Fact]
+    public void A_block_under_the_end_may_hold_what_is_on_the_page() =>
+        PageBench.Say("<div id=f style='margin-top: 120px; display: flow-root; height: 50px'><img id=g style='display: block; height: 30px; margin-top: -100px'></div>").Should().Be("f 120 0, g 20 30 | f 0 50");
+
+    /// <summary>No page ends before what a page before has a part of, nor before what the page has something of.</summary>
+    [Fact]
+    public void A_page_does_not_end_before_what_is_under_way()
+    {
+        PageBench.Say("<div id=x style='display: flow-root'></div>" + Item("f", 85, "margin-top: 10px; padding-top: 10px") + "<div id=c style='height: 20px'></div></div>").Should().Be("x 0 0, f 10 90 | f 0 85, c 0 20");
+        new PageBench().PagesOf(Item("a", 600) + Item("b", 260, "height: 0") + "</div>" + Item("c", 600, "padding-top: 10px") + "<div style='height: 30px'>").Should().HaveCount(8);
+    }
+
     /// <summary>A line may be lower than its letters, and what is left of it on a page have no baseline for the marker to stand on.</summary>
     [Theory]
     [InlineData(3)]
