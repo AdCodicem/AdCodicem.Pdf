@@ -136,7 +136,7 @@ internal sealed class BlockFrame
     internal static BlockFrame OfRoot(Box box, PageRun page, LayoutUnit height, BreakToken? from) =>
         new(box, page, parent: null, default, index: 0, from, LayoutUnit.Zero, default, isCut: !page.IsForced, height);
 
-    /// <summary>Starts a block in this one, or goes on with it.</summary>
+    /// <summary>Starts a block in this one, which is on a page, or goes on with it.</summary>
     /// <param name="child">The block.</param>
     /// <param name="flow">What is above it.</param>
     /// <param name="index">Which it is.</param>
@@ -144,15 +144,10 @@ internal sealed class BlockFrame
     /// <returns>The block under way.</returns>
     internal BlockFrame In(Box child, in BlockFlow flow, int index, BreakToken? from)
     {
-        if (Page is null)
-        {
-            return Alone(child);
-        }
-
         // Where nothing is above it here, its margins are also those of this block.
         return flow.IsOpen
-            ? new BlockFrame(child, Page, this, flow, index, from, _at + Edges.Top, _above.With(Margin).With(flow.Before), _isCut, _end - _clonedBottom)
-            : new BlockFrame(child, Page, this, flow, index, from, TopOf(flow.Before) + Edges.Top + flow.End, flow.After, isCut: false, _end - _clonedBottom);
+            ? new BlockFrame(child, Page!, this, flow, index, from, _at + Edges.Top, _above.With(Margin).With(flow.Before), _isCut, _end - _clonedBottom)
+            : new BlockFrame(child, Page!, this, flow, index, from, TopOf(flow.Before) + Edges.Top + flow.End, flow.After, isCut: false, _end - _clonedBottom);
     }
 
     /// <summary>Gives the block the sizes that do not depend on what it holds, and puts its border and its padding on the page.</summary>
