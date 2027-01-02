@@ -162,6 +162,17 @@ internal sealed partial class BlockLayout
             return (null, LayoutUnit.Zero, rest.Part);
         }
 
+        if (whole is null && rest.Part is not WholeFloat { HasMargin: true })
+        {
+            if (IsOverAgain)
+            {
+                return (null, LayoutUnit.Zero, null);
+            }
+
+            // The boxes that the page before ends in, one in the other: what comes after them was on none.
+            LaidOutAgain += rest.Part is FloatFrom { Token: var from } ? from.Depth : 1;
+        }
+
         return rest.Part switch
         {
             CutFloat cut => Cut(cut.Whole, cut.Shown, room),

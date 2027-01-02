@@ -261,6 +261,15 @@ public partial class RenderedPageTests
         rendered.WholeContent(2).Should().Contain("15 ").And.Contain("BT");
     }
 
+    /// <summary>A page too small for anything still has what waits above a line.</summary>
+    [Fact]
+    public async Task A_float_above_a_line_that_no_page_has_room_for_is_on_one()
+    {
+        var rendered = await Rendered.Of("<style>@page { size: 10px; margin: 0 } body { margin: 0 }</style><div style='height: 20px'></div><div style='float: left; height: 5px; width: 5px; background: red'></div><div>N</div>");
+
+        Enumerable.Range(0, rendered.Result.PageCount).Count(page => rendered.Content(page).Contains("1 0 0 rg", StringComparison.Ordinal)).Should().Be(1);
+    }
+
     [Fact]
     public async Task A_fixed_element_of_a_section_is_on_the_pages_from_its_own_which_is_reported_past_the_first()
     {

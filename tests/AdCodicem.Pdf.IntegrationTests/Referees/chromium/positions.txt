@@ -28,3 +28,4 @@
 <div id=w style="position: relative; width: 100px; height: 50px"><div id=b style="position: absolute; top: 40px; bottom: 40px; left: 80px; right: 80px"></div></div>
 <div id=w style="position: relative; margin: 30px; height: 50px"><div id=b style="position: fixed; top: 10px; right: 20px; width: 50px; height: 20px"></div></div>
 <div id=a style="position: static; top: 50px; left: 50px; height: 20px"></div>
+<div id=h style="position: sticky; top: 0; height: 20px"><div id=a style="position: absolute; bottom: 0; right: 0; width: 9px; height: 5px"></div></div><div id=b style="height: 10px"></div>

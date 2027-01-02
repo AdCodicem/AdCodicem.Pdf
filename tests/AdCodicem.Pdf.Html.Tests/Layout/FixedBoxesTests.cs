@@ -9,7 +9,7 @@ public class FixedBoxesTests
 {
     private static readonly PageSheet Sheet = SheetOf(100);
 
-    private readonly BlockLayout _blocks = new(new PlainLines(), TestContext.Current.CancellationToken);
+    private readonly BlockLayout _blocks = new(new PlainLines(), TestContext.Current.CancellationToken) { MostAgain = 105 };
     private readonly FixedBoxes _boxes = new();
     private readonly List<Box> _first = [];
 
@@ -108,18 +108,19 @@ public class FixedBoxesTests
     [Fact]
     public void A_document_lays_out_so_many_again_then_has_them_where_they_were()
     {
-        const int Count = 5000;
-        _boxes.Add(FixedOf(Count), after: 0);
-        var sheets = 1 + (int)(FixedBoxes.MostLaidOutAgain / Count) + 2;
+        _boxes.Add(FixedOf(10), after: 0);
         IReadOnlyList<FixedPart> last = [];
 
-        for (var sheet = 0; sheet < sheets; sheet++)
+        // Each is laid out twice, once to know how wide it is; the first sheet is not again.
+        for (var sheet = 0; sheet < 12; sheet++)
         {
             last = On(0, SheetOf(100 + sheet));
         }
 
-        _blocks.LaidOut.Should().BeInRange(FixedBoxes.MostLaidOutAgain, FixedBoxes.MostLaidOutAgain + (3 * Count));
+        _blocks.LaidOutAgain.Should().Be(120);
+        _blocks.IsOverAgain.Should().BeTrue();
         On(0, SheetOf(10))[0].Should().BeSameAs(last[0]);
+        On(0, SheetOf(103))[0].Should().NotBeSameAs(last[0], "it was laid out for that sheet");
     }
 
     private static PageSheet SheetOf(double width) => new(width, 100, default, default, default, PdfPageRotation.None);
