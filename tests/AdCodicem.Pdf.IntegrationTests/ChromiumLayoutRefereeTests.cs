@@ -22,21 +22,31 @@ public class ChromiumLayoutRefereeTests(ChromiumRefereeContainer referee, Refere
     /// padding be a part of the height such a marker needs; and a marker that says nothing make a line.
     /// </remarks>
     [Fact]
-    public async Task Blocks_are_where_chromium_puts_them()
-    {
-        var fixtures = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Referees", "chromium", "blocks.txt"), TestContext.Current.CancellationToken)).TrimEnd('\n').Split('\n');
+    public Task Blocks_are_where_chromium_puts_them() => HoldAsync("blocks.txt");
 
-        (await DifferencesAsync([.. fixtures.Select(fixture => (fixture, LayoutBench.Start + fixture))])).Should().BeEmpty();
-    }
+    /// <summary>So is each float, and each block and line beside one.</summary>
+    [Fact]
+    public Task Floats_are_where_chromium_puts_them() => HoldAsync("floats.txt");
 
-    /// <summary>So is each of the documents that web-platform-tests has of blocks and of collapsing margins.</summary>
+    /// <summary>So is each positioned box.</summary>
+    [Fact]
+    public Task Positioned_boxes_are_where_chromium_puts_them() => HoldAsync("positions.txt");
+
+    /// <summary>So is each of the documents that web-platform-tests has of blocks, of collapsing margins, of floats and of positioned boxes.</summary>
     [Fact]
     public async Task Blocks_of_web_platform_tests_are_where_chromium_puts_them()
     {
         var pages = WebPlatformTests.Alone().ToList();
-        pages.Should().HaveCountGreaterThan(200);
+        pages.Should().HaveCountGreaterThan(500);
 
         (await DifferencesAsync(pages)).Should().BeEmpty();
+    }
+
+    private async Task HoldAsync(string set)
+    {
+        var fixtures = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Referees", "chromium", set), TestContext.Current.CancellationToken)).TrimEnd('\n').Split('\n');
+
+        (await DifferencesAsync([.. fixtures.Select(fixture => (fixture, LayoutBench.Start + fixture))])).Should().BeEmpty();
     }
 
     /// <summary>Gives, for each page that the engine and Chromium differ on, where each puts the boxes.</summary>
