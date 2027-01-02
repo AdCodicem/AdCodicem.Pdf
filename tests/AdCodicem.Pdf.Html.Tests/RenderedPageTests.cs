@@ -354,6 +354,19 @@ public partial class RenderedPageTests
     [GeneratedRegex("[A-Za-z]+")]
     private static partial Regex Operator();
 
+    /// <summary>Where Chromium starts the pages of its renderings of them, as far as what is laid out as blocks leaves it.</summary>
+    [Theory]
+    [InlineData("contract-fr.html", 2, "Article 7 — Confidentialité", 2)]
+    [InlineData("report-fr.html", 2, "Les documents produits ne sont pas balisés.", 6)]
+    [InlineData("report-fr.html", 3, "7. Tableau des mesures", 6)]
+    public async Task The_documents_of_the_corpus_start_their_pages_where_chromium_does(string file, int page, string start, int pages)
+    {
+        var rendered = await Rendered.Of(HtmlSource.FromFile(Path.Combine(Corpus.Root, "sources", file)));
+
+        rendered.Lines(page - 1)[0].Should().StartWith(start);
+        rendered.Result.PageCount.Should().Be(pages);
+    }
+
     private sealed class CancelAtPage(int page, CancellationTokenSource cancellation) : IProgress<PdfProgress>
     {
         public void Report(PdfProgress value)
