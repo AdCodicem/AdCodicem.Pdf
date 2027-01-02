@@ -161,10 +161,13 @@ internal static class SupportPage
     private static string Applied(List<Longhand> longhands)
     {
         List<Longhand> applied = [.. longhands.Where(property => property.Applied is not null)];
+        List<Longhand> inPart = [.. applied.Where(property => property.Applied!.StartsWith("Only", StringComparison.Ordinal))];
 
         return applied.Count == 0 ? NotYet
-            : applied.Count == longhands.Count && applied.TrueForAll(property => property.Applied!.StartsWith("Yes", StringComparison.Ordinal)) ? "Yes"
-            : $"{string.Join(", ", applied.Select(property => Code(property.Name) + (property.Applied!.StartsWith("Only", StringComparison.Ordinal) ? " in part" : string.Empty)))} alone";
+            : applied.Count < longhands.Count ? $"{string.Join(", ", applied.Select(property => Code(property.Name) + (inPart.Contains(property) ? " in part" : string.Empty)))} alone"
+            : inPart.Count == 0 ? "Yes"
+            : inPart.Count == longhands.Count && inPart.TrueForAll(property => property.Applied == inPart[0].Applied) ? inPart[0].Applied!
+            : $"Yes, {string.Join(", ", inPart.Select(property => Code(property.Name)))} in part";
     }
 
     private static string Names(IEnumerable<string> names) => string.Join(", ", names.Order(StringComparer.Ordinal).Select(Code));
