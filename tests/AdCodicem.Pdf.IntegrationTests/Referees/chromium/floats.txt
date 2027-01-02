@@ -64,3 +64,11 @@
 <div id=f style="float: left; margin: -7px 0"></div><div id=c style="width: 60px; aspect-ratio: 1; overflow: hidden; clear: left"></div>
 <div id=f style="float: left; margin: -7px 0"></div><div id=c style="width: 60px; height: 60px; overflow: hidden; clear: left"></div>
 <div style="height:20px"></div><div id=f style="float: left; margin: -7px 0"></div><div id=c style="height: 60px; margin-top:-30px; clear: left"></div>
+<div style="width: 200px"><div id=f style="float: left; width: 10px; height: 10px"></div><div id=c style="display: flow-root; width: 120px; height: 5px; margin-left: 120px"></div></div>
+<div style="width: 200px"><div id=f style="float: left; width: 10px; height: 10px"></div><div id=c style="display: flow-root; width: 190px; height: 5px; margin-left: 120px"></div></div>
+<div style="width: 200px"><div id=f style="float: left; width: 10px; height: 10px"></div><div id=c style="display: flow-root; width: 191px; height: 5px; margin-left: 120px"></div></div>
+<div style="width: 200px"><div id=f style="float: left; width: 10px; height: 10px"></div><div id=g style="float: right; width: 10px; height: 10px"></div><div id=c style="display: flow-root; width: 120px; height: 5px; margin-left: 71px"></div></div>
+<div style="width: 200px; direction: rtl"><div id=f style="float: right; width: 10px; height: 10px"></div><div id=c style="display: flow-root; width: 120px; height: 5px; margin-right: 120px"></div></div>
+<div style="width: 200px; direction: rtl"><div id=f style="float: right; width: 10px; height: 10px"></div><div id=c style="display: flow-root; width: 191px; height: 5px; margin-right: 120px"></div></div>
+<div style="width: 200px; direction: rtl"><div id=f style="float: left; width: 10px; height: 10px"></div><div id=c style="display: flow-root; width: 120px; height: 5px; margin-right: 71px"></div></div>
+<div style="width: 200px"><div id=f style="float: left; width: 10px; height: 10px"></div><div id=c style="display: flow-root; width: 20px; height: 5px; margin-left: 210px"></div></div>

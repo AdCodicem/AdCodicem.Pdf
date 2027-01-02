@@ -107,6 +107,8 @@ internal sealed class LayoutBench : IBoxStyles
         _languages[element] = element.GetAttribute("lang") ?? (element.ParentElement is { } parent ? _languages.GetValueOrDefault(parent, string.Empty) : string.Empty);
 
     /// <summary>Gives the border of each box of an element in the body, in the order of the document.</summary>
+    /// <param name="html">The document.</param>
+    /// <param name="lines">What puts text in lines; what the tests have for it where there is none.</param>
     internal List<BoxPlace> PlacesIn(string html, IInlineLayout? lines = null)
     {
         var root = Parse(html);
