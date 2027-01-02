@@ -18,7 +18,7 @@ public class ChromiumComputedStyleRefereeTests(ChromiumRefereeContainer referee,
     /// Each text of declarations of the set, one at least for each property of the declared level that prints, with values it takes and others it does not.
     /// </summary>
     /// <remarks>
-    /// Left out is what has another answer in Chromium 159. It does not have: the properties of generated content, footnotes and bookmarks, <c>font-width</c>,
+    /// Left out is what has another answer in Chromium 153. It does not have: the properties of generated content, footnotes and bookmarks, <c>font-width</c>,
     /// <c>line-clamp</c>, <c>hyphenate-limit-lines</c>, <c>fit-content()</c> as a size, <c>symbols()</c>, <c>break-before: always</c>, a text as
     /// <c>text-overflow</c>. It has, and the declared level does not: system colors, units of containers, <c>stretch</c>, <c>subgrid</c>, 3D transforms,
     /// <c>display: ruby</c> and <c>math</c>. It writes otherwise: transforms and <c>content</c> of what is not displayed, lists of backgrounds cut to

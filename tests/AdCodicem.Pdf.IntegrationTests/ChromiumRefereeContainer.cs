@@ -6,7 +6,7 @@ namespace AdCodicem.Pdf.IntegrationTests;
 /// <summary>The container holding Chromium, the referee of the HTML engine: what it selects, computes and lays out.</summary>
 /// <remarks>
 /// The browser is the one of Playwright's own image, and what drives it comes from PyPI at the exact versions
-/// <c>Referees/chromium/requirements.txt</c> pins, as built wheels only. Playwright 1.63 brings Chromium 159. The script,
+/// <c>Referees/chromium/requirements.txt</c> pins, as built wheels only. Playwright 1.63 brings Chromium 153. The script,
 /// <c>Referees/chromium/chromium_referee.py</c>, is mounted read-only at <see cref="ScriptsMount"/>.
 /// </remarks>
 public sealed class ChromiumRefereeContainer(RefereeOutput output) : RefereeContainerBase(output)
