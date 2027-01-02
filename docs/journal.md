@@ -7,6 +7,18 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — The review of M12.2, layout, text and pagination ([#1547])
+
+- **34 findings kept of 40**: no blocker, nine majors, 15 minors and 10 trivial ([`docs/reviews/M12.2.md`](reviews/M12.2.md)). Five were refuted, one was another's, and four candidates were known or said already.
+- **Where nothing had compared it, what is cut over pages was wrong in three shapes**: a title alone before a block that is not to be cut ([#1630]), a right float on a page of another width ([#1631]), and a box gone
+  through whole on each of its pages ([#1629]). Each part is right alone: two rules that meet, two widths, two sizes.
+- **The guards were tried at the whole of their defaults**, some sixty shapes. One line that changes direction at each word takes 2.3 GB at 4 million characters, an eighth of what is allowed ([#1628]).
+- **A blocker was told too soon**: a running element laid out again on each page was canceled at 40 s, and ends by its guard at 51. A hostile document is to be let run to its guard before its cost is said unbounded.
+- **Tests had the faults in them**: one expected the wrong number of a counter ([#1632]), another took out the U+200B that `<wbr>` leaves before it compared ([#1634]).
+- **The maintainer decided** that the two hostile shapes are majors, as [#1596] is, and that counters go as Chromium's, where two versions of CSS Lists 3 differ.
+- **Fixed here**: nine texts, among them the names of acceptance tests that `M12.md` gave and the code had otherwise.
+- **Left under M12**: [#1628] to [#1636]; and, under M23, [#1637] and a measure on [#1622].
+
 ## 2027-01-02 — M12.3: tables ([#1585], [#1586]), and what resources cost ([#1602], [#1604])
 
 - **Tables are laid out**: fixed and automatic columns, captions, cells that take several rows or columns, borders apart or shared, and pages that end between rows. The invoice is on one page and the report on four, as in Chromium.
@@ -7965,3 +7977,11 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1600]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1600
 [#1601]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1601
 [#1604]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1604
+[#1628]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1628
+[#1629]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1629
+[#1630]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1630
+[#1631]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1631
+[#1632]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1632
+[#1634]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1634
+[#1636]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1636
+[#1637]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1637
