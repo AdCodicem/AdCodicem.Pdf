@@ -14,7 +14,7 @@ public class DeclaredLevelTests
 {
     /// <summary>
     /// A document each selector of the table finds something in, where it finds anything; then what a property needs to be seen: a border for its width, a flex
-    /// container for its items, an element out of its place, an image, a table, a picture, columns, pages of several kinds.
+    /// container for its items, an element out of its place, an image, a table, a picture, columns, pages of several kinds, a text of each kind a property of text is for.
     /// </summary>
     private static readonly string Document = $$"""
         <!DOCTYPE html><html lang=fr><head><style>
@@ -22,16 +22,18 @@ public class DeclaredLevelTests
           transform: rotate(9deg); overflow: hidden; width: 90px; height: 90px }
         .flex { display: flex; flex-wrap: wrap; height: 200px } .grid { display: grid; grid-template-columns: 50px 50px; height: 200px }
         .near { position: relative } .far { position: absolute } .float { float: left } .columns { columns: 2; column-rule-style: solid }
-        .box::before { content: counter(c) } .chapter { page: chapter; break-before: right } .aside { page: aside } .line { font-size: 1lh }
-        </style></head><body><h1>Title</h1><p id=i class=c title=t>Text of <a href="#i">a link</a> and <i>more</i></p><ul><li>An item</li></ul>
+        .box::before { content: counter(zeta) } .chapter { page: chapter; break-before: right; padding: 10px } .verso { break-before: left } .aside { page: aside } .line { font-size: 1lh }
+          .narrow { width: 50px } .solo { font-family: Solo } .small { font-variant-caps: small-caps } .above { font-variant-position: super } .even { text-align: justify } .turned { direction: rtl; unicode-bidi: bidi-override } .listed { list-style-type: c }
+        </style></head><body><h1>Title</h1><p id=i class=c title=t>Text of <a href="#i">a link</a> and <i>more</i></p><ul><li>An item</li></ul><ol class=listed><li>Another</li></ol>
         <details open><summary>More</summary>Text</details>
         <form><input type=checkbox checked><input disabled><input required placeholder=x><input type=radio name=r><b>After</b></form>
-        <div class=line>Line</div><div class=box>{{Words(5)}}</div><div class=flex><span>One</span><span>Two</span></div><div class=flex><span>One</span><span>{{Words(12)}}</span></div><div class=grid><span>One</span><span>Two</span><span>Three</span></div>
+        <pre>a&#9;b</pre><div class=narrow>represen&shy;tation</div><p><q>Said</q> <span class=turned>ab!</span></p><p class=even>{{Words(40)}}</p>
+        <p class=solo>office 1/2 1,234 <b>Bold</b> <i>Slant</i></p><p><span class=small>Small</span> <span class=above>2</span></p><div class=line>Line</div><div class=box>{{Words(5)}}</div><div class=flex><span>One</span><span>Two</span></div><div class=flex><span>One</span><span>{{Words(12)}}</span></div><div class=grid><span>One</span><span>Two</span><span>Three</span></div>
         <div class=float>Aside</div><div class=near>Near<span class=far>Far</span><span class=far>Over</span></div><div class=aside>Note</div><div class=columns>{{Words(60)}}<h2>Across</h2>{{Words(20)}}</div>
         <table><caption>Caption</caption><tr><td>A</td><td></td></tr><tr><td>{{Words(5)}}</td><td>B</td></tr></table>
         <img width=20 height=10 src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4'/%3E%3C/svg%3E">
         <svg width=50 height=50><defs><marker id=m><circle r=2 /></marker></defs><path d="M0 0L9 9L20 0" stroke="red" /><text x=5 y=20>Text</text></svg>
-        <div>{{Words(200)}}</div><div class=chapter>{{Words(400)}}</div></body></html>
+        <div>{{Words(200)}}</div><div class=chapter>{{Words(400)}}</div><div class=verso>One</div><div class=verso>After a blank page</div></body></html>
         """;
 
     private const string Advice =
@@ -42,7 +44,17 @@ public class DeclaredLevelTests
 
     /// <summary>The text of the document has a face of another width.</summary>
     private static readonly PdfFontRegistry Fonts = new(builder => builder.AddLiberationFonts()
-        .AddFont(TestFonts.PathOf(TestFonts.NotoSansLatin), font => font.KnownAs((PdfFontFamily)"Liberation Serif").OfWidth(PdfFontWidth.Condensed)));
+        .AddFont(TestFonts.PathOf(TestFonts.NotoSansLatin), font => font.KnownAs((PdfFontFamily)"Liberation Serif").OfWidth(PdfFontWidth.Condensed))
+        .AddFont(TestFonts.PathOf(TestFonts.NotoSans), font => font.KnownAs((PdfFontFamily)"Solo")));
+
+    /// <summary>A value that is seen, of the properties most of whose values are not, and a rule in place of a sample that is not.</summary>
+    private static readonly Dictionary<string, string> Seen = new()
+    {
+        ["min-height"] = "300px", ["max-height"] = "5px", ["content"] = "'x'", ["font-feature-settings"] = "'liga' 0, 'kern' 0", ["font-variant-numeric"] = "oldstyle-nums diagonal-fractions",
+        ["font-variant-ligatures"] = "none", ["hyphenate-character"] = "'='",
+        [":blank"] = "@page :blank { size: A4 }", ["a name"] = "@page chapter { margin: 80px }",
+        ["counter-reset"] = "zeta 5", ["counter-increment"] = "zeta", ["counter-set"] = "zeta 5",
+    };
 
     private static readonly Lazy<Task<Rendered>> Plain = new(() => Render(_ => { }));
 
@@ -157,7 +169,7 @@ public class DeclaredLevelTests
     {
         var property = Table.Longhands.Single(property => property.Name == name);
         var sampler = new GrammarSampler(new Random(1));
-        var isApplied = false;
+        var isApplied = Seen.TryGetValue(name, out var seen) && await Changes($"*, ::before, ::after {{ {name}: {seen} !important }}");
 
         for (var count = 0; count < 12 && !isApplied; count++)
         {
@@ -173,7 +185,7 @@ public class DeclaredLevelTests
     {
         var feature = Find(kind, name);
 
-        var isApplied = await Changes(StylesheetOf(kind, feature));
+        var isApplied = await Changes(kind == "selector of pages" && Seen.TryGetValue(name, out var seen) ? seen : StylesheetOf(kind, feature));
 
         isApplied.Should().Be(
             feature.Applied is not null,

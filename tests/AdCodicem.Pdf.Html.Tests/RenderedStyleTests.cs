@@ -256,10 +256,10 @@ public class RenderedStyleTests
     }
 
     [Theory]
-    [InlineData("0.001px", 1)]
-    [InlineData("1000000px", 10_000)]
+    [InlineData("0.001px", 0.0008)]
+    [InlineData("1000000px", 7500)]
     public async Task A_size_is_kept_within_what_a_page_can_hold(string size, double expected) =>
-        Sizes(await Rendered.Of($"{Doctype}<p style='font-size: {size}'>a")).Should().Equal(expected);
+        Sizes(await Rendered.Of($"{Doctype}<p style='margin: 0; font-size: {size}'>a")).Should().Equal(expected);
 
     [Fact]
     public async Task The_stylesheets_of_the_options_and_those_of_the_document_are_each_as_long_as_the_guard_allows()

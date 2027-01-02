@@ -1501,6 +1501,13 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LayoutPageAdjusted = Known(PdfDiagnosticCodes.LayoutPageAdjusted);
 
     /// <summary>
+    /// An element asks for a layout this version does not have: <c>float</c>, a <c>position</c> that moves it, a table, a flexible box, a grid or columns. What it
+    /// has is laid out as blocks, one under the other. Warning, once for each of these, at the first element that asks for it.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LayoutModeUnsupported = Known(PdfDiagnosticCodes.LayoutModeUnsupported);
+
+    /// <summary>
     /// Selectors are within each other, or rules nested in each other, deeper than <see cref="Html.PdfRenderLimits.MaxSelectorDepth"/>: what is deeper is left
     /// out, and the list it is in, and so the rule, but in <c>:is()</c> and <c>:where()</c>, where the selector it is in alone is dropped. Warning.
     /// </summary>

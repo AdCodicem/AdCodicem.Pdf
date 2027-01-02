@@ -18,7 +18,8 @@ namespace AdCodicem.Pdf.Html.Boxes;
 /// <param name="counters">The counter styles of the document.</param>
 /// <param name="guard">Gives the limit, and says that it is reached.</param>
 /// <param name="locate">Gives the place of an element.</param>
-internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters, LimitGuard guard, Func<IElement, HtmlLocation> locate)
+/// <param name="scopes">The counters and the quotes there are, which one section of a document leaves to the next.</param>
+internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters, LimitGuard guard, Func<IElement, HtmlLocation> locate, CounterScopes scopes)
 {
     /// <summary>What a counter that is made counts for, which it weighs for as long as what it is in.</summary>
     private const int CounterLength = 64;
@@ -32,12 +33,8 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     /// <summary>What each page may have in its margins, beside what the document may: a document of any length has its headers, and no text is set again on each page for nothing.</summary>
     private const int PageAllowance = 16_384;
 
-    private readonly CounterScopes _scopes = new();
     private readonly StringBuilder _text = new();
     private long _left = guard.Limits.MaxDocumentLength;
-
-    /// <summary>How many quotes are open.</summary>
-    private int _quotes;
 
     /// <summary>Gets what gives the strings of the page whose margins are written (CSS GCPM 3, section 1.1.2); null where it is the document that is.</summary>
     internal RunningContent? Running { get; init; }
@@ -92,7 +89,7 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
                 return;
             }
 
-            _scopes.Make(name, depth).Value = value;
+            scopes.Make(name, depth).Value = value;
         }
 
         foreach (var (name, value) in new CounterChanges(style.Content.CounterIncrement))
@@ -124,7 +121,7 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
 
     /// <summary>Ends the counters made in an element.</summary>
     /// <param name="depth">How many elements are around it.</param>
-    internal void Leave(int depth) => _scopes.Leave(depth);
+    internal void Leave(int depth) => scopes.Leave(depth);
 
     /// <summary>Starts the margins of a page: its counters change as it says, and the one of the pages by one where it says nothing of it (CSS Paged Media 3, section 6.1).</summary>
     /// <param name="page">The style of the page.</param>
@@ -137,7 +134,7 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
             _left += PageAllowance;
         }
 
-        _quotes = 0;
+        scopes.Quotes = 0;
         Leave(0);
         Count(page, element, 0, Page);
     }
@@ -479,12 +476,12 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     /// <summary>Gives the innermost counter of a name, made where there is none; null where the limit is reached.</summary>
     private Counter? CounterOf(string name, IElement element, int depth)
     {
-        if (_scopes.TryFind(name, out var counter))
+        if (scopes.TryFind(name, out var counter))
         {
             return Take(CostOf(name), element) ? counter : null;
         }
 
-        return Take(CounterLength + CostOf(name), element) ? _scopes.Make(name, depth) : null;
+        return Take(CounterLength + CostOf(name), element) ? scopes.Make(name, depth) : null;
     }
 
     /// <summary>Gives what it counts for to find a counter or an attribute: its name is read each time, and may be as long as a stylesheet. Even a short one takes the time of some characters.</summary>
@@ -493,10 +490,10 @@ internal sealed class GeneratedContent(IBoxStyles styles, CounterStyles counters
     private string TextOf(StyleValue item, ComputedStyle style, IElement element, string language) => item switch
     {
         StringValue text => text.Text,
-        KeywordValue { Keyword: Keyword.OpenQuote } => Quote(style, language, _quotes++, side: 0),
-        KeywordValue { Keyword: Keyword.NoOpenQuote } => Silent(_quotes++),
-        KeywordValue { Keyword: Keyword.CloseQuote } when _quotes > 0 => Quote(style, language, --_quotes, side: 1),
-        KeywordValue { Keyword: Keyword.NoCloseQuote } when _quotes > 0 => Silent(--_quotes),
+        KeywordValue { Keyword: Keyword.OpenQuote } => Quote(style, language, scopes.Quotes++, side: 0),
+        KeywordValue { Keyword: Keyword.NoOpenQuote } => Silent(scopes.Quotes++),
+        KeywordValue { Keyword: Keyword.CloseQuote } when scopes.Quotes > 0 => Quote(style, language, --scopes.Quotes, side: 1),
+        KeywordValue { Keyword: Keyword.NoCloseQuote } when scopes.Quotes > 0 => Silent(--scopes.Quotes),
         FunctionValue { Name: Keyword.Attr, Arguments: ListValue { Items: [IdentValue name, .. var otherwise] } } =>
             AttributeOf(element, name.Name) ?? (otherwise is [StringValue text] ? text.Text : string.Empty),
         FunctionValue { Name: Keyword.Attr, Arguments: IdentValue name } => AttributeOf(element, name.Name) ?? string.Empty,

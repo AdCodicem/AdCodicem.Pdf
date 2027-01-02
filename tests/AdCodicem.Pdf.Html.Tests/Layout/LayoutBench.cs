@@ -45,7 +45,7 @@ internal sealed class LayoutBench : IBoxStyles
         _root = root;
         ReadSheets(root.Owner!);
 
-        var builder = new BoxBuilder(this, new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1)), Cancellation);
+        var builder = new BoxBuilder(this, new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1), new CounterScopes()), Cancellation);
         var box = builder.Build(root);
         Fixed = builder.Fixed;
 

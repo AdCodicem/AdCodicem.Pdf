@@ -92,7 +92,7 @@ public sealed class HtmlSourceTests : IDisposable
         var rendered = await Rendered.Of(HtmlSource.FromSections(string.Empty, Endless()), options => options.Limit(limits => limits.CapPages(2)));
 
         rendered.Result.PageCount.Should().Be(2);
-        read.Should().Be(101, "fifty lines go on a page");
+        read.Should().BeInRange(57, 64, "twenty-eight paragraphs go on a page, and no more are read ahead than it has");
 
         IEnumerable<string> Endless()
         {

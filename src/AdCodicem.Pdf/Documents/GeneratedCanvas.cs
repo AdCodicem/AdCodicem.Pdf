@@ -33,6 +33,12 @@ internal abstract class GeneratedCanvas(DrawingHost document, string name, bool 
         }
     }
 
+    /// <summary>
+    /// Gets what writes the content for a drawing of the library's own, which leaves no color, no text setting and no dash set for the text drawn after: that one is
+    /// then written as where nothing else is drawn. Nothing judges what is written by it.
+    /// </summary>
+    internal PdfContentWriter Shapes => Writer;
+
     /// <summary>Gets what writes the content.</summary>
     protected abstract PdfContentWriter Writer { get; }
 

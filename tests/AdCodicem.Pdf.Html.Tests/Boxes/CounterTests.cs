@@ -266,7 +266,7 @@ public class CounterTests
     {
         var findings = new RenderFindings(1);
         var options = new PdfRenderOptions { Limits = new PdfRenderLimits { MaxDocumentLength = 1_000_000 } };
-        var generated = new GeneratedContent(new LayoutBench(), new CounterStyles([]), new LimitGuard(options, findings), _ => new HtmlLocation("test", 1, 1));
+        var generated = new GeneratedContent(new LayoutBench(), new CounterStyles([]), new LimitGuard(options, findings), _ => new HtmlLocation("test", 1, 1), new CounterScopes());
         var style = new StyleBench().Resolve($"content: {string.Concat(Enumerable.Repeat(item + " ", 200_000))}");
         var source = new BoxSource(LayoutBench.Parse("<p>"), "en");
         var lines = new InlineContentBuilder();

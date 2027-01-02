@@ -29,7 +29,8 @@ What a `data:` address holds counts in none of the limits on resources: it is pa
 A limit reached is a warning of the report, whose message names the property that lifts it. With `PdfRenderOptions.ThrowOnLimit`, it is a
 [`PdfLimitExceededException`](api/AdCodicem.Pdf.Diagnostics.PdfLimitExceededException.md) instead, which ends the render.
 
-Lines are not laid out yet, the HTML engine being in progress: nothing reaches `MaxShapingStepsPerCharacter` until they are.
+Two bounds are no option, being far past what a page has: a text is drawn at 10,000 CSS pixels at most, as browsers do, and a calculation that waits for the size of its element, such as `max(1%, 2px)`,
+has 1,024 steps at most; a longer one is a [value that is not supported](diagnostics.md#codes-a-stylesheet-reports).
 
 `PdfRenderLimits.Unbounded` lifts them all, for documents the application trusts. Selectors are then read [10,000 deep](api/AdCodicem.Pdf.Html.PdfRenderLimits.md#AdCodicem_Pdf_Html_PdfRenderLimits_MaxSelectorDepth).
 

@@ -1,43 +1,94 @@
 using AdCodicem.Pdf.Content;
 using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Html.Boxes;
+using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Style;
+using AdCodicem.Pdf.Html.Text.Lines;
 
 namespace AdCodicem.Pdf.Html.Paint;
 
-/// <summary>Draws the backgrounds and the borders of fragments, and cuts what goes out of those that are clipped. It reads places and sizes, and computes none.</summary>
+/// <summary>Draws fragments: their backgrounds, their borders and their texts, and cuts what goes out of those that are clipped. It reads places and sizes, and computes none.</summary>
 /// <remarks>
-/// A box is drawn whole, with all that is in it, before the next one: the order of CSS 2.2, appendix E, which has the backgrounds of all blocks under what is in
-/// lines, comes with boxes that float and that are positioned. Its stack is its own, not the thread's.
+/// The order is that of CSS 2.2, appendix E, for what is in the flow: the backgrounds and the borders of the blocks, then what is in their lines, where a box is
+/// drawn whole as a letter is. So two blocks that overlap hide no text of each other. What floats and what is positioned has its turn once it is laid out. Its stack
+/// is its own, not the thread's.
 /// </remarks>
-/// <param name="content">What is drawn on.</param>
+/// <param name="canvas">What is drawn on.</param>
 /// <param name="left">Where the left of the fragments is, in points.</param>
 /// <param name="top">Where the top of the fragments is, in points upward.</param>
+/// <param name="backdrop">The box whose background is that of all of the page (<see cref="BackdropOf"/>); null where none is.</param>
 /// <param name="cancellationToken">Checked as fragments are drawn.</param>
-internal sealed class FragmentPainter(PdfContentWriter content, double left, double top, CancellationToken cancellationToken)
+internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, double top, Box? backdrop, CancellationToken cancellationToken)
 {
     /// <summary>The fragments drawn between two checks of the token.</summary>
     private const int FragmentsPerCheck = 4096;
 
     private const double PointsPerPixel = 0.75;
 
+    private readonly PdfContentWriter _content = canvas.Shapes;
     private readonly Stack<Step> _steps = [];
 
+    /// <summary>What the fragments under way are cut to. It is written before the first thing drawn in it, and not where nothing is.</summary>
+    private readonly List<Area> _clips = [];
+
+    private int _clipsWritten;
+
     private int _drawn;
+
+    /// <summary>The color areas are filled with, in a state that was saved before it was set; null where none is, as a text needs it.</summary>
+    private ColorValue? _fill;
+
+    /// <summary>What is drawn of a fragment.</summary>
+    private enum Layer
+    {
+        /// <summary>The backgrounds and the borders of blocks.</summary>
+        Blocks,
+
+        /// <summary>What is in lines.</summary>
+        Lines,
+    }
+
+    /// <summary>Gives the box whose background is behind all of a page: the root, or the <c>body</c> where the root has none (CSS Backgrounds 3, section 2.11).</summary>
+    /// <param name="root">The root of the document.</param>
+    /// <returns>The box; null where neither has one.</returns>
+    internal static Box? BackdropOf(Box root)
+    {
+        if (HasBackground(root))
+        {
+            return root;
+        }
+
+        return root is BlockBox { Content: BlockChildren { FirstInFlow: { Source: { Part: CssPseudoElement.None, Element.LocalName: "body" } } body } } && HasBackground(body) ? body : null;
+
+        static bool HasBackground(Box box) => box.Style.ColorOf(box.Style.Background.BackgroundColor).Alpha > 0 || box.Style.Background.BackgroundImage is not KeywordValue;
+    }
+
+    /// <summary>Draws the background that is behind all of the page.</summary>
+    /// <param name="width">The width of the content of the page, in CSS pixels.</param>
+    /// <param name="height">Its height.</param>
+    internal void PaintBackdrop(double width, double height)
+    {
+        if (backdrop is not null && backdrop.Style.Text.Visibility == Keyword.Visible)
+        {
+            Fill(backdrop.Style.ColorOf(backdrop.Style.Background.BackgroundColor), new Area(default, default, LayoutUnit.Of(width), LayoutUnit.Of(height)));
+        }
+
+        EndFill();
+    }
 
     /// <summary>Draws a fragment, and what is in it.</summary>
     /// <param name="root">The fragment.</param>
     internal void Paint(in PlacedFragment root)
     {
-        _steps.Push(new Step(root, LayoutUnit.Zero, LayoutUnit.Zero, (LayoutUnit.Zero - LayoutUnit.Max, LayoutUnit.Max)));
+        PushWhole(root, LayoutUnit.Zero, LayoutUnit.Zero, (LayoutUnit.Zero - LayoutUnit.Max, LayoutUnit.Max));
 
         while (_steps.TryPop(out var step))
         {
             // The end of what is clipped.
             if (step.Placed is not { } placed)
             {
-                content.Restore();
+                EndClip();
                 continue;
             }
 
@@ -46,57 +97,186 @@ internal sealed class FragmentPainter(PdfContentWriter content, double left, dou
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            var (x, y, shown) = (step.Left + placed.Left, step.Top + placed.Top, step.Shown);
+            var (x, y) = (step.Left + placed.Left, step.Top + placed.Top);
 
-            if (placed.Fragment is BoxFragment box)
+            switch (placed.Fragment)
             {
-                Paint(box, x, y);
+                case BoxFragment box when step.Layer == Layer.Blocks:
+                    if (box.Box != backdrop)
+                    {
+                        PaintBox(box.Box.Style, box, box.Border, box.Padding, x, y);
+                    }
+
+                    // A block whose lines are all it holds has nothing more in this layer.
+                    if (box.Children is [.., { Fragment: not LineFragment }])
+                    {
+                        Clip(box, x, y);
+                        PushChildren(step, box, x, y);
+                    }
+
+                    break;
+
+                case BoxFragment box:
+                    Clip(box, x, y);
+                    PushChildren(step, box, x, y);
+                    break;
+
+                case CutFragment cut:
+                    Clip(new Area(x, y, x + cut.Width, y + cut.Height).Unbounded(across: true, down: false));
+                    PushChildren(step with { Shown = (y, y + cut.Height) }, cut, x, y);
+                    break;
+
+                case LineFragment when step.Layer == Layer.Blocks:
+                    break;
+
+                case LineFragment line:
+                    PushChildren(step, line, x, y);
+                    break;
+
+                case InlineBoxFragment box:
+                    PaintBox(box.Box.Style, box, box.Border, box.Padding, x, y);
+                    PushChildren(step, box, x, y);
+                    break;
+
+                case TextFragment text:
+                    PaintText(text, x, y + text.Baseline);
+                    break;
             }
-            else if (placed.Fragment is CutFragment cut)
+        }
+
+        EndFill();
+    }
+
+    private void PushWhole(in PlacedFragment placed, LayoutUnit x, LayoutUnit y, (LayoutUnit Top, LayoutUnit Bottom) shown)
+    {
+        _steps.Push(new Step(placed, x, y, shown, Layer.Lines));
+        _steps.Push(new Step(placed, x, y, shown, Layer.Blocks));
+    }
+
+    private void PushChildren(in Step step, Fragment of, LayoutUnit x, LayoutUnit y)
+    {
+        var children = of.Children;
+
+        for (var index = children.Count - 1; index >= 0; index--)
+        {
+            var child = children[index];
+            var (first, last) = (y + child.Top + child.Fragment.Reach.Top, y + child.Top + child.Fragment.Reach.Bottom);
+
+            // It is on another of the pages that have a part of what it is in: a text drawn here too would be there to be read, if not to be seen.
+            if (first >= step.Shown.Bottom || last <= step.Shown.Top)
             {
-                _steps.Push(default);
-                content.Save();
-                Trace(new Area(x, y, x + cut.Width, y + cut.Height).Unbounded(across: true, down: false));
-                content.Clip().EndPath();
-                shown = (y, y + cut.Height);
+                continue;
             }
 
-            var children = placed.Fragment.Children;
-
-            for (var index = children.Count - 1; index >= 0; index--)
+            if (of is LineFragment or InlineBoxFragment && child.Fragment is BoxFragment)
             {
-                var child = children[index];
-                var (first, last) = (y + child.Top + child.Fragment.Reach.Top, y + child.Top + child.Fragment.Reach.Bottom);
-
-                // It is on another of the pages that have a part of what it is in: a text drawn here too would be there to be read, if not to be seen.
-                if (first >= shown.Bottom || last <= shown.Top)
-                {
-                    continue;
-                }
-
-                _steps.Push(new Step(child, x, y, shown));
+                PushWhole(child, x, y, step.Shown);
+            }
+            else
+            {
+                _steps.Push(new Step(child, x, y, step.Shown, step.Layer));
             }
         }
     }
 
-    private void Paint(BoxFragment fragment, LayoutUnit x, LayoutUnit y)
+    private void Clip(BoxFragment fragment, LayoutUnit x, LayoutUnit y)
     {
-        var style = fragment.Box.Style;
-        var border = new Area(x, y, x + fragment.Width, y + fragment.Height);
-        var padding = border.Within(fragment.Border);
-
-        if (style.Text.Visibility == Keyword.Visible)
+        if (fragment.Box is BlockBox { IsClipped: true, Style.Box: var box })
         {
-            PaintBackground(style, border, padding, fragment.Padding);
-            PaintBorders(style, border, padding);
+            var padding = new Area(x, y, x + fragment.Width, y + fragment.Height).Within(fragment.Border);
+            Clip(padding.Unbounded(box.OverflowX == Keyword.Visible, box.OverflowY == Keyword.Visible));
+        }
+    }
+
+    private void Clip(in Area area)
+    {
+        _steps.Push(default);
+        _clips.Add(area);
+    }
+
+    private void EndClip()
+    {
+        if (_clipsWritten == _clips.Count)
+        {
+            EndFill();
+            _content.Restore();
+            _clipsWritten--;
         }
 
-        if (fragment.Box is BlockBox { IsClipped: true })
+        _clips.RemoveAt(_clips.Count - 1);
+    }
+
+    /// <summary>Gets ready to draw what is not filled with the color that is set.</summary>
+    private void StartDrawing()
+    {
+        EndFill();
+
+        for (; _clipsWritten < _clips.Count; _clipsWritten++)
         {
-            _steps.Push(default);
-            content.Save();
-            Trace(padding.Unbounded(style.Box.OverflowX == Keyword.Visible, style.Box.OverflowY == Keyword.Visible));
-            content.Clip().EndPath();
+            _content.Save();
+            Trace(_clips[_clipsWritten]);
+            _content.Clip().EndPath();
+        }
+    }
+
+    private void PaintBox(ComputedStyle style, Fragment fragment, in BoxEdges edges, in BoxEdges inside, LayoutUnit x, LayoutUnit y)
+    {
+        if (style.Text.Visibility != Keyword.Visible)
+        {
+            return;
+        }
+
+        var border = new Area(x, y, x + fragment.Width, y + fragment.Height);
+        var padding = border.Within(edges);
+        PaintBackground(style, border, padding, inside);
+        PaintBorders(style, border, padding);
+    }
+
+    /// <summary>Draws a text, over the lines under it and above it, and under the one through it (CSS Text Decoration 3, section 2).</summary>
+    private void PaintText(TextFragment text, LayoutUnit x, LayoutUnit baseline)
+    {
+        if (text.Style.Text.Visibility != Keyword.Visible)
+        {
+            return;
+        }
+
+        var decorations = text.ReadDecorations();
+        PaintDecorations(decorations, text.Width, isOver: false, x, baseline);
+        StartDrawing();
+        var color = text.Style.ColorOf(text.Style.Text.Color);
+
+        if (color.Alpha < 1)
+        {
+            // A text that is not to be seen is there to be read all the same.
+            _content.Save().UseGraphicsState(new PdfGraphicsState { FillOpacity = (PdfOpacity)color.Alpha });
+        }
+
+        text.Run.Draw(canvas, XOf(x), YOf(baseline), PdfColorOf(color));
+
+        if (color.Alpha < 1)
+        {
+            _content.Restore();
+        }
+
+        PaintDecorations(decorations, text.Width, isOver: true, x, baseline);
+    }
+
+    private void PaintDecorations(IReadOnlyList<TextDecoration> decorations, LayoutUnit width, bool isOver, LayoutUnit x, LayoutUnit baseline)
+    {
+        for (var index = 0; index < decorations.Count; index++)
+        {
+            var line = decorations[index];
+
+            if (line.Kind == Keyword.LineThrough != isOver || line.Thickness <= 0 || width <= LayoutUnit.Zero || line.Color.Alpha <= 0)
+            {
+                continue;
+            }
+
+            StartDrawing();
+            _content.Save();
+            SetColor(line.Color, strokes: true);
+            DecorationPainter.Paint(_content, line.Style, XOf(x), YOf(baseline) - (line.Top * PointsPerPixel), width.Pixels * PointsPerPixel, line.Thickness * PointsPerPixel);
+            _content.Restore();
         }
     }
 
@@ -113,14 +293,16 @@ internal sealed class FragmentPainter(PdfContentWriter content, double left, dou
             _ => border,
         };
 
-        if (area.IsEmpty || !TryStart(style.ColorOf(style.Background.BackgroundColor)))
-        {
-            return;
-        }
+        Fill(style.ColorOf(style.Background.BackgroundColor), area);
+    }
 
-        Trace(area);
-        content.Fill();
-        End(style.ColorOf(style.Background.BackgroundColor));
+    private void Fill(ColorValue color, in Area area)
+    {
+        if (!area.IsEmpty && TryFillWith(color))
+        {
+            Trace(area);
+            _content.Fill();
+        }
     }
 
     private void PaintBorders(ComputedStyle style, in Area border, in Area padding)
@@ -136,7 +318,7 @@ internal sealed class FragmentPainter(PdfContentWriter content, double left, dou
         // In one piece, no line shows where two sides meet.
         if (above == right && right == below && below == before)
         {
-            if (TryStart(above))
+            if (TryFillWith(above))
             {
                 Trace(border);
 
@@ -145,8 +327,7 @@ internal sealed class FragmentPainter(PdfContentWriter content, double left, dou
                     Trace(padding);
                 }
 
-                content.FillEvenOdd();
-                End(above);
+                _content.FillEvenOdd();
             }
 
             return;
@@ -160,57 +341,77 @@ internal sealed class FragmentPainter(PdfContentWriter content, double left, dou
 
     private void PaintSide(ColorValue color, bool isThere, params ReadOnlySpan<(LayoutUnit X, LayoutUnit Y)> corners)
     {
-        if (!isThere || !TryStart(color))
+        if (!isThere || !TryFillWith(color))
         {
             return;
         }
 
-        content.MoveTo(XOf(corners[0].X), YOf(corners[0].Y));
+        _content.MoveTo(XOf(corners[0].X), YOf(corners[0].Y));
 
         foreach (var (x, y) in corners[1..])
         {
-            content.LineTo(XOf(x), YOf(y));
+            _content.LineTo(XOf(x), YOf(y));
         }
 
-        content.ClosePath().Fill();
-        End(color);
+        _content.ClosePath().Fill();
     }
 
-    /// <summary>Sets the color of what is filled next.</summary>
+    /// <summary>Sets the color of what is filled next, unless it is set.</summary>
     /// <returns>Whether any of it shows.</returns>
-    private bool TryStart(ColorValue color)
+    private bool TryFillWith(ColorValue color)
     {
         if (color.Alpha <= 0)
         {
             return false;
         }
 
-        if (color.Alpha < 1)
+        if (_fill != color || _clipsWritten < _clips.Count)
         {
-            content.Save().UseGraphicsState(new PdfGraphicsState { FillOpacity = (PdfOpacity)color.Alpha });
+            StartDrawing();
+            _content.Save();
+            SetColor(color, strokes: false);
+            _fill = color;
         }
-
-        content.SetFillColor(new PdfRgbColor(color.Red / 255d, color.Green / 255d, color.Blue / 255d));
 
         return true;
     }
 
-    private void End(ColorValue color)
+    private void EndFill()
     {
-        if (color.Alpha < 1)
+        if (_fill is not null)
         {
-            content.Restore();
+            _content.Restore();
+            _fill = null;
         }
     }
 
-    private void Trace(in Area area) => content.Rectangle(XOf(area.Left), YOf(area.Bottom), (area.Right.Pixels - area.Left.Pixels) * PointsPerPixel, (area.Bottom.Pixels - area.Top.Pixels) * PointsPerPixel);
+    private void SetColor(ColorValue color, bool strokes)
+    {
+        if (color.Alpha < 1)
+        {
+            _content.UseGraphicsState(strokes
+                ? new PdfGraphicsState { FillOpacity = (PdfOpacity)color.Alpha, StrokeOpacity = (PdfOpacity)color.Alpha }
+                : new PdfGraphicsState { FillOpacity = (PdfOpacity)color.Alpha });
+        }
+
+        _content.SetFillColor(PdfColorOf(color));
+
+        if (strokes)
+        {
+            _content.SetStrokeColor(PdfColorOf(color));
+        }
+    }
+
+    private static PdfColor PdfColorOf(ColorValue color) => color is { Red: 0, Green: 0, Blue: 0 } ? PdfColor.Black : new PdfRgbColor(color.Red / 255d, color.Green / 255d, color.Blue / 255d);
+
+    private void Trace(in Area area) => _content.Rectangle(XOf(area.Left), YOf(area.Bottom), (area.Right.Pixels - area.Left.Pixels) * PointsPerPixel, (area.Bottom.Pixels - area.Top.Pixels) * PointsPerPixel);
 
     private double XOf(LayoutUnit x) => left + (x.Pixels * PointsPerPixel);
 
     private double YOf(LayoutUnit y) => top - (y.Pixels * PointsPerPixel);
 
-    /// <summary>What is left to draw: a fragment, where what it is in is, and from where to where the page has a part of that; or the end of what is clipped.</summary>
-    private readonly record struct Step(PlacedFragment? Placed, LayoutUnit Left, LayoutUnit Top, (LayoutUnit Top, LayoutUnit Bottom) Shown);
+    /// <summary>What is left to draw: a fragment, where what it is in is, and from where to where the page has a part of that, and what of it; or the end of what is clipped.</summary>
+    private readonly record struct Step(PlacedFragment? Placed, LayoutUnit Left, LayoutUnit Top, (LayoutUnit Top, LayoutUnit Bottom) Shown, Layer Layer);
 
     /// <summary>A rectangle, its top the least.</summary>
     private readonly record struct Area(LayoutUnit Left, LayoutUnit Top, LayoutUnit Right, LayoutUnit Bottom)

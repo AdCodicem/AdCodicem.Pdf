@@ -23,7 +23,7 @@ internal sealed class PageMarginContents(IBoxStyles styles, CounterStyles counte
     private PageCounters? _pageCounters;
     private GeneratedContent? _generated;
 
-    private GeneratedContent Generated => _generated ??= new GeneratedContent(styles, counters, guard, locate) { Running = _running };
+    private GeneratedContent Generated => _generated ??= new GeneratedContent(styles, counters, guard, locate, new CounterScopes()) { Running = _running };
 
     /// <summary>Finds what the margins of a page hold. Each page is asked for once, in their order, the blank ones too: the counters follow them.</summary>
     /// <param name="page">What of the document is on the page; null where nothing is.</param>

@@ -49,11 +49,10 @@ public class FuzzingHtmlTests
 
     private static async Task RenderAsync(PdfRenderer renderer, HtmlSource document, int length, string mutant)
     {
-        var allocated = GC.GetAllocatedBytesForCurrentThread();
-        var used = ThreadCpuTime.Used;
+        using var cost = RenderCost.Start();
         var render = renderer.RenderAsync(document, Stream.Null, cancellationToken: TestContext.Current.CancellationToken);
 
-        // What is counted is this thread's.
+        // What is counted is this thread's, and those it starts.
         render.IsCompleted.Should().BeTrue("{0} waits for nothing", mutant);
 
         try
@@ -66,7 +65,7 @@ public class FuzzingHtmlTests
         }
 
         // A line of words of one letter takes 2 KB for each character until M12.2 lays lines out; what must not be is more than in proportion.
-        (GC.GetAllocatedBytesForCurrentThread() - allocated).Should().BeLessThan((32L << 20) + (4_096L * length), "of {0}", mutant);
-        (ThreadCpuTime.Used - used).Should().BeLessThan(TimeSpan.FromSeconds(5), "of {0}", mutant);
+        cost.Allocated.Should().BeLessThan((32L << 20) + (4_096L * length), "of {0}", mutant);
+        cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(5), "of {0}", mutant);
     }
 }

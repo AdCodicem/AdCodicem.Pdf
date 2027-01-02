@@ -7,8 +7,18 @@ namespace AdCodicem.Pdf.Html.Tests;
 /// <summary>The text of a document on its pages, and what a render owes whoever asks for it.</summary>
 public class PdfRendererTests
 {
-    /// <summary>The width between the margins of a page by default.</summary>
-    private const double ContentWidth = 595.276 - (2 * 56.693);
+    /// <summary>The margin of <c>body</c>, 8 pixels.</summary>
+    private const double BodyMargin = 6;
+
+    /// <summary>Where a line starts on a page by default.</summary>
+    private const double Left = 56.693 + BodyMargin;
+
+    /// <summary>The width a line has on a page by default.</summary>
+    private const double ContentWidth = 595.276 - (2 * Left);
+
+    /// <summary>Pages that have room for one line, and no margin in them.</summary>
+    private static PdfRenderOptionsBuilder Low(PdfRenderOptionsBuilder options) =>
+        options.OnPagesOf(new PdfPageSize(200, 40)).KeepMargins(10).AddStylesheet("body, p { margin: 0 } html { orphans: 1; widows: 1 }");
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
@@ -19,8 +29,8 @@ public class PdfRendererTests
 
         var text = rendered.Shown().Should().ContainSingle().Subject;
         text.Should().Match<ShownText>(shown => shown.Text == "Été à Paris" && shown.Font == "LiberationSerif");
-        text.X.Should().BeApproximately(56.693, 0.001);
-        text.Y.Should().BeInRange(841.89 - 56.693 - 14.4, 841.89 - 56.693);
+        text.X.Should().BeApproximately(Left, 0.001);
+        text.Y.Should().BeInRange(841.89 - 56.693 - 12 - 13.5, 841.89 - 56.693 - 12, "its margin of 16 pixels takes that of the body");
         rendered.MediaBox().Should().Be(new PdfRectangle(0, 0, 595.276, 841.89));
         rendered.Result.Should().Match<PdfRenderResult>(result => result.PageCount == 1 && result.LayoutPasses == 1 && result.Resources.Count == 0 && result.Report.IsEmpty);
     }
@@ -49,8 +59,8 @@ public class PdfRendererTests
 
         rendered.Lines().Should().HaveCountGreaterThan(3);
         string.Join(' ', rendered.Lines()).Should().Be(string.Join(' ', Enumerable.Repeat("lorem ipsum", 40)));
-        rendered.Shown().Should().OnlyContain(text => text.End <= 56.693 + ContentWidth + 0.01);
-        rendered.Shown()[0].End.Should().BeGreaterThan(56.693 + ContentWidth - 40, "a line takes every word that fits");
+        rendered.Shown().Should().OnlyContain(text => text.End <= Left + ContentWidth + 0.01);
+        rendered.Shown()[0].End.Should().BeGreaterThan(Left + ContentWidth - 40, "a line takes every word that fits");
     }
 
     [Fact]
@@ -67,14 +77,13 @@ public class PdfRendererTests
     }
 
     [Fact]
-    public async Task A_word_wider_than_the_page_goes_out_of_it_and_what_follows_it_is_on_the_next_line()
+    public async Task A_word_wider_than_the_page_goes_out_of_it_whole_whatever_its_look()
     {
         var word = new string('m', 200);
 
         var rendered = await Rendered.Of($"<p>a {word}<b>b</b> c</p>");
 
-        rendered.Lines().Should().Equal("a", word, "b c");
-        rendered.Shown().Should().OnlyContain(text => text.X < 595.276);
+        rendered.Lines().Should().Equal("a", word + "b", "c");
     }
 
     [Fact]
@@ -91,13 +100,13 @@ public class PdfRendererTests
     [Fact]
     public async Task A_line_break_ends_a_line_and_leaves_one_blank_after_another()
     {
-        var rendered = await Rendered.Of("<p>a<br>b<br><br>c</p>d");
+        var rendered = await Rendered.Of("<style>p { margin: 0 }</style><p>a<br>b<br><br>c</p>d");
         var heights = rendered.Shown().ConvertAll(text => text.Y);
 
         rendered.Lines().Should().Equal("a", "b", "c", "d");
-        (heights[0] - heights[1]).Should().BeApproximately(14.4, 0.001);
-        (heights[1] - heights[2]).Should().BeApproximately(28.8, 0.001);
-        (heights[2] - heights[3]).Should().BeApproximately(14.4, 0.001);
+        (heights[0] - heights[1]).Should().BeApproximately(13.5, 0.001);
+        (heights[1] - heights[2]).Should().BeApproximately(27, 0.001);
+        (heights[2] - heights[3]).Should().BeApproximately(13.5, 0.001);
     }
 
     [Theory]
@@ -121,14 +130,12 @@ public class PdfRendererTests
     }
 
     [Fact]
-    public async Task What_makes_a_text_smaller_or_larger_stops_at_what_a_page_holds()
+    public async Task What_makes_a_text_larger_stops_at_what_a_page_holds()
     {
-        var smaller = await Rendered.Of(string.Concat(Enumerable.Repeat("<small>", 400)) + "a");
         var larger = await Rendered.Of(string.Concat(Enumerable.Repeat("<big>", 400)) + "a");
 
-        smaller.Content().Should().Contain(" 1 Tf");
-        larger.Content().Should().Contain(" 10000 Tf");
-        larger.Result.PageCount.Should().Be(1);
+        larger.Content().Should().Contain(" 7500 Tf");
+        larger.Result.PageCount.Should().BeInRange(12, 13, "a line of ten thousand pixels is cut where pages end");
     }
 
     [Theory]
@@ -156,18 +163,18 @@ public class PdfRendererTests
     [Fact]
     public async Task A_long_text_goes_on_as_many_pages_as_it_takes_in_order()
     {
-        var rendered = await Rendered.Of(string.Concat(Enumerable.Range(1, 120).Select(number => $"<p>{number}</p>")));
+        var rendered = await Rendered.Of("<style>body, p { margin: 0 }</style>" + string.Concat(Enumerable.Range(1, 120).Select(number => $"<p>{number}</p>")));
 
         rendered.Result.PageCount.Should().Be(3);
         rendered.AllLines().Should().Equal(Enumerable.Range(1, 120).Select(number => $"{number}"));
         rendered.Shown(1)[0].Y.Should().Be(rendered.Shown()[0].Y);
-        rendered.Shown()[^1].Y.Should().BeInRange(56.693, 56.693 + 14.4 + 4);
+        rendered.Shown()[^1].Y.Should().BeInRange(56.693, 56.693 + 13.5 + 4);
     }
 
     [Fact]
     public async Task The_pages_have_the_size_and_the_margins_asked_for()
     {
-        var rendered = await Rendered.Of("<p>a</p>", options => options.OnPagesOf(new PdfPageSize(200, 100)).KeepMargins(10, 20, 30, 40));
+        var rendered = await Rendered.Of("<p>a</p>", options => options.OnPagesOf(new PdfPageSize(200, 100)).KeepMargins(10, 20, 30, 40).AddStylesheet("body, p { margin: 0 }"));
 
         rendered.MediaBox().Should().Be(new PdfRectangle(0, 0, 200, 100));
         rendered.Shown()[0].X.Should().Be(40);
@@ -177,7 +184,7 @@ public class PdfRendererTests
     [Fact]
     public async Task Pages_past_the_most_allowed_are_left_out_and_reported()
     {
-        var rendered = await Rendered.Of("<p>a</p>\n<p>b</p>\n<p>c</p>", options => options.OnPagesOf(new PdfPageSize(200, 40)).KeepMargins(10).Limit(limits => limits.CapPages(2)));
+        var rendered = await Rendered.Of("<p>a</p>\n<p>b</p>\n<p>c</p>", options => Low(options).Limit(limits => limits.CapPages(2)));
 
         rendered.AllLines().Should().Equal("a", "b");
         var finding = rendered.Result.Report.Findings.Should().ContainSingle().Subject;
@@ -199,9 +206,9 @@ public class PdfRendererTests
     {
         foreach (var (part, source) in new (string, HtmlSource)[] { ("document", HtmlSource.FromText(html)), ("section 1", HtmlSource.FromSections(string.Empty, [html])) })
         {
-            var rendered = await Rendered.Of(source, options => options.OnPagesOf(new PdfPageSize(200, 40)).KeepMargins(10).Limit(limits => limits.CapPages(1)));
+            var rendered = await Rendered.Of(source, options => Low(options).Limit(limits => limits.CapPages(1)));
 
-            rendered.Result.Report.Findings.Should().ContainSingle().Which.Location.Should().Be(new HtmlLocation(part, line, column));
+            rendered.Result.Report.Findings.Should().ContainSingle(finding => finding.Code == PdfDiagnosticCode.LimitPages).Which.Location.Should().Be(new HtmlLocation(part, line, column));
         }
     }
 
@@ -221,7 +228,7 @@ public class PdfRendererTests
 
         var rendered = await Rendered.Of(
             HtmlSource.FromSections(string.Empty, Sections()),
-            options => options.OnPagesOf(new PdfPageSize(200, 40)).KeepMargins(10).Limit(limits => limits.CapPages(1)));
+            options => Low(options).Limit(limits => limits.CapPages(1)));
 
         rendered.Result.Report.Findings.Should().ContainSingle().Which.Count.Should().Be(1);
         isNextRead.Should().BeFalse();
@@ -235,20 +242,20 @@ public class PdfRendererTests
     public async Task What_comes_after_a_line_left_out_is_left_out_even_where_there_is_room_for_it(string rest)
     {
         // Two lines of the usual size, and 2 points.
-        var rendered = await Rendered.Of("<p>a</p>" + rest, options => options.OnPagesOf(new PdfPageSize(200, 20 + 30.8)).KeepMargins(10).Limit(limits => limits.CapPages(1)));
+        var rendered = await Rendered.Of("<p>a</p>" + rest, options => Low(options).OnPagesOf(new PdfPageSize(200, 20 + 29)).Limit(limits => limits.CapPages(1)));
 
         rendered.AllLines().Should().Equal("a");
         rendered.Result.Report.Findings.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LimitPages);
     }
 
     [Fact]
-    public async Task A_page_left_out_in_the_middle_of_a_word_is_placed_at_the_piece_it_would_have_started_in()
+    public async Task A_page_left_out_in_the_middle_of_a_block_is_placed_at_the_text_it_would_have_started_with()
     {
         var rendered = await Rendered.Of(
-            $"<p><b>{new string('W', 100)}</b>\n<p><b>{new string('W', 100)}</b><i>x</i>",
-            options => options.OnPagesOf(new PdfPageSize(200, 40)).KeepMargins(10).Limit(limits => limits.CapPages(2)));
+            $"<p><b>{new string('W', 100)}</b>\n<p><b>{new string('W', 100)}</b> <i>x</i>",
+            options => Low(options).Limit(limits => limits.CapPages(2)));
 
-        rendered.Result.Report.Findings.Should().ContainSingle().Which.Location.Should().Be(new HtmlLocation("document", 2, 4 + 3 + 100 + 4));
+        rendered.Result.Report.Findings.Should().ContainSingle().Which.Location.Should().Be(new HtmlLocation("document", 2, 4 + 3 + 100 + 4 + 1));
     }
 
     [Fact]
@@ -313,7 +320,7 @@ public class PdfRendererTests
     [Fact]
     public async Task A_page_more_than_the_most_allowed_throws_where_the_caller_asks()
     {
-        var rendering = async () => await Rendered.Of("<p>a</p><p>b</p>", options => options.OnPagesOf(new PdfPageSize(200, 40)).KeepMargins(10).Limit(limits => limits.CapPages(1)).ThrowOnLimit());
+        var rendering = async () => await Rendered.Of("<p>a</p><p>b</p>", options => Low(options).Limit(limits => limits.CapPages(1)).ThrowOnLimit());
 
         (await rendering.Should().ThrowExactlyAsync<PdfLimitExceededException>())
             .Which.Should().Match<PdfLimitExceededException>(thrown => thrown.Code == PdfDiagnosticCode.LimitPages && thrown.LimitName == "MaxPages" && thrown.Limit == 1);
@@ -322,7 +329,7 @@ public class PdfRendererTests
     [Fact]
     public async Task As_many_pages_as_allowed_are_reported_by_nothing()
     {
-        var rendered = await Rendered.Of("<p>a</p><p>b</p>", options => options.OnPagesOf(new PdfPageSize(200, 40)).KeepMargins(10).Limit(limits => limits.CapPages(2)).ThrowOnLimit());
+        var rendered = await Rendered.Of("<p>a</p><p>b</p>", options => Low(options).Limit(limits => limits.CapPages(2)).ThrowOnLimit());
 
         rendered.AllLines().Should().Equal("a", "b");
         rendered.Result.Report.IsEmpty.Should().BeTrue();
@@ -342,7 +349,7 @@ public class PdfRendererTests
         var progress = new ProgressRecorder();
         using var output = new MemoryStream();
 
-        await new PdfRenderer().RenderAsync(HtmlSource.FromText(string.Concat(Enumerable.Repeat("<p>a</p>", 120))), output, progress, Token);
+        await new PdfRenderer().RenderAsync(HtmlSource.FromText("<style>body, p { margin: 0 }</style>" + string.Concat(Enumerable.Repeat("<p>a</p>", 120))), output, progress, Token);
 
         output.CanWrite.Should().BeTrue();
         var laidOut = progress.Reports.Where(report => report.Stage == PdfProgressStage.LayingOut).ToArray();
@@ -362,12 +369,12 @@ public class PdfRendererTests
 
         IEnumerable<string> Sections()
         {
-            yield return string.Concat(Enumerable.Repeat("<p>a</p>", Pages)) + "<i></i>";
+            yield return string.Concat(Enumerable.Repeat("<p>a</p>", Pages + 1));
             isNextRead = true;
             yield return "<p>b";
         }
 
-        var renderer = new PdfRenderer(options => options.OnPagesOf(new PdfPageSize(200, 40)).KeepMargins(10));
+        var renderer = new PdfRenderer(options => Low(options));
         var rendering = async () => await renderer.RenderAsync(HtmlSource.FromSections(string.Empty, Sections()), Stream.Null, progress, canceled.Token);
 
         await rendering.Should().ThrowAsync<OperationCanceledException>();

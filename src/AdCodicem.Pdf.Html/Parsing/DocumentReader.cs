@@ -208,11 +208,19 @@ internal sealed class DocumentReader
         }
     }
 
-    /// <summary>Gives what was made of a document before its nodes were too many; one with nothing in it where its first tag has more attributes than that.</summary>
+    /// <summary>Gives what was made of a document before its nodes were too many; one with nothing in it where its first tag is not read for its attributes.</summary>
     private async Task<IHtmlDocument> ReadSoFarAsync(string part, CancellationToken cancellationToken)
     {
         ReportNodes(part);
-        return _budget.Document as IHtmlDocument ?? await new HtmlParser().ParseDocumentAsync(string.Empty, cancellationToken).ConfigureAwait(false);
+
+        if (_budget.Document is IHtmlDocument { DocumentElement: not null } read)
+        {
+            return read;
+        }
+
+        var doctype = _budget.Document is IHtmlDocument { CompatMode: "CSS1Compat" } ? "<!DOCTYPE html>" : string.Empty;
+
+        return await new HtmlParser().ParseDocumentAsync(doctype, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Gives a text, or as much of its start as is allowed.</summary>

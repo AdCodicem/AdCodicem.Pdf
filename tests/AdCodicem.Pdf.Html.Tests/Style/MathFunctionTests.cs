@@ -251,22 +251,39 @@ public class MathFunctionTests
     }
 
     [Theory]
-    [InlineData("calc(", "1px", ")")]
-    [InlineData("(", "1px", ")")]
-    [InlineData("min(9px, ", "1px", ")")]
-    [InlineData("min(1em, ", "1%", ")")]
-    [InlineData("calc(1% + 1 * ", "1px", ")")]
-    [InlineData("calc(-1 * ", "1%", ")")]
-    [InlineData("calc(1em - ", "1%", ")")]
-    [InlineData("round(1%, ", "1px", ")")]
-    public void A_calculation_as_deep_as_it_is_long_costs_no_stack(string opening, string inner, string closing)
+    [InlineData(511, true)]
+    [InlineData(1_023, true)]
+    [InlineData(1_024, false)]
+    public void A_calculation_that_waits_for_its_box_has_so_many_steps_at_most(int shares, bool isRead)
+    {
+        var bench = new StyleBench();
+        var style = bench.Resolve($"width: max({string.Join(',', Enumerable.Range(1, shares).Select(index => $"{index}%"))}); height: max({string.Join(',', Enumerable.Range(1, 5_000).Select(index => $"{index}px"))})");
+
+        (style.ValueOf("width") != "auto").Should().Be(isRead);
+        style.ValueOf("height").Should().Be("5000px");
+        bench.Findings.All.Should().HaveCount(isRead ? 0 : 1);
+    }
+
+    [Theory]
+    [InlineData("calc(", "1px", ")", true)]
+    [InlineData("(", "1px", ")", true)]
+    [InlineData("min(9px, ", "1px", ")", true)]
+    [InlineData("min(1em, ", "1%", ")", false)]
+    [InlineData("calc(1% + 1 * ", "1px", ")", true)]
+    [InlineData("calc(-1 * ", "1%", ")", true)]
+    [InlineData("calc(1em - ", "1%", ")", true)]
+    [InlineData("round(1%, ", "1px", ")", false)]
+    public void A_calculation_as_deep_as_it_is_long_costs_no_stack(string opening, string inner, string closing, bool isShortOnceRead)
     {
         const int Depth = 50_000;
         var used = ThreadCpuTime.Used;
         var text = new StringBuilder("margin-left: calc(").Insert("margin-left: calc(".Length, opening, Depth).Append(inner).Insert(18 + (Depth * opening.Length) + inner.Length, closing, Depth).Append(')');
-        var style = new StyleBench().Resolve(text.ToString());
+        var bench = new StyleBench();
+        var style = bench.Resolve(text.ToString());
 
-        style.ValueOf("margin-left").Should().NotBe("0px");
+        // What is left to work out for each box, when it is as long as what was written, is refused.
+        (style.ValueOf("margin-left") != "0px").Should().Be(isShortOnceRead);
+        bench.Findings.All.Select(finding => finding.Code).Should().Equal(isShortOnceRead ? [] : [PdfDiagnosticCode.CssValueUnsupported]);
         style.Box.MarginLeft.GetHashCode().Should().Be(new StyleBench().Resolve(text.ToString()).Box.MarginLeft.GetHashCode());
         (ThreadCpuTime.Used - used).Should().BeLessThan(TimeSpan.FromSeconds(5));
     }

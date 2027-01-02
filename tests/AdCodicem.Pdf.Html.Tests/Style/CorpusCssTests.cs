@@ -80,10 +80,11 @@ public class CorpusCssTests
         var changed = await Rendered.Of(HtmlSource.FromText(html), options => options.AddStylesheet("p { font-size: 40px }"));
 
         changed.Bytes.Should().NotEqual(plain.Bytes, "what the lines give a paragraph would be seen");
-        plain.Result.Report.IsEmpty.Should().BeTrue();
+        plain.Result.Report.Findings.Should().OnlyContain(finding => finding.Code == PdfDiagnosticCode.LayoutModeUnsupported);
         degraded.Bytes.Should().Equal(plain.Bytes, "nothing of it has an effect");
-        degraded.Result.Report.Findings.Should().OnlyContain(finding => finding.Count == 1 && finding.Severity == PdfDiagnosticSeverity.Warning && finding.Location!.Source.EndsWith("unsupported.css"));
-        degraded.Result.Report.Findings.Select(finding => (finding.Location!.Line, finding.Code)).Order().Should().Equal(
+        var added = degraded.Result.Report.Findings.Except(plain.Result.Report.Findings).ToList();
+        added.Should().OnlyContain(finding => finding.Count == 1 && finding.Severity == PdfDiagnosticSeverity.Warning && finding.Location!.Source.EndsWith("unsupported.css"));
+        added.Select(finding => (finding.Location!.Line, finding.Code)).Order().Should().Equal(
             lines.Index().Skip(1).Select(line => (line.Index + 1, CodeOf(line.Item))), "each line has one thing that is not supported, in the order the table writes them");
     }
 

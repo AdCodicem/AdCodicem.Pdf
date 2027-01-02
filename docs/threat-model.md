@@ -1306,15 +1306,13 @@ M12 is opening it, a part at a time; what is not written yet is in *Surfaces sti
 - **The elements do nothing of their own**: AngleSharp's resolve their addresses as they are made, open the documents that frames hold, and look through all the options of a choice at each
   one more, whatever is switched off. `NodeBudget` makes plain ones, with the same name and attributes, but for the four it has to make of AngleSharp's types, `html`, `head`, `body` and `table`, which do none of it. Those
   AngleSharp makes without asking, `meta`, `script`, `form`, `noscript`, `template`, and those of SVG and MathML, do none of it either; the address of a `frame`, which would, is left out as it is read.
-- **Elements are nested no deeper** than `PdfRenderLimits.MaxBoxDepth`: the parser puts those deeper side by side (`DocumentReader`). The nodes are walked without recursion all the same (`ContentWalk`). How large its style
-  makes a text is kept within what a page can hold (`LineFlow`).
-- **Pages are bounded** by `PdfRenderLimits.MaxPages`, checked before a page is added (`PageFlow`): what comes after is left out and reported. A document in sections stops being read there.
+- **Elements are nested no deeper** than `PdfRenderLimits.MaxBoxDepth`: the parser puts those deeper side by side (`DocumentReader`). A text is drawn at 10,000 CSS pixels at most, whatever its style says
+  (`FontValues.LargestSize`).
+- **Pages are bounded** by `PdfRenderLimits.MaxPages`, checked before a page is laid out (`Paginator`): what comes after is left out and reported. A document in sections stops being read there.
 - **The findings kept are bounded** by `PdfRenderOptions.FindingCapacity`; those past it are counted by code, so that a document cannot hide a limit it reached behind what it is full of (`RenderFindings`). None quotes the document, but for the address of a
   resource, in printable ASCII and cut at 127 characters (`AddressQuote`), and at most the code points its fonts lack (`ScriptFinder`). Why a file could not be opened is not said, since the system's message has the server's path.
-- **Cancellation is seen** once for each page and each node (`RenderOperation`).
-
-The boxes a document is laid out in are written, and no render asks for them yet:
-
+- **Cancellation is seen** once for each page and each box (`RenderOperation`, `BlockLayout`).
+- **A calculation that waits for its box has 1,024 steps at most** (`MathExpression.MostWaiting`): each box works it out several times, and one as long as a stylesheet may be took a minute for 20,000 boxes.
 - **Boxes are as many and as deep as elements allow**: a few for each node, and twice as deep as elements and one more, so that the bounds above are theirs. They are made and drawn without recursion (`BoxBuilder`, `FragmentPainter`), and laid
   out with one, on one thread of its own for a layout, whatever stack the caller has left (`BlockLayout`, `OwnStack`): to start one where a stack ends would start as many as there are boxes side by side there. That comes back where
   `PdfRenderLimits.MaxBoxDepth` is raised to some 20,000 levels, 40 times what it is.

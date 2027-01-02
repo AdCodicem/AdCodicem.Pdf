@@ -265,7 +265,7 @@ internal sealed class BlockFrame
         var (whole, shown) = (rest.Whole with { Before = default }, rest.Shown);
         var top = TopOf(default);
 
-        var left = whole.Fragment.Height - shown;
+        var left = LayoutUnit.Longer(whole.Fragment.Height - shown, LayoutUnit.Zero);
         var shiftAbove = Page!.Shift;
 
         // No line stands on what is under the end of it all, as the baseline of a line lower than its letters is.
@@ -590,29 +590,10 @@ internal sealed class BlockFrame
 
         var fragment = new BoxFragment(Box, _width, _clonedTop + shown + _clonedBottom, border, padding, flow.Children, flow.FirstLine, hasStart: _from is null, hasEnd: false);
         place = place is NoMore rest ? rest with { Height = rest.Height - shown } : place;
-        LetGoBefore(place);
 
         return (
             new BlockResult(fragment, _left, Margin.With(flow.Before), After: default, IsPassedThrough: false, Ending: default),
             new BreakToken(Box, place, done + shown, Children, hasMarkerLeft, hasMarkerLeft ? Marker : null, _from?.FirstPage ?? Page!.Number));
-    }
-
-    private void LetGoBefore(ContentPlace place)
-    {
-        switch (place)
-        {
-            case NextChild next:
-                Children?.LetGoBefore(next.Index);
-                break;
-            case InChild inside:
-                Children?.LetGoBefore(inside.Next);
-                break;
-            case RestOf rest:
-                LetGoBefore(rest.Then);
-                break;
-            case NextLine or NoMore:
-                break;
-        }
     }
 
     /// <summary>Gives the border and the padding that show on the page.</summary>
