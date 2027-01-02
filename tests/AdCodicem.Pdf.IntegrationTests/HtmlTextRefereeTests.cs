@@ -30,7 +30,15 @@ public partial class HtmlTextRefereeTests(RefereeContainer referee, RefereeOutpu
 
         // The parser is the engine's own, which reads what a browser does: what is held here is what becomes of the text once read. What ends a block ends a word.
         var html = BlockEnds().Replace(await File.ReadAllTextAsync(source, TestContext.Current.CancellationToken), "$0 ");
-        var written = new HtmlParser().ParseDocument(html).Body!.TextContent;
+        var body = new HtmlParser().ParseDocument(html).Body!;
+
+        // The one text that a stylesheet of these documents has in capitals, which is what is drawn and extracts.
+        foreach (var title in body.QuerySelectorAll(".party h2"))
+        {
+            title.TextContent = title.TextContent.ToUpperInvariant();
+        }
+
+        var written = body.TextContent;
         var (poppler, repairs) = await new PopplerReferee(referee).TextAsync(path);
         repairs.Should().BeEmpty();
         Words(poppler!).Should().Equal(Words(written));
