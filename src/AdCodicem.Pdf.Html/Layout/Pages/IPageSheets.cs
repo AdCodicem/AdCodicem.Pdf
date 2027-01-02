@@ -1,4 +1,5 @@
 using AdCodicem.Pdf.Html.Style;
+using AngleSharp.Dom;
 
 namespace AdCodicem.Pdf.Html.Layout;
 
@@ -7,6 +8,7 @@ internal interface IPageSheets
 {
     /// <summary>Gives the sheet of a page, before the page is laid out.</summary>
     /// <param name="page">What the page is.</param>
+    /// <param name="first">The element that what comes first on it is of: the rules of the pages may be those of its section.</param>
     /// <returns>Its sheet, whose content is one pixel wide and high at least.</returns>
-    PageSheet Of(PageTraits page);
+    PageSheet Of(PageTraits page, IElement first);
 }

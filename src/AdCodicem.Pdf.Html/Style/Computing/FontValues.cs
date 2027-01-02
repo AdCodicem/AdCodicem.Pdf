@@ -45,6 +45,9 @@ internal static class FontValues
         _ => isCode ? MediumSize * CodeScale : MediumSize,
     };
 
+    /// <summary>The largest size, in CSS pixels, which browsers stop at too: a line of a larger one would take thousands of pages.</summary>
+    internal const double LargestSize = 10_000;
+
     /// <summary>Gives a size.</summary>
     /// <param name="value">The value of <c>font-size</c>.</param>
     /// <param name="lengths">What its units are worth, the font size being the parent's.</param>

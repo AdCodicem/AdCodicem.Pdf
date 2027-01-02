@@ -1,4 +1,5 @@
 using System.Globalization;
+using AdCodicem.Pdf.Diagnostics;
 using AdCodicem.Pdf.Html.Resources;
 using AdCodicem.Pdf.Html.Style;
 using AdCodicem.Pdf.Tests;
@@ -41,20 +42,19 @@ public class HostileCssTests
     [MemberData(nameof(Stylesheets))]
     public async Task Hostile_stylesheets_end_in_a_render_or_a_guard(string name, string css, string html, string? code)
     {
-        var used = ThreadCpuTime.Used;
-        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        using var cost = RenderCost.Start();
         var options = PdfRenderOptions.CreateBuilder().LoadResources(resources => resources.AskResolver(new Sheets())).Build();
 
         var render = new PdfRenderer(options: options).RenderAsync(HtmlSource.FromText($"<!DOCTYPE html><style>{css}</style>{html}"), Stream.Null, cancellationToken: TestContext.Current.CancellationToken);
 
-        // What is counted is this thread's.
+        // What is counted is this thread's, and those it starts.
         render.IsCompleted.Should().BeTrue();
         var result = await render;
         result.PageCount.Should().BePositive();
         result.Report.Findings.Select(finding => finding.Code.Value).Distinct().Where(one => !one.StartsWith("css.", StringComparison.Ordinal)).Should().Equal(code is null ? [] : [code], "of {0}", name);
-        TestContext.Current.SendDiagnosticMessage($"{name}: {(ThreadCpuTime.Used - used).TotalMilliseconds:F0} ms, {(GC.GetAllocatedBytesForCurrentThread() - allocated) >> 20} MB");
-        (ThreadCpuTime.Used - used).Should().BeLessThan(TimeSpan.FromSeconds(10), "of {0}", name);
-        (GC.GetAllocatedBytesForCurrentThread() - allocated).Should().BeLessThan(2L << 30, "of {0}", name);
+        TestContext.Current.SendDiagnosticMessage($"{name}: {cost.Time.TotalMilliseconds:F0} ms, {cost.Allocated >> 20} MB");
+        cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(10), "of {0}", name);
+        cost.Allocated.Should().BeLessThan(2L << 30, "of {0}", name);
     }
 
     /// <summary>A name, the stylesheet and the document, where what the rules that match have each element take grows with both.</summary>
@@ -82,14 +82,14 @@ public class HostileCssTests
     [MemberData(nameof(Cascades))]
     public async Task What_the_rules_that_match_take_is_counted(string name, string css, string html)
     {
-        var used = ThreadCpuTime.Used;
+        using var cost = RenderCost.Start();
         var options = PdfRenderOptions.CreateBuilder().Limit(limits => limits.CapSelectorMatchingSteps(2_000_000)).Build();
 
         var result = await new PdfRenderer(options: options).RenderAsync(HtmlSource.FromText($"<!DOCTYPE html><style>{css}</style>{html}"), Stream.Null, cancellationToken: TestContext.Current.CancellationToken);
 
         result.Report.Findings.Select(finding => finding.Code.Value).Distinct().Where(one => !one.StartsWith("css.", StringComparison.Ordinal)).Should().Equal(["limit.selector-cost"], "of {0}", name);
-        TestContext.Current.SendDiagnosticMessage($"{name}: {(ThreadCpuTime.Used - used).TotalMilliseconds:F0} ms");
-        (ThreadCpuTime.Used - used).Should().BeLessThan(TimeSpan.FromSeconds(5), "of {0}", name);
+        TestContext.Current.SendDiagnosticMessage($"{name}: {cost.Time.TotalMilliseconds:F0} ms");
+        cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(5), "of {0}", name);
     }
 
     /// <summary>A long value or name, and two that are equal, which each element is compared with without their being read.</summary>
@@ -113,7 +113,8 @@ public class HostileCssTests
         { "equal families", $"q{{font-family:{Families(500_000)}}}p{{font-family:{Families(500_000)};width:1ch}}", "<q></q>" },
         { "equal addresses", $"q{{background-image:url({Repeat("a", 3_500_000)})}}p{{background-image:url({Repeat("a", 3_500_000)})}}", "<q></q>" },
         { "equal names of lines", $"q{{grid-template-rows:[{Repeat("a ", 1_500_000)}]1px}}p{{grid-template-rows:[{Repeat("a ", 1_500_000)}]1px}}", "<q></q>" },
-        { "equal calculations", $".a{{width:{Most(400_000)}}}.b{{width:{Most(400_000)}}}", $"<p class=a>{string.Concat(Enumerable.Range(0, 20_000).Select(index => $"<p class=b style=color:#{index:x6}>"))}" },
+        { "equal calculations", $".a{{width:{Most(1_000)}}}.b{{width:{Most(1_000)}}}", $"<p class=a>{string.Concat(Enumerable.Range(0, 20_000).Select(index => $"<p class=b style=color:#{index:x6}>"))}" },
+        { "a calculation in blocks of other widths", $".b{{width:{Most(1_000)};margin-left:{Most(1_000)};padding-left:{Most(1_000)}}}", string.Concat(Enumerable.Range(0, 20_000).Select(index => $"<div style=width:{index}px><p class=b></div>")) },
         { "lists that differ by the unit of their last one", $"q{{stroke-dasharray:{Repeat("1,", 500_000)}1}}p{{stroke-dasharray:{Repeat("1,", 500_000)}1%}}", "<p></p><q></q>" },
         { "styles that differ by their units", "p{}", string.Concat(Enumerable.Range(0, 40_000).Select(index => $"<p style='margin:{Units(index)};padding:{Units(index >> 4)};inset:{Units(index >> 8)};width:{Units(index >> 12)[..3]};height:{Units(index >> 13)[..3]};min-width:{Units(index >> 14)[..3]};min-height:{Units(index >> 15)[..3]}'>")) },
     };
@@ -122,14 +123,15 @@ public class HostileCssTests
     [MemberData(nameof(LongOnes))]
     public async Task A_long_value_costs_an_element_what_a_short_one_does(string name, string css, string before)
     {
-        var used = ThreadCpuTime.Used;
+        using var cost = RenderCost.Start();
 
         var result = await new PdfRenderer().RenderAsync(
             HtmlSource.FromText($"<!DOCTYPE html><style>{css}</style>{before}{Own(20_000)}"), Stream.Null, cancellationToken: TestContext.Current.CancellationToken);
 
-        result.Report.Findings.Should().BeEmpty();
-        TestContext.Current.SendDiagnosticMessage($"{name}: {(ThreadCpuTime.Used - used).TotalMilliseconds:F0} ms");
-        (ThreadCpuTime.Used - used).Should().BeLessThan(TimeSpan.FromSeconds(8), "of {0}", name);
+        // A list of families has none that is registered.
+        result.Report.Findings.Should().OnlyContain(finding => finding.Code == PdfDiagnosticCode.TextFallbackUsed);
+        TestContext.Current.SendDiagnosticMessage($"{name}: {cost.Time.TotalMilliseconds:F0} ms");
+        cost.Time.Should().BeLessThan(TimeSpan.FromSeconds(8), "of {0}", name);
     }
 
     /// <summary>Fifteen rules for each of a million elements, in proportion: a fiftieth of both the elements and the steps there are by default.</summary>

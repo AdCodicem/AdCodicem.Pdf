@@ -23,7 +23,7 @@ public class BoxBuilderTests
     [InlineData("<div style='display: contents'>one<p>two</p></div>three", "[()[\"one\"] p[\"two\"] ()[\"three\"]]")]
     [InlineData("a<div style='display: inline-block'>b<p>c</p></div>d", "[\"a\"*div[()[\"b\"] p[\"c\"]]\"d\"]")]
     [InlineData("a<img>b<video></video><svg><g>c</g></svg>", "[\"a\"<img>\"b\"<video><svg>]")]
-    [InlineData("<math><mi>a</mi></math>", "[math(mi(\"a\"))]")]
+    [InlineData("<math><mi>a</mi></math><iframe>b</iframe><audio>c</audio>", "[]")]
     [InlineData("a<img style='display: block'>b", "[()[\"a\"] <img> ()[\"b\"]]")]
     [InlineData("a<img style='display: contents'><img style='display: none'>b", "[\"a\"\"b\"]")]
     [InlineData("a<br>b<wbr>c<br style='display: none'><wbr style='display: none'>d", "[\"a\"\"\\n\"\"b\"\"\u200B\"\"c\"\"d\"]")]

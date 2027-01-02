@@ -12,6 +12,12 @@ namespace AdCodicem.Pdf.Html.Style;
 /// </summary>
 internal sealed class MathExpression : IEquatable<MathExpression>
 {
+    /// <summary>
+    /// How many steps a calculation may have that waits for its element or for the page: each box works it out again, several times, so that the longest a
+    /// stylesheet may write would take a minute for some thousand boxes. Nothing written by hand or by a tool comes near.
+    /// </summary>
+    internal const int MostWaiting = 1_024;
+
     private readonly MathStep[] _steps;
     private readonly int _depth;
 

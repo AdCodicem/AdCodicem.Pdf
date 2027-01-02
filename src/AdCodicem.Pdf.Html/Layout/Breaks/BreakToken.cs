@@ -10,4 +10,32 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="HasMarkerLeft">Whether the marker of a list item is still to be put beside its first line.</param>
 /// <param name="Marker">That marker; null where there is none, or none was made yet.</param>
 /// <param name="FirstPage">The number of the page it started on.</param>
-internal sealed record BreakToken(Box Box, ContentPlace Place, LayoutUnit Done, ChildReader? Children, bool HasMarkerLeft, Fragment? Marker, int FirstPage);
+internal sealed record BreakToken(Box Box, ContentPlace Place, LayoutUnit Done, ChildReader? Children, bool HasMarkerLeft, Fragment? Marker, int FirstPage)
+{
+    /// <summary>Lets go of the blocks that are on the pages before, whole: those pages are not laid out again.</summary>
+    internal void LetGo()
+    {
+        for (var at = this; at is not null; at = (at.Place as InChild)?.Child)
+        {
+            at.LetGoBefore(at.Place);
+        }
+    }
+
+    private void LetGoBefore(ContentPlace place)
+    {
+        switch (place)
+        {
+            case NextChild next:
+                Children?.LetGoBefore(next.Index);
+                break;
+            case InChild inside:
+                Children?.LetGoBefore(inside.Next);
+                break;
+            case RestOf rest:
+                LetGoBefore(rest.Then);
+                break;
+            case NextLine or NoMore:
+                break;
+        }
+    }
+}

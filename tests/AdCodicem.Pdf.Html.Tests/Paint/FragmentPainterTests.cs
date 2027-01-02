@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Text;
 using AdCodicem.Pdf.Content;
+using AdCodicem.Pdf.Documents;
 using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Paint;
 using AdCodicem.Pdf.Html.Tests.Boxes;
@@ -13,17 +14,17 @@ namespace AdCodicem.Pdf.Html.Tests.Paint;
 public class FragmentPainterTests
 {
     [Theory]
-    [InlineData("background: red", "1 0 0 rg / 0 675 600 75 re / f")]
-    [InlineData("background: red; margin: 20px; width: 40px", "1 0 0 rg / 15 660 30 75 re / f")]
+    [InlineData("background: red", "q / 1 0 0 rg / 0 675 600 75 re / f / Q")]
+    [InlineData("background: red; margin: 20px; width: 40px", "q / 1 0 0 rg / 15 660 30 75 re / f / Q")]
     [InlineData("background: rgb(255 0 0 / 0)", "")]
     [InlineData("background: red; visibility: hidden; border: 1px solid blue", "")]
     [InlineData("background: red; height: 0", "")]
-    [InlineData("background: red; padding: 20px; border: 4px solid transparent; width: 100px; background-clip: border-box", "1 0 0 rg / 0 639 111 111 re / f")]
-    [InlineData("background: red; padding: 20px; border: 4px solid transparent; width: 100px; background-clip: padding-box", "1 0 0 rg / 3 642 105 105 re / f")]
-    [InlineData("background: red; padding: 20px; border: 4px solid transparent; width: 100px; background-clip: content-box", "1 0 0 rg / 18 657 75 75 re / f")]
-    [InlineData("background: none red; padding: 20px; width: 100px; background-clip: border-box, content-box", "1 0 0 rg / 0 645 105 105 re / f")]
-    [InlineData("background: red; padding: 20px; width: 100px; background-image: none, none; background-clip: border-box, content-box", "1 0 0 rg / 15 660 75 75 re / f")]
-    [InlineData("background: red; padding: 20px; width: 100px; background-image: none, none, none; background-clip: border-box, content-box", "1 0 0 rg / 0 645 105 105 re / f")]
+    [InlineData("background: red; padding: 20px; border: 4px solid transparent; width: 100px; background-clip: border-box", "q / 1 0 0 rg / 0 639 111 111 re / f / Q")]
+    [InlineData("background: red; padding: 20px; border: 4px solid transparent; width: 100px; background-clip: padding-box", "q / 1 0 0 rg / 3 642 105 105 re / f / Q")]
+    [InlineData("background: red; padding: 20px; border: 4px solid transparent; width: 100px; background-clip: content-box", "q / 1 0 0 rg / 18 657 75 75 re / f / Q")]
+    [InlineData("background: none red; padding: 20px; width: 100px; background-clip: border-box, content-box", "q / 1 0 0 rg / 0 645 105 105 re / f / Q")]
+    [InlineData("background: red; padding: 20px; width: 100px; background-image: none, none; background-clip: border-box, content-box", "q / 1 0 0 rg / 15 660 75 75 re / f / Q")]
+    [InlineData("background: red; padding: 20px; width: 100px; background-image: none, none, none; background-clip: border-box, content-box", "q / 1 0 0 rg / 0 645 105 105 re / f / Q")]
     public void A_background_covers_what_it_is_cut_to(string style, string expected) => DrawnBy($"<div style='height: 100px; {style}'></div>").Should().Be(expected);
 
     [Fact]
@@ -31,32 +32,32 @@ public class FragmentPainterTests
     {
         var drawn = DrawnBy("<div style='height: 100px; background: rgb(255 0 0 / 0.5)'></div><div style='height: 4px; background: blue'></div>");
 
-        drawn.Should().MatchRegex(@"^q / /\S+ gs / 1 0 0 rg / 0 675 600 75 re / f / Q / 0 0 1 rg / 0 672 600 3 re / f$");
+        drawn.Should().MatchRegex(@"^q / /\S+ gs / 1 0 0 rg / 0 675 600 75 re / f / Q / q / 0 0 1 rg / 0 672 600 3 re / f / Q$");
     }
 
     [Theory]
-    [InlineData("border: 4px solid blue", "0 0 1 rg / 0 669 81 81 re / 3 672 75 75 re / f*")]
-    [InlineData("border: 4px solid blue; width: 0; height: 0", "0 0 1 rg / 0 744 6 6 re / f*")]
+    [InlineData("border: 4px solid blue", "q / 0 0 1 rg / 0 669 81 81 re / 3 672 75 75 re / f* / Q")]
+    [InlineData("border: 4px solid blue; width: 0; height: 0", "q / 0 0 1 rg / 0 744 6 6 re / f* / Q")]
     [InlineData("border: 4px solid transparent", "")]
-    [InlineData("border-bottom: 4px solid blue", "0 0 1 rg / 75 672 m / 0 672 l / 0 675 l / 75 675 l / h / f")]
-    [InlineData("border-top: 4px solid blue; border-left: 8px solid red", "0 0 1 rg / 0 750 m / 81 750 l / 81 747 l / 6 747 l / h / f / 1 0 0 rg / 0 672 m / 0 750 l / 6 747 l / 6 672 l / h / f")]
-    [InlineData("border-right: 4px solid blue", "0 0 1 rg / 78 750 m / 78 675 l / 75 675 l / 75 750 l / h / f")]
-    [InlineData("border: 4px solid blue; border-top-color: transparent; border-width: 4px 0", "0 0 1 rg / 75 669 m / 0 669 l / 0 672 l / 75 672 l / h / f")]
+    [InlineData("border-bottom: 4px solid blue", "q / 0 0 1 rg / 75 672 m / 0 672 l / 0 675 l / 75 675 l / h / f / Q")]
+    [InlineData("border-top: 4px solid blue; border-left: 8px solid red", "q / 0 0 1 rg / 0 750 m / 81 750 l / 81 747 l / 6 747 l / h / f / Q / q / 1 0 0 rg / 0 672 m / 0 750 l / 6 747 l / 6 672 l / h / f / Q")]
+    [InlineData("border-right: 4px solid blue", "q / 0 0 1 rg / 78 750 m / 78 675 l / 75 675 l / 75 750 l / h / f / Q")]
+    [InlineData("border: 4px solid blue; border-top-color: transparent; border-width: 4px 0", "q / 0 0 1 rg / 75 669 m / 0 669 l / 0 672 l / 75 672 l / h / f / Q")]
     public void Borders_are_drawn_side_by_side_or_in_one_piece_where_they_are_alike(string style, string expected) =>
         DrawnBy($"<div style='width: 100px; height: 100px; {style}'></div>").Should().Be(expected);
 
     [Theory]
-    [InlineData("overflow: hidden", "q / 3 672 75 75 re / W / n / 1 0 0 rg / 3 597 150 150 re / f / Q")]
-    [InlineData("overflow: clip visible", "q / 3 -25165073.9883 75 50331647.9766 re / W / n / 1 0 0 rg / 3 597 150 150 re / f / Q")]
-    [InlineData("overflow: visible clip", "q / -25165823.9883 672 50331647.9766 75 re / W / n / 1 0 0 rg / 3 597 150 150 re / f / Q")]
-    [InlineData("overflow: visible", "1 0 0 rg / 3 597 150 150 re / f")]
+    [InlineData("overflow: hidden", "q / 3 672 75 75 re / W / n / q / 1 0 0 rg / 3 597 150 150 re / f / Q / Q")]
+    [InlineData("overflow: clip visible", "q / 3 -25165073.9883 75 50331647.9766 re / W / n / q / 1 0 0 rg / 3 597 150 150 re / f / Q / Q")]
+    [InlineData("overflow: visible clip", "q / -25165823.9883 672 50331647.9766 75 re / W / n / q / 1 0 0 rg / 3 597 150 150 re / f / Q / Q")]
+    [InlineData("overflow: visible", "q / 1 0 0 rg / 3 597 150 150 re / f / Q")]
     public void What_goes_out_of_a_box_is_cut_on_the_sides_it_says(string style, string expected) =>
         DrawnBy($"<div style='width: 100px; height: 100px; border: 4px solid transparent; {style}'><div style='width: 200px; height: 200px; background: red'></div></div>").Should().Be(expected);
 
     [Fact]
     public void Boxes_are_drawn_in_the_order_of_the_document_each_under_what_is_in_it() =>
         DrawnBy("<div style='height: 20px; background: red'><p style='height: 8px; margin: 0; background: blue'></p></div><div style='overflow: hidden'><p style='height: 4px; margin: 0; background: blue'></p></div><p style='height: 4px; margin: 0; background: red'></p>")
-            .Should().Be("1 0 0 rg / 0 735 600 15 re / f / 0 0 1 rg / 0 744 600 6 re / f / q / 0 732 600 3 re / W / n / 0 0 1 rg / 0 732 600 3 re / f / Q / 1 0 0 rg / 0 729 600 3 re / f");
+            .Should().Be("q / 1 0 0 rg / 0 735 600 15 re / f / Q / q / 0 0 1 rg / 0 744 600 6 re / f / Q / q / 0 732 600 3 re / W / n / q / 0 0 1 rg / 0 732 600 3 re / f / Q / Q / q / 1 0 0 rg / 0 729 600 3 re / f / Q");
 
     /// <summary>A box that no page has room for is cut where each ends; a page draws what of it is there, and nothing that is on another.</summary>
     [Fact]
@@ -68,25 +69,25 @@ public class FragmentPainterTests
             """);
 
         pages.ConvertAll(page => Draw(page.Root!.Value)).Should().Equal(
-            "q / -25165823.9883 675 50331647.9766 75 re / W / n / 1 0 0 rg / 0 562.5 60 187.5 re / f / q / 0 562.5 60 187.5 re / W / n / 0 0 1 rg / 0 675 60 75 re / f / Q / Q",
-            "q / -25165823.9883 675 50331647.9766 75 re / W / n / 1 0 0 rg / 0 637.5 60 187.5 re / f / q / 0 637.5 60 187.5 re / W / n / 0 1 0 rg / 0 705 60 45 re / f / Q / Q",
-            "q / -25165823.9883 712.5 50331647.9766 37.5 re / W / n / 1 0 0 rg / 0 712.5 60 187.5 re / f / q / 0 712.5 60 187.5 re / W / n / Q / Q");
+            "q / -25165823.9883 675 50331647.9766 75 re / W / n / q / 1 0 0 rg / 0 562.5 60 187.5 re / f / Q / q / 0 562.5 60 187.5 re / W / n / q / 0 0 1 rg / 0 675 60 75 re / f / Q / Q / Q",
+            "q / -25165823.9883 675 50331647.9766 75 re / W / n / q / 1 0 0 rg / 0 637.5 60 187.5 re / f / Q / q / 0 637.5 60 187.5 re / W / n / q / 0 1 0 rg / 0 705 60 45 re / f / Q / Q / Q",
+            "q / -25165823.9883 712.5 50331647.9766 37.5 re / W / n / q / 1 0 0 rg / 0 712.5 60 187.5 re / f / Q / Q");
     }
 
     [Fact]
     public void Boxes_in_lines_are_drawn_where_they_are() =>
-        DrawnBy("<div>a<p style='display: inline-block; width: 4px; height: 8px; margin: 4px; background: red'></p></div>").Should().Be("1 0 0 rg / 15 741 3 6 re / f");
+        DrawnBy("<div>a<p style='display: inline-block; width: 4px; height: 8px; margin: 4px; background: red'></p></div>").Should().Be("q / 1 0 0 rg / 15 741 3 6 re / f / Q");
 
     [Fact]
     public void Boxes_nested_deep_are_drawn_on_no_stack_of_the_thread()
     {
-        var html = LayoutBench.Start + new StringBuilder().Insert(0, "<section style='overflow: hidden'>", 20_000) + "a";
+        var html = LayoutBench.Start + new StringBuilder().Insert(0, "<section style='overflow: hidden'>", 20_000) + "<p style='height: 1px; background: red'>";
         var placed = LayoutBench.LayOut(new LayoutBench().Build(new HtmlParser(new HtmlParserOptions { MaximumDepth = int.MaxValue }).ParseDocument(html).DocumentElement)!);
         var drawn = "";
         BoxBuilderTests.OnSmallStack(() => drawn = Draw(placed));
 
-        drawn.Split(" / ").Count(one => one == "q").Should().Be(20_000);
-        drawn.Split(" / ").Count(one => one == "Q").Should().Be(20_000);
+        drawn.Split(" / ").Count(one => one == "q").Should().Be(20_001);
+        drawn.Split(" / ").Count(one => one == "Q").Should().Be(20_001);
     }
 
     [Fact]
@@ -102,8 +103,8 @@ public class FragmentPainterTests
     private static string Draw(PlacedFragment placed, CancellationToken cancellation = default)
     {
         var output = new ArrayBufferWriter<byte>();
-        var writer = new PdfContentWriter(output);
-        new FragmentPainter(writer, left: 0, top: 750, cancellation).Paint(placed);
+        using var document = (GeneratedDocument)new PdfGenerator().Begin(Stream.Null);
+        new FragmentPainter(new GeneratedPage(document, output, PdfPageSize.A4, PdfPageRotation.None), left: 0, top: 750, backdrop: null, cancellation).Paint(placed);
 
         return Encoding.Latin1.GetString(output.WrittenSpan).Trim().Replace("\n", " / ", StringComparison.Ordinal);
     }

@@ -14,6 +14,9 @@ internal sealed class CounterScopes
     /// <summary>All there are, the last made on top: those of the deepest parent.</summary>
     private readonly Stack<Counter> _all = [];
 
+    /// <summary>Gets or sets how many quotes are open.</summary>
+    internal int Quotes { get; set; }
+
     /// <summary>Finds the innermost counter of a name.</summary>
     /// <param name="name">The name.</param>
     /// <param name="counter">The counter.</param>

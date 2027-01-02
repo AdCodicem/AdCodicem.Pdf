@@ -7,10 +7,10 @@ description: Turn an HTML text, file or stream into a PDF, render a long documen
 
 :::warning In progress
 
-The engine is being built, and its previews follow it. Today it lays out the **text** of a document, in lines that fill its pages, with the fonts and the sizes its
-stylesheets say, and without what they do not display. A word wider than the page, such as a long address, runs out of it. Margins, borders, backgrounds,
-images, tables, lists and links are **not drawn yet**, and the text is black until backgrounds are: white text on a dark one would not be seen. The [roadmap](/project/roadmap) says what comes when, and
-[CSS support](../reference/css-support.md) what of CSS is read and what is applied.
+The engine is being built, and its previews follow it. Today it lays out a document as **blocks and lines**, on the pages its `@page` rules ask for: margins, borders, background colors, lists, counters, generated
+text, and the text itself with what stylesheets say of it. Floats, positioned elements, tables, flexible boxes, grids and columns are laid out as blocks, one under the other, and
+[reported](../reference/diagnostics.md#codes-the-pagination-reports). Images, links, and the headers and footers of `@page` are **not drawn yet**, the number of a page is left blank, and justified text is not justified.
+The [roadmap](/project/roadmap) says what comes when, and [CSS support](../reference/css-support.md) what of CSS is read and what is applied.
 
 :::
 
@@ -68,7 +68,7 @@ var renderer = new PdfRenderer(options => options
     .KeepMargins(72));
 ```
 
-Pages are A4 with margins of 2 cm unless you say otherwise.
+Pages are A4 with margins of 2 cm unless you say otherwise. An `@page` rule of the document that gives a `size` or a `margin` wins over the options, without a word in the report: the document knows its own pages.
 
 ## Choose the fonts
 
@@ -82,6 +82,9 @@ var renderer = new PdfRenderer(fonts);
 
 Given none, it draws with the Liberation fonts.
 
+Thai, Lao, Khmer and Burmese write no space between words, and finding where one ends takes a dictionary, which the engine has not: a line of them may end between any two clusters, in the middle of a word.
+Give a word that must stay whole an element of its own with `white-space: nowrap`.
+
 ## Read what was found
 
 ```csharp
@@ -91,7 +94,7 @@ foreach (var finding in result.Report.Findings)
 }
 ```
 
-The report says what of the document was left out, and where: today the scripts, the resources that do not come, the CSS that does not read or [is not supported](../reference/css-support.md), what is past a limit, and the characters no font has. The styles, the images and the links the engine does not draw yet
+The report says what of the document was left out, and where: today the scripts, the resources that do not come, the CSS that does not read or [is not supported](../reference/css-support.md), what is past a limit, the layouts it does not have, the pages that could not end where the document asks, and the characters no font has. The images, the links and the margin boxes it does not draw yet, and words it does not hyphenate,
 are **not reported**: an empty report does not say that the PDF looks as the document asks. [Diagnostics](../reference/diagnostics.md#codes-a-render-reports) lists the codes;
 `result.Report.ToJson()` gives the report as JSON, with how many findings it did not keep. `result.PageCount` is how many pages the PDF has.
 

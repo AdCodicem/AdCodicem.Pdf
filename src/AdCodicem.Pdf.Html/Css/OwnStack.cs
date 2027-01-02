@@ -24,6 +24,13 @@ internal static class OwnStack
     /// <summary>Gets whether the thread has no room for a level more.</summary>
     internal static bool IsNeeded => !RuntimeHelpers.TryEnsureSufficientExecutionStack();
 
+    /// <summary>
+    /// Runs what the calling thread has done on a thread of its own, where it is set: a test that bounds the processor time of a thread adds what these took,
+    /// which a whole page's layout is part of.
+    /// </summary>
+    [ThreadStatic]
+    internal static Action<Action>? Around;
+
     /// <summary>Calls a function on a thread of its own, and waits for it.</summary>
     /// <typeparam name="T">What it gives.</typeparam>
     /// <param name="function">The function.</param>
@@ -32,16 +39,18 @@ internal static class OwnStack
     {
         T result = default!;
         ExceptionDispatchInfo? thrown = null;
+        var around = Around;
         var thread = new Thread(
             () =>
             {
-                try
+                if (around is null)
                 {
-                    result = function();
+                    Run();
                 }
-                catch (Exception exception)
+                else
                 {
-                    thrown = ExceptionDispatchInfo.Capture(exception);
+                    Around = around;
+                    around(Run);
                 }
             },
             Size)
@@ -54,5 +63,17 @@ internal static class OwnStack
         thrown?.Throw();
 
         return result;
+
+        void Run()
+        {
+            try
+            {
+                result = function();
+            }
+            catch (Exception exception)
+            {
+                thrown = ExceptionDispatchInfo.Capture(exception);
+            }
+        }
     }
 }

@@ -10,6 +10,9 @@ namespace AdCodicem.Pdf.Html.Tests;
 [CollectionDefinition(nameof(HeldMemoryTests), DisableParallelization = true)]
 public class HeldMemoryTests
 {
+    /// <summary>A section is held until its last page is written, which the start of the next says.</summary>
+    private const string OnItsPage = "<p style='break-before: page'>";
+
     /// <summary>A section of the first takes twenty megabytes, by its elements; the names of the second take forty in all, each of another element.</summary>
     [Theory]
     [InlineData("<i></i>", 50_000, "")]
@@ -23,14 +26,14 @@ public class HeldMemoryTests
             for (var section = 0; section < 20; section++)
             {
                 held.Add(GC.GetTotalMemory(forceFullCollection: true));
-                yield return string.Format(CultureInfo.InvariantCulture, before, section) + string.Concat(Enumerable.Repeat(repeated, count)) + ">a";
+                yield return OnItsPage + string.Format(CultureInfo.InvariantCulture, before, section) + string.Concat(Enumerable.Repeat(repeated, count)) + ">a";
             }
         }
 
         await Rendered.Of(HtmlSource.FromSections("<title>a</title>", Sections()));
 
         // The text of the last is the caller's own to let go of, and the parser keeps its buffers.
-        (held[^1] - held[0]).Should().BeLessThan(10_000_000);
+        (held[^1] - held[1]).Should().BeLessThan(10_000_000);
     }
 
     /// <summary>What is read of a <c>style</c> attribute is kept for the sections that come after, and an image of each section's own is not.</summary>
@@ -45,13 +48,13 @@ public class HeldMemoryTests
             for (var section = 0; section < 40; section++)
             {
                 held.Add(GC.GetTotalMemory(forceFullCollection: true));
-                yield return string.Create(CultureInfo.InvariantCulture, $"<p style='background-image: url(data:image/png;base64,{section}{image})'>a");
+                yield return string.Create(CultureInfo.InvariantCulture, $"{OnItsPage}<p style='background-image: url(data:image/png;base64,{section}{image})'>a");
             }
         }
 
         await Rendered.Of(HtmlSource.FromSections("<title>a</title>", Sections()));
 
-        (held[^1] - held[0]).Should().BeLessThan(20_000_000);
+        (held[^1] - held[1]).Should().BeLessThan(20_000_000);
     }
 
     /// <summary>The document takes a hundred megabytes, by its elements.</summary>

@@ -495,6 +495,11 @@ internal sealed class StyleResolver
                 break;
         }
 
+        if (((LengthValue)_values[(int)PropertyId.FontSize]).Pixels > FontValues.LargestSize)
+        {
+            _values[(int)PropertyId.FontSize] = LengthValue.Of(FontValues.LargestSize);
+        }
+
         return origin;
     }
 

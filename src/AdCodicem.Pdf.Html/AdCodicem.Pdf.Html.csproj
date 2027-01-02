@@ -6,7 +6,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <IsTrimmable>true</IsTrimmable>
     <PackageId>AdCodicem.Pdf.Html</PackageId>
-    <Description>HTML and CSS to PDF for business documents, with no browser and no external process: an engine of its own over AdCodicem.Pdf, whose resources are refused unless the application allows them. In progress: it lays out the text of a document on its first page. Previews carry no compatibility guarantee.</Description>
+    <Description>HTML and CSS to PDF for business documents, with no browser and no external process: an engine of its own over AdCodicem.Pdf, whose resources are refused unless the application allows them. In progress: it lays out the blocks and the text of a document on its pages, without images or tables so far. Previews carry no compatibility guarantee.</Description>
     <PackageTags>pdf;html;css;html-to-pdf;invoice;report;aot;trimming</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>

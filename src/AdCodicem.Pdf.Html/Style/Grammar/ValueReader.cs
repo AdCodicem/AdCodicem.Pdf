@@ -233,7 +233,14 @@ internal sealed class ValueReader
                 return false;
             }
 
-            Add(MathExpression.Of(calculation).ToValue(kind, min, max));
+            var result = MathExpression.Of(calculation).ToValue(kind, min, max);
+
+            if (result is MathValue { Expression.Count: > MathExpression.MostWaiting })
+            {
+                return false;
+            }
+
+            Add(result);
             Pass();
 
             return true;

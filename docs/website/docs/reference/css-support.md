@@ -33,91 +33,91 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`align-content`](https://drafts.csswg.org/css-align-3/#propdef-align-content) | Partial: Not flow-start nor flow-end. `normal \| <baseline-position> \| <content-distribution> \| <overflow-position>? <content-position>` | Not yet |
 | [`align-items`](https://drafts.csswg.org/css-align-3/#propdef-align-items) | Partial: Not flow-start nor flow-end. `normal \| stretch \| <baseline-position> \| <overflow-position>? <self-position>` | Not yet |
 | [`align-self`](https://drafts.csswg.org/css-align-3/#propdef-align-self) | Partial: Not flow-start nor flow-end, nor safe or unsafe before normal. `auto \| normal \| stretch \| <baseline-position> \| <overflow-position>? <self-position>` | Not yet |
-| [`all`](https://drafts.csswg.org/css-cascade-5/#propdef-all) | Partial, not revert-rule: sets every property but `direction` and `unicode-bidi` | `font-family`, `font-size`, `font-weight`, `font-style`, `font-width`, `line-height` in part, `display`, `position`, `float` alone |
-| [`aspect-ratio`](https://drafts.csswg.org/css-sizing-4/#propdef-aspect-ratio) | Supported | Not yet |
-| [`background`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background) | Partial, as what it sets: sets `background-image`, `background-position`, `background-size`, `background-repeat`, `background-attachment`, `background-origin`, `background-clip`, `background-color`; and `background-blend-mode`, to what the value says or to their initial value | Not yet |
+| [`all`](https://drafts.csswg.org/css-cascade-5/#propdef-all) | Partial, not revert-rule: sets every property but `direction` and `unicode-bidi` | `font-family`, `font-size`, `font-weight`, `font-style`, `font-width`, `line-height`, `font-kerning`, `font-variant-ligatures`, `font-variant-caps`, `font-variant-numeric`, `font-variant-position`, `font-feature-settings`, `font-synthesis-weight`, `font-synthesis-style`, `font-synthesis-small-caps`, `font-synthesis-position`, `letter-spacing`, `word-spacing`, `color`, `direction`, `visibility`, `text-align`, `text-align-last`, `text-indent`, `text-transform`, `text-underline-offset`, `text-underline-position`, `white-space-collapse`, `text-wrap-mode`, `text-wrap-style`, `tab-size`, `word-break`, `line-break`, `overflow-wrap`, `hyphens`, `hyphenate-character`, `orphans`, `widows`, `list-style-type`, `list-style-position`, `quotes`, `display`, `position`, `float`, `box-sizing`, `width`, `height`, `min-width`, `min-height`, `max-width`, `max-height`, `aspect-ratio`, `margin-top`, `margin-right`, `margin-bottom`, `margin-left`, `padding-top`, `padding-right`, `padding-bottom`, `padding-left`, `overflow-x`, `overflow-y`, `vertical-align`, `text-decoration-line`, `text-decoration-style`, `text-decoration-color`, `text-decoration-thickness`, `text-overflow`, `line-clamp`, `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width`, `border-top-style`, `border-right-style`, `border-bottom-style`, `border-left-style`, `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color`, `box-decoration-break`, `background-color`, `break-before`, `break-after`, `break-inside`, `page`, `size`, `page-orientation`, `column-count`, `column-width`, `content`, `counter-reset`, `counter-increment`, `counter-set` alone |
+| [`aspect-ratio`](https://drafts.csswg.org/css-sizing-4/#propdef-aspect-ratio) | Supported | Yes |
+| [`background`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background) | Partial, as what it sets: sets `background-image`, `background-position`, `background-size`, `background-repeat`, `background-attachment`, `background-origin`, `background-clip`, `background-color`; and `background-blend-mode`, to what the value says or to their initial value | `background-color` alone |
 | [`background-attachment`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-attachment) | Supported | Not yet |
 | [`background-blend-mode`](https://drafts.csswg.org/compositing-2/#propdef-background-blend-mode) | Partial: Not plus-lighter. `<blend-mode>#` | Not yet |
 | [`background-clip`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-clip) | Partial: Not text nor border-area. `<visual-box>#` | Not yet |
-| [`background-color`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-color) | Supported | Not yet |
+| [`background-color`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-color) | Supported | Yes |
 | [`background-image`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-image) | Supported | Not yet |
 | [`background-origin`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-origin) | Supported | Not yet |
 | [`background-position`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-position) | Partial: Not the keywords that follow the direction of the text, such as x-start, block-start and start. `<bg-position>#` | Not yet |
 | [`background-repeat`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-repeat) | Partial: Not repeat-block nor repeat-inline. `<repeat-style>#` | Not yet |
 | [`background-size`](https://drafts.csswg.org/css-backgrounds-4/#propdef-background-size) | Supported | Not yet |
-| [`block-size`](https://drafts.csswg.org/css-sizing-3/#propdef-block-size) | Partial, as what it sets: `height` | Not yet |
+| [`block-size`](https://drafts.csswg.org/css-sizing-3/#propdef-block-size) | Partial, as what it sets: `height` | Yes |
 | [`bookmark-label`](https://drafts.csswg.org/css-content-3/#propdef-bookmark-label) | Partial: Not the glyphs disc, circle, square, disclosure-open and disclosure-closed. `<content-item>+` | Not yet |
 | [`bookmark-level`](https://drafts.csswg.org/css-content-3/#propdef-bookmark-level) | Supported | Not yet |
 | [`bookmark-state`](https://drafts.csswg.org/css-content-3/#propdef-bookmark-state) | Supported | Not yet |
-| [`border`](https://drafts.csswg.org/css-borders-4/#propdef-border) | Partial, as what it sets: sets `border-top-width`, `border-top-style`, `border-top-color`, `border-right-width`, `border-right-style`, `border-right-color`, `border-bottom-width`, `border-bottom-style`, `border-bottom-color`, `border-left-width`, `border-left-style`, `border-left-color` | Not yet |
-| [`border-block`](https://drafts.csswg.org/css-borders-4/#propdef-border-block) | Partial, as what it sets: sets `border-block-start-width`, `border-block-start-style`, `border-block-start-color`, `border-block-end-width`, `border-block-end-style`, `border-block-end-color` | Not yet |
-| [`border-block-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-color) | Supported: sets `border-block-start-color`, `border-block-end-color` | Not yet |
-| [`border-block-end`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-end) | Partial, as what it sets: sets `border-block-end-width`, `border-block-end-style`, `border-block-end-color` | Not yet |
-| [`border-block-end-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-end-color) | Supported: `border-bottom-color` | Not yet |
-| [`border-block-end-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-end-style) | Supported: `border-bottom-style` | Not yet |
-| [`border-block-end-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-end-width) | Partial, as what it sets: `border-bottom-width` | Not yet |
-| [`border-block-start`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-start) | Partial, as what it sets: sets `border-block-start-width`, `border-block-start-style`, `border-block-start-color` | Not yet |
-| [`border-block-start-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-start-color) | Supported: `border-top-color` | Not yet |
-| [`border-block-start-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-start-style) | Supported: `border-top-style` | Not yet |
-| [`border-block-start-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-start-width) | Partial, as what it sets: `border-top-width` | Not yet |
-| [`border-block-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-style) | Supported: sets `border-block-start-style`, `border-block-end-style` | Not yet |
-| [`border-block-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-width) | Partial, as what it sets: sets `border-block-start-width`, `border-block-end-width` | Not yet |
-| [`border-bottom`](https://drafts.csswg.org/css-borders-4/#propdef-border-bottom) | Partial, as what it sets: sets `border-bottom-width`, `border-bottom-style`, `border-bottom-color` | Not yet |
-| [`border-bottom-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-bottom-color) | Supported | Not yet |
+| [`border`](https://drafts.csswg.org/css-borders-4/#propdef-border) | Partial, as what it sets: sets `border-top-width`, `border-top-style`, `border-top-color`, `border-right-width`, `border-right-style`, `border-right-color`, `border-bottom-width`, `border-bottom-style`, `border-bottom-color`, `border-left-width`, `border-left-style`, `border-left-color` | Yes |
+| [`border-block`](https://drafts.csswg.org/css-borders-4/#propdef-border-block) | Partial, as what it sets: sets `border-block-start-width`, `border-block-start-style`, `border-block-start-color`, `border-block-end-width`, `border-block-end-style`, `border-block-end-color` | Yes |
+| [`border-block-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-color) | Supported: sets `border-block-start-color`, `border-block-end-color` | Yes |
+| [`border-block-end`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-end) | Partial, as what it sets: sets `border-block-end-width`, `border-block-end-style`, `border-block-end-color` | Yes |
+| [`border-block-end-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-end-color) | Supported: `border-bottom-color` | Yes |
+| [`border-block-end-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-end-style) | Supported: `border-bottom-style` | Yes |
+| [`border-block-end-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-end-width) | Partial, as what it sets: `border-bottom-width` | Yes |
+| [`border-block-start`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-start) | Partial, as what it sets: sets `border-block-start-width`, `border-block-start-style`, `border-block-start-color` | Yes |
+| [`border-block-start-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-start-color) | Supported: `border-top-color` | Yes |
+| [`border-block-start-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-start-style) | Supported: `border-top-style` | Yes |
+| [`border-block-start-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-start-width) | Partial, as what it sets: `border-top-width` | Yes |
+| [`border-block-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-style) | Supported: sets `border-block-start-style`, `border-block-end-style` | Yes |
+| [`border-block-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-block-width) | Partial, as what it sets: sets `border-block-start-width`, `border-block-end-width` | Yes |
+| [`border-bottom`](https://drafts.csswg.org/css-borders-4/#propdef-border-bottom) | Partial, as what it sets: sets `border-bottom-width`, `border-bottom-style`, `border-bottom-color` | Yes |
+| [`border-bottom-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-bottom-color) | Supported | Yes |
 | [`border-bottom-left-radius`](https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-left-radius) | Supported | Not yet |
 | [`border-bottom-right-radius`](https://drafts.csswg.org/css-backgrounds-3/#propdef-border-bottom-right-radius) | Supported | Not yet |
-| [`border-bottom-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-bottom-style) | Supported | Not yet |
-| [`border-bottom-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-bottom-width) | Partial: Not hairline. `<line-width>` | Not yet |
+| [`border-bottom-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-bottom-style) | Supported | Yes |
+| [`border-bottom-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-bottom-width) | Partial: Not hairline. `<line-width>` | Yes |
 | [`border-collapse`](https://drafts.csswg.org/css-tables-3/#propdef-border-collapse) | Supported | Not yet |
-| [`border-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-color) | Supported: sets `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color` | Not yet |
+| [`border-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-color) | Supported: sets `border-top-color`, `border-right-color`, `border-bottom-color`, `border-left-color` | Yes |
 | [`border-end-end-radius`](https://drafts.csswg.org/css-logical-1/#propdef-border-end-end-radius) | Supported: `border-bottom-right-radius`, or `border-bottom-left-radius` where the text goes from right to left | Not yet |
 | [`border-end-start-radius`](https://drafts.csswg.org/css-logical-1/#propdef-border-end-start-radius) | Supported: `border-bottom-left-radius`, or `border-bottom-right-radius` where the text goes from right to left | Not yet |
-| [`border-inline`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline) | Partial, as what it sets: sets `border-inline-start-width`, `border-inline-start-style`, `border-inline-start-color`, `border-inline-end-width`, `border-inline-end-style`, `border-inline-end-color` | Not yet |
-| [`border-inline-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-color) | Supported: sets `border-inline-start-color`, `border-inline-end-color` | Not yet |
-| [`border-inline-end`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-end) | Partial, as what it sets: sets `border-inline-end-width`, `border-inline-end-style`, `border-inline-end-color` | Not yet |
-| [`border-inline-end-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-end-color) | Supported: `border-right-color`, or `border-left-color` where the text goes from right to left | Not yet |
-| [`border-inline-end-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-end-style) | Supported: `border-right-style`, or `border-left-style` where the text goes from right to left | Not yet |
-| [`border-inline-end-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-end-width) | Partial, as what it sets: `border-right-width`, or `border-left-width` where the text goes from right to left | Not yet |
-| [`border-inline-start`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-start) | Partial, as what it sets: sets `border-inline-start-width`, `border-inline-start-style`, `border-inline-start-color` | Not yet |
-| [`border-inline-start-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-start-color) | Supported: `border-left-color`, or `border-right-color` where the text goes from right to left | Not yet |
-| [`border-inline-start-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-start-style) | Supported: `border-left-style`, or `border-right-style` where the text goes from right to left | Not yet |
-| [`border-inline-start-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-start-width) | Partial, as what it sets: `border-left-width`, or `border-right-width` where the text goes from right to left | Not yet |
-| [`border-inline-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-style) | Supported: sets `border-inline-start-style`, `border-inline-end-style` | Not yet |
-| [`border-inline-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-width) | Partial, as what it sets: sets `border-inline-start-width`, `border-inline-end-width` | Not yet |
-| [`border-left`](https://drafts.csswg.org/css-borders-4/#propdef-border-left) | Partial, as what it sets: sets `border-left-width`, `border-left-style`, `border-left-color` | Not yet |
-| [`border-left-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-left-color) | Supported | Not yet |
-| [`border-left-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-left-style) | Supported | Not yet |
-| [`border-left-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-left-width) | Partial: Not hairline. `<line-width>` | Not yet |
+| [`border-inline`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline) | Partial, as what it sets: sets `border-inline-start-width`, `border-inline-start-style`, `border-inline-start-color`, `border-inline-end-width`, `border-inline-end-style`, `border-inline-end-color` | Yes |
+| [`border-inline-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-color) | Supported: sets `border-inline-start-color`, `border-inline-end-color` | Yes |
+| [`border-inline-end`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-end) | Partial, as what it sets: sets `border-inline-end-width`, `border-inline-end-style`, `border-inline-end-color` | Yes |
+| [`border-inline-end-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-end-color) | Supported: `border-right-color`, or `border-left-color` where the text goes from right to left | Yes |
+| [`border-inline-end-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-end-style) | Supported: `border-right-style`, or `border-left-style` where the text goes from right to left | Yes |
+| [`border-inline-end-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-end-width) | Partial, as what it sets: `border-right-width`, or `border-left-width` where the text goes from right to left | Yes |
+| [`border-inline-start`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-start) | Partial, as what it sets: sets `border-inline-start-width`, `border-inline-start-style`, `border-inline-start-color` | Yes |
+| [`border-inline-start-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-start-color) | Supported: `border-left-color`, or `border-right-color` where the text goes from right to left | Yes |
+| [`border-inline-start-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-start-style) | Supported: `border-left-style`, or `border-right-style` where the text goes from right to left | Yes |
+| [`border-inline-start-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-start-width) | Partial, as what it sets: `border-left-width`, or `border-right-width` where the text goes from right to left | Yes |
+| [`border-inline-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-style) | Supported: sets `border-inline-start-style`, `border-inline-end-style` | Yes |
+| [`border-inline-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-inline-width) | Partial, as what it sets: sets `border-inline-start-width`, `border-inline-end-width` | Yes |
+| [`border-left`](https://drafts.csswg.org/css-borders-4/#propdef-border-left) | Partial, as what it sets: sets `border-left-width`, `border-left-style`, `border-left-color` | Yes |
+| [`border-left-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-left-color) | Supported | Yes |
+| [`border-left-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-left-style) | Supported | Yes |
+| [`border-left-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-left-width) | Partial: Not hairline. `<line-width>` | Yes |
 | [`border-radius`](https://drafts.csswg.org/css-borders-4/#propdef-border-radius) | Supported: sets `border-top-left-radius`, `border-top-right-radius`, `border-bottom-right-radius`, `border-bottom-left-radius` | Not yet |
-| [`border-right`](https://drafts.csswg.org/css-borders-4/#propdef-border-right) | Partial, as what it sets: sets `border-right-width`, `border-right-style`, `border-right-color` | Not yet |
-| [`border-right-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-right-color) | Supported | Not yet |
-| [`border-right-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-right-style) | Supported | Not yet |
-| [`border-right-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-right-width) | Partial: Not hairline. `<line-width>` | Not yet |
+| [`border-right`](https://drafts.csswg.org/css-borders-4/#propdef-border-right) | Partial, as what it sets: sets `border-right-width`, `border-right-style`, `border-right-color` | Yes |
+| [`border-right-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-right-color) | Supported | Yes |
+| [`border-right-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-right-style) | Supported | Yes |
+| [`border-right-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-right-width) | Partial: Not hairline. `<line-width>` | Yes |
 | [`border-spacing`](https://drafts.csswg.org/css-tables-3/#propdef-border-spacing) | Supported | Not yet |
 | [`border-start-end-radius`](https://drafts.csswg.org/css-logical-1/#propdef-border-start-end-radius) | Supported: `border-top-right-radius`, or `border-top-left-radius` where the text goes from right to left | Not yet |
 | [`border-start-start-radius`](https://drafts.csswg.org/css-logical-1/#propdef-border-start-start-radius) | Supported: `border-top-left-radius`, or `border-top-right-radius` where the text goes from right to left | Not yet |
-| [`border-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-style) | Supported: sets `border-top-style`, `border-right-style`, `border-bottom-style`, `border-left-style` | Not yet |
-| [`border-top`](https://drafts.csswg.org/css-borders-4/#propdef-border-top) | Partial, as what it sets: sets `border-top-width`, `border-top-style`, `border-top-color` | Not yet |
-| [`border-top-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-top-color) | Supported | Not yet |
+| [`border-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-style) | Supported: sets `border-top-style`, `border-right-style`, `border-bottom-style`, `border-left-style` | Yes |
+| [`border-top`](https://drafts.csswg.org/css-borders-4/#propdef-border-top) | Partial, as what it sets: sets `border-top-width`, `border-top-style`, `border-top-color` | Yes |
+| [`border-top-color`](https://drafts.csswg.org/css-borders-4/#propdef-border-top-color) | Supported | Yes |
 | [`border-top-left-radius`](https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-left-radius) | Supported | Not yet |
 | [`border-top-right-radius`](https://drafts.csswg.org/css-backgrounds-3/#propdef-border-top-right-radius) | Supported | Not yet |
-| [`border-top-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-top-style) | Supported | Not yet |
-| [`border-top-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-top-width) | Partial: Not hairline. `<line-width>` | Not yet |
-| [`border-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-width) | Partial, as what it sets: sets `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width` | Not yet |
+| [`border-top-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-top-style) | Supported | Yes |
+| [`border-top-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-top-width) | Partial: Not hairline. `<line-width>` | Yes |
+| [`border-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-width) | Partial, as what it sets: sets `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width` | Yes |
 | [`bottom`](https://drafts.csswg.org/css-position-3/#propdef-bottom) | Supported | Not yet |
-| [`box-decoration-break`](https://drafts.csswg.org/css-break-4/#propdef-box-decoration-break) | Supported | Not yet |
+| [`box-decoration-break`](https://drafts.csswg.org/css-break-4/#propdef-box-decoration-break) | Supported | Yes |
 | [`box-shadow`](https://drafts.csswg.org/css-borders-4/#propdef-box-shadow) | Partial: Not outset, nor none for the offsets. `none \| <shadow-spread>#` | Not yet |
-| [`box-sizing`](https://drafts.csswg.org/css-sizing-3/#propdef-box-sizing) | Supported | Not yet |
-| [`break-after`](https://drafts.csswg.org/css-break-4/#propdef-break-after) | Partial: Not region nor avoid-region. `auto \| avoid \| always \| all \| avoid-page \| page \| left \| right \| recto \| verso \| avoid-column \| column` | Not yet |
-| [`break-before`](https://drafts.csswg.org/css-break-4/#propdef-break-before) | Partial: Not region nor avoid-region. `auto \| avoid \| always \| all \| avoid-page \| page \| left \| right \| recto \| verso \| avoid-column \| column` | Not yet |
-| [`break-inside`](https://drafts.csswg.org/css-break-4/#propdef-break-inside) | Partial: Not avoid-region. `auto \| avoid \| avoid-page \| avoid-column` | Not yet |
+| [`box-sizing`](https://drafts.csswg.org/css-sizing-3/#propdef-box-sizing) | Supported | Yes |
+| [`break-after`](https://drafts.csswg.org/css-break-4/#propdef-break-after) | Partial: Not region nor avoid-region. `auto \| avoid \| always \| all \| avoid-page \| page \| left \| right \| recto \| verso \| avoid-column \| column` | Yes |
+| [`break-before`](https://drafts.csswg.org/css-break-4/#propdef-break-before) | Partial: Not region nor avoid-region. `auto \| avoid \| always \| all \| avoid-page \| page \| left \| right \| recto \| verso \| avoid-column \| column` | Yes |
+| [`break-inside`](https://drafts.csswg.org/css-break-4/#propdef-break-inside) | Partial: Not avoid-region. `auto \| avoid \| avoid-page \| avoid-column` | Yes |
 | [`caption-side`](https://drafts.csswg.org/css-tables-3/#propdef-caption-side) | Supported | Not yet |
 | [`clear`](https://drafts.csswg.org/css-page-floats-3/#propdef-clear) | Partial: Not block-start, block-end, top, bottom, both-inline nor both-block. `left \| right \| both \| none \| inline-start \| inline-end` | Not yet |
 | [`clip`](https://drafts.csswg.org/css-masking-1/#propdef-clip) | Supported | Not yet |
 | [`clip-path`](https://drafts.csswg.org/css-masking-1/#propdef-clip-path) | Partial: The shapes inset(), circle(), ellipse(), polygon() and path(), and an SVG clipPath; not half-border-box. `<url> \| [ <basic-shape> \|\| [ border-box \| padding-box \| content-box \| margin-box \| fill-box \| stroke-box \| view-box ] ] \| none` | Not yet |
 | [`clip-rule`](https://drafts.csswg.org/css-masking-1/#propdef-clip-rule) | Supported | Not yet |
-| [`color`](https://drafts.csswg.org/css-color-4/#propdef-color) | Partial: CSS Color 3, with `rgb()` and `hsl()` as CSS Color 4 writes them. `<color>` | Not yet |
-| [`column-count`](https://drafts.csswg.org/css-multicol-2/#propdef-column-count) | Supported | Not yet |
+| [`color`](https://drafts.csswg.org/css-color-4/#propdef-color) | Partial: CSS Color 3, with `rgb()` and `hsl()` as CSS Color 4 writes them. `<color>` | Yes |
+| [`column-count`](https://drafts.csswg.org/css-multicol-2/#propdef-column-count) | Supported | Not as columns: what is in them is laid out in one, which is reported |
 | [`column-fill`](https://drafts.csswg.org/css-multicol-2/#propdef-column-fill) | Partial: Not balance-all. `auto \| balance` | Not yet |
 | [`column-gap`](https://drafts.csswg.org/css-gaps-1/#propdef-column-gap) | Partial: Not thin, medium nor thick. `normal \| <length-percentage [0,∞]>` | Not yet |
 | [`column-rule`](https://drafts.csswg.org/css-gaps-1/#propdef-column-rule) | Partial, as what it sets: sets `column-rule-width`, `column-rule-style`, `column-rule-color` | Not yet |
@@ -125,17 +125,17 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`column-rule-style`](https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-style) | Partial: One value: not a list nor repeat(). `<line-style>` | Not yet |
 | [`column-rule-width`](https://drafts.csswg.org/css-gaps-1/#propdef-column-rule-width) | Partial: One value: not a list nor repeat(). `<line-width>` | Not yet |
 | [`column-span`](https://drafts.csswg.org/css-multicol-2/#propdef-column-span) | Partial: Not a number of columns nor auto. `none \| all` | Not yet |
-| [`column-width`](https://drafts.csswg.org/css-multicol-2/#propdef-column-width) | Supported | Not yet |
-| [`columns`](https://drafts.csswg.org/css-multicol-2/#propdef-columns) | Partial, without column-height: sets `column-width`, `column-count` | Not yet |
-| [`content`](https://drafts.csswg.org/css-content-3/#propdef-content) | Partial: Not the glyphs disc, circle, square, disclosure-open and disclosure-closed. `normal \| none \| [ <content-item>+ \| element( <custom-ident> [ , [ first \| start \| last \| first-except ] ]? ) ] [ / [ <string> \| <counter> \| <attr> ]+ ]?` | Not yet |
-| [`counter-increment`](https://drafts.csswg.org/css-lists-3/#propdef-counter-increment) | Supported | Not yet |
-| [`counter-reset`](https://drafts.csswg.org/css-lists-3/#propdef-counter-reset) | Partial: Not reversed(). `[ <counter-name> <integer>? ]+ \| none` | Not yet |
-| [`counter-set`](https://drafts.csswg.org/css-lists-3/#propdef-counter-set) | Supported | Not yet |
+| [`column-width`](https://drafts.csswg.org/css-multicol-2/#propdef-column-width) | Supported | Not as columns: what is in them is laid out in one, which is reported |
+| [`columns`](https://drafts.csswg.org/css-multicol-2/#propdef-columns) | Partial, without column-height: sets `column-width`, `column-count` | `column-width`, `column-count` alone |
+| [`content`](https://drafts.csswg.org/css-content-3/#propdef-content) | Partial: Not the glyphs disc, circle, square, disclosure-open and disclosure-closed. `normal \| none \| [ <content-item>+ \| element( <custom-ident> [ , [ first \| start \| last \| first-except ] ]? ) ] [ / [ <string> \| <counter> \| <attr> ]+ ]?` | Yes, but images, leaders, and what waits for the pages to be known, such as `counter(pages)` and `target-counter()`, which show nothing |
+| [`counter-increment`](https://drafts.csswg.org/css-lists-3/#propdef-counter-increment) | Supported | Yes |
+| [`counter-reset`](https://drafts.csswg.org/css-lists-3/#propdef-counter-reset) | Partial: Not reversed(). `[ <counter-name> <integer>? ]+ \| none` | Yes |
+| [`counter-set`](https://drafts.csswg.org/css-lists-3/#propdef-counter-set) | Supported | Yes |
 | [`cx`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#CxProperty) | Supported | Not yet |
 | [`cy`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#CyProperty) | Supported | Not yet |
 | [`d`](https://w3c.github.io/svgwg/svg2-draft/paths.html#DProperty) | Partial: Written path(), not as a text alone. `none \| path( <string> )` | Not yet |
-| [`direction`](https://drafts.csswg.org/css-writing-modes-4/#propdef-direction) | Supported | Not yet |
-| [`display`](https://drafts.csswg.org/css-display-4/#propdef-display) | Partial: Not ruby, nor a list item that is inline or run-in, nor the boxes of -webkit-box; run-in is laid out as block, and a list item that is a flow root as any other. `[ [ block \| inline \| run-in ] \|\| [ flow \| flow-root \| table \| flex \| grid ] ] \| [ block? && [ flow \| flow-root ]? && list-item ] \| table-row-group \| table-header-group \| table-footer-group \| table-row \| table-cell \| table-column-group \| table-column \| table-caption \| contents \| none \| inline-block \| inline-table \| inline-flex \| inline-grid \| -webkit-flex \| -webkit-inline-flex` | What is hidden, and what starts a line, as each item of a flex or a grid container does |
+| [`direction`](https://drafts.csswg.org/css-writing-modes-4/#propdef-direction) | Supported | Yes |
+| [`display`](https://drafts.csswg.org/css-display-4/#propdef-display) | Partial: Not ruby, nor a list item that is inline or run-in, nor the boxes of -webkit-box; run-in is laid out as block, and a list item that is a flow root as any other. `[ [ block \| inline \| run-in ] \|\| [ flow \| flow-root \| table \| flex \| grid ] ] \| [ block? && [ flow \| flow-root ]? && list-item ] \| table-row-group \| table-header-group \| table-footer-group \| table-row \| table-cell \| table-column-group \| table-column \| table-caption \| contents \| none \| inline-block \| inline-table \| inline-flex \| inline-grid \| -webkit-flex \| -webkit-inline-flex` | Yes, but tables, flexible boxes and grids, which are laid out as plain blocks, and reported |
 | [`dominant-baseline`](https://drafts.csswg.org/css-inline-3/#propdef-dominant-baseline) | Supported | Not yet |
 | [`empty-cells`](https://drafts.csswg.org/css-tables-3/#propdef-empty-cells) | Supported | Not yet |
 | [`fill`](https://w3c.github.io/svgwg/svg2-draft/painting.html#FillProperty) | Supported | Not yet |
@@ -148,24 +148,24 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`flex-grow`](https://drafts.csswg.org/css-flexbox-2/#propdef-flex-grow) | Supported | Not yet |
 | [`flex-shrink`](https://drafts.csswg.org/css-flexbox-2/#propdef-flex-shrink) | Supported | Not yet |
 | [`flex-wrap`](https://drafts.csswg.org/css-flexbox-2/#propdef-flex-wrap) | Partial: Not balance. `nowrap \| wrap \| wrap-reverse` | Not yet |
-| [`float`](https://drafts.csswg.org/css-page-floats-3/#propdef-float) | Partial: Not the floats of a page: block-start, block-end, top, bottom, snap-block and snap-inline. `left \| right \| none \| footnote \| inline-start \| inline-end` | As `display: block`, in its place in the text; not `footnote` |
-| [`font`](https://drafts.csswg.org/css-fonts-4/#propdef-font) | Partial, as what it sets: sets `font-style`, `font-variant-caps`, `font-weight`, `font-width`, `font-size`, `line-height`, `font-family`; and `font-variant-ligatures`, `font-variant-numeric`, `font-variant-position`, `font-variant-east-asian`, `font-feature-settings`, `font-kerning`, `font-variation-settings`, to what the value says or to their initial value | `font-style`, `font-weight`, `font-width`, `font-size`, `line-height` in part, `font-family` alone |
+| [`float`](https://drafts.csswg.org/css-page-floats-3/#propdef-float) | Partial: Not the floats of a page: block-start, block-end, top, bottom, snap-block and snap-inline. `left \| right \| none \| footnote \| inline-start \| inline-end` | Not at a side: as `display: block`, in its place in the flow, which is reported |
+| [`font`](https://drafts.csswg.org/css-fonts-4/#propdef-font) | Partial, as what it sets: sets `font-style`, `font-variant-caps`, `font-weight`, `font-width`, `font-size`, `line-height`, `font-family`; and `font-variant-ligatures`, `font-variant-numeric`, `font-variant-position`, `font-variant-east-asian`, `font-feature-settings`, `font-kerning`, `font-variation-settings`, to what the value says or to their initial value | `font-style`, `font-variant-caps`, `font-weight`, `font-width`, `font-size`, `line-height`, `font-family`, `font-variant-ligatures`, `font-variant-numeric`, `font-variant-position`, `font-feature-settings`, `font-kerning` alone |
 | [`font-family`](https://drafts.csswg.org/css-fonts-4/#propdef-font-family) | Supported | Yes |
-| [`font-feature-settings`](https://drafts.csswg.org/css-fonts-4/#propdef-font-feature-settings) | Supported | Not yet |
-| [`font-kerning`](https://drafts.csswg.org/css-fonts-4/#propdef-font-kerning) | Supported | Not yet |
-| [`font-size`](https://drafts.csswg.org/css-fonts-4/#propdef-font-size) | Partial: Not math. `<absolute-size> \| <relative-size> \| <length-percentage [0,∞]>` | Yes: a text of size 0 is not drawn, a smaller one than 1pt is drawn at 1pt, and a larger one than 10,000pt at 10,000pt |
+| [`font-feature-settings`](https://drafts.csswg.org/css-fonts-4/#propdef-font-feature-settings) | Supported | Yes |
+| [`font-kerning`](https://drafts.csswg.org/css-fonts-4/#propdef-font-kerning) | Supported | Yes |
+| [`font-size`](https://drafts.csswg.org/css-fonts-4/#propdef-font-size) | Partial: Not math. `<absolute-size> \| <relative-size> \| <length-percentage [0,∞]>` | Yes: a text of size 0 is not drawn, and a larger one than 10,000px is drawn at 10,000px |
 | [`font-style`](https://drafts.csswg.org/css-fonts-4/#propdef-font-style) | Partial: Not left nor right. `normal \| italic \| oblique <angle [-90deg,90deg]>?` | Yes, `oblique` at any angle but 0 as without one, and as `italic` where the family has no oblique font |
-| [`font-synthesis`](https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis) | Partial, as what it sets: sets `font-synthesis-weight`, `font-synthesis-style`, `font-synthesis-small-caps`, `font-synthesis-position` | Not yet |
-| [`font-synthesis-position`](https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis-position) | Supported | Not yet |
-| [`font-synthesis-small-caps`](https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis-small-caps) | Supported | Not yet |
-| [`font-synthesis-style`](https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis-style) | Partial: Not oblique-only. `auto \| none` | Not yet |
-| [`font-synthesis-weight`](https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis-weight) | Supported | Not yet |
-| [`font-variant`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant) | Partial, not what font-variant-alternates and font-variant-emoji take: sets `font-variant-ligatures`, `font-variant-caps`, `font-variant-numeric`, `font-variant-position`, `font-variant-east-asian` | Not yet |
-| [`font-variant-caps`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-caps) | Supported | Not yet |
+| [`font-synthesis`](https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis) | Partial, as what it sets: sets `font-synthesis-weight`, `font-synthesis-style`, `font-synthesis-small-caps`, `font-synthesis-position` | Yes |
+| [`font-synthesis-position`](https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis-position) | Supported | Yes |
+| [`font-synthesis-small-caps`](https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis-small-caps) | Supported | Yes |
+| [`font-synthesis-style`](https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis-style) | Partial: Not oblique-only. `auto \| none` | Yes |
+| [`font-synthesis-weight`](https://drafts.csswg.org/css-fonts-4/#propdef-font-synthesis-weight) | Supported | Yes |
+| [`font-variant`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant) | Partial, not what font-variant-alternates and font-variant-emoji take: sets `font-variant-ligatures`, `font-variant-caps`, `font-variant-numeric`, `font-variant-position`, `font-variant-east-asian` | `font-variant-ligatures`, `font-variant-caps`, `font-variant-numeric`, `font-variant-position` alone |
+| [`font-variant-caps`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-caps) | Supported | Yes |
 | [`font-variant-east-asian`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-east-asian) | Supported | Not yet |
-| [`font-variant-ligatures`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-ligatures) | Supported | Not yet |
-| [`font-variant-numeric`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-numeric) | Supported | Not yet |
-| [`font-variant-position`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-position) | Supported | Not yet |
+| [`font-variant-ligatures`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-ligatures) | Supported | Yes |
+| [`font-variant-numeric`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-numeric) | Supported | Yes |
+| [`font-variant-position`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variant-position) | Supported | Yes |
 | [`font-variation-settings`](https://drafts.csswg.org/css-fonts-4/#propdef-font-variation-settings) | Partial: No axis is set: a variable font is drawn at its default instance. `normal` | Not yet |
 | [`font-weight`](https://drafts.csswg.org/css-fonts-4/#propdef-font-weight) | Supported | Yes |
 | [`font-width`](https://drafts.csswg.org/css-fonts-4/#propdef-font-width) | Supported | Yes, where a font of another width is registered |
@@ -187,13 +187,13 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`grid-template-areas`](https://drafts.csswg.org/css-grid-2/#propdef-grid-template-areas) | Supported | Not yet |
 | [`grid-template-columns`](https://drafts.csswg.org/css-grid-2/#propdef-grid-template-columns) | Partial: Not subgrid. `none \| <track-list> \| <auto-track-list>` | Not yet |
 | [`grid-template-rows`](https://drafts.csswg.org/css-grid-2/#propdef-grid-template-rows) | Partial: Not subgrid. `none \| <track-list> \| <auto-track-list>` | Not yet |
-| [`height`](https://drafts.csswg.org/css-sizing-3/#propdef-height) | Partial: Not stretch. `auto \| <box-size>` | Not yet |
-| [`hyphenate-character`](https://drafts.csswg.org/css-text-4/#propdef-hyphenate-character) | Supported | Not yet |
+| [`height`](https://drafts.csswg.org/css-sizing-3/#propdef-height) | Partial: Not stretch. `auto \| <box-size>` | Yes |
+| [`hyphenate-character`](https://drafts.csswg.org/css-text-4/#propdef-hyphenate-character) | Supported | Yes |
 | [`hyphenate-limit-chars`](https://drafts.csswg.org/css-text-4/#propdef-hyphenate-limit-chars) | Supported | Not yet |
 | [`hyphenate-limit-lines`](https://drafts.csswg.org/css-text-4/#propdef-hyphenate-limit-lines) | Supported | Not yet |
-| [`hyphens`](https://drafts.csswg.org/css-text-4/#propdef-hyphens) | Supported | Not yet |
+| [`hyphens`](https://drafts.csswg.org/css-text-4/#propdef-hyphens) | Supported | Soft hyphens alone: `auto` is `manual` |
 | [`image-orientation`](https://drafts.csswg.org/css-images-3/#propdef-image-orientation) | Partial: Not an angle nor flip. `from-image \| none` | Not yet |
-| [`inline-size`](https://drafts.csswg.org/css-sizing-3/#propdef-inline-size) | Partial, as what it sets: `width` | Not yet |
+| [`inline-size`](https://drafts.csswg.org/css-sizing-3/#propdef-inline-size) | Partial, as what it sets: `width` | Yes |
 | [`inset`](https://drafts.csswg.org/css-position-3/#propdef-inset) | Supported: sets `top`, `right`, `bottom`, `left` | Not yet |
 | [`inset-block`](https://drafts.csswg.org/css-position-3/#propdef-inset-block) | Supported: sets `inset-block-start`, `inset-block-end` | Not yet |
 | [`inset-block-end`](https://drafts.csswg.org/css-position-3/#propdef-inset-block-end) | Supported: `bottom` | Not yet |
@@ -206,77 +206,77 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`justify-items`](https://drafts.csswg.org/css-align-3/#propdef-justify-items) | Partial: Not flow-start nor flow-end. `normal \| stretch \| <baseline-position> \| <overflow-position>? [ <self-position> \| left \| right ] \| legacy \| legacy && [ left \| right \| center ]` | Not yet |
 | [`justify-self`](https://drafts.csswg.org/css-align-3/#propdef-justify-self) | Partial: Not flow-start nor flow-end, nor safe or unsafe before normal. `auto \| normal \| stretch \| <baseline-position> \| <overflow-position>? [ <self-position> \| left \| right ]` | Not yet |
 | [`left`](https://drafts.csswg.org/css-position-3/#propdef-left) | Supported | Not yet |
-| [`letter-spacing`](https://drafts.csswg.org/css-text-4/#propdef-letter-spacing) | Supported | Not yet |
-| [`line-break`](https://drafts.csswg.org/css-text-4/#propdef-line-break) | Supported | Not yet |
-| [`line-clamp`](https://drafts.csswg.org/css-overflow-4/#propdef-line-clamp) | Partial: A number of lines, which an ellipsis ends. `none \| <integer [1,∞]>` | Not yet |
-| [`line-height`](https://drafts.csswg.org/css-inline-3/#propdef-line-height) | Supported | Only as what `lh` and `rlh` are worth in `font-size` |
-| [`list-style`](https://drafts.csswg.org/css-lists-3/#propdef-list-style) | Supported: sets `list-style-position`, `list-style-image`, `list-style-type` | Not yet |
+| [`letter-spacing`](https://drafts.csswg.org/css-text-4/#propdef-letter-spacing) | Supported | Yes |
+| [`line-break`](https://drafts.csswg.org/css-text-4/#propdef-line-break) | Supported | Yes |
+| [`line-clamp`](https://drafts.csswg.org/css-overflow-4/#propdef-line-clamp) | Partial: A number of lines, which an ellipsis ends. `none \| <integer [1,∞]>` | Yes |
+| [`line-height`](https://drafts.csswg.org/css-inline-3/#propdef-line-height) | Supported | Yes |
+| [`list-style`](https://drafts.csswg.org/css-lists-3/#propdef-list-style) | Supported: sets `list-style-position`, `list-style-image`, `list-style-type` | `list-style-position`, `list-style-type` alone |
 | [`list-style-image`](https://drafts.csswg.org/css-lists-3/#propdef-list-style-image) | Supported | Not yet |
-| [`list-style-position`](https://drafts.csswg.org/css-lists-3/#propdef-list-style-position) | Supported | Not yet |
-| [`list-style-type`](https://drafts.csswg.org/css-lists-3/#propdef-list-style-type) | Supported | Not yet |
-| [`margin`](https://drafts.csswg.org/css-box-4/#propdef-margin) | Supported: sets `margin-top`, `margin-right`, `margin-bottom`, `margin-left` | Not yet |
-| [`margin-block`](https://drafts.csswg.org/css-logical-1/#propdef-margin-block) | Supported: sets `margin-block-start`, `margin-block-end` | Not yet |
-| [`margin-block-end`](https://drafts.csswg.org/css-logical-1/#propdef-margin-block-end) | Supported: `margin-bottom` | Not yet |
-| [`margin-block-start`](https://drafts.csswg.org/css-logical-1/#propdef-margin-block-start) | Supported: `margin-top` | Not yet |
-| [`margin-bottom`](https://drafts.csswg.org/css-box-4/#propdef-margin-bottom) | Supported | Not yet |
-| [`margin-inline`](https://drafts.csswg.org/css-logical-1/#propdef-margin-inline) | Supported: sets `margin-inline-start`, `margin-inline-end` | Not yet |
-| [`margin-inline-end`](https://drafts.csswg.org/css-logical-1/#propdef-margin-inline-end) | Supported: `margin-right`, or `margin-left` where the text goes from right to left | Not yet |
-| [`margin-inline-start`](https://drafts.csswg.org/css-logical-1/#propdef-margin-inline-start) | Supported: `margin-left`, or `margin-right` where the text goes from right to left | Not yet |
-| [`margin-left`](https://drafts.csswg.org/css-box-4/#propdef-margin-left) | Supported | Not yet |
-| [`margin-right`](https://drafts.csswg.org/css-box-4/#propdef-margin-right) | Supported | Not yet |
-| [`margin-top`](https://drafts.csswg.org/css-box-4/#propdef-margin-top) | Supported | Not yet |
+| [`list-style-position`](https://drafts.csswg.org/css-lists-3/#propdef-list-style-position) | Supported | Yes |
+| [`list-style-type`](https://drafts.csswg.org/css-lists-3/#propdef-list-style-type) | Supported | Yes |
+| [`margin`](https://drafts.csswg.org/css-box-4/#propdef-margin) | Supported: sets `margin-top`, `margin-right`, `margin-bottom`, `margin-left` | Yes |
+| [`margin-block`](https://drafts.csswg.org/css-logical-1/#propdef-margin-block) | Supported: sets `margin-block-start`, `margin-block-end` | Yes |
+| [`margin-block-end`](https://drafts.csswg.org/css-logical-1/#propdef-margin-block-end) | Supported: `margin-bottom` | Yes |
+| [`margin-block-start`](https://drafts.csswg.org/css-logical-1/#propdef-margin-block-start) | Supported: `margin-top` | Yes |
+| [`margin-bottom`](https://drafts.csswg.org/css-box-4/#propdef-margin-bottom) | Supported | Yes |
+| [`margin-inline`](https://drafts.csswg.org/css-logical-1/#propdef-margin-inline) | Supported: sets `margin-inline-start`, `margin-inline-end` | Yes |
+| [`margin-inline-end`](https://drafts.csswg.org/css-logical-1/#propdef-margin-inline-end) | Supported: `margin-right`, or `margin-left` where the text goes from right to left | Yes |
+| [`margin-inline-start`](https://drafts.csswg.org/css-logical-1/#propdef-margin-inline-start) | Supported: `margin-left`, or `margin-right` where the text goes from right to left | Yes |
+| [`margin-left`](https://drafts.csswg.org/css-box-4/#propdef-margin-left) | Supported | Yes |
+| [`margin-right`](https://drafts.csswg.org/css-box-4/#propdef-margin-right) | Supported | Yes |
+| [`margin-top`](https://drafts.csswg.org/css-box-4/#propdef-margin-top) | Supported | Yes |
 | [`marker`](https://w3c.github.io/svgwg/svg2-draft/painting.html#MarkerProperty) | Supported: sets `marker-start`, `marker-mid`, `marker-end` | Not yet |
 | [`marker-end`](https://w3c.github.io/svgwg/svg2-draft/painting.html#MarkerEndProperty) | Supported | Not yet |
 | [`marker-mid`](https://w3c.github.io/svgwg/svg2-draft/painting.html#MarkerMidProperty) | Supported | Not yet |
 | [`marker-start`](https://w3c.github.io/svgwg/svg2-draft/painting.html#MarkerStartProperty) | Supported | Not yet |
 | [`mask-type`](https://drafts.csswg.org/css-masking-1/#propdef-mask-type) | Supported | Not yet |
-| [`max-block-size`](https://drafts.csswg.org/css-sizing-3/#propdef-max-block-size) | Partial, as what it sets: `max-height` | Not yet |
-| [`max-height`](https://drafts.csswg.org/css-sizing-3/#propdef-max-height) | Partial: Not stretch. `none \| <box-size>` | Not yet |
-| [`max-inline-size`](https://drafts.csswg.org/css-sizing-3/#propdef-max-inline-size) | Partial, as what it sets: `max-width` | Not yet |
-| [`max-width`](https://drafts.csswg.org/css-sizing-3/#propdef-max-width) | Partial: Not stretch. `none \| <box-size>` | Not yet |
-| [`min-block-size`](https://drafts.csswg.org/css-sizing-3/#propdef-min-block-size) | Partial, as what it sets: `min-height` | Not yet |
-| [`min-height`](https://drafts.csswg.org/css-sizing-3/#propdef-min-height) | Partial: Not stretch. `auto \| <box-size>` | Not yet |
-| [`min-inline-size`](https://drafts.csswg.org/css-sizing-3/#propdef-min-inline-size) | Partial, as what it sets: `min-width` | Not yet |
-| [`min-width`](https://drafts.csswg.org/css-sizing-3/#propdef-min-width) | Partial: Not stretch. `auto \| <box-size>` | Not yet |
+| [`max-block-size`](https://drafts.csswg.org/css-sizing-3/#propdef-max-block-size) | Partial, as what it sets: `max-height` | Yes |
+| [`max-height`](https://drafts.csswg.org/css-sizing-3/#propdef-max-height) | Partial: Not stretch. `none \| <box-size>` | Yes |
+| [`max-inline-size`](https://drafts.csswg.org/css-sizing-3/#propdef-max-inline-size) | Partial, as what it sets: `max-width` | Yes |
+| [`max-width`](https://drafts.csswg.org/css-sizing-3/#propdef-max-width) | Partial: Not stretch. `none \| <box-size>` | Yes |
+| [`min-block-size`](https://drafts.csswg.org/css-sizing-3/#propdef-min-block-size) | Partial, as what it sets: `min-height` | Yes |
+| [`min-height`](https://drafts.csswg.org/css-sizing-3/#propdef-min-height) | Partial: Not stretch. `auto \| <box-size>` | Yes |
+| [`min-inline-size`](https://drafts.csswg.org/css-sizing-3/#propdef-min-inline-size) | Partial, as what it sets: `min-width` | Yes |
+| [`min-width`](https://drafts.csswg.org/css-sizing-3/#propdef-min-width) | Partial: Not stretch. `auto \| <box-size>` | Yes |
 | [`mix-blend-mode`](https://drafts.csswg.org/compositing-2/#propdef-mix-blend-mode) | Partial: Not plus-lighter. `<blend-mode>` | Not yet |
 | [`object-fit`](https://drafts.csswg.org/css-images-4/#propdef-object-fit) | Partial: Not scale-down with contain or cover. `fill \| none \| contain \| cover \| scale-down` | Not yet |
 | [`object-position`](https://drafts.csswg.org/css-images-3/#propdef-object-position) | Partial: Not the keywords that follow the direction of the text, such as x-start, block-start and start. `<position>` | Not yet |
 | [`opacity`](https://drafts.csswg.org/css-color-4/#propdef-opacity) | Supported | Not yet |
 | [`order`](https://drafts.csswg.org/css-display-4/#propdef-order) | Supported | Not yet |
-| [`orphans`](https://drafts.csswg.org/css-break-4/#propdef-orphans) | Supported | Not yet |
+| [`orphans`](https://drafts.csswg.org/css-break-4/#propdef-orphans) | Supported | Yes |
 | [`outline`](https://drafts.csswg.org/css-ui-4/#propdef-outline) | Partial, as what it sets: sets `outline-width`, `outline-style`, `outline-color` | Not yet |
 | [`outline-color`](https://drafts.csswg.org/css-ui-4/#propdef-outline-color) | Supported | Not yet |
 | [`outline-offset`](https://drafts.csswg.org/css-ui-4/#propdef-outline-offset) | Partial: Not inset. `<length>` | Not yet |
 | [`outline-style`](https://drafts.csswg.org/css-ui-4/#propdef-outline-style) | Supported | Not yet |
 | [`outline-width`](https://drafts.csswg.org/css-ui-4/#propdef-outline-width) | Partial: Not hairline. `<line-width>` | Not yet |
-| [`overflow`](https://drafts.csswg.org/css-overflow-3/#propdef-overflow) | Supported: sets `overflow-x`, `overflow-y` | Not yet |
-| [`overflow-block`](https://drafts.csswg.org/css-overflow-3/#propdef-overflow-block) | Supported: `overflow-y` | Not yet |
-| [`overflow-inline`](https://drafts.csswg.org/css-overflow-3/#propdef-overflow-inline) | Supported: `overflow-x` | Not yet |
-| [`overflow-wrap`](https://drafts.csswg.org/css-text-4/#propdef-overflow-wrap) | Supported | Not yet |
-| [`overflow-x`](https://drafts.csswg.org/css-overflow-3/#propdef-overflow-x) | Supported | Not yet |
-| [`overflow-y`](https://drafts.csswg.org/css-overflow-3/#propdef-overflow-y) | Supported | Not yet |
-| [`padding`](https://drafts.csswg.org/css-box-4/#propdef-padding) | Supported: sets `padding-top`, `padding-right`, `padding-bottom`, `padding-left` | Not yet |
-| [`padding-block`](https://drafts.csswg.org/css-logical-1/#propdef-padding-block) | Supported: sets `padding-block-start`, `padding-block-end` | Not yet |
-| [`padding-block-end`](https://drafts.csswg.org/css-logical-1/#propdef-padding-block-end) | Supported: `padding-bottom` | Not yet |
-| [`padding-block-start`](https://drafts.csswg.org/css-logical-1/#propdef-padding-block-start) | Supported: `padding-top` | Not yet |
-| [`padding-bottom`](https://drafts.csswg.org/css-box-4/#propdef-padding-bottom) | Supported | Not yet |
-| [`padding-inline`](https://drafts.csswg.org/css-logical-1/#propdef-padding-inline) | Supported: sets `padding-inline-start`, `padding-inline-end` | Not yet |
-| [`padding-inline-end`](https://drafts.csswg.org/css-logical-1/#propdef-padding-inline-end) | Supported: `padding-right`, or `padding-left` where the text goes from right to left | Not yet |
-| [`padding-inline-start`](https://drafts.csswg.org/css-logical-1/#propdef-padding-inline-start) | Supported: `padding-left`, or `padding-right` where the text goes from right to left | Not yet |
-| [`padding-left`](https://drafts.csswg.org/css-box-4/#propdef-padding-left) | Supported | Not yet |
-| [`padding-right`](https://drafts.csswg.org/css-box-4/#propdef-padding-right) | Supported | Not yet |
-| [`padding-top`](https://drafts.csswg.org/css-box-4/#propdef-padding-top) | Supported | Not yet |
-| [`page`](https://drafts.csswg.org/css-page-3/#propdef-page) | Supported | Not yet |
-| [`page-break-after`](https://drafts.csswg.org/css2/#propdef-page-break-after) | Supported: sets `break-after` | Not yet |
-| [`page-break-before`](https://drafts.csswg.org/css2/#propdef-page-break-before) | Supported: sets `break-before` | Not yet |
-| [`page-break-inside`](https://drafts.csswg.org/css2/#propdef-page-break-inside) | Supported: sets `break-inside` | Not yet |
+| [`overflow`](https://drafts.csswg.org/css-overflow-3/#propdef-overflow) | Supported: sets `overflow-x`, `overflow-y` | `overflow-x`, `overflow-y` alone |
+| [`overflow-block`](https://drafts.csswg.org/css-overflow-3/#propdef-overflow-block) | Supported: `overflow-y` | `overflow-y` alone |
+| [`overflow-inline`](https://drafts.csswg.org/css-overflow-3/#propdef-overflow-inline) | Supported: `overflow-x` | `overflow-x` alone |
+| [`overflow-wrap`](https://drafts.csswg.org/css-text-4/#propdef-overflow-wrap) | Supported | Yes |
+| [`overflow-x`](https://drafts.csswg.org/css-overflow-3/#propdef-overflow-x) | Supported | What is out of the box is cut, whatever the value but `visible`; nothing scrolls |
+| [`overflow-y`](https://drafts.csswg.org/css-overflow-3/#propdef-overflow-y) | Supported | What is out of the box is cut, whatever the value but `visible`; nothing scrolls |
+| [`padding`](https://drafts.csswg.org/css-box-4/#propdef-padding) | Supported: sets `padding-top`, `padding-right`, `padding-bottom`, `padding-left` | Yes |
+| [`padding-block`](https://drafts.csswg.org/css-logical-1/#propdef-padding-block) | Supported: sets `padding-block-start`, `padding-block-end` | Yes |
+| [`padding-block-end`](https://drafts.csswg.org/css-logical-1/#propdef-padding-block-end) | Supported: `padding-bottom` | Yes |
+| [`padding-block-start`](https://drafts.csswg.org/css-logical-1/#propdef-padding-block-start) | Supported: `padding-top` | Yes |
+| [`padding-bottom`](https://drafts.csswg.org/css-box-4/#propdef-padding-bottom) | Supported | Yes |
+| [`padding-inline`](https://drafts.csswg.org/css-logical-1/#propdef-padding-inline) | Supported: sets `padding-inline-start`, `padding-inline-end` | Yes |
+| [`padding-inline-end`](https://drafts.csswg.org/css-logical-1/#propdef-padding-inline-end) | Supported: `padding-right`, or `padding-left` where the text goes from right to left | Yes |
+| [`padding-inline-start`](https://drafts.csswg.org/css-logical-1/#propdef-padding-inline-start) | Supported: `padding-left`, or `padding-right` where the text goes from right to left | Yes |
+| [`padding-left`](https://drafts.csswg.org/css-box-4/#propdef-padding-left) | Supported | Yes |
+| [`padding-right`](https://drafts.csswg.org/css-box-4/#propdef-padding-right) | Supported | Yes |
+| [`padding-top`](https://drafts.csswg.org/css-box-4/#propdef-padding-top) | Supported | Yes |
+| [`page`](https://drafts.csswg.org/css-page-3/#propdef-page) | Supported | Yes |
+| [`page-break-after`](https://drafts.csswg.org/css2/#propdef-page-break-after) | Supported: sets `break-after` | Yes |
+| [`page-break-before`](https://drafts.csswg.org/css2/#propdef-page-break-before) | Supported: sets `break-before` | Yes |
+| [`page-break-inside`](https://drafts.csswg.org/css2/#propdef-page-break-inside) | Supported: sets `break-inside` | Yes |
 | [`paint-order`](https://w3c.github.io/svgwg/svg2-draft/painting.html#PaintOrderProperty) | Supported | Not yet |
 | [`place-content`](https://drafts.csswg.org/css-align-3/#propdef-place-content) | Partial, as what it sets: sets `align-content`, `justify-content` | Not yet |
 | [`place-items`](https://drafts.csswg.org/css-align-3/#propdef-place-items) | Partial, as what it sets: sets `align-items`, `justify-items` | Not yet |
 | [`place-self`](https://drafts.csswg.org/css-align-3/#propdef-place-self) | Partial, as what it sets: sets `align-self`, `justify-self` | Not yet |
-| [`position`](https://drafts.csswg.org/css-position-3/#propdef-position) | Supported | `absolute` and `fixed` alone, as `display: block`, in its place in the text |
+| [`position`](https://drafts.csswg.org/css-position-3/#propdef-position) | Supported | Not in its place: the box stays in its own in the flow, as a block where it is `absolute` or `fixed`, which is reported |
 | [`print-color-adjust`](https://drafts.csswg.org/css-color-adjust-1/#propdef-print-color-adjust) | Supported | Not yet |
-| [`quotes`](https://drafts.csswg.org/css-content-3/#propdef-quotes) | Partial: Not match-parent. `auto \| none \| [ <string> <string> ]+` | Not yet |
+| [`quotes`](https://drafts.csswg.org/css-content-3/#propdef-quotes) | Partial: Not match-parent. `auto \| none \| [ <string> <string> ]+` | Yes |
 | [`r`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#RProperty) | Supported | Not yet |
 | [`right`](https://drafts.csswg.org/css-position-3/#propdef-right) | Supported | Not yet |
 | [`row-gap`](https://drafts.csswg.org/css-gaps-1/#propdef-row-gap) | Partial: Not thin, medium nor thick. `normal \| <length-percentage [0,∞]>` | Not yet |
@@ -293,40 +293,40 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`stroke-miterlimit`](https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-miterlimit) | Supported | Not yet |
 | [`stroke-opacity`](https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-opacity) | Supported | Not yet |
 | [`stroke-width`](https://drafts.csswg.org/fill-stroke-3/#propdef-stroke-width) | Partial: One width: not thin, medium nor thick. `<length-percentage [0,∞]> \| <number [0,∞]>` | Not yet |
-| [`tab-size`](https://drafts.csswg.org/css-text-4/#propdef-tab-size) | Supported | Not yet |
+| [`tab-size`](https://drafts.csswg.org/css-text-4/#propdef-tab-size) | Supported | Yes |
 | [`table-layout`](https://drafts.csswg.org/css-tables-3/#propdef-table-layout) | Supported | Not yet |
-| [`text-align`](https://drafts.csswg.org/css-text-4/#propdef-text-align) | Partial: Not a text nor justify-all. `start \| end \| left \| right \| center \| justify \| match-parent \| -webkit-match-parent \| -webkit-left \| -webkit-right \| -webkit-center` | Not yet |
-| [`text-align-last`](https://drafts.csswg.org/css-text-4/#propdef-text-align-last) | Supported | Not yet |
+| [`text-align`](https://drafts.csswg.org/css-text-4/#propdef-text-align) | Partial: Not a text nor justify-all. `start \| end \| left \| right \| center \| justify \| match-parent \| -webkit-match-parent \| -webkit-left \| -webkit-right \| -webkit-center` | Yes, `justify` as `start` |
+| [`text-align-last`](https://drafts.csswg.org/css-text-4/#propdef-text-align-last) | Supported | Yes, `justify` as `start` |
 | [`text-anchor`](https://w3c.github.io/svgwg/svg2-draft/text.html#TextAnchorProperty) | Supported | Not yet |
-| [`text-decoration`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration) | Partial, as what it sets: sets `text-decoration-line`, `text-decoration-thickness`, `text-decoration-style`, `text-decoration-color` | Not yet |
-| [`text-decoration-color`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-color) | Supported | Not yet |
-| [`text-decoration-line`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-line) | Partial: Not spelling-error nor grammar-error. `none \| [ underline \|\| overline \|\| line-through \|\| blink ]` | Not yet |
-| [`text-decoration-style`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-style) | Supported | Not yet |
-| [`text-decoration-thickness`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-thickness) | Partial: Not thin, medium nor thick. `auto \| from-font \| <length-percentage>` | Not yet |
-| [`text-indent`](https://drafts.csswg.org/css-text-4/#propdef-text-indent) | Supported | Not yet |
+| [`text-decoration`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration) | Partial, as what it sets: sets `text-decoration-line`, `text-decoration-thickness`, `text-decoration-style`, `text-decoration-color` | Yes |
+| [`text-decoration-color`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-color) | Supported | Yes |
+| [`text-decoration-line`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-line) | Partial: Not spelling-error nor grammar-error. `none \| [ underline \|\| overline \|\| line-through \|\| blink ]` | Yes |
+| [`text-decoration-style`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-style) | Supported | Yes |
+| [`text-decoration-thickness`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-decoration-thickness) | Partial: Not thin, medium nor thick. `auto \| from-font \| <length-percentage>` | Yes |
+| [`text-indent`](https://drafts.csswg.org/css-text-4/#propdef-text-indent) | Supported | Yes |
 | [`text-justify`](https://drafts.csswg.org/css-text-4/#propdef-text-justify) | Partial: Not ruby, no-compress nor distribute. `auto \| none \| inter-word \| inter-character` | Not yet |
-| [`text-overflow`](https://drafts.csswg.org/css-overflow-4/#propdef-text-overflow) | Partial: Not fade. `[ clip \| ellipsis \| <string> ]{1,2}` | Not yet |
+| [`text-overflow`](https://drafts.csswg.org/css-overflow-4/#propdef-text-overflow) | Partial: Not fade. `[ clip \| ellipsis \| <string> ]{1,2}` | Yes |
 | [`text-shadow`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-shadow) | Partial: Not a spread nor inset; a blur is drawn without it. `none \| <shadow>#` | Not yet |
-| [`text-transform`](https://drafts.csswg.org/css-text-4/#propdef-text-transform) | Partial: Not full-width, full-size-kana nor math-auto. `none \| [ capitalize \| uppercase \| lowercase ]` | Not yet |
-| [`text-underline-offset`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-underline-offset) | Supported | Not yet |
-| [`text-underline-position`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-underline-position) | Supported | Not yet |
-| [`text-wrap`](https://drafts.csswg.org/css-text-4/#propdef-text-wrap) | Partial, as what it sets: sets `text-wrap-mode`, `text-wrap-style` | Not yet |
-| [`text-wrap-mode`](https://drafts.csswg.org/css-text-4/#propdef-text-wrap-mode) | Supported | Not yet |
-| [`text-wrap-style`](https://drafts.csswg.org/css-text-4/#propdef-text-wrap-style) | Partial: Not avoid-short-last-line; stable and pretty are laid out as auto. `auto \| balance \| stable \| pretty` | Not yet |
+| [`text-transform`](https://drafts.csswg.org/css-text-4/#propdef-text-transform) | Partial: Not full-width, full-size-kana nor math-auto. `none \| [ capitalize \| uppercase \| lowercase ]` | Yes |
+| [`text-underline-offset`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-underline-offset) | Supported | Yes |
+| [`text-underline-position`](https://drafts.csswg.org/css-text-decor-4/#propdef-text-underline-position) | Supported | Yes |
+| [`text-wrap`](https://drafts.csswg.org/css-text-4/#propdef-text-wrap) | Partial, as what it sets: sets `text-wrap-mode`, `text-wrap-style` | Yes |
+| [`text-wrap-mode`](https://drafts.csswg.org/css-text-4/#propdef-text-wrap-mode) | Supported | Yes |
+| [`text-wrap-style`](https://drafts.csswg.org/css-text-4/#propdef-text-wrap-style) | Partial: Not avoid-short-last-line; stable and pretty are laid out as auto. `auto \| balance \| stable \| pretty` | Yes |
 | [`top`](https://drafts.csswg.org/css-position-3/#propdef-top) | Supported | Not yet |
 | [`transform`](https://drafts.csswg.org/css-transforms-1/#propdef-transform) | Partial: The functions of two dimensions. `none \| <transform-function>+` | Not yet |
 | [`transform-box`](https://drafts.csswg.org/css-transforms-1/#propdef-transform-box) | Supported | Not yet |
 | [`transform-origin`](https://drafts.csswg.org/css-transforms-1/#propdef-transform-origin) | Supported | Not yet |
 | [`unicode-bidi`](https://drafts.csswg.org/css-writing-modes-4/#propdef-unicode-bidi) | Supported | Not yet |
 | [`vector-effect`](https://w3c.github.io/svgwg/svg2-draft/coords.html#VectorEffectProperty) | Partial: Not non-scaling-size, non-rotation nor fixed-position. `none \| non-scaling-stroke` | Not yet |
-| [`vertical-align`](https://drafts.csswg.org/css-inline-3/#propdef-vertical-align) | Partial: One keyword or a length: not first, last, center, alphabetic, ideographic, central, mathematical nor hanging. `baseline \| sub \| super \| text-top \| text-bottom \| middle \| top \| bottom \| <length-percentage>` | Not yet |
-| [`visibility`](https://drafts.csswg.org/css-display-4/#propdef-visibility) | Partial: Not force-hidden. `visible \| hidden \| collapse` | Not yet |
-| [`white-space`](https://drafts.csswg.org/css-text-4/#propdef-white-space) | Partial, not discard, nor what white-space-trim takes: sets `white-space-collapse`, `text-wrap-mode` | Not yet |
-| [`white-space-collapse`](https://drafts.csswg.org/css-text-4/#propdef-white-space-collapse) | Partial: Not discard. `collapse \| preserve \| preserve-breaks \| preserve-spaces \| break-spaces` | Not yet |
-| [`widows`](https://drafts.csswg.org/css-break-4/#propdef-widows) | Supported | Not yet |
-| [`width`](https://drafts.csswg.org/css-sizing-3/#propdef-width) | Partial: Not stretch. `auto \| <box-size>` | Not yet |
-| [`word-break`](https://drafts.csswg.org/css-text-4/#propdef-word-break) | Partial: Not keep-hangul, manual nor auto-phrase. `normal \| break-all \| keep-all \| break-word` | Not yet |
-| [`word-spacing`](https://drafts.csswg.org/css-text-4/#propdef-word-spacing) | Supported | Not yet |
+| [`vertical-align`](https://drafts.csswg.org/css-inline-3/#propdef-vertical-align) | Partial: One keyword or a length: not first, last, center, alphabetic, ideographic, central, mathematical nor hanging. `baseline \| sub \| super \| text-top \| text-bottom \| middle \| top \| bottom \| <length-percentage>` | Yes |
+| [`visibility`](https://drafts.csswg.org/css-display-4/#propdef-visibility) | Partial: Not force-hidden. `visible \| hidden \| collapse` | Yes |
+| [`white-space`](https://drafts.csswg.org/css-text-4/#propdef-white-space) | Partial, not discard, nor what white-space-trim takes: sets `white-space-collapse`, `text-wrap-mode` | Yes |
+| [`white-space-collapse`](https://drafts.csswg.org/css-text-4/#propdef-white-space-collapse) | Partial: Not discard. `collapse \| preserve \| preserve-breaks \| preserve-spaces \| break-spaces` | Yes |
+| [`widows`](https://drafts.csswg.org/css-break-4/#propdef-widows) | Supported | Yes |
+| [`width`](https://drafts.csswg.org/css-sizing-3/#propdef-width) | Partial: Not stretch. `auto \| <box-size>` | Yes |
+| [`word-break`](https://drafts.csswg.org/css-text-4/#propdef-word-break) | Partial: Not keep-hangul, manual nor auto-phrase. `normal \| break-all \| keep-all \| break-word` | Yes |
+| [`word-spacing`](https://drafts.csswg.org/css-text-4/#propdef-word-spacing) | Supported | Yes |
 | [`writing-mode`](https://drafts.csswg.org/css-writing-modes-4/#propdef-writing-mode) | Partial: Lines are horizontal. `horizontal-tb` | Not yet |
 | [`x`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#XProperty) | Supported | Not yet |
 | [`y`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#YProperty) | Supported | Not yet |
@@ -397,8 +397,8 @@ What the engine adds to CSS starts with `-adcp-`. There is none yet. Another eng
 | [`@property`](https://drafts.css-houdini.org/css-properties-values-api-1/#at-ruledef-property) | Supported | Yes |
 | [`@supports`](https://drafts.csswg.org/css-conditional-3/#at-ruledef-supports) | Supported | Yes |
 | [`@font-face`](https://drafts.csswg.org/css-fonts-5/#at-font-face-rule) | Partial: What is in it is not read yet | Not yet |
-| [`@counter-style`](https://drafts.csswg.org/css-counter-styles-3/#at-ruledef-counter-style) | Partial: Without images as symbols, nor `speak-as`; of what is in it, only what leaves it defining nothing is reported, but for its syntax | Not yet |
-| [`@page`](https://drafts.csswg.org/css-page-3/#at-ruledef-page) | Supported | Not yet |
+| [`@counter-style`](https://drafts.csswg.org/css-counter-styles-3/#at-ruledef-counter-style) | Partial: Without images as symbols, nor `speak-as`; of what is in it, only what leaves it defining nothing is reported, but for its syntax | Yes |
+| [`@page`](https://drafts.csswg.org/css-page-3/#at-ruledef-page) | Supported | Yes, but the margin boxes, the borders and the backgrounds, which are not drawn |
 | [`@top-left-corner`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left-corner) | Supported | Not yet |
 | [`@top-left`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-left) | Supported | Not yet |
 | [`@top-center`](https://drafts.csswg.org/css-page-3/#at-ruledef-page-top-center) | Supported | Not yet |
@@ -428,8 +428,8 @@ What the engine adds to CSS starts with `-adcp-`. There is none yet. Another eng
 |---|---|---|
 | [`bleed`](https://drafts.csswg.org/css-page-3/#descdef-page-bleed) | Partial: nothing is drawn around the page yet. `auto` | Not yet |
 | [`marks`](https://drafts.csswg.org/css-page-3/#descdef-page-marks) | Partial: no mark is drawn yet. `none` | Not yet |
-| [`page-orientation`](https://drafts.csswg.org/css-page-3/#descdef-page-page-orientation) | Supported | Not yet |
-| [`size`](https://drafts.csswg.org/css-page-3/#descdef-page-size) | Supported | Not yet |
+| [`page-orientation`](https://drafts.csswg.org/css-page-3/#descdef-page-page-orientation) | Supported | Yes |
+| [`size`](https://drafts.csswg.org/css-page-3/#descdef-page-size) | Supported | Yes |
 
 ## Selectors
 
@@ -487,9 +487,9 @@ What the engine adds to CSS starts with `-adcp-`. There is none yet. Another eng
 | [`:placeholder-shown`](https://drafts.csswg.org/selectors-4/#placeholder-shown-pseudo) | Supported | Yes |
 | [`:default`](https://drafts.csswg.org/selectors-4/#default-pseudo) | Supported | Yes |
 | [`:indeterminate`](https://drafts.csswg.org/selectors-4/#indeterminate-pseudo) | Supported | Yes |
-| [`::before`](https://drafts.csswg.org/css-pseudo-4/#selectordef-before) | Supported | Not yet |
-| [`::after`](https://drafts.csswg.org/css-pseudo-4/#selectordef-after) | Supported | Not yet |
-| [`::marker`](https://drafts.csswg.org/css-pseudo-4/#selectordef-marker) | Supported | Not yet |
+| [`::before`](https://drafts.csswg.org/css-pseudo-4/#selectordef-before) | Supported | Yes |
+| [`::after`](https://drafts.csswg.org/css-pseudo-4/#selectordef-after) | Supported | Yes |
+| [`::marker`](https://drafts.csswg.org/css-pseudo-4/#selectordef-marker) | Supported | Yes |
 | [`::first-line`](https://drafts.csswg.org/css-pseudo-4/#selectordef-first-line) | Supported | Not yet |
 | [`::first-letter`](https://drafts.csswg.org/css-pseudo-4/#selectordef-first-letter) | Supported | Not yet |
 | [`::placeholder`](https://drafts.csswg.org/css-forms-1/#selectordef-placeholder) | Supported | Not yet |
@@ -506,12 +506,12 @@ A list with a selector that is not supported is dropped with its rule, as a brow
 
 | Selector | Status | Applied |
 |---|---|---|
-| [`:first`](https://drafts.csswg.org/css-page-3/#first-pseudo) | Supported: The first page of the document alone, as the specification has it: `:nth(1 of chapter)` is the first page of each chapter, where some print engines read `chapter:first` so | Not yet |
-| [`:left`](https://drafts.csswg.org/css-page-3/#left-right-first) | Supported | Not yet |
-| [`:right`](https://drafts.csswg.org/css-page-3/#left-right-first) | Supported | Not yet |
-| [`:blank`](https://drafts.csswg.org/css-page-3/#blank-pseudo) | Supported | Not yet |
-| [`:nth()`](https://drafts.csswg.org/css-gcpm-3/#selectordef-nth) | Supported | Not yet |
-| [`a name`](https://drafts.csswg.org/css-page-3/#page-type-selector) | Supported | Not yet |
+| [`:first`](https://drafts.csswg.org/css-page-3/#first-pseudo) | Supported: The first page of the document alone, as the specification has it: `:nth(1 of chapter)` is the first page of each chapter, where some print engines read `chapter:first` so | Yes |
+| [`:left`](https://drafts.csswg.org/css-page-3/#left-right-first) | Supported | Yes |
+| [`:right`](https://drafts.csswg.org/css-page-3/#left-right-first) | Supported | Yes |
+| [`:blank`](https://drafts.csswg.org/css-page-3/#blank-pseudo) | Supported | Yes |
+| [`:nth()`](https://drafts.csswg.org/css-gcpm-3/#selectordef-nth) | Supported | Yes |
+| [`a name`](https://drafts.csswg.org/css-page-3/#page-type-selector) | Supported | Yes |
 
 ## Functions and units
 

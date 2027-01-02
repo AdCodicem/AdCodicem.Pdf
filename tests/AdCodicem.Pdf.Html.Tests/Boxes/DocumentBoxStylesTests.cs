@@ -107,7 +107,7 @@ public class DocumentBoxStylesTests
         var bench = new DocumentBench(html);
         var styles = new DocumentBoxStyles(bench.Tree, bench.Styles);
         var guard = new LimitGuard(PdfRenderOptions.Default, new RenderFindings(100));
-        var generated = new GeneratedContent(styles, new CounterStyles(bench.Rules.CounterStyles), guard, _ => new HtmlLocation("test", 1, 1));
+        var generated = new GeneratedContent(styles, new CounterStyles(bench.Rules.CounterStyles), guard, _ => new HtmlLocation("test", 1, 1), new CounterScopes());
 
         return new BoxBuilder(styles, generated, TestContext.Current.CancellationToken).Build(bench.Tree[0].Source)!;
     }

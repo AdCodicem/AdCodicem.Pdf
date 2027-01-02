@@ -38,8 +38,8 @@ internal sealed record TextRun(int Start, int Length, byte Level, ShapedText Sha
     /// <param name="color">Its color.</param>
     public void Draw(GeneratedCanvas canvas, double x, double y, PdfColor color)
     {
-        // A text of no size shows nothing.
-        if (PdfLength.TryCreate(Size * PointsPerPixel, out var size))
+        // A text of no size shows nothing. One larger than a PDF holds goes out of any page: it is there to be read.
+        if (PdfLength.TryCreate(Math.Min(Size * PointsPerPixel, PdfLength.Longest), out var size))
         {
             canvas.DrawGlyphs(Shaped.Run, x, y + (Rise * PointsPerPixel), new PdfTextStyle { Size = size, Color = color, CharacterSpacing = LetterSpacing * PointsPerPixel }, Imitations, IsFallback);
         }

@@ -66,7 +66,7 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
         {
             _output.Pass();
             WritePage();
-            return Begin(size);
+            return Begin(size, PdfPageRotation.None);
         }
         catch
         {
@@ -76,7 +76,15 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
     }
 
     /// <inheritdoc/>
-    public async ValueTask<IPdfPageWriter> AddPageAsync(PdfPageSize size, CancellationToken cancellationToken = default)
+    public async ValueTask<IPdfPageWriter> AddPageAsync(PdfPageSize size, CancellationToken cancellationToken = default) =>
+        await AddPageAsync(size, PdfPageRotation.None, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Adds a page that is shown turned.</summary>
+    /// <param name="size">Its size, before it is turned.</param>
+    /// <param name="rotation">How it is turned.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The page, which is drawn on as if it were not turned.</returns>
+    internal async ValueTask<GeneratedPage> AddPageAsync(PdfPageSize size, PdfPageRotation rotation, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(size);
         cancellationToken.ThrowIfCancellationRequested();
@@ -90,7 +98,7 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
             await _output.GiveAsync(cancellationToken).ConfigureAwait(false);
             _state = State.Open;
             ThrowIfOver();
-            return Begin(size);
+            return Begin(size, rotation);
         }
         catch
         {
@@ -230,7 +238,7 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
         return new PdfReference(id, this);
     }
 
-    private GeneratedPage Begin(PdfPageSize size) => _page = new GeneratedPage(this, _content, size);
+    private GeneratedPage Begin(PdfPageSize size, PdfPageRotation rotation) => _page = new GeneratedPage(this, _content, size, rotation);
 
     /// <summary>Finishes the content of the page under way, which stays the document's where something is left open in it.</summary>
     private void CompletePage()
@@ -305,10 +313,16 @@ internal sealed class GeneratedDocument : DrawingHost, IPdfDocumentWriter, IPdfO
         box.Add(PdfInteger.Create(0));
         box.Add(new PdfReal(page.Size.Width));
         box.Add(new PdfReal(page.Size.Height));
-        var dictionary = new PdfDictionary(5);
+        var dictionary = new PdfDictionary(6);
         dictionary.Set(PdfName.Type, PdfName.Page);
         dictionary.Set(PdfName.Parent, Own(_tree.Add(id)));
         dictionary.Set(PdfName.Get("MediaBox"), box);
+
+        if (page.Rotation != PdfPageRotation.None)
+        {
+            dictionary.Set(PdfName.Rotate, PdfInteger.Create(page.Rotation.Value));
+        }
+
         dictionary.Set(PdfName.Contents, Own(content));
         dictionary.Set(PdfName.Resources, page.Resources);
         _writer.WriteObject(id, dictionary, BalancedPageTree.OwnNumbers.Instance, _options.Compress);

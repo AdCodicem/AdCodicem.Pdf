@@ -86,7 +86,7 @@ public class PaginationBenchmarks
 
     private sealed class EvenSheets : IPageSheets
     {
-        public PageSheet Of(PageTraits page) => new(800, 1000, new EdgeLengths(60, 60, 60, 60), default, default, PdfPageRotation.None);
+        public PageSheet Of(PageTraits page, IElement first) => new(800, 1000, new EdgeLengths(60, 60, 60, 60), default, default, PdfPageRotation.None);
     }
 
     private sealed class AssumedMeasures : IFontMeasures

@@ -27,7 +27,7 @@ internal sealed class PageBench(PlainLines? lines = null, PdfRenderOptions? opti
 
     internal IReadOnlyList<PdfRenderFinding> Findings => _findings.ToReport().Findings;
 
-    public PageSheet Of(PageTraits page) => new(WidthOf(page) + (2 * MarginOf(page)), HeightOf(page) + (2 * MarginOf(page)), new EdgeLengths(MarginOf(page), MarginOf(page), MarginOf(page), MarginOf(page)), default, default, PdfPageRotation.None);
+    public PageSheet Of(PageTraits page, IElement first) => new(WidthOf(page) + (2 * MarginOf(page)), HeightOf(page) + (2 * MarginOf(page)), new EdgeLengths(MarginOf(page), MarginOf(page), MarginOf(page), MarginOf(page)), default, default, PdfPageRotation.None);
 
     internal IEnumerable<LaidOutPage> Paginate(Box root, CancellationToken cancellationToken = default)
     {
