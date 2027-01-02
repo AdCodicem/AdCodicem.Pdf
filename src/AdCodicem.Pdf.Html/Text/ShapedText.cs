@@ -127,6 +127,11 @@ internal sealed class ShapedText
         return low;
     }
 
+    /// <summary>Gives the same glyphs, each as far from the next as a line has it.</summary>
+    /// <param name="glyphs">The glyphs: these, but for their advances.</param>
+    /// <returns>The glyphs.</returns>
+    public ShapedText With(ReadOnlySpan<PdfGlyph> glyphs) => new(new PdfGlyphRun(Run.Face, Run.Text, glyphs), _joined, Layout);
+
     /// <summary>Gives the same glyphs, with more after each space, and without what is added between letters after what shows nothing.</summary>
     /// <param name="word">How much more there is after a space, in units of the face.</param>
     /// <param name="letter">How much is added after each cluster, in the same.</param>

@@ -192,7 +192,7 @@ internal sealed class RenderOperation : IDisposable
             return;
         }
 
-        using var lines = new InlineLayout(_fonts, _guard, _findings, cache: null, _cancellationToken);
+        using var lines = new InlineLayout(_fonts, _options.Hyphenator, _guard, _findings, cache: null, _cancellationToken);
         var paginator = new Paginator(new BlockLayout(lines, _cancellationToken), boxes, new BreakReport(_findings, boxes.Locate), _guard, boxes.Locate);
         await paginator.PaginateAsync(root, boxes.Sections, () => ReadNextAsync(boxes, parts), page => WriteAsync(document, page, FragmentPainter.BackdropOf(root))).ConfigureAwait(false);
     }

@@ -19,9 +19,8 @@ A reference is written on request only, and reviewed as code is:
 
 ## contract-fr
 
-Two pages, as Chromium makes, which end at the same place, and every line ends with the same word as Chromium's, at the same height to a pixel or so. The text is justified in the
-source, and is not yet: its lines start where Chromium's do and end short of the right margin. The two signatures are in a flexible box, which is laid out as blocks until the engine has
-them, and is reported: one is under the other instead of beside it.
+Two pages, as Chromium makes, which end at the same place, and every line of the text, which is justified, has the words Chromium's has, each within a point of where Chromium puts
+it. The two signatures are in a flexible box, which is laid out as blocks until the engine has them, and is reported: one is under the other instead of beside it.
 
 ## invoice-fr
 
@@ -32,5 +31,5 @@ as its table, aligned as the stylesheet says, with its line under it, which is w
 ## report-fr
 
 Six pages where Chromium makes four. The first two are Chromium's, line for line, with the same frame, colors and page end, and the third starts with the same heading and paragraph. Its table is then laid out as blocks, a cell
-under the other, over the rest of that page and two more. The annex starts a page, as the style asks; its two columns are one, and its text, which the source has justified, is not. The table and the columns are
+under the other, over the rest of that page and two more. The annex starts a page, as the style asks; its two columns are one, in which its text is justified. The table and the columns are
 reported. The links of the summary are in their color, and lead nowhere yet.

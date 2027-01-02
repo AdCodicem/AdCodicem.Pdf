@@ -118,6 +118,7 @@ internal static class PdfDiagnosticCodes
     internal const string TextShapingRequired = "text.shaping-required";
     internal const string TextStyleSynthesized = "text.style-synthesized";
     internal const string TextLayoutTablesIgnored = "text.layout-tables-ignored";
+    internal const string TextHyphenationUnavailable = "text.hyphenation-unavailable";
     internal const string TextStandardFontNotEmbedded = "text.standard-font-not-embedded";
     internal const string HtmlScriptIgnored = "html.script-ignored";
     internal const string CssSyntaxError = "css.syntax-error";

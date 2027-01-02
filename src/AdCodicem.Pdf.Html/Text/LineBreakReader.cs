@@ -71,6 +71,16 @@ internal ref struct LineBreakReader
         return new LineBreakUnit(kind, traits, codePoint, _at, last, given, style);
     }
 
+    /// <summary>Gives the class Unicode gives a character, and what else the rules ask of it.</summary>
+    /// <param name="codePoint">The character.</param>
+    /// <returns>Them.</returns>
+    internal static (LineBreakClass Class, LineBreakTraits Traits) PropertyOf(int codePoint)
+    {
+        var property = LineBreakData.Properties[LineBreakData.Values[(LineBreakData.Blocks[codePoint >> 8] << 8) | (codePoint & 0xFF)]];
+
+        return ((LineBreakClass)(property & LineBreakData.ClassMask), (LineBreakTraits)(property & ~LineBreakData.ClassMask));
+    }
+
     /// <summary>Gives the class the rules take a character by, as its style asks.</summary>
     private static LineBreakClass Resolve(LineBreakClass given, int codePoint, LineBreakStyle style)
     {
@@ -123,9 +133,7 @@ internal ref struct LineBreakReader
 
         _style = _runs.IsEmpty ? default : _runs[_run].Style;
 
-        var property = LineBreakData.Properties[LineBreakData.Values[(LineBreakData.Blocks[_codePoint >> 8] << 8) | (_codePoint & 0xFF)]];
-        _given = (LineBreakClass)(property & LineBreakData.ClassMask);
-        _traits = (LineBreakTraits)(property & ~LineBreakData.ClassMask);
+        (_given, _traits) = PropertyOf(_codePoint);
         _class = Resolve(_given, _codePoint, _style);
     }
 }

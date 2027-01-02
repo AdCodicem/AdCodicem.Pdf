@@ -39,14 +39,15 @@ internal sealed record TextFont
 
     /// <summary>Gives the font of a style.</summary>
     /// <param name="font">What the style says of it.</param>
+    /// <param name="isSpread">Whether its letters are spread to fill lines.</param>
     /// <returns>The font.</returns>
-    public static TextFont Of(FontGroup font)
+    public static TextFont Of(FontGroup font, bool isSpread = false)
     {
         var letterSpacing = SpacingOf(font.LetterSpacing, font.FontSize);
         var settings = new List<FontFeature>();
         AddSettings(font.FontFeatureSettings, settings);
         var style = new List<FontFeature>();
-        AddVariants(font, letterSpacing != 0, style);
+        AddVariants(font, isSpread || letterSpacing != 0, style);
 
         return new TextFont
         {

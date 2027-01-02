@@ -295,7 +295,7 @@ jobs:
         *.PikepdfStampRefereeTests *.ResourceUsageRefereeTests *.RevisionCopyRefereeTests *.RevisionDiffRefereeTests *.SplitPikepdfRefereeTests
         *.StructurePikepdfRefereeTests
       PYTHON_CLASSES: >-
-        *.AttachmentRefereeTests *.ClassificationRefereeTests *.CorpusAnnotationTests *.CorpusFlatteningTests *.CorpusFontTests *.CorpusLinkTests *.CorpusOverlayTests
+        *.AttachmentRefereeTests *.ClassificationRefereeTests *.CorpusAnnotationTests *.CorpusFlatteningTests *.CorpusFontTests *.CorpusHyphenationTests *.CorpusLinkTests *.CorpusOverlayTests
         *.CorpusTextLayoutTests *.EmbeddedFontRefereeTests *.FontSubsetRefereeTests *.FreeTypeRefereeTests *.MuPdfRenderRefereeTests *.PageGeometryRefereeTests *.PngPageRefereeTests
         *.PillowRefereeTests *.PyHankoRefereeTests *.PyHankoStampRefereeTests *.PyHankoRepairRefereeTests *.PyMuPdfStampRefereeTests *.PyMuPdfUpdateRefereeTests *.PyphenRefereeTests
         *.RevisionRefereeTests *.ShapedRunRefereeTests *.ShapedTextRefereeTests *.SignedPartRefereeTests *.TiffPageRefereeTests *.VisualRefereeTests *.VisualReferenceTests *.WebFontRefereeTests *.WriteGuardRefereeTests

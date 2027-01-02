@@ -64,8 +64,8 @@ records the file as derived. Any output that still names the account is deleted.
 
 **What Chromium does with the lines of a text** — `build/chromium_lines.mjs`, `build/chromium_line_boxes.mjs` and
 `build/chromium_bidi_lines.mjs`, run with Node.js and Playwright — writes `chromium-lines.txt`, from the HTML sources of the
-corpus, `chromium-line-boxes.txt`, and `chromium-bidi-lines.txt`, of lines read both ways, in
-`tests/AdCodicem.Pdf.Html.Tests/Fixtures`: the tests of the lines read them, with no browser.
+corpus, `chromium-line-boxes.txt`, and, by the last, `chromium-bidi-lines.txt`, of lines read both ways, and
+`chromium-justified-lines.txt`, of lines filled, in `tests/AdCodicem.Pdf.Html.Tests/Fixtures`: the tests of the lines read them, with no browser.
 
 **Rebuilding the signed variants only** — `python3 tests/corpus/build/build_corpus.py --signed` — writes the files
 `build_corpus.py` signs under `documents/signed/` again from the committed contract and ZUGFeRD invoice, with qpdf and the packages of

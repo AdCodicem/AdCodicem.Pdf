@@ -6,7 +6,7 @@ using AdCodicem.Pdf.Html.Text;
 
 namespace AdCodicem.Pdf.Html.Tests.Text.Lines;
 
-/// <summary>Lines of text read from right to left, and both ways: as the engine has them, and drawn on pages for other tools to read.</summary>
+/// <summary>Lines of text, read both ways or not: as the engine has them, and drawn on pages for other tools to read.</summary>
 internal static class BidiPages
 {
     /// <summary>What a document says before the body a test gives: nothing around it, and a font with the letters of Arabic after the one that has the others.</summary>
@@ -22,13 +22,20 @@ internal static class BidiPages
     /// <summary>Draws the letters of each body on a page of its own, of 800 by 1000 CSS pixels.</summary>
     internal static byte[] Draw(params IEnumerable<string> bodies)
     {
-        using var file = new MemoryStream();
         using var bench = new LineBench();
+
+        return Draw(750, bodies.Select(body => bench.Boxes.LayOut(Build(body), LayoutBench.Page).Fragment));
+    }
+
+    /// <summary>Draws the letters of each thing laid out on a page of its own, 600 points wide.</summary>
+    internal static byte[] Draw(double height, IEnumerable<Fragment> pages)
+    {
+        using var file = new MemoryStream();
         var document = new GeneratedDocument(file, PdfGenerationOptions.Default, ShapingBench.Fonts);
 
-        foreach (var body in bodies)
+        foreach (var page in pages)
         {
-            Draw((GeneratedCanvas)document.AddPage(new PdfPageSize(600, 750)), new PlacedFragment(default, default, bench.Boxes.LayOut(Build(body), LayoutBench.Page).Fragment), 0, 0);
+            Draw((GeneratedCanvas)document.AddPage(new PdfPageSize(600, height)), new PlacedFragment(default, default, page), 0, 0, height);
         }
 
         document.Finish(cancellationToken: TestContext.Current.CancellationToken);
@@ -56,18 +63,18 @@ internal static class BidiPages
         }
     }
 
-    private static void Draw(GeneratedCanvas canvas, PlacedFragment placed, double left, double top)
+    private static void Draw(GeneratedCanvas canvas, PlacedFragment placed, double left, double top, double height)
     {
         (left, top) = (left + placed.Left.Pixels, top + placed.Top.Pixels);
 
         if (placed.Fragment is TextFragment text)
         {
-            text.Run.Draw(canvas, left * PointsPerPixel, 750 - ((top + text.Baseline.Pixels) * PointsPerPixel), PdfColor.Black);
+            text.Run.Draw(canvas, left * PointsPerPixel, height - ((top + text.Baseline.Pixels) * PointsPerPixel), PdfColor.Black);
         }
 
         foreach (var child in placed.Fragment.Children)
         {
-            Draw(canvas, child, left, top);
+            Draw(canvas, child, left, top, height);
         }
     }
 }

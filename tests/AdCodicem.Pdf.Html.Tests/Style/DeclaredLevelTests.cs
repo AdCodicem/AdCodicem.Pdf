@@ -6,6 +6,7 @@ using AdCodicem.Pdf.Fonts;
 using AdCodicem.Pdf.Html.Css;
 using AdCodicem.Pdf.Html.Style;
 using AdCodicem.Pdf.Html.Tests.Css;
+using AdCodicem.Pdf.Html.Tests.Text.Lines;
 
 namespace AdCodicem.Pdf.Html.Tests.Style;
 
@@ -23,11 +24,11 @@ public class DeclaredLevelTests
         .flex { display: flex; flex-wrap: wrap; height: 200px } .grid { display: grid; grid-template-columns: 50px 50px; height: 200px }
         .near { position: relative } .far { position: absolute } .float { float: left } .columns { columns: 2; column-rule-style: solid }
         .box::before { content: counter(zeta) } .chapter { page: chapter; break-before: right; padding: 10px; background-color: lime } .verso { break-before: left } .aside { page: aside } .line { font-size: 1lh }
-          .narrow { width: 50px } .solo { font-family: Solo } .small { font-variant-caps: small-caps } .above { font-variant-position: super } .even { text-align: justify } .turned { direction: rtl; unicode-bidi: bidi-override } .listed { list-style-type: c }
+          .narrow { width: 50px } .cut { hyphens: auto } .solo { font-family: Solo } .small { font-variant-caps: small-caps } .above { font-variant-position: super } .even { text-align: justify } .turned { direction: rtl; unicode-bidi: bidi-override } .listed { list-style-type: c }
         </style></head><body><h1>Title</h1><p id=i class=c title=t>Text of <a href="#i">a link</a> and <i>more</i></p><ul><li>An item</li></ul><ol class=listed><li>Another</li></ol>
         <details open><summary>More</summary>Text</details>
         <form><input type=checkbox checked><input disabled><input required placeholder=x><input type=radio name=r><b>After</b></form>
-        <pre>a&#9;b</pre><div class=narrow>represen&shy;tation</div><p><q>Said</q> <span class=turned>ab!</span></p><p class=even>{{Words(40)}}</p>
+        <pre>a&#9;b</pre><div class=narrow>represen&shy;tation</div><div class="narrow cut">{{Words(6)}}</div><p><q>Said</q> <span class=turned>ab!</span></p><p class=even>{{Words(40)}}</p>
         <p class=solo>office 1/2 1,234 <b>Bold</b> <i>Slant</i></p><p><span class=small>Small</span> <span class=above>2</span></p><div class=line>Line</div><div class=box>{{Words(5)}}</div><div class=flex><span>One</span><span>Two</span></div><div class=flex><span>One</span><span>{{Words(12)}}</span></div><div class=grid><span>One</span><span>Two</span><span>Three</span></div>
         <div class=float>Aside</div><div class=near>Near<span class=far>Far</span><span class=far>Over</span></div><div class=aside>Note</div><div class=columns>{{Words(60)}}<h2>Across</h2>{{Words(20)}}</div>
         <table><caption>Caption</caption><tr><td>A</td><td></td></tr><tr><td>{{Words(5)}}</td><td>B</td></tr></table>
@@ -58,6 +59,8 @@ public class DeclaredLevelTests
         ["font-variant-numeric"] = "oldstyle-nums diagonal-fractions",
         ["font-variant-ligatures"] = "none",
         ["hyphenate-character"] = "'='",
+        ["hyphenate-limit-chars"] = "20",
+        ["hyphenate-limit-lines"] = "1",
         [":blank"] = "@page :blank { size: A4 }",
         ["a name"] = "@page chapter { margin: 80px }",
         ["counter-reset"] = "zeta 5",
@@ -252,7 +255,7 @@ public class DeclaredLevelTests
     }
 
     private static Task<Rendered> Render(Action<PdfRenderOptionsBuilder> configure) =>
-        Rendered.Of(HtmlSource.FromText(Document), new PdfRenderer(Fonts, options => configure(options.OnPagesOf(PdfPageSize.A5))));
+        Rendered.Of(HtmlSource.FromText(Document), new PdfRenderer(Fonts, options => configure(options.OnPagesOf(PdfPageSize.A5).HyphenateWith(new ListedHyphenator("fr", "re-pre-sen-ta-tion")))));
 
     private static string Words(int count) => string.Join(' ', Enumerable.Range(0, count).Select(index => index % 3 == 0 ? "the" : "representation"));
 

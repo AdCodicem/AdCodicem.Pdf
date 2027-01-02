@@ -9,8 +9,9 @@ namespace AdCodicem.Pdf.Html.Text.Lines;
 /// <param name="width">The width of the block it is in, which shares are of; null where it is not known.</param>
 /// <param name="fonts">The fonts.</param>
 /// <param name="shaper">What makes the glyphs.</param>
+/// <param name="hyphens">What cuts words.</param>
 /// <param name="cancellationToken">What stops it.</param>
-internal closed class LineContext(LineText text, LayoutUnit? width, LineFonts fonts, TextShaper shaper, CancellationToken cancellationToken)
+internal closed class LineContext(LineText text, LayoutUnit? width, LineFonts fonts, TextShaper shaper, WordHyphens hyphens, CancellationToken cancellationToken)
 {
     private readonly Dictionary<InlineLevel, OpenBox> _open = new(ReferenceEqualityComparer.Instance);
     private readonly List<InlineLevel> _asked = [];
@@ -23,6 +24,9 @@ internal closed class LineContext(LineText text, LayoutUnit? width, LineFonts fo
 
     /// <summary>Gets the fonts.</summary>
     public LineFonts Fonts => fonts;
+
+    /// <summary>Gets what cuts words.</summary>
+    public WordHyphens Hyphens => hyphens;
 
     /// <summary>Gets the style of the block.</summary>
     public ComputedStyle Style => text.Content.Style;

@@ -6,6 +6,7 @@ using AdCodicem.Pdf.Html.Layout;
 using AdCodicem.Pdf.Html.Rendering;
 using AdCodicem.Pdf.Html.Tests.Layout;
 using AdCodicem.Pdf.Html.Text.Lines;
+using AdCodicem.Pdf.Hyphenation;
 
 namespace AdCodicem.Pdf.Html.Tests.Text.Lines;
 
@@ -14,9 +15,9 @@ internal sealed class LineBench : IDisposable
 {
     private readonly RenderFindings _findings = new(100);
 
-    public LineBench(PdfFontRegistry? fonts = null, PdfRenderOptions? options = null, CancellationToken cancellationToken = default)
+    public LineBench(PdfFontRegistry? fonts = null, PdfRenderOptions? options = null, IPdfHyphenator? hyphenator = null, CancellationToken cancellationToken = default)
     {
-        Lines = new InlineLayout(fonts ?? ShapingBench.Fonts, new LimitGuard(options ?? PdfRenderOptions.Default, _findings), _findings, cache: null, cancellationToken);
+        Lines = new InlineLayout(fonts ?? ShapingBench.Fonts, hyphenator, new LimitGuard(options ?? PdfRenderOptions.Default, _findings), _findings, cache: null, cancellationToken);
         Boxes = new BlockLayout(Lines, cancellationToken);
     }
 

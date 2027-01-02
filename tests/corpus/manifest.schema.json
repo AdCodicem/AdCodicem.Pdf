@@ -858,7 +858,8 @@
               "css.at-rule-unsupported",
               "limit.selector-depth",
               "text.style-synthesized",
-              "text.layout-tables-ignored"
+              "text.layout-tables-ignored",
+              "text.hyphenation-unavailable"
             ]
           },
           "uniqueItems": true

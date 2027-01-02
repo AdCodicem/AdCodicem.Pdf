@@ -1365,6 +1365,13 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode TextLayoutTablesIgnored = Known(PdfDiagnosticCodes.TextLayoutTablesIgnored);
 
     /// <summary>
+    /// A document drawn from HTML asks by <c>hyphens: auto</c> for its words to be cut at the end of lines, in a language the hyphenator does not know, or that the document does not say, or with
+    /// no hyphenator in the options: these words are cut at their soft hyphens alone. Information, once for each such language; not reported where the options ask for no word to be cut.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode TextHyphenationUnavailable = Known(PdfDiagnosticCodes.TextHyphenationUnavailable);
+
+    /// <summary>
     /// A document was drawn with one of the 14 standard fonts, which is not embedded: its letters are those of the reader's own font.
     /// Warning in PDF 2.0, which deprecates it, once for each such font; not reported in PDF 1.7.
     /// </summary>
