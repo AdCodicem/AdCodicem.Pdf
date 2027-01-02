@@ -57,6 +57,9 @@ public class GeneratedTextTests
                             case InlineAtomic atomic:
                                 Gather(atomic.Box);
                                 break;
+                            case InlineAside aside:
+                                Gather(aside.Box);
+                                break;
                         }
                     }
 

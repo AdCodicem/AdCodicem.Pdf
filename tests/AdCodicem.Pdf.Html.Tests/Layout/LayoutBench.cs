@@ -61,7 +61,7 @@ internal sealed class LayoutBench : IBoxStyles
     }
 
     /// <summary>Gets the boxes that stay at one place of each page, of the last document.</summary>
-    internal IReadOnlyList<Box> Fixed { get; private set; } = [];
+    internal IReadOnlyList<FixedBox> Fixed { get; private set; } = [];
 
     /// <summary>Makes the boxes of a document as those of a section.</summary>
     internal void BuildSection(IElement root, SectionBlocks sections)
@@ -95,6 +95,11 @@ internal sealed class LayoutBench : IBoxStyles
         if (Build(root) is { } box)
         {
             Gather(LayOut(box), 0, 0, places);
+
+            foreach (var one in Fixed)
+            {
+                Gather(new BlockLayout(new PlainLines(), CancellationToken.None).LayOutFixed(one.Box, Page), 0, 0, places);
+            }
         }
 
         var order = root.Owner!.All.Index().ToDictionary(element => element.Item, element => element.Index);
@@ -242,6 +247,14 @@ internal sealed class LayoutBench : IBoxStyles
         foreach (var child in placed.Fragment.Children)
         {
             Gather(child, left, top, places);
+        }
+
+        foreach (var aside in (placed.Fragment as BoxFragment)?.Asides ?? [])
+        {
+            if (aside.Placed is { } there)
+            {
+                Gather(there, left, top, places);
+            }
         }
     }
 }

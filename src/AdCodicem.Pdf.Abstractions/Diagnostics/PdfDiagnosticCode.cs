@@ -908,7 +908,8 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
 
     /// <summary>
     /// An HTML document, or one of its sections, has more elements and attributes than <see cref="Html.PdfRenderLimits.MaxNodes"/>, those HTML adds to what was
-    /// written counted, or more comments: what comes after is not read. Warning, once for each part that has, at its start.
+    /// written counted, or more comments: what comes after is not read. Warning, once for each part that has, at its start. Or its floats and its positioned elements
+    /// that go on from page to page have more to lay out again there, counted apart: what is left of them is left out. Warning, once.
     /// </summary>
     [KnownValue]
     public static readonly PdfDiagnosticCode LimitNodes = Known(PdfDiagnosticCodes.LimitNodes);
@@ -1516,7 +1517,14 @@ public readonly partial struct PdfDiagnosticCode : IValueObjectValidator<string>
     public static readonly PdfDiagnosticCode LayoutPageAdjusted = Known(PdfDiagnosticCodes.LayoutPageAdjusted);
 
     /// <summary>
-    /// An element asks for a layout this version does not have: <c>float</c>, a <c>position</c> that moves it, a table, a flexible box, a grid or columns. What it
+    /// In a document given in sections, an element with <c>position: fixed</c> is in a section that comes after pages that were written already: it is on the page its
+    /// section starts on and on those after, where a document given whole has it on every page. Warning, at the element.
+    /// </summary>
+    [KnownValue]
+    public static readonly PdfDiagnosticCode LayoutFixedElementLate = Known(PdfDiagnosticCodes.LayoutFixedElementLate);
+
+    /// <summary>
+    /// An element asks for a layout this version does not have: a table, a flexible box, a grid or columns. What it
     /// has is laid out as blocks, one under the other. Warning, once for each of these, at the first element that asks for it.
     /// </summary>
     [KnownValue]

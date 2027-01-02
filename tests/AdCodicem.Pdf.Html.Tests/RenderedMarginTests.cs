@@ -158,6 +158,15 @@ public partial class RenderedMarginTests
         document.Pages.SelectMany(FormsOf).Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task A_float_of_an_element_that_runs_has_the_number_of_the_page()
+    {
+        var rendered = await Rendered.Of($"{Start}<style>@page {{ @top-center {{ content: element(h); width: 100% }} }} header {{ position: running(h) }} i::after {{ content: counter(page) }}</style><header><div style='float: right'>Page <i></i></div><div>Head</div></header>{TwoPages}");
+
+        rendered.Lines(0).Should().Contain(static line => line.Contains("Page 1", StringComparison.Ordinal));
+        rendered.Lines(1).Should().Contain(static line => line.Contains("Page 2", StringComparison.Ordinal));
+    }
+
     /// <summary>What is drawn is the same to the letter, and its box is not.</summary>
     [Fact]
     public async Task An_element_that_runs_on_a_wider_page_has_a_form_of_its_own()

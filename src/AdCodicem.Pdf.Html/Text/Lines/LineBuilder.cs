@@ -163,6 +163,10 @@ internal sealed class LineBuilder(LaidOutLines context) : IDisposable
         InlineEnd { Box.Source: var source } => source,
         InlineText { Source: var source } => source,
         InlineAtomic { Box.Source: var source } => source,
+        InlineAside { Box.Source: var source } => source,
+
+        // The one before it is the line break that asks for it.
+        InlineClear => SourceAt(item - 1),
     };
 
     /// <summary>Opens the boxes that go on from the line before and end on this one, the outermost first.</summary>
