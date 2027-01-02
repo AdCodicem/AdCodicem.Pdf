@@ -171,7 +171,7 @@ internal sealed class BlockFrame
     internal LayoutUnit RoomForLines => Room - _clonedBottom - _clonedAfter;
 
     /// <summary>Gets the height there is for the block on a page that has nothing else, nor is the one where those around start.</summary>
-    internal LayoutUnit Room => _end - _repeatedAfter;
+    internal LayoutUnit Room => _end - _repeatedAfter + (Page is { } page ? page.Most - page.Height : LayoutUnit.Zero);
 
     /// <summary>Gets the border and the padding, those that are above what it holds here.</summary>
     internal BoxEdges Edges { get; private set; }
@@ -228,9 +228,10 @@ internal sealed class BlockFrame
     /// <param name="from">Where the page before stopped; null for the first.</param>
     /// <param name="given">The size that what contains it gives it; null where it takes its own.</param>
     /// <param name="isDocument">Whether it is that of the document, and not what is out of the flow.</param>
+    /// <param name="isCell">Whether it is the cell of a table.</param>
     /// <returns>The root under way.</returns>
-    internal static BlockFrame OfRoot(Box box, PageRun page, LayoutUnit height, BreakToken? from, AbsoluteSize? given, bool isDocument) =>
-        new(box, page, parent: null, default, index: 0, from, LayoutUnit.Zero, default, isCut: !page.IsForced, height) { IsDocument = isDocument, Given = given };
+    internal static BlockFrame OfRoot(Box box, PageRun page, LayoutUnit height, BreakToken? from, AbsoluteSize? given, bool isDocument, bool isCell = false) =>
+        new(box, page, parent: null, default, index: 0, from, LayoutUnit.Zero, default, isCut: !page.IsForced, height) { IsDocument = isDocument, Given = given, IsCell = isCell };
 
     /// <summary>Starts a block in this one, which is on a page, or goes on with it.</summary>
     /// <param name="child">The block.</param>

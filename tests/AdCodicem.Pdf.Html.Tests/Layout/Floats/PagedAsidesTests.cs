@@ -59,6 +59,7 @@ public class PagedAsidesTests
     [InlineData("<div id=f style='float:left;width:30px;height:150px'></div><div id=c style='display:flow-root;width:90px;height:30px;overflow:hidden'></div>", "f 0 100 | c 50 30, f 0 50")]
     [InlineData("<div id=f style='float:left;width:30px;height:250px'></div><div id=g style='float:right;clear:left;width:30px;height:60px'></div><div id=c style='clear:both'>x</div>", "f 0 100 | f 0 100 | f 0 50 | c 60 20, g 0 60")]
     [InlineData("<div id=f style='float:left;width:60px;height:110px'></div><div id=g style='float:left;clear:both;width:80px;height:20px'></div><div id=r style='display:flow-root;height:180px'></div>", "r 0 100, f 0 100 | r 0 80, f 0 10, g 10 20")]
+    [InlineData("<div id=f style='float:left;width:20px'><p id=q style='margin:0;height:50px'></p><p id=r style='margin:10px 0 0;height:80px;break-before:page'></p></div>", "f 0 100, q 0 50 | f 0 90, r 10 80")]
     public void What_has_no_room_goes_on_or_over_to_the_next_page(string body, string expected) => PageBench.Say(body).Should().Be(expected);
 
     /// <summary>It is drawn in a part of what it is in, which its style moves, be it one of no height where that has ended.</summary>

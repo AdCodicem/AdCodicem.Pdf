@@ -184,6 +184,9 @@ internal sealed record FloatRest(Box Box, LayoutUnit Left, ContainingBlock Aroun
     /// <summary>Gets the size that what contains it gives it, where it is absolutely positioned; null for a float.</summary>
     internal AbsoluteSize? Given { get; init; }
 
+    /// <summary>Gets whether it is the cell of a table.</summary>
+    internal bool IsCell { get; init; }
+
     /// <summary>Gets what it is in, once a page has ended in it; null until then.</summary>
     internal Holder? In { get; init; }
 }
@@ -197,7 +200,8 @@ internal sealed record WholeFloat(bool HasMargin) : FloatPart;
 
 /// <summary>What comes after a place in it.</summary>
 /// <param name="Token">The place.</param>
-internal sealed record FloatFrom(BreakToken Token) : FloatPart;
+/// <param name="IsForced">Whether a break that was asked for is there: margins are then kept (CSS Fragmentation 3, section 5.2).</param>
+internal sealed record FloatFrom(BreakToken Token, bool IsForced = false) : FloatPart;
 
 /// <summary>The rest of one that is cut where it may not be, since no page has room for it.</summary>
 /// <param name="Whole">The float, its margins around it.</param>

@@ -22,6 +22,9 @@ internal sealed class PageRun(int number, bool isForced, bool isRightToLeft, Lay
     /// <summary>Gets the height of its area.</summary>
     internal LayoutUnit Height { get; } = height;
 
+    /// <summary>Gets the height that a page with nothing else has, where this one is only what is left of one for a box beside others.</summary>
+    internal LayoutUnit Most { get; init; } = height;
+
     /// <summary>Gets or sets whether something shows on it, or at least takes room: until then, to end it is to put the whole off.</summary>
     internal bool HasContent { get; set; }
 
@@ -36,6 +39,9 @@ internal sealed class PageRun(int number, bool isForced, bool isRightToLeft, Lay
 
     /// <summary>Gets or sets whether something out of the flow is cut by its end where it may not be, for want of room.</summary>
     internal bool HasCut { get; set; }
+
+    /// <summary>Gets or sets what ending it in the part of a box that it has goes against, where it has no more than that (<see cref="BlockLayout.LayOutBeside"/>).</summary>
+    internal BreakRank Against { get; set; }
 
     /// <summary>Gets where the first float starts that would not be on it, were it to end at the best place there is (<see cref="End"/>); null where there is none.</summary>
     internal LayoutUnit? FloatUnderEnd { get; private set; }

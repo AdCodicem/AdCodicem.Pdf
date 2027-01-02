@@ -213,8 +213,9 @@ internal sealed partial class BlockLayout
     /// <param name="room">The room there is for it.</param>
     /// <param name="page">The page.</param>
     /// <param name="worse">Where the next page, which has more room, is to have all of it instead.</param>
+    /// <param name="most">The height that a page with nothing else has for it; null where that is the room there is.</param>
     /// <returns>What shows there, from the left and the top of its margins, how high that is with these, and what is left; null where nothing is.</returns>
-    private (PlacedFragment? Shown, LayoutUnit Height, FloatPart? Left) LayOutPart(FloatRest rest, in OuterBox? whole, LayoutUnit room, PageRun page, WorseThanToPutOff worse)
+    private (PlacedFragment? Shown, LayoutUnit Height, FloatPart? Left) LayOutPart(FloatRest rest, in OuterBox? whole, LayoutUnit room, PageRun page, WorseThanToPutOff worse, LayoutUnit? most = null)
     {
         if (room < LayoutUnit.Pixel)
         {
@@ -236,15 +237,15 @@ internal sealed partial class BlockLayout
         {
             CutFloat cut => Cut(cut.Whole, cut.Shown, room),
             WholeFloat when BoxOpening.IsWhole(rest.Box) && worse != WorseThanToPutOff.Nothing => (null, room, rest.Part),
-            WholeFloat when BoxOpening.IsWhole(rest.Box) => Cut(whole ?? LayOutInLine(rest.Box, rest.Around), LayoutUnit.Zero, room),
+            WholeFloat when BoxOpening.IsWhole(rest.Box) => Cut(whole ?? LayOutInLine(rest.Box, rest.Around, rest.Given), LayoutUnit.Zero, room),
             WholeFloat { HasMargin: var hasMargin } => LayOutFrom(token: null, hasMargin),
-            FloatFrom { Token: var token } => LayOutFrom(token, hasMargin: false),
+            FloatFrom { Token: var token, IsForced: var isForced } => LayOutFrom(token, isForced),
         };
 
         (PlacedFragment?, LayoutUnit, FloatPart?) LayOutFrom(BreakToken? token, bool hasMargin)
         {
-            var part = new PageRun(page.Number, hasMargin, page.IsRightToLeft, room);
-            var (root, next) = LayOutPart(rest.Box, rest.Around, part, token, rest.Given);
+            var part = new PageRun(page.Number, hasMargin, page.IsRightToLeft, room) { Most = most ?? room };
+            var (root, next) = LayOutPart(rest.Box, rest.Around, part, token, rest.Given, isCell: rest.IsCell);
 
             var isCut = part.HasCut || (next is not null && part.End is { Rank: BreakRank.Cut or BreakRank.CutAtTop });
 
@@ -261,13 +262,14 @@ internal sealed partial class BlockLayout
             }
 
             page.HasCut |= isCut;
+            page.Against = part.HasCut ? BreakRank.Cut : next is null ? BreakRank.Allowed : part.End!.Value.Rank;
             page.HasAbsoluteRests |= part.HasAbsoluteRests;
 
             return (root, next) switch
             {
                 (null, _) => (null, room, new WholeFloat(HasMargin: false)),
                 ({ } shown, null) => (shown, LayoutUnit.Shorter(shown.Top + shown.Fragment.Height + new BoxSizing(rest.Box, rest.Around.Width, rest.Around.Height).Margins.Bottom, room), null),
-                ({ } shown, { } left) => (shown, room, new FloatFrom(left)),
+                ({ } shown, { } left) => (shown, room, new FloatFrom(left, IsForced: part.Turn >= BreakValue.Page)),
             };
         }
     }

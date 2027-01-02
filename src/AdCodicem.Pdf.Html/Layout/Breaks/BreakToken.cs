@@ -59,7 +59,7 @@ internal sealed record BreakToken(Box Box, ContentPlace Place, LayoutUnit Done, 
         {
             NextChild next => next.Index,
             InChild inside => inside.Next,
-            RestOf or NextLine or NoMore => int.MaxValue,
+            RestOf or NextLine or SideBySide or NoMore => int.MaxValue,
         };
     }
 
@@ -88,7 +88,7 @@ internal sealed record BreakToken(Box Box, ContentPlace Place, LayoutUnit Done, 
             case RestOf rest:
                 LetGoBefore(rest.Then, isMeasured);
                 break;
-            case NextLine or NoMore:
+            case NextLine or SideBySide or NoMore:
                 break;
         }
     }

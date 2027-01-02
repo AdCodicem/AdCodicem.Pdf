@@ -84,8 +84,9 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
     /// <param name="from">Where the page before stopped; null for the first.</param>
     /// <param name="given">The size it is given; null where its style alone says it.</param>
     /// <param name="stack">Where the root of the document is laid out; null for what is out of the flow, which is where it is asked for.</param>
+    /// <param name="isCell">Whether it is the cell of a table.</param>
     /// <returns>As <see cref="LayOutPage"/>.</returns>
-    private (PlacedFragment? Root, BreakToken? Next) LayOutPart(Box root, ContainingBlock around, PageRun page, BreakToken? from, AbsoluteSize? given, StackThread? stack = null)
+    private (PlacedFragment? Root, BreakToken? Next) LayOutPart(Box root, ContainingBlock around, PageRun page, BreakToken? from, AbsoluteSize? given, StackThread? stack = null, bool isCell = false)
     {
         if (from is null && page.IsForced && new BoxSizing(root, around.Width, around.Height).Margins.Top >= page.Height)
         {
@@ -94,7 +95,7 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
             return (null, null);
         }
 
-        var frame = BlockFrame.OfRoot(root, page, page.Height, from, given, isDocument: stack is not null);
+        var frame = BlockFrame.OfRoot(root, page, page.Height, from, given, isDocument: stack is not null, isCell);
         // What is out of the flow is laid out where the root is, on the same thread: a page has as much of it as a document likes.
         var result = stack is null ? LayOut(frame, around, fits: false) : stack.Call(() => LayOutHere(frame, around, fits: false));
 
@@ -106,8 +107,9 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
     /// <summary>Lays out a box that is in a line: as wide as what it holds, unless it asks for a width.</summary>
     /// <param name="box">The box.</param>
     /// <param name="around">The block whose lines it is in.</param>
+    /// <param name="given">The size that what contains it gives it; null where it takes its own.</param>
     /// <returns>The box, from the left and the top of its margins, which touch no other; and the size these take with it.</returns>
-    internal OuterBox LayOutInLine(Box box, in ContainingBlock around)
+    internal OuterBox LayOutInLine(Box box, in ContainingBlock around, AbsoluteSize? given = null)
     {
         if (box is PageTotalBox { Total: var total })
         {
@@ -117,7 +119,7 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
         }
 
         var margins = new BoxSizing(box, around.Width, around.Height).Margins;
-        var result = LayOut(BlockFrame.Alone(box), around, fits: true);
+        var result = LayOut(BlockFrame.Alone(box, given: given), around, fits: given is null);
         var fragment = result.Fragment;
         HasUnplaced |= ((BoxFragment)fragment).Unplaced.Count > 0;
 
