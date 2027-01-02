@@ -317,7 +317,8 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
 
     private void PaintBorders(ComputedStyle style, in Area border, in Area padding)
     {
-        if (border == padding)
+        // Readers draw a thin line where a shape has no area.
+        if (border == padding || border.IsEmpty)
         {
             return;
         }
@@ -328,7 +329,7 @@ internal sealed class FragmentPainter(GeneratedCanvas canvas, double left, doubl
         // In one piece, no line shows where two sides meet.
         if (above == right && right == below && below == before)
         {
-            if (!border.IsEmpty && TryFillWith(above))
+            if (TryFillWith(above))
             {
                 FillSides(border, padding);
             }
