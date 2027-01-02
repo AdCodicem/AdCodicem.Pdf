@@ -38,10 +38,11 @@ internal sealed class ChildReader(BlockChildren children)
 
     /// <summary>Lets go of the blocks before one.</summary>
     /// <param name="index">How many they are: they were all read.</param>
-    internal void LetGoBefore(int index)
+    /// <param name="isMeasured">Whether what they are in may be measured again, by them.</param>
+    internal void LetGoBefore(int index, bool isMeasured)
     {
         _read.RemoveRange(0, index - _gone);
         _gone = index;
-        children.LetGoBefore(index);
+        children.LetGoBefore(index, isMeasured);
     }
 }

@@ -16,6 +16,9 @@ internal sealed class BlockChildren(IEnumerable<Box> boxes) : IEnumerable<Box>
 {
     private bool _isFirstKnown;
 
+    /// <summary>How many were let go.</summary>
+    private int _gone;
+
     /// <summary>
     /// Gets the first that is in the flow; null where there is none. It alone is kept: each page may ask for it, however many come before. That of a body given in
     /// sections is not, for it would keep the whole of its section: only the first page asks for it, which has it near.
@@ -38,9 +41,25 @@ internal sealed class BlockChildren(IEnumerable<Box> boxes) : IEnumerable<Box>
         }
     }
 
-    /// <summary>Lets go of the blocks before one, where they are made as they are read.</summary>
+    /// <summary>Lets go of the blocks before one, which no one reads again.</summary>
     /// <param name="index">How many they are.</param>
-    internal void LetGoBefore(int index) => (boxes as SectionBlocks)?.LetGoBefore(index);
+    /// <param name="isMeasured">Whether what they are in is as wide as they are: it may be measured again, for which those of a document given whole are kept.</param>
+    internal void LetGoBefore(int index, bool isMeasured)
+    {
+        switch (boxes)
+        {
+            case SectionBlocks sections:
+                sections.LetGoBefore(index);
+                break;
+
+            case Box?[] made when !isMeasured:
+                // It may be asked for only once the block goes on.
+                _ = FirstInFlow;
+                made.AsSpan(_gone..index).Clear();
+                _gone = index;
+                break;
+        }
+    }
 
     /// <inheritdoc/>
     public IEnumerator<Box> GetEnumerator() => boxes.GetEnumerator();

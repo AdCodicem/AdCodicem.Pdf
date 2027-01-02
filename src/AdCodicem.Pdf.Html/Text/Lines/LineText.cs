@@ -24,7 +24,7 @@ internal sealed class LineText
     private static readonly SearchValues<char> Ends = SearchValues.Create("\n\v\f\u0085\u2028\u2029");
     private static readonly SearchValues<char> Objects = SearchValues.Create("\t\n\v\f\u0085\u2028\u2029");
 
-    /// <summary>What each part of the text is shaped as. A tab and the end of a line have no glyph: the lines give them their width.</summary>
+    /// <summary>What each part of the text is shaped as, but for the tabs and the ends of lines in it, which have no glyph: the lines give them their width.</summary>
     private readonly List<TextPart> _parts = [];
     private readonly byte[] _levels;
 
@@ -261,9 +261,9 @@ internal sealed class LineText
             var index = _cuts.BinarySearch(place);
             cut = _cuts[index < 0 ? ~index - 1 : index];
             Runs.Clear();
+            SeekPart(cut);
             (_from, _to) = (cut, cut);
             _across[0] = 0;
-            SeekPart(cut);
 
             return;
         }
@@ -460,7 +460,12 @@ internal sealed class LineText
                 case InlineText text:
                     Enter();
                     var (from, to) = (Starts[index], EndOf(index));
-                    AddParts(text, from, to, kind);
+
+                    if (from < to)
+                    {
+                        _parts.Add(new TextPart(to - from, text.Style, text.Source.Language, kind));
+                    }
+
                     ReadText(text.Style, from, to, breaks);
                     (last, around, kind) = (to - 1, text.Style, TextPartKind.Joined);
                     break;
@@ -509,23 +514,23 @@ internal sealed class LineText
     /// <returns>Whether it does.</returns>
     public static bool IsEnd(char character) => Ends.Contains(character);
 
-    private void AddParts(InlineText text, int from, int to, TextPartKind kind)
+    /// <summary>Adds a part, or what each tab and each end of a line in it leave of it, which have no glyph. That is found as the glyphs are made: a text may have as many as it has characters.</summary>
+    private void AddWithoutObjects(List<TextPart> parts, TextPart part, int from)
     {
-        while (from < to)
+        for (var to = from + part.Length; from < to; part = part with { Kind = TextPartKind.Joined })
         {
             var length = Text.AsSpan(from, to - from).IndexOfAny(Objects);
-            length = length < 0 ? to - from : length;
 
-            if (length > 0)
+            if (length == 0)
             {
-                _parts.Add(new TextPart(length, text.Style, text.Source.Language, kind));
+                parts.Add(new TextPart(length = 1, part.Style, string.Empty, TextPartKind.Object));
             }
             else
             {
-                _parts.Add(new TextPart(length = 1, text.Style, string.Empty, TextPartKind.Object));
+                parts.Add(part with { Length = length = length < 0 ? to - from : length });
             }
 
-            (from, kind) = (from + length, TextPartKind.Joined);
+            from += length;
         }
     }
 
@@ -600,12 +605,20 @@ internal sealed class LineText
 
     private void SeekPart(int place)
     {
-        for (_part = 0; _part < _parts.Count && place >= _parts[_part].Length; _part++)
+        // From where it is: there are as many parts as a document likes, and the lines come back here page after page.
+        var start = _to - _partUsed;
+
+        while (start > place)
         {
-            place -= _parts[_part].Length;
+            start -= _parts[--_part].Length;
         }
 
-        _partUsed = place;
+        while (_part < _parts.Count && place - start >= _parts[_part].Length)
+        {
+            start += _parts[_part++].Length;
+        }
+
+        _partUsed = place - start;
     }
 
     /// <summary>Makes the glyphs from where there are none yet to a place.</summary>
@@ -619,7 +632,7 @@ internal sealed class LineText
             var length = Math.Min(part.Length - _partUsed, to - at);
 
             // The rest of a part joins what was read of it.
-            parts.Add(part with { Length = length, Kind = _partUsed == 0 ? part.Kind : TextPartKind.Joined });
+            AddWithoutObjects(parts, part with { Length = length, Kind = _partUsed == 0 ? part.Kind : TextPartKind.Joined }, at);
             at += length;
             (_part, _partUsed) = _partUsed + length == part.Length ? (_part + 1, 0) : (_part, _partUsed + length);
         }

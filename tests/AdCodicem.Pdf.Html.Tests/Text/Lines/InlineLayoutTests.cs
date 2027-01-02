@@ -538,4 +538,41 @@ public sealed class InlineLayoutTests
     private static string Say(PlacedLine line) => LineBench.Say(new PlacedFragment(line.Left, LayoutUnit.Zero, line.Line)) + " " + line.Line.Next;
 
     private static PdfFontRegistry FontsWith(byte[] table) => new(builder => builder.AddLiberationFonts().AddFont(LayoutTables.With(Font, "GSUB", table)));
+
+    /// <summary>Each of them is looked for in what is known of the text: an object for each would be one for each line of a document.</summary>
+    [Fact]
+    public void Where_the_lines_of_a_text_end_is_found_again_without_an_allocation()
+    {
+        using var bench = new LineBench();
+        var box = new LayoutBench().Build(LayoutBench.Parse($"<!doctype html><html><body>{string.Concat(Enumerable.Repeat("some words, ", 300))}"));
+
+        while (box is BlockBox { Content: BlockChildren children })
+        {
+            box = children.First();
+        }
+
+        var content = (InlineContent)((BlockBox)box!).Content.Value!;
+        var finder = bench.Lines.FinderOf(content, LayoutBench.Page, bench.Boxes);
+        var count = Count();
+        Count();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Count().Should().Be(count);
+
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        count.Should().BeGreaterThan(20);
+        allocated.Should().BeLessThan(2_000);
+
+        int Count()
+        {
+            var lines = 0;
+
+            for (int? start = 0; start is { } place && finder.Find(place, 200, indent: 0, mayHyphenate: false) is { } end; start = end.IsLast ? null : end.Place)
+            {
+                lines++;
+            }
+
+            return lines;
+        }
+    }
 }

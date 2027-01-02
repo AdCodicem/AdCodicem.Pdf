@@ -16,7 +16,7 @@ internal sealed class InlineContentBuilder
     private static readonly SearchValues<char> Spaces = SearchValues.Create(" \t\n\r");
 
     private readonly StringBuilder _text = new();
-    private List<InlineItem> _items = [];
+    private readonly List<InlineItem> _items = [];
     private List<InlineMark> _marks = [];
     private InlineLevel? _around;
 
@@ -38,7 +38,7 @@ internal sealed class InlineContentBuilder
     /// <summary>Whether a line may end after the last space.</summary>
     private bool _spaceWraps;
 
-    private List<int> _wraps = [];
+    private readonly List<int> _wraps = [];
 
     /// <summary>Gets whether nothing was gathered: what there was is white space that is lost.</summary>
     internal bool IsEmpty => _items.Count == 0 && _marks.Count == 0;
@@ -145,10 +145,13 @@ internal sealed class InlineContentBuilder
     /// <returns>The content.</returns>
     internal InlineContent Finish(ComputedStyle style, DecoratedStyle? decorated, Keyword bidi, bool isFirst)
     {
-        var content = new InlineContent(style, _text.ToString(), _items, _around) { Wraps = _wraps, Decorated = decorated, Bidi = bidi, IsFirst = isFirst, Marks = _marks.Count == 0 ? [] : _marks };
+        // As long as they are, and no longer: a document has as many contents as it has blocks with a text.
+        var content = new InlineContent(style, _text.ToString(), [.. _items], _around) { Wraps = _wraps.Count == 0 ? [] : [.. _wraps], Decorated = decorated, Bidi = bidi, IsFirst = isFirst, Marks = _marks.Count == 0 ? [] : _marks };
         _text.Clear();
+        _items.Clear();
+        _wraps.Clear();
         _marks = _marks.Count == 0 ? _marks : [];
-        (_items, _wraps, _isSpaced, _isFeed, _kept) = ([], [], true, false, 0);
+        (_isSpaced, _isFeed, _kept) = (true, false, 0);
 
         return content;
     }

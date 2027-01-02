@@ -452,7 +452,7 @@ internal sealed class BoxBuilder(IBoxStyles styles, GeneratedContent generated, 
         EndLines(block);
         GiveWaiting(block);
 
-        return new BlockChildren(block.Boxes);
+        return new BlockChildren(block.Boxes.ToArray());
     }
 
     /// <summary>Gives what waited for a box that did not come to the last one, or to the block where it has none.</summary>

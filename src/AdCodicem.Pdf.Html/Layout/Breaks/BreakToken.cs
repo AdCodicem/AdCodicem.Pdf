@@ -15,24 +15,27 @@ internal sealed record BreakToken(Box Box, ContentPlace Place, LayoutUnit Done, 
     /// <summary>Lets go of the blocks that are on the pages before, whole: those pages are not laid out again.</summary>
     internal void LetGo()
     {
+        var isMeasured = false;
+
         for (var at = this; at is not null; at = (at.Place as InChild)?.Child)
         {
-            at.LetGoBefore(at.Place);
+            isMeasured |= at.Box.Sizes is not null;
+            at.LetGoBefore(at.Place, isMeasured);
         }
     }
 
-    private void LetGoBefore(ContentPlace place)
+    private void LetGoBefore(ContentPlace place, bool isMeasured)
     {
         switch (place)
         {
             case NextChild next:
-                Children?.LetGoBefore(next.Index);
+                Children?.LetGoBefore(next.Index, isMeasured);
                 break;
             case InChild inside:
-                Children?.LetGoBefore(inside.Next);
+                Children?.LetGoBefore(inside.Next, isMeasured);
                 break;
             case RestOf rest:
-                LetGoBefore(rest.Then);
+                LetGoBefore(rest.Then, isMeasured);
                 break;
             case NextLine or NoMore:
                 break;

@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Runtime.ExceptionServices;
 
 namespace AdCodicem.Pdf.Html.Css;
 
@@ -13,7 +12,7 @@ internal static class OwnStack
     /// The bytes of stack <see cref="CssSelectorParser.MostNested"/> levels take: 2.4 KB each, measured where the code is not optimized yet, when it takes the
     /// most. They are reserved, and taken as they are used.
     /// </summary>
-    private const int Size = 32 * 1024 * 1024;
+    internal const int Size = 32 * 1024 * 1024;
 
     /// <summary>
     /// How many levels are left to the caller's thread, 600 KB at most. What may have more is given a thread whole, before its first level: a document would
@@ -37,43 +36,8 @@ internal static class OwnStack
     /// <returns>What it gave; what it threw is thrown.</returns>
     internal static T Call<T>(Func<T> function)
     {
-        T result = default!;
-        ExceptionDispatchInfo? thrown = null;
-        var around = Around;
-        var thread = new Thread(
-            () =>
-            {
-                if (around is null)
-                {
-                    Run();
-                }
-                else
-                {
-                    Around = around;
-                    around(Run);
-                }
-            },
-            Size)
-        {
-            IsBackground = true,
-        };
+        using var thread = new StackThread();
 
-        thread.Start();
-        thread.Join();
-        thrown?.Throw();
-
-        return result;
-
-        void Run()
-        {
-            try
-            {
-                result = function();
-            }
-            catch (Exception exception)
-            {
-                thrown = ExceptionDispatchInfo.Capture(exception);
-            }
-        }
+        return thread.Call(function);
     }
 }

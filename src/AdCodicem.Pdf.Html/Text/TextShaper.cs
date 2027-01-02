@@ -83,12 +83,14 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
         }
 
         text = text[..(start + length)];
-        var scripts = ArrayPool<byte>.Shared.Rent(text.Length);
+
+        // Those of the part alone: the text before it may be as long as a document.
+        var scripts = ArrayPool<byte>.Shared.Rent(length);
 
         try
         {
-            ScriptRuns.Find(text.Span[start..], scripts.AsSpan(start, length));
-            var paragraph = new Paragraph(text.Span, levels[..text.Length], scripts.AsSpan(0, text.Length), runs, cancellationToken);
+            ScriptRuns.Find(text.Span[start..], scripts.AsSpan(0, length));
+            var paragraph = new Paragraph(text.Span, levels[..text.Length], scripts.AsSpan(0, length), start, runs, cancellationToken);
             var (isolated, place) = (0, start);
 
             for (var part = 0; part < parts.Length;)
@@ -247,10 +249,10 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
         for (var at = start; at < end;)
         {
             paragraph.CancellationToken.ThrowIfCancellationRequested();
-            var (level, script) = (paragraph.Levels[at], paragraph.Scripts[at]);
+            var (level, script) = (paragraph.Levels[at], paragraph.ScriptAt(at));
             var (next, ignorable, isFull) = (at, 0, false);
 
-            while (next < end && !isFull && paragraph.Levels[next] == level && paragraph.Scripts[next] == script)
+            while (next < end && !isFull && paragraph.Levels[next] == level && paragraph.ScriptAt(next) == script)
             {
                 ignorable += Unicode.UnicodeText.IsIgnorable(Unicode.UnicodeText.CodePointAt(paragraph.Text, next, out var length)) ? length : 0;
                 isFull = next > at && (next + length - at > face.MostShaped || face.IsTooMuch(next + length - at, ignorable));
@@ -406,7 +408,7 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
         var font = look.Font;
 
         // Letters that join are not set apart (CSS Text 4, 8.3).
-        var letterSpacing = ScriptRuns.Joins(paragraph.Scripts[start]) ? 0 : font.LetterSpacing;
+        var letterSpacing = ScriptRuns.Joins(paragraph.ScriptAt(start)) ? 0 : font.LetterSpacing;
 
         var shaped = Spread(ShapeText(paragraph.Text, paragraph.Joins, start, end, settings), form.Size, letterSpacing, font.WordSpacing);
         paragraph.Runs.Add(new TextRun(start, end - start, paragraph.Levels[start], shaped, form.Size, form.Rise, letterSpacing, form.Imitations, look.IsMissing, look.IsFallback)
@@ -425,7 +427,7 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
     }
 
     private static ShapeSettings SettingsOf(in Paragraph paragraph, int start, Look look, FontFeatures features, bool isCapitalized) =>
-        new(look.Face, features, paragraph.Scripts[start], look.Language, (paragraph.Levels[start] & 1) != 0, isCapitalized);
+        new(look.Face, features, paragraph.ScriptAt(start), look.Language, (paragraph.Levels[start] & 1) != 0, isCapitalized);
 
     private ShapedText ShapeText(ReadOnlySpan<char> text, (int From, int To) joins, int start, int end, ShapeSettings settings)
     {
@@ -487,15 +489,19 @@ internal sealed class TextShaper(PdfFontRegistry fonts, ShapingLimit limit, Shap
     }
 
     /// <summary>A paragraph, and what is known of each of its characters.</summary>
-    private readonly ref struct Paragraph(ReadOnlySpan<char> text, ReadOnlySpan<byte> levels, ReadOnlySpan<byte> scripts, List<TextRun> runs, CancellationToken cancellationToken)
+    private readonly ref struct Paragraph(ReadOnlySpan<char> text, ReadOnlySpan<byte> levels, ReadOnlySpan<byte> scripts, int shaped, List<TextRun> runs, CancellationToken cancellationToken)
     {
+        private readonly ReadOnlySpan<byte> _scripts = scripts;
+        private readonly int _shaped = shaped;
+
         public ReadOnlySpan<char> Text { get; } = text;
 
         public ReadOnlySpan<byte> Levels { get; } = levels;
 
-        public ReadOnlySpan<byte> Scripts { get; } = scripts;
-
         public List<TextRun> Runs { get; } = runs;
+
+        /// <summary>Gives the script of a character that is shaped, which those before the part are not.</summary>
+        public byte ScriptAt(int place) => _scripts[place - _shaped];
 
         public CancellationToken CancellationToken { get; } = cancellationToken;
 

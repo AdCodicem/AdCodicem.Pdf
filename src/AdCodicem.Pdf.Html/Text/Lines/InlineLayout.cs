@@ -148,6 +148,14 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, IPdfHyphenator? hyphen
         content.Lines = null;
     }
 
+    /// <summary>Gives what finds the lines of a text, apart from what makes them.</summary>
+    /// <param name="content">The text.</param>
+    /// <param name="around">What it is in.</param>
+    /// <param name="boxes">What lays out the boxes among its words.</param>
+    /// <returns>The finder.</returns>
+    internal LineFinder FinderOf(InlineContent content, ContainingBlock around, BlockLayout boxes) =>
+        new(new LaidOutLines(new LineText(content), around, boxes, Fonts, _shaper, _hyphens, cancellationToken));
+
     /// <inheritdoc/>
     public void Dispose() => _shaper.Dispose();
 
