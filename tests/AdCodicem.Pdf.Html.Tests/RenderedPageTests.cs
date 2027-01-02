@@ -156,7 +156,7 @@ public partial class RenderedPageTests
     [InlineData("html { counter-reset: c } p::before { content: counter(c) '. '; counter-increment: c } html::after { content: 'End'; counter-increment: c 10; display: block }")]
     [InlineData("html { counter-reset: c } p { counter-increment: c } body { counter-reset: d } body::after { content: counter(c) ' parts' } html::after { content: 'End ' counter(c) }")]
     [InlineData("html { counter-reset: c 7 } body { counter-reset: c 1 } html::after { content: counters(c, '.'); display: block }")]
-    [InlineData("body::after { content: 'End'; counter-reset: c 5 } html::after { content: counter(c); display: block }")]
+    [InlineData("body::after { content: 'End'; counter-reset: c 5 } html::after { content: counter(c) }")]
     [InlineData("body { display: contents; counter-reset: c } p { counter-increment: c } body::after { content: counter(c) ' parts'; display: block } html::after { content: 'End' }")]
     public async Task What_comes_after_the_sections_is_as_in_the_document_given_whole(string css)
     {
