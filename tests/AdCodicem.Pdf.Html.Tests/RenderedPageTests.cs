@@ -346,6 +346,44 @@ public partial class RenderedPageTests
         rendered.WholeContent(2).Should().Contain("15 ").And.Contain("BT");
     }
 
+    /// <summary>The invoice of the corpus, made longer.</summary>
+    [Fact]
+    public async Task The_footer_of_an_invoice_of_three_pages_is_on_each()
+    {
+        var invoice = await File.ReadAllTextAsync(Path.Combine(Corpus.Root, "sources", "invoice-fr.html"), TestContext.Current.CancellationToken);
+
+        var rendered = await Rendered.Of(invoice.Replace("<footer>", "<div style='break-before: page'>More</div><footer>", StringComparison.Ordinal));
+
+        rendered.Result.PageCount.Should().Be(3);
+        Enumerable.Range(0, 3).Select(page => rendered.Lines(page)).Should().AllSatisfy(static lines => lines.Should().ContainSingle(static line => line.StartsWith("AdCodicem SAS au capital de 50 000 €", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Lengths_of_the_view_are_shares_of_what_the_first_page_has_room_for()
+    {
+        var rendered = await Rendered.Of("<!DOCTYPE html><style>@page { size: 400px 300px; margin: 50px } p { margin: 0; width: 50vw; height: 50vh; background: lime }</style><p>");
+
+        // 150 and 100 pixels, in points.
+        rendered.Content().Should().MatchRegex(@"\S+ \S+ 112\.5 75 re");
+    }
+
+    [Fact]
+    public async Task A_page_whose_rule_leaves_it_no_room_has_the_usual_margins_and_says_so()
+    {
+        var rendered = await Rendered.Of("<!DOCTYPE html><style>@page { size: 400px 400px; margin: 200px }</style><p>Text</p>");
+
+        rendered.Lines().Should().Equal("Text");
+        rendered.Result.Report.Findings.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.LayoutPageAdjusted);
+    }
+
+    [Fact]
+    public async Task Each_of_two_chapters_has_a_first_page_of_its_own()
+    {
+        var rendered = await Rendered.Of("<!DOCTYPE html><style>@page { size: 400px 300px; margin: 50px } @page :nth(1 of chapter) { @top-left { content: 'First' } } section { page: chapter; break-before: page } p { height: 150px }</style><section><p>a<p>b</section><section><p>c<p>d</section>");
+
+        Enumerable.Range(0, rendered.Result.PageCount).Select(page => string.Join(' ', rendered.Lines(page))).Should().Equal("First a", "b", "First c", "d");
+    }
+
     /// <summary>A page too small for anything still has what waits above a line.</summary>
     [Fact]
     public async Task A_float_above_a_line_that_no_page_has_room_for_is_on_one()
