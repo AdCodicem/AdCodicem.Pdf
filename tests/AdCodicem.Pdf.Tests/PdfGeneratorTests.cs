@@ -494,6 +494,85 @@ public class PdfGeneratorTests
         static PdfDictionary Font(PdfDictionary resources) => resources.GetDictionary(PdfName.Get("Font"))!.GetDictionary(PdfName.Get("F1"))!;
     }
 
+    /// <summary>It is at its place in the file once filled, whatever was written after the pages that show it.</summary>
+    [Fact]
+    public void A_form_that_is_reserved_is_shown_before_it_is_drawn()
+    {
+        var (file, report) = GeneratedText.Generate(document =>
+        {
+            var form = document.ReserveForm(new PdfRectangle(0, 0, 100, 20));
+
+            for (var i = 0; i < 2; i++)
+            {
+                document.AddPage(PdfPageSize.A4).Content.DrawForm(form.Form);
+            }
+
+            form.Fill(drawn => drawn.DrawText("2 pages", 1, 2, GeneratedText.Helvetica));
+            FluentActions.Invoking(() => form.Fill(_ => Assert.Fail("A form that is filled is not drawn."))).Should().Throw<InvalidOperationException>().WithMessage("*filled already*");
+        });
+
+        report.Diagnostics.Should().BeEmpty();
+        using var read = new PdfReader().Open(file);
+        FormLines(file).Should().Contain("(2 pages) Tj");
+        new PdfValidator().Validate(read).Findings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void A_form_that_was_not_drawn_is_still_to_be()
+    {
+        using var output = new MemoryStream();
+        var document = new PdfGenerator().Begin(output);
+        var box = new PdfRectangle(0, 0, 100, 20);
+        var (form, other) = (document.ReserveForm(box), document.ReserveForm(box));
+        var foreign = new PdfGenerator().Begin(new MemoryStream()).AddForm(new PdfFormWriter(box));
+        document.AddPage(PdfPageSize.A4).Content.DrawForm(form.Form);
+
+        FluentActions.Invoking(() => document.Finish(cancellationToken: Token)).Should().Throw<InvalidOperationException>().WithMessage("*are not filled: 2 *");
+        FluentActions.Invoking(() => form.Fill(Fail)).Should().Throw<TimeoutException>();
+        FluentActions.Invoking(() => form.Fill(drawn => drawn.Content.DrawForm(foreign))).Should().Throw<ArgumentException>().WithParameterName("draw");
+        FluentActions.Invoking(() => form.Fill((Action<IPdfCanvas>)null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => document.ReserveForm(new PdfRectangle(0, 0, 0, 20))).Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => other.Fill(_ => other.Fill(_ => { }))).Should().Throw<InvalidOperationException>().WithMessage("*filled already*");
+        FluentActions.Invoking(() => document.Finish(cancellationToken: Token)).Should().Throw<InvalidOperationException>().WithMessage("*are not filled: 1 *");
+        form.Fill(_ => { });
+        document.Finish(cancellationToken: Token);
+
+        FluentActions.Invoking(() => document.ReserveForm(box)).Should().Throw<InvalidOperationException>().WithMessage("*finished*");
+        using var read = new PdfReader().Open(output.ToArray());
+        new PdfValidator().Validate(read).Findings.Should().BeEmpty();
+
+        static void Fail(IPdfCanvas canvas) => throw new TimeoutException();
+    }
+
+    /// <summary>Whichever of the forms is drawn last, and by whatever it is that it comes to draw itself.</summary>
+    [Fact]
+    public void A_form_that_would_draw_itself_is_refused_and_is_still_to_be_drawn()
+    {
+        using var output = new MemoryStream();
+        var document = new PdfGenerator().Begin(output);
+        var box = new PdfRectangle(0, 0, 100, 20);
+        var (form, other) = (document.ReserveForm(box), document.ReserveForm(box));
+        document.AddPage(PdfPageSize.A4).Content.DrawForm(form.Form);
+        var inner = document.AddForm(box, drawn => drawn.Content.DrawForm(form.Form).DrawForm(form.Form));
+        var outer = document.AddForm(box, drawn => drawn.Content.DrawForm(inner));
+        other.Fill(drawn => drawn.Content.DrawForm(outer).DrawForm(inner));
+        var plain = document.AddForm(box, drawn => drawn.DrawText("plain", 0, 0, GeneratedText.Helvetica));
+        var last = document.ReserveForm(box);
+
+        foreach (var drawn in new[] { form.Form, inner, outer, other.Form })
+        {
+            FluentActions.Invoking(() => form.Fill(canvas => canvas.Content.DrawForm(drawn))).Should().Throw<ArgumentException>().WithParameterName("draw").WithMessage("*draws itself*");
+        }
+
+        form.Fill(drawn => drawn.Content.DrawForm(plain).DrawForm(last.Form));
+        FluentActions.Invoking(() => last.Fill(drawn => drawn.Content.DrawForm(other.Form))).Should().Throw<ArgumentException>().WithMessage("*draws itself*");
+        last.Fill(drawn => drawn.Content.DrawForm(plain));
+        document.Finish(cancellationToken: Token);
+
+        using var read = new PdfReader().Open(output.ToArray());
+        new PdfValidator().Validate(read).Findings.Should().BeEmpty();
+    }
+
     [Fact]
     public void The_text_of_a_form_undoes_what_was_set_where_it_is_shown()
     {
@@ -620,8 +699,10 @@ public class PdfGeneratorTests
 
         FluentActions.Invoking(() => document.AddForm(PdfRectangle.A4, async form => await Task.Yield())).Should().Throw<NotSupportedException>().WithMessage("*await the data before*");
         FluentActions.Invoking(() => document.AddForm(PdfRectangle.A4, Draw)).Should().Throw<NotSupportedException>();
+        FluentActions.Invoking(() => document.ReserveForm(PdfRectangle.A4).Fill(Draw)).Should().Throw<NotSupportedException>().WithMessage("*await the data before*");
         typeof(IPdfDocumentWriter).GetMethod(nameof(IPdfDocumentWriter.AddForm), [typeof(PdfRectangle), typeof(Func<IPdfCanvas, Task>)])!
             .GetCustomAttribute<ObsoleteAttribute>()!.IsError.Should().BeTrue();
+        typeof(PdfReservedForm).GetMethod(nameof(PdfReservedForm.Fill), [typeof(Func<IPdfCanvas, Task>)])!.GetCustomAttribute<ObsoleteAttribute>()!.IsError.Should().BeTrue();
 
         static async Task Draw(IPdfCanvas form) => await Task.Yield();
     }

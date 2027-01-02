@@ -102,6 +102,25 @@ public interface IPdfDocumentWriter : IDisposable
     PdfFormReference AddForm(PdfRectangle box, Func<IPdfCanvas, Task> draw) =>
         throw new NotSupportedException("A form is drawn at once: await the data before the call, then draw.");
 
+    /// <summary>
+    /// Gives a form that pages draw before what it shows is known, as how many pages there are: <see cref="PdfReservedForm.Fill(Action{IPdfCanvas})"/> draws it,
+    /// before the document is finished.
+    /// </summary>
+    /// <param name="box">What the form shows, in its own coordinates: what is drawn past it is not shown.</param>
+    /// <returns>The form.</returns>
+    /// <exception cref="ArgumentException"><paramref name="box"/> covers no area.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">An edge of <paramref name="box"/> is no number a reader holds.</exception>
+    /// <exception cref="InvalidOperationException">The document is finished, or an earlier write failed.</exception>
+    /// <example>
+    /// <code>
+    /// var total = document.ReserveForm(new PdfRectangle(0, 0, 40, 12));
+    /// page.Content.DrawForm(total.Form);
+    /// // Once every page is added:
+    /// total.Fill(form =&gt; form.DrawText($"{count}", 0, 2, small));
+    /// </code>
+    /// </example>
+    PdfReservedForm ReserveForm(PdfRectangle box);
+
     /// <summary>Finishes the last page and the document: nothing is written to it after.</summary>
     /// <param name="progress">Where the write reports how far it has gone, one unit a page listed, or null.</param>
     /// <param name="cancellationToken">Cancels the write.</param>
@@ -109,7 +128,7 @@ public interface IPdfDocumentWriter : IDisposable
     /// <exception cref="ArgumentException">The content of the last page draws an object that is not this document's.</exception>
     /// <exception cref="InvalidOperationException">
     /// The document has no page, is finished, or an earlier write failed; or the content of the last page leaves something open, and stays
-    /// to be completed.
+    /// to be completed; or a form that was reserved is not filled, and is still to be.
     /// </exception>
     /// <exception cref="IOException">The stream cannot be written, or the file of a registered font can no longer be read.</exception>
     /// <exception cref="Diagnostics.PdfFontFormatException">
