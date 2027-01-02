@@ -116,6 +116,9 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
 - `AddPdfRenderer` draws with the Liberation fonts where the application registered none.
 - `PdfRenderOptions.FindingCapacity` and `HtmlResourceOptions.Places`; `HtmlStylesheet.FromText` and `FromFile`; what the cases hold, `Html`, `Css`, `Path`, `Open`, `Encoding`, `Head`, `Sections`, `Prefix`,
   `Resolver`, `Reason` and `Length`; `PdfRenderReport.Empty`, `IsEmpty` and `WriteTo`; `PdfRenderLimits.Unbounded`; the section `Renderer` of the configuration.
+- A stream is opened without blocking, the maintainer's answer of 2027-01-02 to the review of M12.1: `FromStream` has a second form that takes a `Func<CancellationToken, Task<Stream>>`, what
+  Azure's `OpenReadAsync` and `HttpClient.GetStreamAsync` return. `HtmlStream.Open` is that form alone, and the first form wraps what it is given: one path in the engine, and no case to tell apart.
+  It comes with [#1604](https://github.com/AdCodicem/AdCodicem.Pdf/issues/1604).
 
 **M12.2's own names**, the maintainer's answers of the same day:
 
@@ -137,6 +140,18 @@ Puppeteer, ASP.NET Core, `html2pdf` — is put to the maintainer when it opens, 
 - `layout.page-adjusted`, a warning, for a page whose rules cannot be followed, which is then another; `layout.break-rule-relaxed`, information, and `layout.monolithic-overflow`, a warning, for
   a page that ends where a rule did not want it, and for what no page is high enough to hold.
 - The order of a line is UAX #9's over a copy of each paragraph, with the control characters that `direction`, `unicode-bidi`, `<bdi>`, `<bdo>` and `dir` stand for; none of them is drawn or extracted.
+- A form may be drawn before what it shows is known, by a caller without HTML as by the engine: `IPdfDocumentWriter.ReserveForm(box)` gives a `PdfReservedForm`, whose `Form` is drawn as any other and
+  which `Fill(draw)` fills once. To fill it twice, or to finish the document with one left unfilled, is an `InvalidOperationException`.
+- The pages of a group, those of one invoice among several, are `counter(-adcp-group-pages)`. `counter(pages)` keeps the meaning CSS gives it, the pages of the document.
+- `layout.mode-unsupported`, a warning, for a box laid out as a block because its layout is not done; `layout.fixed-element-late`, a warning; `layout.overflow`, information;
+  `css.streamed-selector-approximated`, a warning.
+
+**M12.3's own names**, the maintainer's answers of 2027-01-02:
+
+- `PdfRenderLimits.MaxTableColumns`, 10,000, `CapTableColumns(count)`, `limit.table-columns`: what is past it is not shown.
+- What a table carries forward shows nothing where there is nothing to carry: `page-end` on its last page, `page-start` on its first. No keyword asks for it. An amount that cannot be read counts for
+  zero, which `layout.sum-incomplete`, a warning, reports.
+- `-adcp-shrink-to-fit` is `none`, `auto` or a number, the least factor allowed: `auto` is 0.5. What does not fit at that factor overflows, and is reported.
 
 ## Added here
 
