@@ -10,19 +10,39 @@ namespace AdCodicem.Pdf.Html.Text.Lines;
 /// <param name="MarginRight">The margin on the right.</param>
 internal readonly record struct InlineEdges(BoxEdges Border, BoxEdges Padding, LayoutUnit MarginLeft, LayoutUnit MarginRight)
 {
-    /// <summary>Gets what it takes of the line before its content.</summary>
-    public double Before => (MarginLeft + Border.Left + Padding.Left).Pixels;
+    /// <summary>Gets what it takes of the line on the left of its content.</summary>
+    public double Left => (MarginLeft + Border.Left + Padding.Left).Pixels;
 
-    /// <summary>Gets what it takes after.</summary>
-    public double After => (Padding.Right + Border.Right + MarginRight).Pixels;
+    /// <summary>Gets what it takes on the right.</summary>
+    public double Right => (Padding.Right + Border.Right + MarginRight).Pixels;
 
-    /// <summary>Gives them as where the box goes on from the line before.</summary>
+    /// <summary>Gives what it takes before its content, as that is read.</summary>
+    /// <param name="isRightToLeft">Whether it is read from right to left.</param>
+    /// <returns>It, in CSS pixels.</returns>
+    public double StartOf(bool isRightToLeft) => isRightToLeft ? Right : Left;
+
+    /// <summary>Gives what it takes after.</summary>
+    /// <param name="isRightToLeft">Whether its content is read from right to left.</param>
+    /// <returns>It, in CSS pixels.</returns>
+    public double EndOf(bool isRightToLeft) => isRightToLeft ? Left : Right;
+
+    /// <summary>Gives them without those on the left: the box goes on there.</summary>
     /// <returns>Them.</returns>
     public InlineEdges WithoutLeft() => new(Border with { Left = LayoutUnit.Zero }, Padding with { Left = LayoutUnit.Zero }, LayoutUnit.Zero, MarginRight);
 
-    /// <summary>Gives them as where the box goes on to the line after.</summary>
+    /// <summary>Gives them without those on the right.</summary>
     /// <returns>Them.</returns>
     public InlineEdges WithoutRight() => new(Border with { Right = LayoutUnit.Zero }, Padding with { Right = LayoutUnit.Zero }, MarginLeft, LayoutUnit.Zero);
+
+    /// <summary>Gives them with what others have on the right.</summary>
+    /// <param name="other">The others.</param>
+    /// <returns>Them.</returns>
+    public InlineEdges WithRightOf(in InlineEdges other) => new(Border with { Right = other.Border.Right }, Padding with { Right = other.Padding.Right }, MarginLeft, other.MarginRight);
+
+    /// <summary>Gives them with what others have on the left.</summary>
+    /// <param name="other">The others.</param>
+    /// <returns>Them.</returns>
+    public InlineEdges WithLeftOf(in InlineEdges other) => new(Border with { Left = other.Border.Left }, Padding with { Left = other.Padding.Left }, other.MarginLeft, MarginRight);
 
     /// <summary>Reads those of a style.</summary>
     /// <param name="style">The style.</param>

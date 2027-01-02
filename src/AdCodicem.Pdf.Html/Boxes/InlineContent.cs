@@ -35,6 +35,9 @@ internal sealed class InlineContent(ComputedStyle style, string text, IReadOnlyL
     /// <summary>Gets the styles of the blocks around the text, and of what those are in, that have lines drawn along it; null for none.</summary>
     internal DecoratedStyle? Decorated { get; init; }
 
+    /// <summary>Gets the <c>unicode-bidi</c> of the element the lines are in, which a block of its lines alone has as well.</summary>
+    internal Keyword Bidi { get; init; } = style.Box.UnicodeBidi;
+
     /// <summary>Gets a value indicating whether nothing of the element the lines are in is before them: its first line is theirs.</summary>
     internal bool IsFirst { get; init; } = true;
 

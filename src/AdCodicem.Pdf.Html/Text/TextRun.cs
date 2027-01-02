@@ -25,6 +25,9 @@ internal sealed record TextRun(int Start, int Length, byte Level, ShapedText Sha
     /// <summary>Gets what is added after a space, which its glyphs have already.</summary>
     public double WordSpacing { get; init; }
 
+    /// <summary>Gets where what its letters may join starts and ends in the text, which its own are in: nothing joins across an end of an isolate.</summary>
+    public (int From, int To) Joins { get; init; } = (0, int.MaxValue);
+
     /// <summary>Gets past its last character in the text.</summary>
     public int End => Start + Length;
 

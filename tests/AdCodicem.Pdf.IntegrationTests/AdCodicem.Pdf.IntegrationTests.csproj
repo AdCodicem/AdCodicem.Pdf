@@ -57,4 +57,10 @@
     <Compile Include="../AdCodicem.Pdf.Html.Tests/Layout/LayoutBench.cs;../AdCodicem.Pdf.Html.Tests/Layout/PlainLines.cs;../AdCodicem.Pdf.Html.Tests/Layout/PageBench.cs;../AdCodicem.Pdf.Html.Tests/Layout/MarginBench.cs;../AdCodicem.Pdf.Html.Tests/Boxes/BoxTree.cs;../AdCodicem.Pdf.Html.Tests/WebPlatformTests.cs" LinkBase="Layout" />
   </ItemGroup>
 
+  <!-- What puts text in lines, and the lines read both ways that the unit tests hold to what Chromium said once. -->
+  <ItemGroup>
+    <Compile Include="../AdCodicem.Pdf.Html.Tests/Text/Lines/LineBench.cs;../AdCodicem.Pdf.Html.Tests/Text/Lines/ChromiumLines.cs;../AdCodicem.Pdf.Html.Tests/Text/Lines/BidiPages.cs;../AdCodicem.Pdf.Html.Tests/Text/Lines/BidiInvoice.cs" LinkBase="Text/Lines" />
+    <EmbeddedResource Include="../AdCodicem.Pdf.Html.Tests/Fixtures/chromium-bidi-lines.txt" LogicalName="AdCodicem.Pdf.Html.Tests.Fixtures.chromium-bidi-lines.txt" />
+  </ItemGroup>
+
 </Project>

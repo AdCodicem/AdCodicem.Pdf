@@ -140,11 +140,12 @@ internal sealed class InlineContentBuilder
     /// <summary>Gives what was gathered, and starts again with what comes after it.</summary>
     /// <param name="style">The style of the block it is in.</param>
     /// <param name="decorated">The styles of the boxes around it whose lines are drawn along its text; null for none.</param>
+    /// <param name="bidi">The <c>unicode-bidi</c> of the element.</param>
     /// <param name="isFirst">Whether nothing of that block is before it.</param>
     /// <returns>The content.</returns>
-    internal InlineContent Finish(ComputedStyle style, DecoratedStyle? decorated, bool isFirst)
+    internal InlineContent Finish(ComputedStyle style, DecoratedStyle? decorated, Keyword bidi, bool isFirst)
     {
-        var content = new InlineContent(style, _text.ToString(), _items, _around) { Wraps = _wraps, Decorated = decorated, IsFirst = isFirst, Marks = _marks.Count == 0 ? [] : _marks };
+        var content = new InlineContent(style, _text.ToString(), _items, _around) { Wraps = _wraps, Decorated = decorated, Bidi = bidi, IsFirst = isFirst, Marks = _marks.Count == 0 ? [] : _marks };
         _text.Clear();
         _marks = _marks.Count == 0 ? _marks : [];
         (_items, _wraps, _isSpaced, _isFeed, _kept) = ([], [], true, false, 0);

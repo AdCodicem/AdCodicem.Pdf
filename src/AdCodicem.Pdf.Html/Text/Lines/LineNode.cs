@@ -8,8 +8,11 @@ namespace AdCodicem.Pdf.Html.Text.Lines;
 /// <param name="parent">The box it is in, by its place among what is on the line; its own for the line itself.</param>
 internal closed class LineNode(int parent)
 {
-    /// <summary>Gets the box it is in, by its place among what is on the line.</summary>
-    public int Parent { get; } = parent;
+    /// <summary>Gets or sets the box it is in, by its place among what is on the line.</summary>
+    public int Parent { get; set; } = parent;
+
+    /// <summary>Gets or sets its level, which says where it is drawn among the others (UAX #9); that of a box is of no matter while something is in it.</summary>
+    public byte Level { get; set; }
 
     /// <summary>Gets or sets where its left is.</summary>
     public double Left { get; set; }
@@ -53,6 +56,14 @@ internal sealed class BoxNode(int parent, InlineBox? box, ComputedStyle style, L
 
     /// <summary>Gets or sets how far down.</summary>
     public double Descent { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the end of the line takes a part of it away.</summary>
+    public bool IsCut { get; set; }
+
+    /// <summary>Gives a part of it, which is beside another on the line once both are in the order they are drawn in.</summary>
+    /// <param name="edges">What is around the part.</param>
+    /// <returns>The part, as far up and down.</returns>
+    public BoxNode PartWith(in InlineEdges edges) => new(Parent, Box, Style, Font, edges, Decorations) { Open = Open, Ascent = Ascent, Descent = Descent, Shift = Shift };
 }
 
 /// <summary>A text.</summary>
@@ -61,8 +72,11 @@ internal sealed class BoxNode(int parent, InlineBox? box, ComputedStyle style, L
 /// <param name="source">What it is of.</param>
 internal sealed class TextNode(int parent, TextRun run, BoxSource source) : LineNode(parent)
 {
-    /// <summary>Gets its glyphs.</summary>
-    public TextRun Run { get; } = run;
+    /// <summary>Gets or sets its glyphs.</summary>
+    public TextRun Run { get; set; } = run;
+
+    /// <summary>Gets a value indicating whether its glyphs are those of the text of the line, which may be shown in part: a tab is not, nor what is written at the end of the line.</summary>
+    public bool IsOfText { get; init; }
 
     /// <summary>Gets what it is of.</summary>
     public BoxSource Source { get; } = source;
