@@ -1,6 +1,7 @@
 using System.Globalization;
 using AdCodicem.Pdf.Html.Tests;
 using AdCodicem.Pdf.Html.Tests.Layout;
+using AdCodicem.Pdf.Html.Tests.Text.Lines;
 
 namespace AdCodicem.Pdf.IntegrationTests;
 
@@ -47,6 +48,38 @@ public class ChromiumLayoutRefereeTests(ChromiumRefereeContainer referee, Refere
         var fixtures = (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Referees", "chromium", set), TestContext.Current.CancellationToken)).TrimEnd('\n').Split('\n');
 
         (await DifferencesAsync([.. fixtures.Select(fixture => (fixture, LayoutBench.Start + fixture))])).Should().BeEmpty();
+    }
+
+    /// <summary>The cells, the captions and what is in them are where Chromium has them, in tables written for it and in others drawn at random, where <c>MeasuredTablesTests</c> has them too.</summary>
+    /// <remarks>The rows and their groups are left out: a border that two of them share is a part of them in Chromium. So are the tables that differ for what that class says.</remarks>
+    [Fact]
+    public async Task Tables_lay_out_as_chromium_does() =>
+        (await DifferencesInTablesAsync([.. MeasuredTables.Read().Select(static one => (one.Body, LayoutBench.Start + one.Body))])).Should().BeEmpty();
+
+    /// <summary>So are those of web-platform-tests.</summary>
+    [Fact]
+    public async Task Tables_of_web_platform_tests_lay_out_as_chromium_does()
+    {
+        var pages = WebPlatformTests.Tables().ToList();
+        pages.Should().HaveCountGreaterThan(200);
+
+        (await DifferencesInTablesAsync(pages)).Should().BeEmpty();
+    }
+
+    /// <summary>Gives, for each page whose cells are not where Chromium has them, where each puts them. The pages of the referee break no line, which these do, and it says nothing of an image in a line.</summary>
+    private async Task<List<string>> DifferencesInTablesAsync(IReadOnlyList<(string Name, string Html)> pages)
+    {
+        Assert.SkipWhen(referee.Unavailable is not null, referee.Unavailable ?? string.Empty);
+
+        var answers = await new ChromiumReferee(referee, output).LayOutAsync([.. pages.Select(static page => $"{page.Html}<style>html {{ white-space: normal !important }}</style>")]);
+        using var lines = new LineBench();
+
+        return [.. pages.Zip(answers)
+            .Select(pair => (pair.First.Name, Theirs: pair.Second.Select(static box => new MeasuredTables.Place(box.Name, [.. box.Box])).Where(MeasuredTables.IsCompared).Where(IsTold).ToList(), Ours: MeasuredTables.PlacesIn(pair.First.Html, lines.Lines).Where(IsTold).ToList()))
+            .Where(static one => !MeasuredTables.AreSame(one.Ours, one.Theirs))
+            .Select(static one => $"{one.Name}\n  {string.Join(", ", one.Ours)} here\n  {string.Join(", ", one.Theirs)} in Chromium")];
+
+        static bool IsTold(MeasuredTables.Place place) => place.Name != "img";
     }
 
     /// <summary>Gives, for each page that the engine and Chromium differ on, where each puts the boxes.</summary>
