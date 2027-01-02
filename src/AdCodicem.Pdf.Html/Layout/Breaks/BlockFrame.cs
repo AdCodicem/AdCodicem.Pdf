@@ -142,9 +142,6 @@ internal sealed class BlockFrame
     /// <summary>Gets whether it is the root of the document.</summary>
     internal bool IsDocument { get; init; }
 
-    /// <summary>Gets whether a page before has some of it.</summary>
-    internal bool IsContinued => _from is not null;
-
     /// <summary>Gets where the page ends for what is in it.</summary>
     internal LayoutUnit End => _end - _clonedBottom;
 
@@ -1040,6 +1037,24 @@ internal sealed class BlockFrame
         {
             Offer(flow, new NextChild(index), BreakRank.Edge);
         }
+    }
+
+    /// <summary>Ends the page before a block that floats have put where the page has no room left: on the next it is under what is left of them, or beside.</summary>
+    /// <param name="next">The block, which has its place.</param>
+    /// <param name="flow">What this one has above it.</param>
+    /// <param name="index">Which the next one is.</param>
+    /// <returns>Whether the page is over.</returns>
+    internal bool EndsAboveFloated(BlockFrame next, in BlockFlow flow, int index)
+    {
+        if (Page is not { HasContent: true } page || Floats is { Waiting.Count: > 0 } || !(next._down > LayoutUnit.Zero || next.IsPutUnderFloats) || RoomUnder(next.TopOf(default)) >= LayoutUnit.Pixel)
+        {
+            return false;
+        }
+
+        Offer(flow, new NextChild(index), flow.Count == 0 ? BreakRank.Edge : Rank);
+        page.Stop();
+
+        return true;
     }
 
     /// <summary>

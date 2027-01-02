@@ -235,7 +235,11 @@ internal sealed partial class BlockLayout
             var rest = frame.RestsAbove[index];
             var aside = new Aside(line: -1, isFloat: true);
             flow.Add(aside);
-            PlaceFloat(frame.Meet(line: -1), rest, whole: null, aside, origin + frame.Edges.Top, origin, isUnderLine: false);
+
+            // One that starts here is under those its style asks it to be, as the pages before have left them.
+            var top = origin + frame.Edges.Top;
+            var under = rest.Part is WholeFloat ? frame.Floats.Space.BottomOf(FloatSides.ClearOf(rest.Box.Style.Box.Clear, rest.Around.IsRightToLeft)) : null;
+            PlaceFloat(frame.Meet(line: -1), rest, whole: null, aside, under is { } bottom ? LayoutUnit.Longer(top, bottom) : top, origin, isUnderLine: false);
         }
 
         frame.Page!.HasRests = frame.Page.HasContent;
@@ -433,7 +437,16 @@ internal sealed partial class BlockLayout
         var around = frame.Inside;
         var sizing = new BoxSizing(next.Box, around.Width, around.Height);
         next.Size(sizing);
-        var room = floats.Space.Find(frame.ContentLeft, around.Width, next.TopOf(default), LayoutUnit.Zero);
+        var top = next.TopOf(default);
+
+        // One of them may be lower, which was to come after it starts: it is beside all of them where they leave it room.
+        var room = floats.Space.Find(frame.ContentLeft, around.Width, top, frame.Page!.Height);
+
+        if (room.Width < sizing.Edges.Across)
+        {
+            room = floats.Space.Find(frame.ContentLeft, around.Width, top, LayoutUnit.Zero);
+        }
+
         next.Margins = room is { IsNarrowed: true, Width: var width } && width >= sizing.Edges.Across ? Beside(sizing.Margins, room, frame.ContentLeft, around.Width) : null;
     }
 

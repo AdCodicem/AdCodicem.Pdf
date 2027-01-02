@@ -80,6 +80,54 @@ public class FloatSpaceTests
             }
         }));
 
+    /// <summary>Past as many steps, those put together leave no more room than each, and no other step is taken with them.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_stair_of_more_steps_than_are_kept_leaves_no_more_room_than_there_is(bool isPast)
+    {
+        const int Count = (FloatSide.MostSteps * 2) + 10;
+        var space = new FloatSpace();
+
+        for (var index = 0; index < Count; index++)
+        {
+            // Each comes in more and ends higher than the one before, or is under it and comes in more, then less.
+            var (top, height, width) = isPast ? (index, 1, 100 + (index % 7)) : (0, Count - index, index + 1);
+            space.Add(Of(0), Of(top), isRight: false, Of(width), Of(height));
+        }
+
+        for (var place = 0; place < Count; place++)
+        {
+            int At(int at) => isPast ? 100 + (at % 7) : Count - at;
+            var room = space.Find(Of(0), Of(5000), Of(place), Of(0));
+            var around = Enumerable.Range(Math.Max(place - 8, 0), 17).Where(static at => at < Count).Max(At);
+
+            room.Left.Should().BeGreaterThanOrEqualTo(Of(At(place))).And.BeLessThanOrEqualTo(Of(around));
+        }
+    }
+
+    [Fact]
+    public void A_stair_of_many_steps_is_not_copied_to_try_something()
+    {
+        var space = new FloatSpace();
+
+        for (var index = 0; index < 100; index++)
+        {
+            (space.Copy(Of(0)) is null).Should().Be(index > 63, $"what is above the first counts, and there are {index} floats");
+            space.Add(Of(0), Of(0), isRight: false, Of(index + 1), Of(100 - index));
+        }
+    }
+
+    /// <summary>It is as wide as what a margin less than nothing has left of it.</summary>
+    [Fact]
+    public void A_float_of_no_height_takes_no_room()
+    {
+        var space = new FloatSpace();
+        space.Add(Of(0), Of(0), isRight: false, Of(5), Of(0));
+
+        space.Find(Of(0), Of(10), Of(0), Of(5)).IsNarrowed.Should().BeFalse();
+    }
+
     private static (int Left, int Right, bool IsNarrowed) RoomIn(List<(int Left, int Top, int Right, int Bottom, bool IsRight)> floats, int top, int bottom)
     {
         var there = floats.Where(one => one.Bottom > top && (one.Top < bottom || one.Top <= top) && one.Bottom > one.Top && one.Right > one.Left).ToList();

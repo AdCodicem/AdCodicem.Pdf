@@ -15,8 +15,8 @@ internal sealed class FloatSide
 
     /// <summary>
     /// How many steps are told apart, those of the stair and those of the past each: four pixels of a page for each, where every one is another than the next. Past that they
-    /// are put together two by two, and what is beside two has the room there is beside both: a document could otherwise have each of its blocks go through as many as it
-    /// has floats.
+    /// are put together two by two, those that were there before once more each time, and what is beside some has the room there is beside all of them: a document could
+    /// otherwise have each of its blocks go through as many as it has floats.
     /// </summary>
     internal const int MostSteps = 256;
 
