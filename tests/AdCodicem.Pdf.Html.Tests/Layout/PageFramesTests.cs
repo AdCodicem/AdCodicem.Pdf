@@ -24,7 +24,7 @@ public sealed class PageFramesTests
         var blocks = new BlockLayout(lines ?? new PlainLines(), TestContext.Current.CancellationToken);
         var frames = new PageFrames(sheets, document.MarginContents(), blocks, document, new BoxSource(html, string.Empty));
 
-        return [.. new PageBench().Paginate(root, TestContext.Current.CancellationToken).Select(laid => frames.Of(laid with { Sheet = sheets.Of(laid.Traits) }))];
+        return [.. new PageBench().Paginate(root, cancellationToken: TestContext.Current.CancellationToken).Select(laid => frames.Of(laid with { Sheet = sheets.Of(laid.Traits) }))];
     }
 
     /// <summary>Writes where each box is on the sheet, then where its lines are.</summary>
@@ -43,6 +43,11 @@ public sealed class PageFramesTests
         foreach (var child in placed.Fragment.Children)
         {
             said.Append(Write(child, left, top, isBox: false));
+        }
+
+        foreach (var aside in (placed.Fragment as BoxFragment)?.Asides ?? [])
+        {
+            said.Append(CultureInfo.InvariantCulture, $" + {Write(aside.Placed!.Value, left, top, isBox: true)}");
         }
 
         return said.ToString();
@@ -70,6 +75,13 @@ public sealed class PageFramesTests
     [InlineData("padding: 10px", "TopLeft 50 0 300 50 / 60 15 280 20")]
     public void A_running_element_is_laid_out_in_its_box(string style, string expected) =>
         Say(FramesOf("@top-left { content: element(h) }", $"<div style='position: running(h); {style}'>A</div>x").Single().Over).Should().Be(expected);
+
+    /// <summary>It contains what is in it: a float makes it as high as it is, and a box with a place of its own is placed from its sides.</summary>
+    [Theory]
+    [InlineData("float: right; width: 30px; height: 40px", "TopLeft 50 0 300 50 / 50 5 270 20 + 320 5 30 40")]
+    [InlineData("position: absolute; right: 5px; bottom: 0; width: 30px; height: 10px", "TopLeft 50 0 300 50 / 50 15 300 20 + 315 25 30 10")]
+    public void What_is_out_of_the_flow_of_a_running_element_is_in_its_box(string style, string expected) =>
+        Say(FramesOf("@top-left { content: element(h) }", $"<div style='position: running(h)'><b style='{style}'></b>A</div>x").Single().Over).Should().Be(expected);
 
     /// <summary>Those with a level less than nothing are under the document; the others are over it, by their levels, then clockwise (section 3.1).</summary>
     [Fact]

@@ -262,7 +262,8 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
         }
 
         var flow = new BlockFlow(frame.Edges, frame.IsOpen);
-        PlaceRests(frame, ref flow);
+        PlaceRests(frame);
+        frame.TakeHanded(ref flow, isOver: false);
 
         switch ((box as BlockBox)?.Content)
         {
@@ -362,6 +363,8 @@ internal sealed partial class BlockLayout(IInlineLayout lines, CancellationToken
             {
                 return;
             }
+
+            frame.IsAfterFloat = child.Placing == BoxPlacing.Float;
         }
 
         frame.EndOfContent = new NextChild(index);

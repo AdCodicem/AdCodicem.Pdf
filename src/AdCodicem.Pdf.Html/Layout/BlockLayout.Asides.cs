@@ -89,14 +89,18 @@ internal sealed partial class BlockLayout
         return PlaceFloat(met, rest, whole, aside, under is { } bottom ? LayoutUnit.Longer(top, bottom) : top, origin, isUnderLine);
     }
 
-    private bool PlaceFloat(Meeting met, FloatRest rest, in OuterBox? whole, Aside aside, LayoutUnit top, LayoutUnit origin, bool isUnderLine)
+    private bool PlaceFloat(Meeting met, FloatRest rest, in OuterBox? whole, Aside aside, LayoutUnit top, LayoutUnit origin, bool isUnderLine, List<AbsoluteBox>? unplaced = null)
     {
         var frame = met.From;
         var space = frame.Floats!.Space;
         var isRight = FloatSides.IsRight(rest.Box, rest.Around.IsRightToLeft);
         var (left, at) = space.PlaceOf(rest.Left, rest.Around.Width, top, isRight, rest.Width);
         var room = frame.Page is { } page ? frame.End - page.Shift - at : LayoutUnit.Max;
-        var canPutOff = isUnderLine || frame.Page?.End is not null;
+
+        // What was left by the page before is above all this one may end at.
+        var isRest = unplaced is not null;
+        var isPutOffAlone = frame.Page is not null && !isUnderLine && frame.IsPutOffAlone(at);
+        var canPutOff = isPutOffAlone || (!isRest && (isUnderLine || frame.IsPutOffWithOthers));
 
         if (frame.Page is not null && frame.MostShift(isUnderLine) is var shift && (canPutOff || room - shift >= LayoutUnit.Pixel))
         {
@@ -105,18 +109,24 @@ internal sealed partial class BlockLayout
 
         PlacedFragment? shown;
         LayoutUnit height;
+        var isAfterOneLeft = frame.Page is not null && frame.Floats.IsPuttingOff;
 
-        if (whole is { } all && HeightOf(all) <= LayoutUnit.Longer(room, LayoutUnit.Zero))
+        if (!isAfterOneLeft && whole is { } all && HeightOf(all) <= LayoutUnit.Longer(room, LayoutUnit.Zero))
         {
             (shown, height) = (all.Fragment, all.Height);
         }
-        else if (canPutOff && (room < LayoutUnit.Pixel || (whole is { } one && HeightOf(one) <= frame.RoomForLines)))
+        else if (canPutOff && (isAfterOneLeft || room < LayoutUnit.Pixel || (whole is { } one && HeightOf(one) <= frame.RoomForLines)))
         {
-            return false;
+            return PutOff();
         }
         else
         {
-            (shown, height, var left2) = LayOutPart(rest, whole, room, frame.Page!);
+            (shown, height, var left2) = LayOutPart(rest, whole, room, frame.Page!, mayPutOff: (canPutOff || frame.Page!.FloatUnderEnd is not null) && room < frame.RoomForLines);
+
+            if (shown is null && left2 == rest.Part)
+            {
+                return PutOff();
+            }
 
             if (left2 is not null)
             {
@@ -126,10 +136,26 @@ internal sealed partial class BlockLayout
         }
 
         space.Add(left, at, isRight, rest.Width, height);
-        frame.Page?.HasContent |= height > LayoutUnit.Zero;
+
+        if (height > LayoutUnit.Zero)
+        {
+            frame.Page?.HasFloat(at);
+        }
 
         if (shown is not { } fragment)
         {
+            return true;
+        }
+
+        bool PutOff()
+        {
+            if (canPutOff && !isPutOffAlone)
+            {
+                return false;
+            }
+
+            frame.PutOff(rest, met, at);
+
             return true;
         }
 
@@ -143,7 +169,16 @@ internal sealed partial class BlockLayout
 
         foreach (var box in (first as BoxFragment)?.Unplaced ?? [])
         {
-            frame.Contain(box.Moved(left + fragment.Left, at + fragment.Top), met);
+            var moved = box.Moved(left + fragment.Left, at + fragment.Top);
+
+            if (unplaced is null)
+            {
+                frame.Contain(moved, met);
+            }
+            else
+            {
+                unplaced.Add(moved);
+            }
         }
 
         return true;
@@ -154,8 +189,9 @@ internal sealed partial class BlockLayout
     /// <param name="whole">What was made of all of it; null where that was on a page before.</param>
     /// <param name="room">The room there is for it.</param>
     /// <param name="page">The page.</param>
+    /// <param name="mayPutOff">Whether the next page has more room: it has all of it then, where a line or an image would be cut for want of room for one.</param>
     /// <returns>What shows there, from the left and the top of its margins, how high that is with these, and what is left; null where nothing is.</returns>
-    private (PlacedFragment? Shown, LayoutUnit Height, FloatPart? Left) LayOutPart(FloatRest rest, in OuterBox? whole, LayoutUnit room, PageRun page)
+    private (PlacedFragment? Shown, LayoutUnit Height, FloatPart? Left) LayOutPart(FloatRest rest, in OuterBox? whole, LayoutUnit room, PageRun page, bool mayPutOff)
     {
         if (room < LayoutUnit.Pixel)
         {
@@ -185,6 +221,12 @@ internal sealed partial class BlockLayout
         {
             var part = new PageRun(page.Number, hasMargin, page.IsRightToLeft, room);
             var (root, next) = LayOutPart(rest.Box, rest.Around, part, token, rest.Given, isDocument: false);
+
+            if (mayPutOff && part.End is { Rank: BreakRank.Cut or BreakRank.CutAtTop })
+            {
+                return (null, room, rest.Part);
+            }
+
             page.HasAbsoluteRests |= part.HasAbsoluteRests;
 
             return (root, next) switch
@@ -213,36 +255,86 @@ internal sealed partial class BlockLayout
     }
 
     /// <summary>Puts at the top of a page what the one before left of its floats.</summary>
-    private void PlaceRests(BlockFrame frame, ref BlockFlow flow)
+    private void PlaceRests(BlockFrame frame)
     {
         if (frame.RestsAbove.Length == 0)
         {
             return;
         }
 
-        frame.StartFloats();
+        var floats = frame.StartFloats();
         var origin = frame.TopOf(default);
+        var goingOn = frame.GoingOn();
+        var places = new RestPlaces(box => goingOn.Contains(box) ? RestPlaces.Extent.Part : RestPlaces.Extent.None);
 
         for (var index = 0; index < frame.RestsAbove.Length; index++)
         {
             // None starts above the one before: where that one is all left to the next page, so are they.
-            if (frame.End - frame.Page!.Shift - frame.Floats!.Space.Last < LayoutUnit.Pixel)
+            if (floats.IsPuttingOff || frame.End - frame.Page!.Shift - floats.Space.Last < LayoutUnit.Pixel)
             {
-                frame.Floats.LeaveAll(frame.RestsAbove.AsMemory(index));
+                floats.LeaveAll(frame.RestsAbove.AsMemory(index));
                 break;
             }
 
             var rest = frame.RestsAbove[index];
             var aside = new Aside(line: -1, isFloat: true);
-            flow.Add(aside);
 
             // One that starts here is under those its style asks it to be, as the pages before have left them.
             var top = origin + frame.Edges.Top;
-            var under = rest.Part is WholeFloat ? frame.Floats.Space.BottomOf(FloatSides.ClearOf(rest.Box.Style.Box.Clear, rest.Around.IsRightToLeft)) : null;
-            PlaceFloat(frame.Meet(line: -1), rest, whole: null, aside, under is { } bottom ? LayoutUnit.Longer(top, bottom) : top, origin, isUnderLine: false);
+            var under = rest.Part is WholeFloat ? floats.Space.BottomOf(FloatSides.ClearOf(rest.Box.Style.Box.Clear, rest.Around.IsRightToLeft)) : null;
+            List<AbsoluteBox> unplaced = [];
+            OuterBox? whole = rest.Part is WholeFloat { HasMargin: true } ? LayOutInLine(rest.Box, rest.Around) : null;
+            PlaceFloat(frame.Meet(line: -1), rest, whole, aside, under is { } bottom ? LayoutUnit.Longer(top, bottom) : top, origin, isUnderLine: false, unplaced);
+            var place = places.Of(rest.In!);
+            place.Add(aside.Moved(frame.Left, origin).Placed, rest: null, isFloat: true);
+
+            if (unplaced.Count > 0)
+            {
+                PlaceIn(places, rest.In!, unplaced, goingOn, frame);
+            }
+        }
+
+        places.End();
+        LaidOutAgain += places.Made;
+
+        foreach (var (box, aside) in places.Given)
+        {
+            floats.Hand(box, new HandedRest(aside, []));
         }
 
         frame.Page!.HasRests = frame.Page.HasContent;
+    }
+
+    /// <summary>Gives the boxes that are in what is left of a float to what contains them: a block that goes on, which places them as its own, or one that has ended above.</summary>
+    /// <param name="places">What is made of those that have ended.</param>
+    /// <param name="holder">What the float is in.</param>
+    /// <param name="unplaced">The boxes.</param>
+    /// <param name="goingOn">The blocks that go on.</param>
+    /// <param name="frame">The block that starts the formatting context.</param>
+    private void PlaceIn(RestPlaces places, Holder holder, List<AbsoluteBox> unplaced, HashSet<Box> goingOn, BlockFrame frame)
+    {
+        while (holder.Around is { } around && !goingOn.Contains(holder.Box) && !StackingOrder.IsPositioned(holder.Box.Style))
+        {
+            holder = around;
+        }
+
+        if (holder.Around is null || goingOn.Contains(holder.Box))
+        {
+            frame.Floats!.Hand(holder.Box, new HandedRest(Aside: null, unplaced));
+
+            return;
+        }
+
+        // All of that one is above: where its style puts them is there too, and they are where this page starts.
+        var border = new BoxSizing(holder.Box, holder.Width, LayoutUnit.Zero).Border;
+        var within = new ContainingBlock(holder.Width - border.Across, LayoutUnit.Zero, holder.Box.Style.IsRightToLeft);
+        var page = frame.Page!;
+
+        foreach (var box in unplaced)
+        {
+            var aside = LayOutAbsolute(box, holder.Left + border.Left, LayoutUnit.Zero, within, done: page.Height, page, page.Height - page.Shift);
+            places.Of(holder).Add(aside.Placed, aside.Rest, isFloat: false);
+        }
     }
 
     /// <summary>Puts a box out of the flow in a block, where the next would be.</summary>
@@ -463,17 +555,23 @@ internal sealed partial class BlockLayout
     /// <param name="left">Where the block that contains it starts, from that point.</param>
     /// <param name="top">Where it does above.</param>
     /// <param name="within">That block.</param>
+    /// <param name="done">How much of it the pages before have.</param>
     /// <param name="page">The page, where what is under its end goes on the next; null where there is none.</param>
     /// <param name="pageEnd">Where the page ends, from that point.</param>
     /// <returns>The box, from that point.</returns>
-    internal Aside LayOutAbsolute(AbsoluteBox absolute, LayoutUnit left, LayoutUnit top, in ContainingBlock within, PageRun? page, LayoutUnit pageEnd)
+    internal Aside LayOutAbsolute(AbsoluteBox absolute, LayoutUnit left, LayoutUnit top, in ContainingBlock within, LayoutUnit done, PageRun? page, LayoutUnit pageEnd)
     {
         var box = absolute.Box;
         var sides = box.Style.Box;
         var (width, height) = (within.Width, within.Height ?? LayoutUnit.Zero);
         var (start, end) = (BoxSizing.LengthOf(sides.Left, width), BoxSizing.LengthOf(sides.Right, width));
         var (above, under) = (BoxSizing.LengthOf(sides.Top, height), BoxSizing.LengthOf(sides.Bottom, height));
-        var margins = new BoxSizing(box, width, height).Margins;
+
+        // From here on, of what is left of that block. A place on a page before is not to be had any more: it is where this one starts.
+        height -= done;
+        above = above > LayoutUnit.Zero ? LayoutUnit.Longer(above.Value - done, LayoutUnit.Zero) : above;
+
+        var margins = new BoxSizing(box, width, within.Height).Margins;
         var isStretched = start is not null && end is not null;
         var size = new AbsoluteSize(
             width - (start ?? LayoutUnit.Zero) - (end ?? LayoutUnit.Zero) - margins.Across,
@@ -491,6 +589,11 @@ internal sealed partial class BlockLayout
         var down = above is null && under is null
             ? (absolute.Top is { } place ? place - top : LayoutUnit.Zero) + margins.Top
             : PlaceOf(above, under, height, fragment.Height, (margins.Top, IsAuto(sides.MarginTop)), (margins.Bottom, IsAuto(sides.MarginBottom)), isFromEnd: false, isNeverNegative: false);
+
+        if (above is null && under is not null && done > LayoutUnit.Zero)
+        {
+            down = LayoutUnit.Longer(down, LayoutUnit.Zero);
+        }
 
         var (x, y) = (left + across, top + down);
 
@@ -517,7 +620,7 @@ internal sealed partial class BlockLayout
     /// <param name="area">The area of the page.</param>
     /// <returns>The box, from the left and the top of that area; what goes out of the page shows on none.</returns>
     internal PlacedFragment LayOutFixed(Box box, in ContainingBlock area) =>
-        LayOutAbsolute(new AbsoluteBox(box, LayoutUnit.Zero, area.Width, area.IsRightToLeft) { Top = LayoutUnit.Zero }, LayoutUnit.Zero, LayoutUnit.Zero, area, page: null, LayoutUnit.Max).Placed!.Value;
+        LayOutAbsolute(new AbsoluteBox(box, LayoutUnit.Zero, area.Width, area.IsRightToLeft) { Top = LayoutUnit.Zero }, LayoutUnit.Zero, LayoutUnit.Zero, area, done: default, page: null, LayoutUnit.Max).Placed!.Value;
 
     /// <summary>Puts on a page what those before have left of their absolutely positioned boxes.</summary>
     /// <param name="rests">What is left, from the left and the top of the page.</param>
@@ -532,17 +635,35 @@ internal sealed partial class BlockLayout
             return content;
         }
 
-        var (left, top, fragment) = content ?? new PlacedFragment(LayoutUnit.Zero, LayoutUnit.Zero, new BoxFragment(root, LayoutUnit.Zero, LayoutUnit.Zero, default, default, [], firstLine: null, [], hasStart: false, hasEnd: false));
-        var box = (BoxFragment)fragment;
-        var asides = new List<Aside>(box.Asides);
+        var whole = content ?? new PlacedFragment(LayoutUnit.Zero, LayoutUnit.Zero, new BoxFragment(root, LayoutUnit.Zero, LayoutUnit.Zero, default, default, [], firstLine: null, [], hasStart: false, hasEnd: false));
+        var parts = new ContinuedParts();
+        parts.Look(whole);
+        var places = new RestPlaces(parts.ExtentOf);
 
         foreach (var rest in rests)
         {
-            var (shown, next) = LayOutAbsolutePart(rest with { Left = rest.Left - left, Top = rest.Top - top }, whole: null, page, page.Height - top);
-            asides.Add(new Aside(line: -1, isFloat: false) { Placed = shown, Rest = next });
+            var place = places.Of(rest.What.In!);
+
+            if (place.IsHidden)
+            {
+                continue;
+            }
+
+            var (shown, next) = LayOutAbsolutePart(rest, whole: null, page, page.Height);
+            place.Add(shown, next, isFloat: false);
+
+            if (shown is { } part)
+            {
+                // Boxes in it may have left something too: they come after it.
+                parts.Look(part);
+            }
         }
 
-        return new PlacedFragment(left, top, new BoxFragment(root, box.Width, box.Height, box.Border, box.Padding, box.Children, box.FirstLine, asides, box.HasStart, box.HasEnd));
+        places.End();
+        LaidOutAgain += places.Made;
+        parts.Add(places.Given);
+
+        return whole;
     }
 
     /// <summary>Lays out what a page has of an absolutely positioned box that goes under its end.</summary>
@@ -560,7 +681,7 @@ internal sealed partial class BlockLayout
             return (null, rest);
         }
 
-        var (shown, _, left) = LayOutPart(rest.What, whole, end - rest.Top, page);
+        var (shown, _, left) = LayOutPart(rest.What, whole, end - rest.Top, page, mayPutOff: end - rest.Top < page.Height);
         page.HasAbsoluteRests |= left is not null;
 
         return (

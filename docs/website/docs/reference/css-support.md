@@ -104,7 +104,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`border-top-style`](https://drafts.csswg.org/css-borders-4/#propdef-border-top-style) | Supported | Only `none`, `hidden` and `solid`, as which any other is drawn |
 | [`border-top-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-top-width) | Partial: Not hairline. `<line-width>` | Yes |
 | [`border-width`](https://drafts.csswg.org/css-borders-4/#propdef-border-width) | Partial, as what it sets: sets `border-top-width`, `border-right-width`, `border-bottom-width`, `border-left-width` | Yes |
-| [`bottom`](https://drafts.csswg.org/css-position-3/#propdef-bottom) | Supported | Yes |
+| [`bottom`](https://drafts.csswg.org/css-position-3/#propdef-bottom) | Supported | Yes; counted from the end of a block that goes on over pages, which is on the last, unless `top` is given too |
 | [`box-decoration-break`](https://drafts.csswg.org/css-break-4/#propdef-box-decoration-break) | Supported | Yes |
 | [`box-shadow`](https://drafts.csswg.org/css-borders-4/#propdef-box-shadow) | Partial: Not outset, nor none for the offsets. `none \| <shadow-spread>#` | Not yet |
 | [`box-sizing`](https://drafts.csswg.org/css-sizing-3/#propdef-box-sizing) | Supported | Yes |
@@ -148,7 +148,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`flex-grow`](https://drafts.csswg.org/css-flexbox-2/#propdef-flex-grow) | Supported | Not yet |
 | [`flex-shrink`](https://drafts.csswg.org/css-flexbox-2/#propdef-flex-shrink) | Supported | Not yet |
 | [`flex-wrap`](https://drafts.csswg.org/css-flexbox-2/#propdef-flex-wrap) | Partial: Not balance. `nowrap \| wrap \| wrap-reverse` | Not yet |
-| [`float`](https://drafts.csswg.org/css-page-floats-3/#propdef-float) | Partial: Not the floats of a page: block-start, block-end, top, bottom, snap-block and snap-inline. `left \| right \| none \| footnote \| inline-start \| inline-end` | Yes |
+| [`float`](https://drafts.csswg.org/css-page-floats-3/#propdef-float) | Partial: Not the floats of a page: block-start, block-end, top, bottom, snap-block and snap-inline. `left \| right \| none \| footnote \| inline-start \| inline-end` | Yes; one that has no room at the end of a page goes to the next, whole where that has room for it |
 | [`font`](https://drafts.csswg.org/css-fonts-4/#propdef-font) | Partial, as what it sets: sets `font-style`, `font-variant-caps`, `font-weight`, `font-width`, `font-size`, `line-height`, `font-family`; and `font-variant-ligatures`, `font-variant-numeric`, `font-variant-position`, `font-variant-east-asian`, `font-feature-settings`, `font-kerning`, `font-variation-settings`, to what the value says or to their initial value | `font-style`, `font-variant-caps`, `font-weight`, `font-width`, `font-size`, `line-height`, `font-family`, `font-variant-ligatures`, `font-variant-numeric`, `font-variant-position`, `font-feature-settings`, `font-kerning` alone |
 | [`font-family`](https://drafts.csswg.org/css-fonts-4/#propdef-font-family) | Supported | Yes |
 | [`font-feature-settings`](https://drafts.csswg.org/css-fonts-4/#propdef-font-feature-settings) | Supported | Yes |
@@ -196,7 +196,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`inline-size`](https://drafts.csswg.org/css-sizing-3/#propdef-inline-size) | Partial, as what it sets: `width` | Yes |
 | [`inset`](https://drafts.csswg.org/css-position-3/#propdef-inset) | Supported: sets `top`, `right`, `bottom`, `left` | Yes |
 | [`inset-block`](https://drafts.csswg.org/css-position-3/#propdef-inset-block) | Supported: sets `inset-block-start`, `inset-block-end` | Yes |
-| [`inset-block-end`](https://drafts.csswg.org/css-position-3/#propdef-inset-block-end) | Supported: `bottom` | Yes |
+| [`inset-block-end`](https://drafts.csswg.org/css-position-3/#propdef-inset-block-end) | Supported: `bottom` | Yes; counted from the end of a block that goes on over pages, which is on the last, unless `top` is given too |
 | [`inset-block-start`](https://drafts.csswg.org/css-position-3/#propdef-inset-block-start) | Supported: `top` | Yes |
 | [`inset-inline`](https://drafts.csswg.org/css-position-3/#propdef-inset-inline) | Supported: sets `inset-inline-start`, `inset-inline-end` | Yes |
 | [`inset-inline-end`](https://drafts.csswg.org/css-position-3/#propdef-inset-inline-end) | Supported: `right`, or `left` where the text goes from right to left | Yes |
@@ -274,7 +274,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`place-content`](https://drafts.csswg.org/css-align-3/#propdef-place-content) | Partial, as what it sets: sets `align-content`, `justify-content` | Not yet |
 | [`place-items`](https://drafts.csswg.org/css-align-3/#propdef-place-items) | Partial, as what it sets: sets `align-items`, `justify-items` | Not yet |
 | [`place-self`](https://drafts.csswg.org/css-align-3/#propdef-place-self) | Partial, as what it sets: sets `align-self`, `justify-self` | Not yet |
-| [`position`](https://drafts.csswg.org/css-position-3/#propdef-position) | Supported | Yes, a `fixed` box on every page; a `sticky` one stays in its place, which nothing scrolls, and is positioned otherwise. An `absolute` box goes by the nearest block that is positioned, an inline box around it being passed over |
+| [`position`](https://drafts.csswg.org/css-position-3/#propdef-position) | Supported | Yes, a `fixed` box on every page; a `sticky` one stays in its place, which nothing scrolls, and is positioned otherwise. An `absolute` box goes by the nearest block that is positioned, an inline box around it being passed over; where that block goes on over pages, a height that nothing gives is taken as what the pages have of it so far, and a place on a page before is where the page starts. A `fixed` box whose style gives no place is where the page starts |
 | [`print-color-adjust`](https://drafts.csswg.org/css-color-adjust-1/#propdef-print-color-adjust) | Supported | Not yet |
 | [`quotes`](https://drafts.csswg.org/css-content-3/#propdef-quotes) | Partial: Not match-parent. `auto \| none \| [ <string> <string> ]+` | Yes |
 | [`r`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#RProperty) | Supported | Not yet |
@@ -330,7 +330,7 @@ Every property also takes `inherit`, `initial`, `unset`, `revert` and `revert-la
 | [`writing-mode`](https://drafts.csswg.org/css-writing-modes-4/#propdef-writing-mode) | Partial: Lines are horizontal. `horizontal-tb` | Not yet |
 | [`x`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#XProperty) | Supported | Not yet |
 | [`y`](https://w3c.github.io/svgwg/svg2-draft/geometry.html#YProperty) | Supported | Not yet |
-| [`z-index`](https://drafts.csswg.org/css2/#propdef-z-index) | Supported | Yes |
+| [`z-index`](https://drafts.csswg.org/css2/#propdef-z-index) | Supported | Yes; only a positioned box starts a stacking context, which `opacity`, `transform` and `isolation` do not yet |
 
 A custom property, `--name`, is read and has its value where `var()` asks for it.
 

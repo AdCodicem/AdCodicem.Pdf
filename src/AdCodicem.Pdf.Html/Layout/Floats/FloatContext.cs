@@ -30,9 +30,38 @@ internal sealed class FloatContext
     /// <summary>Gets whether the next page has the rest of some.</summary>
     internal bool HasRests => Rests.Count > 0 || _untouched.Floats.Length > 0;
 
+    /// <summary>Gets whether one had no room and was left whole to the next page: so are those that come after it.</summary>
+    internal bool IsPuttingOff { get; private set; }
+
+    /// <summary>Takes note that one is left whole to the next page. What is to be under it goes there too, and what may be beside it has the room it does not take.</summary>
+    /// <param name="top">Where it would start.</param>
+    /// <param name="room">How much of the page there is under that.</param>
+    internal void PutOff(LayoutUnit top, LayoutUnit room)
+    {
+        IsPuttingOff = true;
+        Space.Add(LayoutUnit.Zero, top, isRight: false, LayoutUnit.Zero, room);
+        Space.Add(LayoutUnit.Zero, top, isRight: true, LayoutUnit.Zero, room);
+    }
+
     /// <summary>Leaves to the next page what the one before left, where this one has room for none of it.</summary>
     /// <param name="floats">The floats, which are above all that is met on this page.</param>
     internal void LeaveAll(ReadOnlyMemory<FloatRest> floats) => _untouched = (floats, Rests.Count);
+
+    /// <summary>Gets what the page before left, for the blocks that go on and that it is in: each takes its own as it starts.</summary>
+    internal Dictionary<Box, List<HandedRest>> Handed { get; } = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Hands what the page before left to the block it is in.</summary>
+    /// <param name="box">The block.</param>
+    /// <param name="rest">What is left.</param>
+    internal void Hand(Box box, HandedRest rest)
+    {
+        if (!Handed.TryGetValue(box, out var rests))
+        {
+            Handed.Add(box, rests = []);
+        }
+
+        rests.Add(rest);
+    }
 
     /// <summary>Gives what the next page has the rest of.</summary>
     /// <param name="met">How many boxes out of the flow are above where this one ends.</param>
@@ -110,6 +139,11 @@ internal sealed class FloatContext
     }
 }
 
+/// <summary>What a page has of what the one before left, for a block that goes on.</summary>
+/// <param name="Aside">It, from the left and the top of the page.</param>
+/// <param name="Unplaced">The boxes in it that what contains that block, or the block, is to place.</param>
+internal sealed record HandedRest(Aside? Aside, IReadOnlyList<AbsoluteBox> Unplaced);
+
 /// <summary>A box out of the flow that waits for the margins above it to come to something.</summary>
 /// <param name="Met">Where it was met.</param>
 internal closed record WaitingAside(Meeting Met);
@@ -143,6 +177,9 @@ internal sealed record FloatRest(Box Box, LayoutUnit Left, ContainingBlock Aroun
 {
     /// <summary>Gets the size that what contains it gives it, where it is absolutely positioned; null for a float.</summary>
     internal AbsoluteSize? Given { get; init; }
+
+    /// <summary>Gets what it is in, once a page has ended in it; null until then.</summary>
+    internal Holder? In { get; init; }
 }
 
 /// <summary>What is left of a float where a page ends.</summary>

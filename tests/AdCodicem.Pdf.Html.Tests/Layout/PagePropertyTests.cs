@@ -51,9 +51,11 @@ public sealed class PagePropertyTests
         found.Where(IsLine).Should().Equal(expected.Where(IsLine));
         found.Count.Should().Be(expected.Count);
 
-        // What is out of the flow goes on from page to page beside other things.
-        foundBeside.Order(StringComparer.Ordinal).Should().Equal(beside.Order(StringComparer.Ordinal));
-        cuts.Values.Should().AllSatisfy(cut => cut.Shown.Should().Be(cut.Height));
+        // What is out of the flow goes on from page to page beside other things, and goes no further than the end of a block that cuts it.
+        foundBeside.Where(IsShown).Order(StringComparer.Ordinal).Should().Equal(beside.Where(IsShown).Order(StringComparer.Ordinal));
+        foundBeside.Where(static name => !IsShown(name)).CountBy(static name => name, StringComparer.Ordinal).Should().AllSatisfy(
+            one => one.Value.Should().BeLessThanOrEqualTo(beside.Count(name => name == one.Key)));
+        cuts.Where(static cut => IsShown(cut.Key)).Select(static cut => cut.Value).Should().AllSatisfy(cut => cut.Shown.Should().Be(cut.Height));
         pages.Select(page => page.Traits.Number).Should().Equal(Enumerable.Range(1, pages.Count));
     }, [Sizes, Edges, Rules, Turns, Pulls, Floats, Places]);
 
@@ -174,18 +176,21 @@ public sealed class PagePropertyTests
 
     private static bool IsLine(string name) => name != "marker";
 
+    /// <summary>Whether nothing that it is in may cut it away.</summary>
+    private static bool IsShown(string name) => !name.StartsWith('~');
+
     private static Box BoxOf(string html) => new LayoutBench().Build(LayoutBench.Parse(html))!;
 
     /// <summary>Names the lines by the text before them, and those of a block that is cut once for all its parts.</summary>
-    private static void Gather(Fragment fragment, List<string> lines, List<string> beside, Dictionary<string, (LayoutUnit Shown, LayoutUnit Height)> cuts)
+    private static void Gather(Fragment fragment, List<string> lines, List<string> beside, Dictionary<string, (LayoutUnit Shown, LayoutUnit Height)> cuts, string mark = "", string markBeside = "")
     {
         switch (fragment)
         {
             case CutFragment { Children: [var whole] } cut:
                 List<string> inside = [];
                 List<string> insideBeside = [];
-                Gather(whole.Fragment, inside, insideBeside, cuts);
-                var name = string.Join(',', inside) + "/" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(whole.Fragment);
+                Gather(whole.Fragment, inside, insideBeside, cuts, mark, markBeside);
+                var name = mark + string.Join(',', inside) + "/" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(whole.Fragment);
                 var shown = cuts.GetValueOrDefault(name);
                 shown.Shown.Should().Be(LayoutUnit.Zero - whole.Top);
 
@@ -199,26 +204,28 @@ public sealed class PagePropertyTests
                 break;
 
             case LineFragment line:
-                lines.Add($"{line.Next.Lines}@{line.Next.Text}");
+                lines.Add($"{mark}{line.Next.Lines}@{line.Next.Text}");
                 break;
 
             case BoxFragment box:
                 if (IsMarker(box))
                 {
-                    lines.Add("marker");
+                    lines.Add(mark + "marker");
                     break;
                 }
 
+                markBeside = Holder.CutsDown(box.Box) ? "~" : markBeside;
+
                 foreach (var child in box.Children)
                 {
-                    Gather(child.Fragment, lines, beside, cuts);
+                    Gather(child.Fragment, lines, beside, cuts, mark, markBeside);
                 }
 
                 foreach (var aside in box.Asides)
                 {
                     if (aside.Placed is { Fragment: var there })
                     {
-                        Gather(there, beside, beside, cuts);
+                        Gather(there, beside, beside, cuts, markBeside, markBeside);
                     }
                 }
 

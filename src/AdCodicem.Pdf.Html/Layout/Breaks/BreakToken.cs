@@ -13,6 +13,9 @@ namespace AdCodicem.Pdf.Html.Layout;
 /// <param name="Floats">What is left of the floats of its block formatting context, where it starts one.</param>
 internal sealed record BreakToken(Box Box, ContentPlace Place, LayoutUnit Done, ChildReader? Children, bool HasMarkerLeft, Fragment? Marker, int FirstPage, FloatRest[] Floats)
 {
+    /// <summary>Gets the boxes it contains that are placed from its end, which is on a page to come; null where there is none.</summary>
+    internal FromEnd? FromEnd { get; init; }
+
     /// <summary>Gets how many boxes the place is in, one in the other: each is laid out again on the next page.</summary>
     internal int Depth
     {

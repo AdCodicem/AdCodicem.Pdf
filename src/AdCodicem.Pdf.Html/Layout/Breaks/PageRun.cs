@@ -34,6 +34,20 @@ internal sealed class PageRun(int number, bool isForced, bool isRightToLeft, Lay
     /// <summary>Gets or sets whether something absolutely positioned may go on under its end.</summary>
     internal bool HasAbsoluteRests { get; set; }
 
+    /// <summary>Gets where the first float starts that would not be on it, were it to end at the best place there is (<see cref="End"/>); null where there is none.</summary>
+    internal LayoutUnit? FloatUnderEnd { get; private set; }
+
+    /// <summary>Gets whether something would show on it, were it to end there.</summary>
+    internal bool HasContentAtEnd { get; private set; }
+
+    /// <summary>Takes note that it has a float.</summary>
+    /// <param name="top">Where that one starts.</param>
+    internal void HasFloat(LayoutUnit top)
+    {
+        HasContent = true;
+        FloatUnderEnd ??= top;
+    }
+
     /// <summary>Gets or sets how many boxes out of the flow were met on it that the blocks around place, or the next page has the rest of.</summary>
     internal int Met { get; set; }
 
@@ -56,7 +70,7 @@ internal sealed class PageRun(int number, bool isForced, bool isRightToLeft, Lay
     {
         if (End is not { } best || (point.Rank, Math.Min(point.Frame.Avoided, MostAvoided)).CompareTo((best.Rank, Math.Min(best.Frame.Avoided, MostAvoided))) <= 0)
         {
-            End = point;
+            (End, FloatUnderEnd, HasContentAtEnd) = (point, null, HasContent);
         }
     }
 
