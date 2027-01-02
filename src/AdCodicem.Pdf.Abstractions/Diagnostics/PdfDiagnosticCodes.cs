@@ -71,6 +71,7 @@ internal static class PdfDiagnosticCodes
     internal const string LimitNodes = "limit.nodes";
     internal const string LimitBoxDepth = "limit.box-depth";
     internal const string LimitPages = "limit.pages";
+    internal const string LimitTableColumns = "limit.table-columns";
     internal const string LimitCustomPropertyExpansion = "limit.custom-property-expansion";
     internal const string LimitResourceCount = "limit.resource-count";
     internal const string LimitResourceLength = "limit.resource-length";

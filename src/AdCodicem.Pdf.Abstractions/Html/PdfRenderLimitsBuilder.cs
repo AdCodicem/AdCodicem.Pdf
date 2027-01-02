@@ -61,6 +61,17 @@ public sealed class PdfRenderLimitsBuilder
     public PdfRenderLimitsBuilder CapLayoutPasses(int limit)
     {
         _options = _options with { MaxLayoutPasses = limit };
+
+        return this;
+    }
+
+    /// <summary>Sets <see cref="PdfRenderLimits.MaxTableColumns"/>.</summary>
+    /// <param name="limit">The limit, above zero.</param>
+    /// <returns>This builder, to chain another call.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="PdfRenderLimits.MaxTableColumns"/> refuses the value.</exception>
+    public PdfRenderLimitsBuilder CapTableColumns(int limit)
+    {
+        _options = _options with { MaxTableColumns = limit };
         return this;
     }
 

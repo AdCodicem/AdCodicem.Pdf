@@ -28,6 +28,8 @@ internal sealed class PageCounters(Func<FunctionValue, string> textOf, Func<Page
     {
         BlockChildren children => new BlockChildren([.. children.Select(In)]),
         InlineContent lines => In(lines),
+        TableGrid grid => grid.With(In),
+        TableBand => content,
         null => content,
     };
 

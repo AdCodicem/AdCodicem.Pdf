@@ -352,7 +352,7 @@ public partial class RenderedPageTests
     {
         var invoice = await File.ReadAllTextAsync(Path.Combine(Corpus.Root, "sources", "invoice-fr.html"), TestContext.Current.CancellationToken);
 
-        var rendered = await Rendered.Of(invoice.Replace("<footer>", "<div style='break-before: page'>More</div><footer>", StringComparison.Ordinal));
+        var rendered = await Rendered.Of(invoice.Replace("<footer>", "<div style='break-before: page'>More</div><div style='break-before: page'>More</div><footer>", StringComparison.Ordinal));
 
         rendered.Result.PageCount.Should().Be(3);
         Enumerable.Range(0, 3).Select(page => rendered.Lines(page)).Should().AllSatisfy(static lines => lines.Should().ContainSingle(static line => line.StartsWith("AdCodicem SAS au capital de 50 000 €", StringComparison.Ordinal)));
@@ -410,8 +410,6 @@ public partial class RenderedPageTests
     }
 
     [Theory]
-    [InlineData("<table><tr><td>a</table>", "table")]
-    [InlineData("<div style='display: table-cell'>a</div>", "table")]
     [InlineData("<div style='display: flex'>a</div>", "flexible")]
     [InlineData("<div style='display: inline-grid'>a</div>", "grid")]
     [InlineData("<div style='columns: 2'>a</div>", "columns")]
@@ -475,11 +473,12 @@ public partial class RenderedPageTests
     [GeneratedRegex("[A-Za-z]+")]
     private static partial Regex Operator();
 
-    /// <summary>Where Chromium starts the pages of its renderings of them, as far as what is laid out as blocks leaves it.</summary>
+    /// <summary>Where Chromium starts the pages of its renderings of them.</summary>
     [Theory]
     [InlineData("contract-fr.html", 2, "Article 7 — Confidentialité", 2)]
-    [InlineData("report-fr.html", 2, "Les documents produits ne sont pas balisés.", 6)]
-    [InlineData("report-fr.html", 3, "7. Tableau des mesures", 6)]
+    [InlineData("report-fr.html", 2, "Les documents produits ne sont pas balisés.", 4)]
+    [InlineData("report-fr.html", 3, "7. Tableau des mesures", 4)]
+    [InlineData("report-fr.html", 4, "8. Annexe", 4)]
     public async Task The_documents_of_the_corpus_start_their_pages_where_chromium_does(string file, int page, string start, int pages)
     {
         var rendered = await Rendered.Of(HtmlSource.FromFile(Path.Combine(Corpus.Root, "sources", file)));

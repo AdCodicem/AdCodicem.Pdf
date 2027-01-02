@@ -23,6 +23,12 @@ internal sealed partial class ComputedStyle
             || (Box.Display == Keyword.Contents && parent?.HasBlockChildren == true);
     }
 
+    private ComputedStyle(ComputedStyle other, StyleGroup[] groups)
+    {
+        (_groups, CustomProperties, FontSizeOrigin, Root) = (groups, other.CustomProperties, other.FontSizeOrigin, other.Root);
+        HasBlockChildren = other.HasBlockChildren;
+    }
+
     /// <summary>Gets the custom properties.</summary>
     internal CustomPropertyMap CustomProperties { get; }
 
@@ -60,6 +66,18 @@ internal sealed partial class ComputedStyle
 
             return _groups[(int)longhand.Group][longhand.Slot];
         }
+    }
+
+    /// <summary>Gives the style of a box that has a part of what its element asks for: this one, with other values in a group.</summary>
+    /// <param name="values">The values, each of a longhand of one group.</param>
+    /// <returns>The style.</returns>
+    internal ComputedStyle With(params ReadOnlySpan<(PropertyId Property, StyleValue Value)> values)
+    {
+        var group = PropertyTable.GetLonghand(values[0].Property).Group;
+        var groups = (StyleGroup[])_groups.Clone();
+        groups[(int)group] = groups[(int)group].With(values);
+
+        return new ComputedStyle(this, groups);
     }
 
     /// <summary>Gives the color a property of this style has.</summary>

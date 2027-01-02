@@ -14,17 +14,31 @@ internal readonly struct BoxSizing
 
     private readonly LayoutUnit? _height;
 
+    /// <summary>Reads the border and the padding of a box in what it is laid out in.</summary>
+    /// <param name="box">The box.</param>
+    /// <param name="around">What it is in.</param>
+    internal BoxSizing(Box box, in ContainingBlock around)
+        : this(box, around.Width, around.Height, around.Sides, around.Ends)
+    {
+    }
+
     /// <summary>Reads the border and the padding of a box.</summary>
     /// <param name="box">The box.</param>
     /// <param name="width">What a share of the width is of, and one of the padding and of the margins on every side; null where it is not known.</param>
     /// <param name="height">What a share of the height is of; null where it is not known.</param>
-    internal BoxSizing(Box box, LayoutUnit? width, LayoutUnit? height)
+    /// <param name="sides">What one of the padding and of the margins is of, where that is not the width.</param>
+    /// <param name="ends">What one of those above and below is of, where that is not the same.</param>
+    internal BoxSizing(Box box, LayoutUnit? width, LayoutUnit? height, LayoutUnit? sides = null, LayoutUnit? ends = null)
     {
+        sides ??= width;
+        ends ??= sides;
         (_box, _width, _height) = (box, width, height);
-        var (border, sides) = (box.Style.Border, box.Style.Box);
+        var (border, asked) = (box.Style.Border, box.Style.Box);
         Border = new BoxEdges(LayoutUnit.Of(border.BorderTopWidth), LayoutUnit.Of(border.BorderRightWidth), LayoutUnit.Of(border.BorderBottomWidth), LayoutUnit.Of(border.BorderLeftWidth));
-        Padding = new BoxEdges(EdgeOf(sides.PaddingTop), EdgeOf(sides.PaddingRight), EdgeOf(sides.PaddingBottom), EdgeOf(sides.PaddingLeft));
-        Margins = new BoxEdges(EdgeOf(sides.MarginTop), EdgeOf(sides.MarginRight), EdgeOf(sides.MarginBottom), EdgeOf(sides.MarginLeft));
+        Padding = new BoxEdges(EdgeOf(asked.PaddingTop, ends), EdgeOf(asked.PaddingRight, sides), EdgeOf(asked.PaddingBottom, ends), EdgeOf(asked.PaddingLeft, sides));
+        Margins = new BoxEdges(EdgeOf(asked.MarginTop, ends), EdgeOf(asked.MarginRight, sides), EdgeOf(asked.MarginBottom, ends), EdgeOf(asked.MarginLeft, sides));
+
+        static LayoutUnit EdgeOf(StyleValue value, LayoutUnit? of) => LengthOf(value, of) ?? LayoutUnit.Zero;
     }
 
     /// <summary>Gets the border.</summary>
@@ -116,9 +130,15 @@ internal readonly struct BoxSizing
     internal IntrinsicSizes ContributionOf(BlockLayout boxes)
     {
         var margins = Margins.Across;
+        var asked = _box.Style.Box;
+
+        // An image that asks for a share of what it is in gives way (CSS Sizing 3, section 5.2.2).
+        var least = _box is ReplacedBox && (IsShare(asked.Width) || IsShare(asked.MaxWidth))
+            ? LayoutUnit.Longer(Edges.Across, WidthOf(asked.MinWidth, LayoutUnit.Zero, boxes) ?? LayoutUnit.Zero)
+            : WidthIn(LayoutUnit.Zero, fits: true, boxes);
 
         return new IntrinsicSizes(
-            WidthIn(LayoutUnit.Zero, fits: true, boxes) + margins,
+            least + margins,
             WidthIn(LayoutUnit.Max, fits: true, boxes) + margins);
     }
 
@@ -153,6 +173,19 @@ internal readonly struct BoxSizing
     /// <summary>Gives whether what <c>height</c> says is a height, rather than that there is none.</summary>
     private static bool IsOfItsOwn(ComputedStyle style, bool isKnownAround) =>
         style.Box.Height is LengthValue || (isKnownAround && style.Box.Height is PercentageValue or MathValue);
+
+    /// <summary>Gives the height that is asked for what a box holds, its own style asking for none: the rows of a table, which are higher where they need to.</summary>
+    /// <param name="style">What asks for it.</param>
+    /// <returns>The height; null where none is asked for.</returns>
+    internal LayoutUnit? HeightAsked(ComputedStyle style)
+    {
+        var added = style.Box.BoxSizing == Keyword.ContentBox ? LayoutUnit.Zero : Edges.Down;
+        var (height, least) = (LengthOf(style.Box.Height, _height), LengthOf(style.Box.MinHeight, _height));
+
+        height = height is { } given && LengthOf(style.Box.MaxHeight, _height) is { } most ? LayoutUnit.Shorter(given, most) : height;
+
+        return height is null && least is null ? null : LayoutUnit.Longer(height ?? LayoutUnit.Zero, least ?? LayoutUnit.Zero) - added;
+    }
 
     /// <summary>Gets the most the height may be; null where the style says none.</summary>
     internal LayoutUnit? MostHeight => HeightOf(_box.Style.Box.MaxHeight);
@@ -229,7 +262,10 @@ internal readonly struct BoxSizing
     private LayoutUnit? WithEdges(LayoutUnit? length, LayoutUnit edges) =>
         length is { } given && _box.Style.Box.BoxSizing == Keyword.ContentBox ? LayoutUnit.Longer(given, LayoutUnit.Zero) + edges : length;
 
-    private LayoutUnit EdgeOf(StyleValue value) => LengthOf(value, _width) ?? LayoutUnit.Zero;
+    /// <summary>Gives whether a value depends on what the box is in.</summary>
+    /// <param name="value">The value.</param>
+    /// <returns>Whether it does.</returns>
+    internal static bool IsShare(StyleValue value) => value is PercentageValue or MathValue;
 
     /// <summary>Gives a length, a share being of a whole.</summary>
     /// <param name="value">The value.</param>

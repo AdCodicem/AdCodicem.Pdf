@@ -42,7 +42,7 @@ internal sealed class LayoutBench : IBoxStyles
 
     internal CssFindings Findings { get; } = new();
 
-    internal Box? Build(IElement root)
+    internal Box? Build(IElement root, TableBuilder? tables = null)
     {
         _root = root;
         ReadSheets(root.Owner!);
@@ -53,7 +53,8 @@ internal sealed class LayoutBench : IBoxStyles
             _places[element] = place;
         }
 
-        var builder = new BoxBuilder(this, new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1), new CounterScopes()), Cancellation);
+        var generated = new GeneratedContent(this, _counters, _guard, _ => new HtmlLocation("test", 1, 1), new CounterScopes());
+        var builder = tables is null ? new BoxBuilder(this, generated, Cancellation) : new BoxBuilder(this, generated, Cancellation) { Tables = tables };
         var box = builder.Build(root);
         Fixed = builder.Fixed;
 
@@ -97,7 +98,7 @@ internal sealed class LayoutBench : IBoxStyles
     internal ComputedStyle StyleOf(string declarations, ComputedStyle? parent = null) => _styles.Resolve(declarations, parent);
 
     /// <summary>Gives the box of a body, in that of its document.</summary>
-    internal BlockBox BodyOf(string body) => (BlockBox)((BlockChildren)((BlockBox)Build(Parse(Start + body))!).Content.Value!).Single();
+    internal BlockBox BodyOf(string body, TableBuilder? tables = null) => (BlockBox)((BlockChildren)((BlockBox)Build(Parse(Start + body), tables)!).Content.Value!).Single();
 
     internal static PlacedFragment LayOut(Box root, IInlineLayout? lines = null) => new BlockLayout(lines ?? new PlainLines(), CancellationToken.None).LayOut(root, Page);
 
@@ -106,18 +107,18 @@ internal sealed class LayoutBench : IBoxStyles
         _languages[element] = element.GetAttribute("lang") ?? (element.ParentElement is { } parent ? _languages.GetValueOrDefault(parent, string.Empty) : string.Empty);
 
     /// <summary>Gives the border of each box of an element in the body, in the order of the document.</summary>
-    internal List<BoxPlace> PlacesIn(string html)
+    internal List<BoxPlace> PlacesIn(string html, IInlineLayout? lines = null)
     {
         var root = Parse(html);
         var places = new List<BoxPlace>();
 
         if (Build(root) is { } box)
         {
-            Gather(LayOut(box), 0, 0, places);
+            Gather(LayOut(box, lines), 0, 0, places);
 
             foreach (var one in Fixed)
             {
-                Gather(new BlockLayout(new PlainLines(), CancellationToken.None).LayOutFixed(one.Box, Page), 0, 0, places);
+                Gather(new BlockLayout(lines ?? new PlainLines(), CancellationToken.None).LayOutFixed(one.Box, Page), 0, 0, places);
             }
         }
 
@@ -215,7 +216,15 @@ internal sealed class LayoutBench : IBoxStyles
         "blockquote" => "display: block; margin: 1em 40px",
         "ol" => $"display: block; margin: {MarginOf(element)} 0; padding-inline-start: 40px; list-style-type: {TypeOf(element)}; counter-reset: list-item {NumberIn(element, "start", 1) - 1}",
         "ul" => $"display: block; margin: {MarginOf(element)} 0; padding-inline-start: 40px; list-style-type: {DepthOf(element) switch { 0 => "disc", 1 => "circle", _ => "square" }}; counter-reset: list-item",
-        "table" => "display: table",
+        "table" => "display: table; box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: 0",
+        "caption" => "display: table-caption; text-align: center",
+        "colgroup" => "display: table-column-group",
+        "col" => "display: table-column",
+        "thead" => "display: table-header-group; vertical-align: middle",
+        "tbody" => "display: table-row-group; vertical-align: middle",
+        "tfoot" => "display: table-footer-group; vertical-align: middle",
+        "tr" => "display: table-row; vertical-align: inherit",
+        "td" or "th" => "display: table-cell; vertical-align: inherit; padding: 1px",
         "img" => "display: inline-block",
         "title" or "meta" or "link" => "display: none",
         "div" or "section" => "display: block",
@@ -258,8 +267,10 @@ internal sealed class LayoutBench : IBoxStyles
     {
         (left, top) = (left + placed.Left.Pixels, top + placed.Top.Pixels);
 
-        if (placed.Fragment is BoxFragment { Box: not BlockBox { Kind: BlockKind.Anonymous } and { Source: { Part: CssPseudoElement.None, Element: { } element } } } box)
+        if (placed.Fragment is BoxFragment { Box: not BlockBox { Kind: BlockKind.Anonymous } and { Source: { Part: CssPseudoElement.None, Element: { } element } } } box
+            && !places.Exists(place => place.Element == element))
         {
+            // A table has several boxes, the one around it and its captions first: that is where a browser says it is.
             places.Add(new BoxPlace(element, left, top, box.Width.Pixels, box.Height.Pixels));
         }
 

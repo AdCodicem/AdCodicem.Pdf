@@ -11,4 +11,7 @@ internal enum BlockKind
 
     /// <summary>One with a flow of its own, which no margin goes through: a block formatting context (CSS 2.2, section 9.4.1).</summary>
     Root,
+
+    /// <summary>A table with its captions: one with a flow of its own, as wide as what is in it has it (CSS 2.2, section 17.4).</summary>
+    Table,
 }
