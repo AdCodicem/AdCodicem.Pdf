@@ -7,6 +7,19 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — M12.2: the first pages laid out and drawn, in both directions ([#1535], [#1538], [#1540], [#1541])
+
+- **A render draws boxes, lines and pages**, in place of a text that ran down the page: margins, borders, backgrounds, lists, counters, and the sheets `@page` asks for. A page is let go of once it is
+  written. Three sessions had written the parts side by side; a fourth step put them together, and the invoice, the report and the contract have new references, each with what differs from Chromium said.
+- **What is not laid out yet is a block, and says so**: floats, positions, tables, flexible boxes, grids and columns, once each, in one place of the code that loses a line with each slice.
+- **The tests of hostile documents measured the wrong thread.** A layout that runs out of stack goes on in another, whose time was not counted: one calculation as long as a stylesheet may be took a
+  minute for 20,000 boxes. They now count the threads a layout starts, and a calculation that waits for its box has 1,024 steps at most.
+- **Sections were the other half of the work**: a document given in parts has to end as one given whole, its counters, its last list item and the lines around its body included.
+- **A border of no width was drawn as a hairline** by every reader, where borders of one color were filled as one shape.
+- **A text is read both ways over a copy of it** that has the control characters `direction`, `unicode-bidi`, `<bdi>`, `<bdo>` and `dir` stand for, 125 boxes deep; nothing of that copy is drawn or extracted.
+  A font is asked for the mirror image of a sign, and no letter joins one across an isolate. Three documents in Arabic and Hebrew extract in the order they are read.
+- **Three of the eight mutants said to change nothing did change something**, by the second agent's check of the two directions: the rule of ADR 53 that asks for one pays for itself.
+
 ## 2027-01-02 — M12.2: what the margins of pages hold ([#1544])
 
 - **Running elements and named strings are read from finished pages**, rather than followed while pages are laid out: it is simpler, and a page end taken back costs nothing.
