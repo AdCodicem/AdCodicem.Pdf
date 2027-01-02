@@ -16,6 +16,13 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
     /// <summary>The margins below it.</summary>
     private MarginStrut _pending;
 
+    /// <summary>What is out of the flow in the block, and how much of that list is in this copy.</summary>
+    private List<Aside>? _asides;
+    private int _asideCount;
+
+    /// <summary>Whether <see cref="_pending"/> comes after floats the last block was to be under: it goes out of no block.</summary>
+    private bool _isHeld;
+
     /// <summary>How high the content is at least: as the marker that is beside it, where that has no line of it to stand on.</summary>
     private LayoutUnit _least;
 
@@ -28,6 +35,9 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
     /// <summary>Gets where the last block ends, or what is beside them all, from the top of the content: no margin is in it.</summary>
     internal readonly LayoutUnit End => LayoutUnit.Longer(_end, _least);
 
+    /// <summary>Gets where the margins before the next block are from, as <see cref="Pending"/> has them: above the content where that puts no other below its top.</summary>
+    internal readonly LayoutUnit Above => _end;
+
     /// <summary>Gets where the first line is, from the top of the block; null where there is none.</summary>
     internal FirstLine? FirstLine { get; private set; }
 
@@ -38,13 +48,52 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
     internal MarginStrut Before { get; private set; }
 
     /// <summary>Gets the margins that go out of the block, below it, where they may.</summary>
-    internal readonly MarginStrut After => _pending;
+    internal readonly MarginStrut After => _isHeld ? default : _pending;
+
+    /// <summary>Gets the margins between what is in the block and what comes next.</summary>
+    internal readonly MarginStrut Pending => _pending;
+
+    /// <summary>Gets where the top of the next block is from the top of the content, were its own margin nothing.</summary>
+    internal readonly LayoutUnit Next => _end + _pending.Sum;
+
+    /// <summary>Gets what is out of the flow in the block, so far.</summary>
+    internal readonly IReadOnlyList<Aside> Asides => _asides is null ? [] : _asideCount == _asides.Count ? _asides : _asides.GetRange(0, _asideCount);
+
+    /// <summary>Puts a box out of the flow in the block.</summary>
+    /// <param name="aside">The box.</param>
+    internal void Add(Aside aside)
+    {
+        _asides ??= [];
+
+        if (_asideCount < _asides.Count)
+        {
+            _asides = _asides.GetRange(0, _asideCount);
+        }
+
+        _asides.Add(aside);
+        _asideCount++;
+    }
+
+    /// <summary>Has the content be so high at least: as its floats are.</summary>
+    /// <param name="height">How high.</param>
+    internal void Hold(LayoutUnit height) => _least = LayoutUnit.Longer(_least, height);
 
     /// <summary>Puts a block under the last.</summary>
     /// <param name="block">The block.</param>
-    internal void Add(in BlockResult block)
+    /// <param name="clearedTop">Where its top is from that of the content, where it is under floats as <c>clear</c> asks; null where it is not.</param>
+    /// <returns>Where its top is from that of the content.</returns>
+    internal LayoutUnit Add(in BlockResult block, LayoutUnit? clearedTop)
     {
-        if (IsOpen)
+        var top = _end;
+        _isHeld &= block.IsPassedThrough;
+
+        if (clearedTop is { } cleared)
+        {
+            // What is above it is over: it is that far down whatever its margins, which go on from there.
+            (IsOpen, _isHeld, top) = (false, block.IsPassedThrough, cleared);
+            (_end, _pending) = (cleared - block.Before.Sum, block.Before);
+        }
+        else if (IsOpen)
         {
             // Its top is that of the block around, whatever the margins come to.
             Before = Before.With(block.Before);
@@ -52,15 +101,16 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
         else
         {
             _pending = _pending.With(block.Before);
-            _end += _pending.Sum;
+            top = _end + _pending.Sum;
         }
 
-        Put(new PlacedFragment(edges.Left + block.Left, edges.Top + _end, block.Fragment));
-        FirstLine ??= block.Fragment.FirstLine?.Down(edges.Top + _end);
+        top += block.Down;
+        Put(new PlacedFragment(edges.Left + block.Left + block.Shift.Left, edges.Top + top + block.Shift.Top, block.Fragment));
+        FirstLine ??= block.Fragment.FirstLine?.Down(edges.Top + top);
 
         if (!block.IsPassedThrough)
         {
-            (_end, _pending, IsOpen) = (_end + block.Fragment.Height, block.After, false);
+            (_end, _pending, IsOpen) = (top + block.Fragment.Height, block.After, false);
         }
         else if (IsOpen)
         {
@@ -69,9 +119,10 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
         else
         {
             // It was put where its own margin has it, and what comes next is not there yet.
-            _end -= _pending.Sum;
             _pending = _pending.With(block.After);
         }
+
+        return top;
     }
 
     /// <summary>Puts a line in the block, which has nothing else.</summary>
@@ -89,8 +140,14 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
     internal readonly BlockFlow UpTo(int count)
     {
         var last = _children[count - 1];
+        var asides = _asideCount;
 
-        return this with { _count = count, _end = last.Top + last.Fragment.Height - edges.Top };
+        while (asides > 0 && _asides![asides - 1].Line >= count)
+        {
+            asides--;
+        }
+
+        return this with { _count = count, _asideCount = asides, _end = last.Top + last.Fragment.Height - edges.Top };
     }
 
     /// <summary>Gives where the line after one starts.</summary>
@@ -121,7 +178,7 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
         else
         {
             // With no line to stand on it has one of its own, which what there is starts on.
-            (_least, FirstLine) = (marker.Height, new FirstLine(top, top + rise));
+            (_least, FirstLine) = (LayoutUnit.Longer(_least, marker.Height), new FirstLine(top, top + rise));
         }
 
         // A list of its own: a copy of the flow may still need the other.
@@ -130,6 +187,14 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
         foreach (var child in Children)
         {
             children.Add(child with { Top = child.Top + moved });
+        }
+
+        // What is beside it all, its floats, moves too.
+        _least += _least > LayoutUnit.Zero ? moved : LayoutUnit.Zero;
+
+        if (_asideCount > 0 && moved != LayoutUnit.Zero)
+        {
+            _asides = [.. Asides.Select(aside => aside.Down(moved))];
         }
 
         (_children, _count, IsOpen) = (children, children.Count, false);
@@ -159,5 +224,5 @@ internal struct BlockFlow(BoxEdges edges, bool isOpen)
     /// <summary>Gives the height of the content.</summary>
     /// <param name="isOpenBelow">Whether the margins below the last block go out.</param>
     /// <returns>The height.</returns>
-    internal readonly LayoutUnit HeightWith(bool isOpenBelow) => LayoutUnit.Longer(isOpenBelow ? _end : _end + _pending.Sum, _least);
+    internal readonly LayoutUnit HeightWith(bool isOpenBelow) => LayoutUnit.Longer(isOpenBelow && !_isHeld ? _end : _end + _pending.Sum, _least);
 }

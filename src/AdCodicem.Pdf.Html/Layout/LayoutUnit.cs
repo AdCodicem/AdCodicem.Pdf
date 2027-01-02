@@ -10,6 +10,9 @@ internal readonly record struct LayoutUnit(int Count) : IComparable<LayoutUnit>
     /// <summary>The longest length.</summary>
     internal static readonly LayoutUnit Max = new(int.MaxValue);
 
+    /// <summary>The length furthest under nothing.</summary>
+    internal static readonly LayoutUnit Min = new(int.MinValue);
+
     /// <summary>One CSS pixel.</summary>
     internal static readonly LayoutUnit Pixel = new((int)PerPixel);
 

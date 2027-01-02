@@ -214,6 +214,14 @@ internal sealed class LayoutBench : IBoxStyles
         {
             Gather(child, left, top, places);
         }
+
+        foreach (var aside in (placed.Fragment as BoxFragment)?.Asides ?? [])
+        {
+            if (aside.Placed is { } there)
+            {
+                Gather(there, left, top, places);
+            }
+        }
     }
 }
 

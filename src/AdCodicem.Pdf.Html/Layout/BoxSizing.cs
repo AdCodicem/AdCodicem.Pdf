@@ -47,6 +47,34 @@ internal readonly struct BoxSizing
     /// <summary>Gives whether a height that comes of the width alone leaves room for what is there (CSS Sizing 4, section 5.1).</summary>
     private static bool Grows(ComputedStyle style) => KeepsContentOf(style) && style.Box.MinHeight is KeywordValue { Keyword: Keyword.Auto };
 
+    /// <summary>
+    /// Gets how far from its place in the flow the box is painted (CSS 2.2, section 9.4.3). One that is <c>sticky</c> is at that place: it moves as what is around it
+    /// scrolls, and a page does not.
+    /// </summary>
+    internal (LayoutUnit Left, LayoutUnit Top) Shift
+    {
+        get
+        {
+            var sides = _box.Style.Box;
+
+            if (sides.Position is not KeywordValue { Keyword: Keyword.Relative })
+            {
+                return default;
+            }
+
+            var (left, right) = (LengthOf(sides.Left, _width), LengthOf(sides.Right, _width));
+            var (top, bottom) = (LengthOf(sides.Top, _height), LengthOf(sides.Bottom, _height));
+
+            // Where both are asked for, the side that lines start on is the one (section 9.4.3).
+            var across = right is { } other && (left is null || IsAroundRightToLeft) ? LayoutUnit.Zero - other : left ?? LayoutUnit.Zero;
+
+            return (across, top ?? (bottom is { } up ? LayoutUnit.Zero - up : LayoutUnit.Zero));
+        }
+    }
+
+    /// <summary>Gets whether lines start on the right in what the box is in.</summary>
+    internal bool IsAroundRightToLeft { get; init; }
+
     /// <summary>Gives the width of the box.</summary>
     /// <param name="stretched">The width that takes all there is, the margins aside.</param>
     /// <param name="fits">Whether the box takes the width of what it holds rather than all there is, where nothing else is asked for.</param>
@@ -99,6 +127,11 @@ internal readonly struct BoxSizing
         return height is { } found ? Held(found) : null;
     }
 
+    /// <summary>Gives the height of a box that takes all there is.</summary>
+    /// <param name="height">What there is; null where that is not known.</param>
+    /// <returns>The height, held between the least and the most; null where it is not known.</returns>
+    internal LayoutUnit? Stretched(LayoutUnit? height) => height is { } found ? Held(found) : null;
+
     /// <summary>Gives whether a style makes the height of a box, whatever the box holds.</summary>
     /// <param name="style">The style.</param>
     /// <param name="isKnownAround">Whether the height of what the box is in is known, which a share of it is then too.</param>
@@ -131,7 +164,7 @@ internal readonly struct BoxSizing
             return Held(content, done);
         }
 
-        return HeightOf(_box.Style.Box.Height) is null && Grows(_box.Style)
+        return HeightOf(_box.Style.Box.Height) is null && TryGetRatio(out _) && Grows(_box.Style)
             ? Held(LayoutUnit.Longer(height - done, content), done)
             : LayoutUnit.Longer(height - done, LayoutUnit.Zero);
     }
