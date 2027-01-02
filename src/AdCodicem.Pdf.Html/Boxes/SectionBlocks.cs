@@ -35,7 +35,7 @@ internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<
     {
         _waiting.AddRange(before);
 
-        if (boxes is [var first, ..])
+        if (boxes.FirstOrDefault(static box => box.Placing == BoxPlacing.InFlow) is { } first)
         {
             first.AssignBefore(_waiting);
             _waiting.Clear();
@@ -56,7 +56,7 @@ internal sealed class SectionBlocks(SectionBlocks? inside = null) : IEnumerable<
     {
         IsComplete = true;
 
-        if (_held is [.., var last])
+        if (_held.FindLast(static box => box.Placing == BoxPlacing.InFlow) is { } last)
         {
             _waiting.ForEach(last.AssignAfter);
         }

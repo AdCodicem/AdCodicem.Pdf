@@ -35,7 +35,12 @@ internal closed class Fragment(LayoutUnit width, LayoutUnit height, IReadOnlyLis
     internal FirstLine? FirstLine { get; } = firstLine;
 
     /// <summary>Gets how far up and down it goes, from its top, with what goes out of it.</summary>
-    internal (LayoutUnit Top, LayoutUnit Bottom) Reach { get; } = reach;
+    internal (LayoutUnit Top, LayoutUnit Bottom) Reach { get; private protected set; } = reach;
+
+    /// <summary>Finds again how far up and down it goes, once what is out of the flow in it is at its place.</summary>
+    internal virtual void Settle()
+    {
+    }
 
     /// <summary>Gives how far up and down something goes with what is in it.</summary>
     /// <param name="height">Its height.</param>
@@ -74,10 +79,12 @@ internal readonly record struct FirstLine(LayoutUnit Top, LayoutUnit Baseline)
 /// <param name="padding">Its padding.</param>
 /// <param name="children">What is in it, the marker of a list item first where it is beside it.</param>
 /// <param name="firstLine">Where its first line is, from its top; null where it has no line.</param>
+/// <param name="asides">What is painted with it and is out of the flow.</param>
 /// <param name="hasStart">Whether no page before has a part of it.</param>
 /// <param name="hasEnd">Whether no page after has one.</param>
-internal sealed class BoxFragment(Box box, LayoutUnit width, LayoutUnit height, BoxEdges border, BoxEdges padding, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine, bool hasStart, bool hasEnd)
-    : Fragment(width, height, children, firstLine, box is BlockBox { IsClipped: true } && box.Style.Box.OverflowY != Keyword.Visible)
+internal sealed class BoxFragment(
+    Box box, LayoutUnit width, LayoutUnit height, BoxEdges border, BoxEdges padding, IReadOnlyList<PlacedFragment> children, FirstLine? firstLine, IReadOnlyList<Aside> asides, bool hasStart, bool hasEnd)
+    : Fragment(width, height, children, firstLine, ReachOf(box, height, children, asides))
 {
     /// <summary>Gets the box.</summary>
     internal Box Box { get; } = box;
@@ -93,6 +100,35 @@ internal sealed class BoxFragment(Box box, LayoutUnit width, LayoutUnit height, 
 
     /// <summary>Gets whether no page after has a part of it.</summary>
     internal bool HasEnd { get; } = hasEnd;
+
+    /// <summary>Gets what is painted with it and is out of the flow: its floats, then the boxes it is the containing block of, each in the order of the document.</summary>
+    internal IReadOnlyList<Aside> Asides { get; } = asides;
+
+    /// <summary>Gets the absolutely positioned boxes in it that what contains it is to place, from the left and the top of its border.</summary>
+    internal IReadOnlyList<AbsoluteBox> Unplaced { get; init; } = [];
+
+    /// <inheritdoc/>
+    internal override void Settle() => Reach = ReachOf(Box, Height, Children, Asides);
+
+    private static (LayoutUnit Top, LayoutUnit Bottom) ReachOf(Box box, LayoutUnit height, IReadOnlyList<PlacedFragment> children, IReadOnlyList<Aside> asides)
+    {
+        if (box is BlockBox { IsClipped: true } && box.Style.Box.OverflowY != Keyword.Visible)
+        {
+            return (LayoutUnit.Zero, height);
+        }
+
+        var (top, bottom) = ReachOf(height, children);
+
+        for (var index = 0; index < asides.Count; index++)
+        {
+            if (asides[index].Placed is { } aside)
+            {
+                (top, bottom) = (LayoutUnit.Shorter(top, aside.Top + aside.Fragment.Reach.Top), LayoutUnit.Longer(bottom, aside.Top + aside.Fragment.Reach.Bottom));
+            }
+        }
+
+        return (top, bottom);
+    }
 }
 
 /// <summary>A line.</summary>

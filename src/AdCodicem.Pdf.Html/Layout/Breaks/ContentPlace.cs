@@ -14,7 +14,8 @@ internal sealed record InChild(BreakToken Child, int Next) : ContentPlace;
 
 /// <summary>Before a line.</summary>
 /// <param name="Place">Where it starts.</param>
-internal sealed record NextLine(InlinePlace Place) : ContentPlace;
+/// <param name="Asides">How many of the boxes out of the flow that come after that place are on a page before.</param>
+internal sealed record NextLine(InlinePlace Place, int Asides) : ContentPlace;
 
 /// <summary>In something that is cut where it may not be, since no page has room for it.</summary>
 /// <param name="Whole">That thing.</param>

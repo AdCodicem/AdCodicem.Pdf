@@ -70,7 +70,7 @@ public class PaginationBenchmarks
     {
         public IntrinsicSizes Measure(InlineContent content, LayoutUnit? height, BlockLayout boxes) => default;
 
-        public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, BlockLayout boxes)
+        public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, ILineSpace space, BlockLayout boxes)
         {
             var height = LayoutUnit.Of(20);
             var top = LayoutUnit.Zero;

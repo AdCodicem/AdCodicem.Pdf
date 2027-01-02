@@ -61,7 +61,7 @@ internal sealed class InlineLayout(PdfFontRegistry fonts, LimitGuard guard, Rend
     }
 
     /// <inheritdoc/>
-    public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, BlockLayout boxes)
+    public IEnumerable<PlacedLine> LayOut(InlineContent content, InlinePlace from, ContainingBlock around, ILineSpace space, BlockLayout boxes)
     {
         // What is known of the text is kept from page to page, and let go with its last line.
         var text = content.Lines ??= new LineText(content);
