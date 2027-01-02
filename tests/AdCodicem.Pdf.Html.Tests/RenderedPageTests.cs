@@ -167,6 +167,44 @@ public partial class RenderedPageTests
         rendered.AllLines().Should().HaveCountGreaterThan(31).And.Equal((await Rendered.Of(head + string.Concat(sections))).AllLines());
     }
 
+    /// <summary>The block that is cut is held by the page after it alone, and there were blocks all the same.</summary>
+    [Theory]
+    [InlineData("Three", "")]
+    [InlineData("", "body::after { content: 'End' }")]
+    public async Task What_comes_after_a_section_longer_than_a_page_is_not_the_first_line_of_the_body(string last, string css)
+    {
+        var (head, section) = ($"{NoMargins}<style>body {{ text-indent: 100px }} {css}</style>", $"<p style='text-indent: 0'>{string.Concat(Enumerable.Repeat("line<br>", 15))}end</p>");
+
+        var rendered = await Rendered.Of(HtmlSource.FromSections(head, [section, last]));
+
+        rendered.Result.PageCount.Should().Be(2);
+        rendered.Content(1).Should().Be((await Rendered.Of(head + section + last)).Content(1));
+    }
+
+    /// <summary>The caller cancels as it is told of a page, whose sections show nothing that would be gone through.</summary>
+    [Fact]
+    public async Task A_render_that_is_cancelled_asks_for_no_section()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var asked = 0;
+
+        IEnumerable<string> Sections()
+        {
+            for (var index = 0; index < 1_500; index++)
+            {
+                asked += cancellation.IsCancellationRequested ? 1 : 0;
+
+                yield return "<div style='height: 10px; break-before: page'></div>";
+            }
+        }
+
+        var render = () => new PdfRenderer().RenderAsync(HtmlSource.FromSections("<title>a</title>", Sections()), Stream.Null, new CancelAtPage(1_000, cancellation), cancellation.Token).AsTask();
+
+        await render.Should().ThrowAsync<OperationCanceledException>();
+        cancellation.IsCancellationRequested.Should().BeTrue();
+        asked.Should().Be(0);
+    }
+
     [Fact]
     public async Task A_render_that_is_cancelled_reads_no_section_after()
     {
@@ -315,4 +353,15 @@ public partial class RenderedPageTests
 
     [GeneratedRegex("[A-Za-z]+")]
     private static partial Regex Operator();
+
+    private sealed class CancelAtPage(int page, CancellationTokenSource cancellation) : IProgress<PdfProgress>
+    {
+        public void Report(PdfProgress value)
+        {
+            if (value.Completed >= page)
+            {
+                cancellation.Cancel();
+            }
+        }
+    }
 }
