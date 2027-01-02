@@ -201,8 +201,8 @@ internal sealed class StylesheetReader : ICssReport, IDisposable
 
         // One in a data: address is part of what names it, and may differ in each section: it goes with the rules read from it.
         var parsed = resource.Address is DataAddress
-            ? ParseData(resource, name, encoding, rules, location)
-            : Parse(resource.Address.Text, resource.Bytes, encoding, name, rules, location);
+            ? ParseData(resource, AddressQuote.NameOf(resource.Address.Text), encoding, rules, location)
+            : Parse(resource.Address.Text, resource.Bytes, encoding, AddressQuote.NameOf(resource.Address.Text), rules, location);
 
         return parsed is null ? null : (parsed, resource.Address);
     }
@@ -238,9 +238,9 @@ internal sealed class StylesheetReader : ICssReport, IDisposable
             return null;
         }
 
-        var tree = CssParser.ParseStylesheet(CssEncoding.Decode(resource.Bytes.Span, documentLabel: encoding), new CssSource(name), this);
+        var tree = CssParser.ParseStylesheet(CssEncoding.Decode(resource.Bytes.Span, resource.Charset, encoding), new CssSource(name), this);
         rules.Keep(tree);
-        return new Parsed(tree, CssEncoding.EncodingOf(resource.Bytes.Span, documentLabel: encoding).WebName, null);
+        return new Parsed(tree, CssEncoding.EncodingOf(resource.Bytes.Span, resource.Charset, encoding).WebName, null);
     }
 
     /// <summary>Gives how long an address is to what is resolved against it: nothing is, against one that holds data or leads nowhere.</summary>

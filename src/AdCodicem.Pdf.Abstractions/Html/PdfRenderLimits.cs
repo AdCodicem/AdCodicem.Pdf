@@ -258,7 +258,8 @@ public sealed record PdfRenderLimits
 
     /// <summary>
     /// Gets how many bytes the resources of a document may have together; 512 Mi (536,870,912) by default. One that goes past is left out whole, and
-    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitResourceTotalLength"/> reported.
+    /// <see cref="Diagnostics.PdfDiagnosticCode.LimitResourceTotalLength"/> reported. What is read counts, kept or not: of one that a stream gives without saying
+    /// its length, what is read before it is found too long, or before it fails.
     /// </summary>
     /// <remarks>They are held until the render ends, so that an address gives the same bytes wherever it is named.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The value is zero or less.</exception>

@@ -364,6 +364,27 @@ public class StylesheetReaderTests
         read.Rules.Should().Equal("é { top: 0; }");
     }
 
+    /// <summary>What its type names comes before what it says of itself, and that before the document's (CSS Syntax 3, 3.2).</summary>
+    [Theory]
+    [InlineData("data:text/css;charset=utf-8,%C3%A9{top:0}", "é { top: 0; }")]
+    [InlineData("data:text/css;charset=utf-8,@charset%20%22windows-1252%22;%C3%A9{top:0}", "é { top: 0; }")]
+    [InlineData("data:text/css;charset=nonsense,%E9{top:0}", "é { top: 0; }")]
+    [InlineData("data:text/css,%E9{top:0}", "é { top: 0; }")]
+    [InlineData("data:text/css;charset=utf-8,@import%20%22data:text/css,%25C3%25A9{top:0}%22;", "é { top: 0; }")]
+    public async Task What_a_data_address_holds_has_the_encoding_its_type_names(string address, string rule) =>
+        (await ReadAsync($"@import '{address}';", [], document: Encoding.Latin1)).Rules.Should().Equal(rule);
+
+    [Fact]
+    public async Task Two_stylesheets_whose_addresses_start_the_same_are_two_places()
+    {
+        var start = "data:text/css," + new string('a', 200);
+
+        var read = await ReadAsync($"@import '{start}b{{}}x'; @import '{start}c{{}}x'; @import '{start}c{{}}x';", []);
+
+        read.Report.Findings.Select(finding => finding.Count).Should().Equal(1, 2);
+        read.Report.Findings.Select(finding => finding.Location!.Source).Should().OnlyHaveUniqueItems().And.OnlyContain(source => source.Length < 150);
+    }
+
     [Fact]
     public async Task A_stylesheet_that_says_no_encoding_has_that_of_the_document()
     {

@@ -13,6 +13,6 @@ public closed record HtmlStylesheet
     /// <param name="path">The file, read at each render, which fails where it cannot be.</param>
     /// <returns>The stylesheet.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty, or has the character U+0000.</exception>
     public static HtmlStylesheetFile FromFile(string path) => new(path);
 }

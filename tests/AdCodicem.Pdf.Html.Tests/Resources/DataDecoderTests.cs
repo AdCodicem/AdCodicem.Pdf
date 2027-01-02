@@ -42,6 +42,29 @@ public class DataDecoderTests
     }
 
     [Theory]
+    [InlineData("", "")]
+    [InlineData(";charset=utf-8", "utf-8")]
+    [InlineData("; CHARSET=utf-8 ;a=b", "utf-8")]
+    [InlineData(";a;b=c;charset=x;charset=y", "x")]
+    [InlineData(";charset=;charset=y", "y")]
+    [InlineData(";a;charset=x", "x")]
+    [InlineData(";charset", "")]
+    [InlineData(";charset=", "")]
+    [InlineData(";charset=\"utf-8\"z;a", "utf-8")]
+    [InlineData(";charset=\"utf-8", "utf-8")]
+    [InlineData(";a=\";charset=x\";charset=y", "y")]
+    [InlineData(";notcharset=x", "")]
+    [InlineData(";charset=x;base64", "x")]
+    [InlineData(";charset =x;charset=y", "y")]
+    [InlineData(";charset=\"ut\\f-8\"", "utf-8")]
+    [InlineData(";charset=\"a\\", "a\\")]
+    [InlineData(";a=\"\\\";charset=x\";charset=y", "y")]
+    [InlineData(";charset=\"\";charset=y", "")]
+    [InlineData(";charset=a b;charset=y", "a b")]
+    public void The_encoding_of_a_data_address_is_the_first_its_type_names(string parameters, string expected) =>
+        DataDecoder.Decode(new DataAddress($"data:text/css{parameters},"))!.Charset.Should().Be(expected);
+
+    [Theory]
     [InlineData("data:text/css")]
     [InlineData("data:")]
     [InlineData("data:text/css;base64,Y")]

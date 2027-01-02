@@ -41,7 +41,54 @@ internal static class DataDecoder
 
         var semicolon = type.IndexOf(';');
         var essence = semicolon < 0 ? type : type[..semicolon];
-        return new LoadedResource(address, body, PdfMediaType.TryCreate(essence.Trim(' ').ToString(), out var mediaType) ? mediaType : PlainText);
+        return new LoadedResource(address, body, PdfMediaType.TryCreate(essence.Trim(' ').ToString(), out var mediaType) ? mediaType : PlainText, CharsetOf(semicolon < 0 ? [] : type[(semicolon + 1)..]));
+    }
+
+    /// <summary>Gives the first <c>charset</c> of the parameters of a type (MIME Sniffing Standard, 4.4); empty where there is none.</summary>
+    private static string CharsetOf(ReadOnlySpan<char> parameters)
+    {
+        while (!parameters.IsEmpty)
+        {
+            var end = parameters.IndexOfAny(';', '=');
+            var name = end < 0 ? parameters : parameters[..end];
+            var hasValue = end >= 0 && parameters[end] == '=';
+            parameters = end < 0 ? [] : parameters[(end + 1)..];
+
+            if (!hasValue)
+            {
+                continue;
+            }
+
+            var isQuoted = parameters is ['"', ..];
+            var value = isQuoted ? TakeQuoted(ref parameters) : parameters[..IndexOfSemicolon(parameters)].TrimEnd(' ').ToString();
+            parameters = parameters[Math.Min(IndexOfSemicolon(parameters) + 1, parameters.Length)..];
+
+            if (name.TrimStart(' ').Equals("charset", StringComparison.OrdinalIgnoreCase) && (isQuoted || value.Length > 0))
+            {
+                return value;
+            }
+        }
+
+        return string.Empty;
+    }
+
+    private static int IndexOfSemicolon(ReadOnlySpan<char> text) => text.IndexOf(';') is >= 0 and var index ? index : text.Length;
+
+    /// <summary>Takes a value in quotes, which may have a semicolon in it, and a quote after a backslash (Fetch Standard, 2.2, collect an HTTP quoted string).</summary>
+    private static string TakeQuoted(ref ReadOnlySpan<char> text)
+    {
+        var value = new StringBuilder();
+        var index = 1;
+
+        for (; index < text.Length && text[index] != '"'; index++)
+        {
+            // A backslash that ends the text is one.
+            index += text[index] == '\\' && index + 1 < text.Length ? 1 : 0;
+            value.Append(text[index]);
+        }
+
+        text = text[Math.Min(index + 1, text.Length)..];
+        return value.ToString();
     }
 
     /// <summary>Decodes the <c>%xx</c> of a text in its place; a percent sign two digits do not follow stays.</summary>

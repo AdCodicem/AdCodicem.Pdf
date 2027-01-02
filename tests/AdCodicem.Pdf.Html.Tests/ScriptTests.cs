@@ -17,6 +17,20 @@ public class ScriptTests
     [InlineData("<a href='javascript:print()'></a>")]
     [InlineData("<a href='&#1; java\nscr&#9;ipt:print()'></a>")]
     [InlineData("<form action='JavaScript:print()'></form>")]
+    [InlineData("<map><area href='javascript:print()'></map>")]
+    [InlineData("<iframe src='javascript:print()'></iframe>")]
+    [InlineData("<embed src='javascript:print()'>")]
+    [InlineData("<object data='javascript:print()'></object>")]
+    [InlineData("<button formaction='javascript:print()'></button>")]
+    [InlineData("<svg><a href='javascript:print()'></a></svg>")]
+    [InlineData("<svg><a xlink:href='javascript:print()'></a></svg>")]
+    [InlineData("<svg><animate onbegin='print()'/></svg>")]
+    [InlineData("<svg><animate onend='print()'/></svg>")]
+    [InlineData("<svg><animate onrepeat='print()'/></svg>")]
+    [InlineData("<p ONCLICK='print()'></p>")]
+    [InlineData("<p onabort='print()'></p>")]
+    [InlineData("<p onpointerdown='print()'></p>")]
+    [InlineData("<p onselectstart='return false'></p>")]
     public async Task A_script_is_reported_where_it_is(string html)
     {
         var rendered = await Rendered.Of($"<p>a</p>\n{html}");
@@ -67,6 +81,12 @@ public class ScriptTests
     [Theory]
     [InlineData("<script type='application/ld+json'>{}</script>")]
     [InlineData("<p on='a'></p>")]
+    [InlineData("<p one='a'></p>")]
+    [InlineData("<p only></p>")]
+    [InlineData("<p onstorage='print()'></p>")]
+    [InlineData("<a xlink:href='javascript:print()'></a>")]
+    [InlineData("<p onbegin='print()' onend='print()' onrepeat='print()'></p>")]
+    [InlineData("<p data='javascript:print()' href='javascript:print()' src='javascript:print()' action='javascript:print()'></p>")]
     [InlineData("<a href='java'></a>")]
     [InlineData("<a href=''></a>")]
     [InlineData("<a href='https://example.com/?javascript:'></a>")]
@@ -77,6 +97,10 @@ public class ScriptTests
 
         rendered.Result.Report.IsEmpty.Should().BeTrue();
     }
+
+    [Fact]
+    public async Task An_event_of_the_window_is_one_of_the_body() =>
+        (await Rendered.Of("<!DOCTYPE html><body onafterprint='print()'><p>a")).Result.Report.Findings.Should().ContainSingle().Which.Code.Should().Be(PdfDiagnosticCode.HtmlScriptIgnored);
 
     [Fact]
     public async Task Findings_past_the_most_kept_are_counted()

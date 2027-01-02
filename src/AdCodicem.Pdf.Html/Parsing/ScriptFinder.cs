@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Collections.Frozen;
 using AngleSharp.Dom;
 
 namespace AdCodicem.Pdf.Html.Parsing;
@@ -6,8 +7,28 @@ namespace AdCodicem.Pdf.Html.Parsing;
 /// <summary>Finds what a browser would run in a document, which the engine does not, to report it.</summary>
 internal static class ScriptFinder
 {
-    /// <summary>The attributes whose value a browser follows as an address.</summary>
-    private static readonly string[] Addresses = ["href", "src", "action", "formaction", "data", "xlink:href"];
+    /// <summary>
+    /// The attributes of an event that any element has: those of the HTML Standard (the list of event handler content attributes, and <c>onabort</c>, 8.1.8.2), of Pointer
+    /// Events, of CSS Animations and Transitions, of Touch Events and of the Selection API.
+    /// </summary>
+    private static readonly FrozenSet<string> Events = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "onabort", "onanimationcancel", "onanimationend", "onanimationiteration", "onanimationstart", "onauxclick", "onbeforeinput", "onbeforematch", "onbeforetoggle", "onblur",
+        "oncancel", "oncanplay", "oncanplaythrough", "onchange", "onclick", "onclose", "oncommand", "oncontextlost", "oncontextmenu", "oncontextrestored", "oncopy", "oncuechange",
+        "oncut", "ondblclick", "ondrag", "ondragend", "ondragenter", "ondragleave", "ondragover", "ondragstart", "ondrop", "ondurationchange", "onemptied", "onended", "onerror",
+        "onfocus", "onformdata", "ongotpointercapture", "oninput", "oninvalid", "onkeydown", "onkeypress", "onkeyup", "onload", "onloadeddata", "onloadedmetadata", "onloadstart",
+        "onlostpointercapture", "onmousedown", "onmouseenter", "onmouseleave", "onmousemove", "onmouseout", "onmouseover", "onmouseup", "onpaste", "onpause", "onplay",
+        "onplaying", "onpointercancel", "onpointerdown", "onpointerenter", "onpointerleave", "onpointermove", "onpointerout", "onpointerover", "onpointerrawupdate", "onpointerup",
+        "onprogress", "onratechange", "onreset", "onresize", "onscroll", "onscrollend", "onsecuritypolicyviolation", "onseeked", "onseeking", "onselect", "onselectionchange",
+        "onselectstart", "onslotchange", "onstalled", "onsubmit", "onsuspend", "ontimeupdate", "ontoggle", "ontouchcancel", "ontouchend", "ontouchmove", "ontouchstart",
+        "ontransitioncancel", "ontransitionend", "ontransitionrun", "ontransitionstart", "onvolumechange", "onwaiting", "onwebkitanimationend", "onwebkitanimationiteration",
+        "onwebkitanimationstart", "onwebkittransitionend", "onwheel");
+
+    /// <summary>Those of the window, which the body alone has, or the frames in its place.</summary>
+    private static readonly FrozenSet<string> WindowEvents = FrozenSet.Create(
+        StringComparer.Ordinal,
+        "onafterprint", "onbeforeprint", "onbeforeunload", "onhashchange", "onlanguagechange", "onmessage", "onmessageerror", "onoffline", "ononline", "onpagehide",
+        "onpagereveal", "onpageshow", "onpageswap", "onpopstate", "onrejectionhandled", "onstorage", "onunhandledrejection", "onunload");
 
     /// <summary>The types of a script that runs (WHATWG MIME Sniffing, 4.6), and that of a module; any other holds data.</summary>
     private static readonly HashSet<string> ScriptTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -39,12 +60,12 @@ internal static class ScriptFinder
                 continue;
             }
 
-            if (attribute.Name.Length > 2 && attribute.Name.StartsWith("on", StringComparison.Ordinal))
+            if (IsEvent(element, attribute.Name))
             {
-                return "The script of an attribute whose name starts with \"on\" is not run.";
+                return "The script of an event's attribute, such as \"onclick\", is not run.";
             }
 
-            if (Addresses.Contains(attribute.Name, StringComparer.Ordinal) && IsScript(attribute.Value))
+            if (IsFollowed(element, attribute.Name) && IsScript(attribute.Value))
             {
                 return "The script of a \"javascript:\" address is not run.";
             }
@@ -52,6 +73,17 @@ internal static class ScriptFinder
 
         return null;
     }
+
+    /// <summary>Tells an attribute whose script runs at an event; SVG has three more, of its animations.</summary>
+    private static bool IsEvent(IElement element, string name) =>
+        Events.Contains(name)
+        || (element.LocalName is "body" or "frameset" && WindowEvents.Contains(name))
+        || (name is "onbegin" or "onend" or "onrepeat" && element.NamespaceUri == NamespaceNames.SvgUri);
+
+    /// <summary>Tells an attribute whose address a browser goes to, and runs where it is a script.</summary>
+    private static bool IsFollowed(IElement element, string name) => (element.LocalName, name) is
+        ("a" or "area", "href") or ("iframe" or "frame" or "embed", "src") or ("object", "data") or ("form", "action") or ("button" or "input", "formaction")
+        || (element.LocalName is "a" && name is "xlink:href" && element.NamespaceUri == NamespaceNames.SvgUri);
 
     private static bool Runs(IElement script) =>
         script.GetAttribute("type") is not { } type || string.IsNullOrEmpty(type) || ScriptTypes.Contains(type.Trim(' ', '\t', '\n', '\f', '\r'));

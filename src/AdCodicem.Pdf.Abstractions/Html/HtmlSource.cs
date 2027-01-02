@@ -23,7 +23,7 @@ public closed record HtmlSource
     /// <param name="path">The file, which is opened when it is rendered.</param>
     /// <returns>The source.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
-    /// <exception cref="ArgumentException"><paramref name="path"/> is empty.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is empty, or has the character U+0000.</exception>
     public static HtmlFile FromFile(string path) => new(path);
 
     /// <summary>Gives a source that is the stream <paramref name="openStream"/> opens.</summary>

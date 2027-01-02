@@ -127,17 +127,32 @@ internal sealed class FolderPlace(string path, Func<string, FileStream> open) : 
 
     /// <summary>Gives a full path with every link in it followed.</summary>
     /// <exception cref="IOException">There are more links than a system follows: they turn in a circle.</exception>
+    /// <exception cref="DirectoryNotFoundException">The path goes through what is no folder.</exception>
     private static string Follow(string full)
     {
         var followed = Path.GetPathRoot(full)!;
-        var rest = full[followed.Length..];
+        var (rest, start) = (full, followed.Length);
         var links = 0;
 
-        while (rest.Length > 0)
+        while (start < rest.Length)
         {
-            var end = rest.IndexOf(Path.DirectorySeparatorChar, StringComparison.Ordinal);
-            var next = Path.Join(followed, end < 0 ? rest : rest[..end]);
-            rest = end < 0 ? string.Empty : rest[(end + 1)..];
+            var end = rest.IndexOf(Path.DirectorySeparatorChar, start);
+            var name = end < 0 ? rest[start..] : rest[start..end];
+            start = end < 0 ? rest.Length : end + 1;
+
+            if (name is "" or ".")
+            {
+                continue;
+            }
+
+            if (name is "..")
+            {
+                // It goes up from where the link before it led, not from where that link is.
+                followed = Path.GetDirectoryName(followed) ?? followed;
+                continue;
+            }
+
+            var next = Path.Join(followed, name);
 
             if (new FileInfo(next).LinkTarget is { } target)
             {
@@ -146,10 +161,16 @@ internal sealed class FolderPlace(string path, Func<string, FileStream> open) : 
                     throw new IOException("The path has too many links.");
                 }
 
-                // The target may have links of its own, and steps: it is followed from its root.
-                rest = Path.GetFullPath(Path.Join(Path.GetFullPath(target, followed), rest));
-                followed = Path.GetPathRoot(rest)!;
-                rest = rest[followed.Length..];
+                // The target may have links of its own, and steps, which Windows alone takes by their text before it follows any.
+                target = OperatingSystem.IsWindows() ? Path.GetFullPath(target, followed) : target;
+                rest = end < 0 ? target : $"{target}{Path.DirectorySeparatorChar}{rest.AsSpan(start)}";
+                followed = Path.IsPathRooted(target) ? Path.GetPathRoot(target)! : followed;
+                start = Path.IsPathRooted(target) ? followed.Length : 0;
+            }
+            else if (end >= 0 && !OperatingSystem.IsWindows() && !Directory.Exists(next))
+            {
+                // What is a step of a path is a folder, even where the next one goes back up: no system goes through a file.
+                throw new DirectoryNotFoundException();
             }
             else
             {
