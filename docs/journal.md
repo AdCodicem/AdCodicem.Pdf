@@ -7,6 +7,17 @@ to about thirty lines each; the unabridged text is the
 [journal of `e38ebbc`](https://github.com/AdCodicem/AdCodicem.Pdf/blob/e38ebbc471b86779c3f6ac5b320ca1ecd531b2c1/docs/status.md#journal). A session reads an entry when it needs the
 reason for a past decision. A new entry is short, about thirty lines; the detail is in the pull request's body.
 
+## 2027-01-02 — M12.2: a long document held a page at a time ([#1546])
+
+- **A report of 1,000 pages given in sections holds under 1 MB from its first page to its last.** Given whole, its elements are all read first, and let go with their boxes as the pages with them are written: 25 MB at
+  the start and half of one at the end.
+- **One thread lays out all the pages of a render**, where each page started its own, a third of the time of a document of 100,000. Lines of Arabic made a copy of the whole text for each page: 175 GB allocated, 8 now.
+- **A section is read alone**, so a selector that looks past it is answered as if it were the whole body, and says so: `css.streamed-selector-approximated`. What it says was compared with the same document given whole, on
+  100,000 lists of sections drawn at random.
+- **The review's one major was made by this work**: a text read again from its start on each page, 129 s where 15 are enough.
+- **Two elements that differ by `lang` alone have one style object**: a second agent found it, in the check of a mutant of [#1539] said to change nothing. What is kept by style has to be kept by language too.
+- **Left**: a list or a table of more than 16,384 items given whole keeps its elements to the end ([#1584]).
+
 ## 2027-01-02 — M12.2: justified lines, and words cut at their end ([#1539])
 
 - **What fills a line is added to the advance of a glyph**, so a page writes it with `TJ`, and a space is still drawn and read. The gaps are between words, or between characters for Chinese and Japanese,
@@ -7858,6 +7869,8 @@ The detail is in git and in the pull requests; what still matters is in the reco
 [#1559]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1559
 [#1576]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1576
 [#1579]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1579
+[#1584]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1584
+[#1546]: https://github.com/AdCodicem/AdCodicem.Pdf/issues/1546
 [#1500]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1500
 [#1502]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1502
 [#1509]: https://github.com/AdCodicem/AdCodicem.Pdf/pull/1509
